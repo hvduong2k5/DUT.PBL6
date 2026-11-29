@@ -8,11 +8,55 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/care-service/internal/domain"
+	"github.com/omamx/care-service/internal/media"
 	"github.com/omamx/care-service/internal/tickets"
 )
 
 type StaffTicketHandler struct {
 	service *tickets.StaffService
+	media   *media.Service
+}
+
+func (h *StaffTicketHandler) WithMedia(service *media.Service) *StaffTicketHandler {
+	h.media = service
+	return h
+}
+
+func (h *StaffTicketHandler) AttachmentAccess(w http.ResponseWriter, r *http.Request) {
+	actor, _ := AuthenticatedActor(r.Context())
+	ticketID, e1 := uuid.Parse(chi.URLParam(r, "ticketID"))
+	fileID, e2 := uuid.Parse(chi.URLParam(r, "fileID"))
+	if e1 != nil || e2 != nil {
+		writeDomainError(w, r, domain.ErrNotFound)
+		return
+	}
+	detail, err := h.service.Get(r.Context(), actor.ID, ticketID, RequestID(r.Context()))
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	attached := false
+	for _, message := range detail.Messages {
+		for _, id := range message.FileIDs {
+			if id == fileID {
+				attached = true
+			}
+		}
+	}
+	if !attached {
+		writeDomainError(w, r, domain.ErrNotFound)
+		return
+	}
+	if h.media == nil {
+		writeDomainError(w, r, domain.ErrDependencyUnavailable)
+		return
+	}
+	url, expiry, err := h.media.Access(r.Context(), detail.Ticket.CustomerID, fileID)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"data": map[string]any{"file_id": fileID, "access_url": url, "access_url_expires_at": expiry}})
 }
 
 func NewStaffTicketHandler(service *tickets.StaffService) *StaffTicketHandler {
@@ -33,7 +77,7 @@ func (h *StaffTicketHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	items := make([]map[string]any, 0, len(page.Items))
 	for _, ticket := range page.Items {
-		items = append(items, staffTicketDTO(ticket))
+		items = append(items, staffTicketForActor(ticket, actor))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data": items,
@@ -53,7 +97,17 @@ func (h *StaffTicketHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketDetailDTO(detail)})
+	data := staffTicketDetailDTO(detail)
+	if _, allowed := actor.Permissions["TICKET_CONVERSATION_VIEW"]; !allowed {
+		data["messages"] = []map[string]any{}
+	}
+	if _, allowed := actor.Permissions["TICKET_INTERNAL_NOTE_VIEW"]; !allowed {
+		data["internal_notes"] = []map[string]any{}
+	}
+	if _, allowed := actor.Permissions["TICKET_CONTEXT_VIEW"]; !allowed {
+		delete(data, "order_id")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": data})
 }
 
 type claimTicketRequest struct {
@@ -82,7 +136,7 @@ func (h *StaffTicketHandler) Claim(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketDTO(ticket)})
+	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketForActor(ticket, actor)})
 }
 
 type addInternalNoteRequest struct {
@@ -174,7 +228,7 @@ func (h *StaffTicketHandler) Transition(w http.ResponseWriter, r *http.Request) 
 		writeDomainError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketDTO(ticket)})
+	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketForActor(ticket, actor)})
 }
 
 func parseStaffTicketFilter(r *http.Request) (domain.StaffTicketFilter, error) {
@@ -255,6 +309,14 @@ func staffTicketDetailDTO(detail domain.StaffTicketDetail) map[string]any {
 	result["assignments"] = assignments
 	result["status_history"] = history
 	return result
+}
+
+func staffTicketForActor(ticket domain.SupportTicket, actor Actor) map[string]any {
+	data := staffTicketDTO(ticket)
+	if _, allowed := actor.Permissions["TICKET_CONTEXT_VIEW"]; !allowed {
+		delete(data, "order_id")
+	}
+	return data
 }
 
 func internalNoteDTO(note domain.TicketInternalNote) map[string]any {

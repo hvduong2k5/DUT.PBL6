@@ -1,24 +1,62 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
-import { applyTrustedSessionCookie } from "@/lib/auth/server-credential";
-import { TICKET_STATUSES, type SupportTicketDetail, type SupportTicketList, type SupportTicketSummary, type TicketPriority, type TicketSlaState, type TicketStatus } from "@/features/employee/support/types";
+import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { parseAdminSupportPath } from "@/features/employee/support/validation";
+import { mapCareDetail, mapCareList } from "./mapping";
+import { handleMockAdminSupport } from "./mock-handler";
 
-interface UpstreamError { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
-class UpstreamHttpError extends Error { constructor(readonly status: number, readonly body: UpstreamError = {}) { super(body.message || `Admin support upstream returned ${status}`); } }
-const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
-const string = (value: unknown, fallback = "") => typeof value === "string" ? value : fallback; const number = (value: unknown, fallback = 0) => typeof value === "number" && Number.isFinite(value) ? value : fallback; const array = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const date = (value: unknown) => { const raw = string(value); return raw && !Number.isNaN(Date.parse(raw)) ? raw : new Date().toISOString(); }; const nullableDate = (value: unknown) => { const raw = string(value); return raw && !Number.isNaN(Date.parse(raw)) ? raw : null; }; const nullableString = (value: unknown) => typeof value === "string" && value.trim() ? value : null;
-const STATUSES = new Set<SupportTicketSummary["status"]>(TICKET_STATUSES); const PRIORITIES = new Set<TicketPriority>(["NORMAL", "IMPORTANT", "URGENT"]); const SLA_STATES = new Set<TicketSlaState>(["ON_TRACK", "AT_RISK", "OVERDUE", "PAUSED", "COMPLETE"]);
-function responseError(code: string, message: string, status: number, errors: Array<{ field: string; message: string }> = []) { return NextResponse.json({ code, message, errors, requestId: `BFF-ADMIN-SUPPORT-${code}` }, { status }); }
-function baseUrl() { return (process.env.ADMIN_API_UPSTREAM_URL ?? "http://127.0.0.1:4030/api/v1").replace(/\/$/u, ""); } function mockProfile() { return process.env.NODE_ENV === "production" ? "" : process.env.ADMIN_MOCK_PROFILE ?? process.env.ADMIN_MOCK_ROLE ?? "SALES_MANAGER"; }
-function headers(request: NextRequest) { const result = new Headers({ Accept: "application/json" }); applyTrustedSessionCookie(result, request); const profile = mockProfile(); if (profile) result.set("X-Admin-Profile", profile); return result; }
-async function upstream(request: NextRequest, path: string) { const response = await fetch(`${baseUrl()}/${path}`, { headers: headers(request), cache: "no-store", redirect: "manual" }); const payload: unknown = (response.headers.get("content-type") ?? "").includes("application/json") ? await response.json() : {}; if (!response.ok) throw new UpstreamHttpError(response.status, record(payload) ? payload : {}); return record(payload) ? payload : {}; }
-async function session(request: NextRequest) { return requireEmployeeSession(request); }
-function status(value: unknown): TicketStatus { const result = string(value) as TicketStatus; return STATUSES.has(result) ? result : "NEW"; } function priority(value: unknown): TicketPriority { const result = string(value) as TicketPriority; return PRIORITIES.has(result) ? result : "NORMAL"; } function slaState(value: unknown): TicketSlaState { const result = string(value) as TicketSlaState; return SLA_STATES.has(result) ? result : "ON_TRACK"; }
-function sla(value: unknown) { const item = record(value) ? value : {}; return { state: slaState(item.state), stateLabel: string(item.stateLabel), dueAt: nullableDate(item.dueAt) }; }
-function mapSummary(value: unknown): SupportTicketSummary { const item = record(value) ? value : {}; return { ticketId: string(item.ticketId), ticketNumber: string(item.ticketNumber), subjectCode: string(item.subjectCode), subjectLabel: string(item.subjectLabel), title: string(item.title), customerLabel: string(item.customerLabel), customerMode: item.customerMode === "GUEST" ? "GUEST" : "REGISTERED", channelCode: string(item.channelCode), channelLabel: string(item.channelLabel), status: status(item.status), statusLabel: string(item.statusLabel), priority: priority(item.priority), priorityLabel: string(item.priorityLabel), queueLabel: string(item.queueLabel), assigneeLabel: nullableString(item.assigneeLabel), firstResponseSla: sla(item.firstResponseSla), resolutionSla: sla(item.resolutionSla), linkedReferenceCount: Math.max(0, number(item.linkedReferenceCount)), unreadCount: Math.max(0, number(item.unreadCount)), lastMessageAt: date(item.lastMessageAt), updatedAt: date(item.updatedAt), revision: Math.max(1, number(item.revision, 1)) }; }
-function mapList(payload: Record<string, unknown>): SupportTicketList { const items = array(payload.items).map(mapSummary).filter((item) => item.ticketId); const statusCounts = array(payload.statusCounts).map((value) => { const item = record(value) ? value : {}; const raw = string(item.status) as "ALL" | TicketStatus; return { status: raw === "ALL" || STATUSES.has(raw as TicketStatus) ? raw : "ALL", label: string(item.label), count: Math.max(0, number(item.count)) }; }); if (!statusCounts.some((item) => item.status === "ALL")) statusCounts.unshift({ status: "ALL", label: "Tất cả", count: items.length }); const options = (value: unknown) => array(value).map((row) => { const item = record(row) ? row : {}; return { code: string(item.code), label: string(item.label) }; }).filter((item) => item.code); return { items, statusCounts, subjects: options(payload.subjects), channels: options(payload.channels), calculatedAt: date(payload.calculatedAt) }; }
-function mapDetail(payload: Record<string, unknown>, conversationAllowed: boolean, notesAllowed: boolean, contextAllowed: boolean): SupportTicketDetail { const customer = record(payload.customer) ? payload.customer : {}; const context = record(payload.context) ? payload.context : null; const messages = conversationAllowed ? array(payload.messages).flatMap((value) => { const item = record(value) ? value : {}; const kind = item.kind === "INTERNAL_NOTE" ? "INTERNAL_NOTE" as const : "PUBLIC" as const; if (kind === "INTERNAL_NOTE" && !notesAllowed) return []; return [{ messageId: string(item.messageId), kind, senderRole: string(item.senderRole), senderLabel: string(item.senderLabel), channelLabel: string(item.channelLabel), deliveryStateLabel: string(item.deliveryStateLabel), content: string(item.content), sentAt: date(item.sentAt) }]; }).filter((item) => item.messageId) : []; const contextItem = (value: unknown, withReference: boolean) => { const item = record(value) ? value : null; return item ? { ...(withReference ? { reference: string(item.reference) } : {}), statusLabel: string(item.statusLabel) } : null; }; return { ...mapSummary(payload), createdAt: date(payload.createdAt), customer: { displayName: string(customer.displayName), contactDisplay: string(customer.contactDisplay, "Đã ẩn"), profileLabel: string(customer.profileLabel), masked: customer.masked === true }, messages, conversationMasked: !conversationAllowed, context: contextAllowed && context ? { order: contextItem(context.order, true) as SupportTicketDetail["context"] extends infer C ? C extends { order: infer O } ? O : never : never, payment: contextItem(context.payment, false) as { statusLabel: string } | null, shipment: contextItem(context.shipment, false) as { statusLabel: string } | null, returnCase: contextItem(context.returnCase, true) as { reference: string; statusLabel: string } | null, sourcesUpdatedAt: date(context.sourcesUpdatedAt) } : null, contextMasked: !contextAllowed, history: array(payload.history).map((value) => { const item = record(value) ? value : {}; return { eventId: string(item.eventId), label: string(item.label), actorLabel: string(item.actorLabel), occurredAt: date(item.occurredAt), detail: nullableString(item.detail) }; }).filter((item) => item.eventId) }; }
-
-export async function handleAdminSupport(request: NextRequest, path: string[]) { const route = parseAdminSupportPath(path); if (route.kind === "invalid") return responseError("NOT_FOUND", "Admin support route không tồn tại.", 404); if (request.method !== "GET") return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405); try { const currentSession = await session(request); if (!currentSession.permissions.includes("TICKET_QUEUE_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền xem hàng đợi Ticket.", 403); if (route.kind === "ticket-list") return NextResponse.json(mapList(await upstream(request, "admin/support/tickets"))); return NextResponse.json(mapDetail(await upstream(request, `admin/support/tickets/${encodeURIComponent(route.ticketId)}`), currentSession.permissions.includes("TICKET_CONVERSATION_VIEW"), currentSession.permissions.includes("TICKET_INTERNAL_NOTE_VIEW"), currentSession.permissions.includes("TICKET_CONTEXT_VIEW"))); } catch (cause) { if (cause instanceof EmployeeAuthorizationError) return responseError(cause.code, cause.message, cause.status); if (cause instanceof UpstreamHttpError) return responseError(cause.body.code || "ADMIN_SUPPORT_ERROR", cause.body.message || "Không thể xử lý yêu cầu quản lý Ticket.", cause.status >= 400 && cause.status <= 599 ? cause.status : 500, cause.body.errors ?? []); return responseError("ADMIN_SUPPORT_UPSTREAM_UNAVAILABLE", "Không thể kết nối dịch vụ hỗ trợ nội bộ.", 503); } }
+const permissions: Record<string, string> = { claim: "TICKET_CLAIM", "internal-notes": "TICKET_NOTE_WRITE", messages: "TICKET_REPLY", transitions: "TICKET_TRANSITION" };
+function error(status: number, code: string, message: string) {
+  return NextResponse.json({ code, message, requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
+}
+export async function handleAdminSupport(request: NextRequest, path: string[]) {
+  if (process.env.ADMIN_SUPPORT_API_MODE === "mock") {
+    if (process.env.NODE_ENV === "production") return error(503, "CARE_MOCK_FORBIDDEN", "Mock Ticket bị tắt trong production.");
+    return handleMockAdminSupport(request, path);
+  }
+  const route = parseAdminSupportPath(path);
+  if (route.kind === "invalid") return error(404, "NOT_FOUND", "Không tìm thấy thao tác Ticket.");
+  const mutation = route.kind === "ticket-action";
+  if (request.method !== (mutation ? "POST" : "GET")) return error(405, "METHOD_NOT_ALLOWED", "Method không được hỗ trợ.");
+  try {
+    if (mutation && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return error(403, "ORIGIN_FORBIDDEN", "Nguồn yêu cầu không hợp lệ.");
+    const session = await requireEmployeeSession(request);
+    const permission = mutation ? permissions[route.action] : route.kind === "ticket-attachment" ? "TICKET_CONVERSATION_VIEW" : "TICKET_QUEUE_VIEW";
+    if (!session.permissions.some(value => value === permission)) return error(403, "PERMISSION_FORBIDDEN", "Thiếu quyền xử lý Ticket.");
+    const base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
+    const headers = new Headers({ Accept: "application/json" });
+    applyTrustedAuthorization(headers, request);
+    let body: string | undefined;
+    if (mutation) {
+      const key = request.headers.get("idempotency-key") ?? "";
+      if (!/^[!-~]{16,128}$/u.test(key)) return error(400, "IDEMPOTENCY_KEY_REQUIRED", "Thiếu khóa chống gửi trùng.");
+      if (!(request.headers.get("content-type") ?? "").startsWith("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE", "Chỉ nhận JSON.");
+      const reader = request.body?.getReader();
+      if (!reader) return error(400, "INVALID_ARGUMENT", "Thiếu nội dung.");
+      let size = 0; const chunks: Uint8Array[] = [];
+      while (true) { const part = await reader.read(); if (part.done) break; size += part.value.length; if (size > 65536) { await reader.cancel(); return error(413, "REQUEST_TOO_LARGE", "Nội dung quá lớn."); } chunks.push(part.value); }
+      const bytes = new Uint8Array(size); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      body = new TextDecoder().decode(bytes);
+      try { const value = JSON.parse(body); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(); } catch { return error(400, "INVALID_ARGUMENT", "JSON không hợp lệ."); }
+      headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
+    }
+    const suffix = route.kind === "ticket-list" ? "tickets" : `tickets/${encodeURIComponent(route.ticketId)}${route.kind === "ticket-attachment" ? "/attachments/" + route.fileId + "/access" : mutation ? "/" + route.action : ""}`;
+    const query = request.nextUrl.search;
+    const response = await fetch(`${base}/admin/care-api/${suffix}${query}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
+    if (response.status >= 300 && response.status < 400) return error(502, "CARE_INVALID_RESPONSE", "Upstream chuyển hướng không hợp lệ.");
+    const payload = await response.json();
+    if (!response.ok) {
+      const source = payload.error ?? payload;
+      const failure = error(response.status, source.code ?? "CARE_UPSTREAM_ERROR", source.message ?? "Không thể xử lý Ticket.");
+      const retry = response.headers.get("retry-after");
+      if (retry && /^[0-9]{1,6}$/u.test(retry)) failure.headers.set("Retry-After", retry);
+      return failure;
+    }
+    const result = mutation || route.kind === "ticket-attachment" ? payload : route.kind === "ticket-list" ? mapCareList(payload) : mapCareDetail(payload, session.permissions);
+    return NextResponse.json(result, { status: response.status, headers: { "Cache-Control": "no-store" } });
+  } catch (cause) {
+    if (cause instanceof EmployeeAuthorizationError) return error(cause.status, cause.code, cause.message);
+    return error(503, "CARE_UPSTREAM_UNAVAILABLE", "Chưa thể kết nối Care.");
+  }
+}

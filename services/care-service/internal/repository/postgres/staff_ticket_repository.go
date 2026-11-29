@@ -656,6 +656,11 @@ func updateResolutionSLAForTransition(
 	ticketID uuid.UUID,
 	transitionedAt time.Time,
 ) error {
+	if fromStatus == domain.TicketStatusResolved && toStatus == domain.TicketStatusInProgress {
+		if _, err := tx.Exec(ctx, `UPDATE ticket_sla_milestones SET completed_at=NULL,updated_at=$2 WHERE ticket_id=$1 AND milestone_type='RESOLUTION'`, ticketID, transitionedAt); err != nil {
+			return err
+		}
+	}
 	if fromStatus == domain.TicketStatusWaitingCustomer {
 		if _, err := tx.Exec(ctx, `
 			UPDATE ticket_sla_milestones
@@ -688,6 +693,9 @@ func updateResolutionSLAForTransition(
 		`, ticketID, transitionedAt); err != nil {
 			return fmt.Errorf("complete ticket resolution SLA: %w", err)
 		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE support_tickets SET resolution_due_at=(SELECT due_at FROM ticket_sla_milestones WHERE ticket_id=$1 AND milestone_type='RESOLUTION') WHERE id=$1`, ticketID); err != nil {
+		return err
 	}
 	return nil
 }

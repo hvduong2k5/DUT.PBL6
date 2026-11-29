@@ -2,6 +2,11 @@ server:
   port: 8016
 
 app:
+  care-api:
+    internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}
+    enabled: ${IDENTITY_CARE_API_ENABLED:false}
+    url: ${IDENTITY_CARE_API_URL:}
+    allow-insecure-http: ${IDENTITY_CARE_API_ALLOW_INSECURE_HTTP:false}
   auth:
     jwt-clock-skew: 30s
   customer-api:

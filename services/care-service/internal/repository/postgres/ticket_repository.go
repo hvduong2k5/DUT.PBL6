@@ -19,12 +19,17 @@ import (
 )
 
 type TicketRepository struct {
-	pool  *pgxpool.Pool
-	topic string
+	pool         *pgxpool.Pool
+	topic        string
+	reopenWindow time.Duration
 }
 
-func NewTicketRepository(pool *pgxpool.Pool, topic string) *TicketRepository {
-	return &TicketRepository{pool: pool, topic: topic}
+func NewTicketRepository(pool *pgxpool.Pool, topic string, reopenWindow ...time.Duration) *TicketRepository {
+	window := 168 * time.Hour
+	if len(reopenWindow) > 0 && reopenWindow[0] > 0 {
+		window = reopenWindow[0]
+	}
+	return &TicketRepository{pool: pool, topic: topic, reopenWindow: window}
 }
 
 func (r *TicketRepository) Create(ctx context.Context, record domain.CreateTicketRecord) (domain.TicketDetail, bool, error) {
@@ -187,7 +192,9 @@ func (r *TicketRepository) AddCustomerMessage(ctx context.Context, record domain
 	}
 
 	var status domain.TicketStatus
-	err = tx.QueryRow(ctx, `SELECT status FROM support_tickets WHERE id = $1 AND customer_id = $2 FOR UPDATE`, record.Message.TicketID, record.CustomerID).Scan(&status)
+	var resolvedAt *time.Time
+	var currentVersion int
+	err = tx.QueryRow(ctx, `SELECT status,resolved_at,version FROM support_tickets WHERE id = $1 AND customer_id = $2 FOR UPDATE`, record.Message.TicketID, record.CustomerID).Scan(&status, &resolvedAt, &currentVersion)
 	if err == pgx.ErrNoRows {
 		return domain.TicketMessage{}, false, domain.ErrNotFound
 	}
@@ -199,6 +206,29 @@ func (r *TicketRepository) AddCustomerMessage(ctx context.Context, record domain
 	}
 
 	message := record.Message
+	if status == domain.TicketStatusResolved && (resolvedAt == nil || message.CreatedAt.Sub(*resolvedAt) > r.reopenWindow) {
+		return domain.TicketMessage{}, false, fmt.Errorf("%w: reopen window expired; create a new Ticket", domain.ErrConflict)
+	}
+	nextStatus := status
+	if status == domain.TicketStatusWaitingCustomer || status == domain.TicketStatusResolved {
+		nextStatus = domain.TicketStatusInProgress
+		if err := updateResolutionSLAForTransition(ctx, tx, status, nextStatus, message.TicketID, message.CreatedAt); err != nil {
+			return domain.TicketMessage{}, false, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO ticket_status_history(id,ticket_id,from_status,to_status,actor_id,reason,created_at) VALUES($1,$2,$3,$4,$5,'CUSTOMER_REPLIED',$6)`, idgen.New(), message.TicketID, status, nextStatus, record.CustomerID, message.CreatedAt); err != nil {
+			return domain.TicketMessage{}, false, err
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,actor_id,action,resource_type,resource_id,reason,request_id,correlation_id) VALUES($1,$2,'TICKET_CUSTOMER_RESUMED','SUPPORT_TICKET',$3,'CUSTOMER_REPLIED',$4,$5)`, idgen.New(), record.CustomerID, message.TicketID.String(), requestcontext.RequestID(ctx), requestcontext.CorrelationID(ctx)); err != nil {
+			return domain.TicketMessage{}, false, err
+		}
+		change, _ := json.Marshal(map[string]any{"ticket_id": message.TicketID, "from_status": status, "to_status": nextStatus, "actor_id": record.CustomerID, "reason": "CUSTOMER_REPLIED", "version": currentVersion + 1, "changed_at": message.CreatedAt})
+		if err = insertOutbox(ctx, tx, message.TicketID, "SUPPORT_TICKET", "vn.omama.care.ticket.status-changed.v1", r.topic, message.TicketID.String(), change); err != nil {
+			return domain.TicketMessage{}, false, err
+		}
+	}
+	if _, err = tx.Exec(ctx, `UPDATE support_tickets SET status=$2::varchar,version=version+1,updated_at=$3::timestamptz,resolved_at=CASE WHEN $2::varchar='IN_PROGRESS' THEN NULL ELSE resolved_at END WHERE id=$1`, message.TicketID, nextStatus, message.CreatedAt); err != nil {
+		return domain.TicketMessage{}, false, err
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO ticket_messages (id, ticket_id, sender_id, sender_type, direction, content, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7)

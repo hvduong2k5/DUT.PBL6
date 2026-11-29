@@ -1,8 +1,11 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,8 +15,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/care-service/internal/domain"
+	"github.com/omamx/care-service/internal/media"
 	"github.com/omamx/care-service/internal/requestcontext"
 	careReturns "github.com/omamx/care-service/internal/returns"
+	"github.com/omamx/care-service/internal/tickets"
+	"github.com/omamx/care-service/internal/transport/httpapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -113,6 +119,8 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, alertColumnCount)
 
+	var idempotencyBeforeTicket int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM idempotency_records").Scan(&idempotencyBeforeTicket))
 	repository := NewTicketRepository(pool, "care.events.v1")
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	customerID := uuid.New()
@@ -171,7 +179,8 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	assertRowCount(t, ctx, pool, "ticket_status_history", 1)
 	assertRowCount(t, ctx, pool, "ticket_sla_milestones", 2)
 	assertRowCount(t, ctx, pool, "outbox_events", 1)
-	assertRowCount(t, ctx, pool, "idempotency_records", 1)
+	// Ticket replay adds no record beyond its first create; Return has its own records.
+	assertRowCount(t, ctx, pool, "idempotency_records", idempotencyBeforeTicket+1)
 	var correlationID string
 	err = pool.QueryRow(ctx, `SELECT correlation_id FROM outbox_events LIMIT 1`).Scan(&correlationID)
 	require.NoError(t, err)
@@ -204,6 +213,136 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, correlatedOutboxCount)
 
+	// Exercise real HTTP handlers against the migrated repository, not a permissive fake.
+	handler := httpapi.NewRouter(httpapi.RouterConfig{
+		InternalToken: "isolated-http-test", Pool: pool,
+		StaffTicketHandler: httpapi.NewStaffTicketHandler(tickets.NewStaffService(repository)).WithMedia(media.NewService(NewMediaRepository(pool), ticketAccessStorage{}, nil, media.Config{AccessTTL: time.Minute})),
+		TicketHandler:      httpapi.NewTicketHandler(tickets.NewService(repository, nil)),
+		MediaHandler:       httpapi.NewMediaHandler(nil), ReturnHandler: httpapi.NewReturnHandler(nil),
+	})
+	call := func(method, suffix, permissions, key string, body map[string]any) (int, map[string]any) {
+		encoded, encodeErr := json.Marshal(body)
+		require.NoError(t, encodeErr)
+		request := httptest.NewRequest(method, "/api/v1/admin/support/tickets/"+ticketID.String()+suffix, bytes.NewReader(encoded))
+		request.Header.Set("X-Internal-Token", "isolated-http-test")
+		request.Header.Set("X-User-ID", staffID.String())
+		request.Header.Set("X-Permissions", permissions)
+		request.Header.Set("Idempotency-Key", key)
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		var value map[string]any
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &value), response.Body.String())
+		return response.Code, value
+	}
+	permissions := "TICKET_QUEUE_VIEW,TICKET_CONVERSATION_VIEW,TICKET_INTERNAL_NOTE_VIEW,TICKET_CONTEXT_VIEW,TICKET_NOTE_WRITE,TICKET_REPLY,TICKET_TRANSITION"
+	status, _ := call("POST", "/internal-notes", permissions, "http-internal-note-1", map[string]any{"content": "Private operator note"})
+	require.Equal(t, 201, status)
+	status, _ = call("POST", "/internal-notes", permissions, "http-internal-note-1", map[string]any{"content": "Private operator note"})
+	require.Equal(t, 200, status)
+	// The customer sees the public reply, never staff notes, assignment internals or another owner's Ticket.
+	for _, owner := range []uuid.UUID{customerID, uuid.New()} {
+		request := httptest.NewRequest("GET", "/api/v1/tickets/"+ticketID.String(), nil)
+		request.Header.Set("X-Internal-Token", "isolated-http-test")
+		request.Header.Set("X-User-ID", owner.String())
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if owner != customerID {
+			require.Equal(t, 404, response.Code)
+			continue
+		}
+		require.Equal(t, 200, response.Code)
+		var payload map[string]any
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &payload))
+		customerData := payload["data"].(map[string]any)
+		require.NotContains(t, customerData, "internal_notes")
+		require.NotContains(t, customerData, "assignments")
+		require.NotContains(t, response.Body.String(), "Private operator note")
+	}
+	status, detail := call("GET", "", "TICKET_QUEUE_VIEW", "", nil)
+	require.Equal(t, 200, status)
+	data := detail["data"].(map[string]any)
+	require.Empty(t, data["messages"])
+	require.Empty(t, data["internal_notes"])
+	require.NotContains(t, data, "order_id")
+	status, detail = call("GET", "", permissions, "", nil)
+	require.Equal(t, 200, status)
+	data = detail["data"].(map[string]any)
+	require.Len(t, data["internal_notes"], 1)
+	require.Len(t, data["messages"], 1)
+	fileID := uuid.New()
+	_, err = pool.Exec(ctx, `INSERT INTO media_files(id,owner_id,purpose,bucket,object_key,original_filename,declared_mime_type,declared_size_bytes,status,scan_status,expires_at) VALUES($1,$2,'TICKET_ATTACHMENT','care-private',$3,'proof.png','image/png',10,'ATTACHED','CLEAN',now()+interval '1 day')`, fileID, customerID, "proof/"+fileID.String())
+	require.NoError(t, err)
+	_, err = pool.Exec(ctx, `INSERT INTO media_references(id,media_id,aggregate_type,aggregate_id,created_by) VALUES($1,$2,'TICKET_MESSAGE',$3,$4)`, uuid.New(), fileID, messageID, customerID)
+	require.NoError(t, err)
+	status, access := call("GET", "/attachments/"+fileID.String()+"/access", permissions, "", nil)
+	require.Equal(t, 200, status)
+	require.Contains(t, access["data"].(map[string]any)["access_url"], fileID.String())
+	status, _ = call("GET", "/attachments/"+uuid.NewString()+"/access", permissions, "", nil)
+	require.Equal(t, 404, status)
+	status, _ = call("GET", "/attachments/"+fileID.String()+"/access", "TICKET_QUEUE_VIEW", "", nil)
+	require.Equal(t, 403, status)
+	status, _ = call("POST", "/transitions", permissions, "http-transition-1", map[string]any{"expected_version": data["version"], "to_status": "IN_PROGRESS", "reason": "Start customer support"})
+	require.Equal(t, 200, status)
+	status, _ = call("POST", "/transitions", permissions, "http-stale-transition", map[string]any{"expected_version": data["version"], "to_status": "RESOLVED", "reason": "Stale form"})
+	require.Equal(t, 409, status)
+	status, _ = call("POST", "/messages", "TICKET_QUEUE_VIEW", "http-reply-denied", map[string]any{"content": "Must not be sent"})
+	require.Equal(t, 403, status)
+	status, _ = call("POST", "/messages", permissions, "http-reply-1", map[string]any{"content": "We are investigating your request"})
+	require.Equal(t, 201, status)
+	status, _ = call("POST", "/messages", permissions, "http-reply-1", map[string]any{"content": "We are investigating your request"})
+	require.Equal(t, 200, status)
+	status, detail = call("GET", "", permissions, "", nil)
+	require.Equal(t, 200, status)
+	data = detail["data"].(map[string]any)
+	status, _ = call("POST", "/transitions", permissions, "http-wait-customer", map[string]any{"expected_version": data["version"], "to_status": "WAITING_CUSTOMER", "reason": "Need customer information"})
+	require.Equal(t, 200, status)
+	customerReply := func(key string) int {
+		request := httptest.NewRequest("POST", "/api/v1/tickets/"+ticketID.String()+"/messages", strings.NewReader(`{"content":"Additional customer information"}`))
+		request.Header.Set("X-Internal-Token", "isolated-http-test")
+		request.Header.Set("X-User-ID", customerID.String())
+		request.Header.Set("Idempotency-Key", key)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		return response.Code
+	}
+	invalidAttachment := httptest.NewRequest("POST", "/api/v1/tickets/"+ticketID.String()+"/messages", strings.NewReader(`{"content":"Invalid attachment must roll back SLA","file_ids":["`+uuid.NewString()+`"]}`))
+	invalidAttachment.Header.Set("X-Internal-Token", "isolated-http-test")
+	invalidAttachment.Header.Set("X-User-ID", customerID.String())
+	invalidAttachment.Header.Set("Idempotency-Key", "invalid-attachment-rollback")
+	invalidResponse := httptest.NewRecorder()
+	handler.ServeHTTP(invalidResponse, invalidAttachment)
+	require.Equal(t, 409, invalidResponse.Code)
+	var unchangedStatus string
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status FROM support_tickets WHERE id=$1`, ticketID).Scan(&unchangedStatus))
+	require.Equal(t, "WAITING_CUSTOMER", unchangedStatus)
+	require.Equal(t, 201, customerReply("customer-reply-1"))
+	require.Equal(t, 200, customerReply("customer-reply-1"))
+	var currentStatus string
+	var currentVersion int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status,version FROM support_tickets WHERE id=$1`, ticketID).Scan(&currentStatus, &currentVersion))
+	require.Equal(t, "IN_PROGRESS", currentStatus)
+	var paused *time.Time
+	var firstResponseCompleted *time.Time
+	require.NoError(t, pool.QueryRow(ctx, `SELECT paused_at FROM ticket_sla_milestones WHERE ticket_id=$1 AND milestone_type='RESOLUTION'`, ticketID).Scan(&paused))
+	require.Nil(t, paused)
+	require.NoError(t, pool.QueryRow(ctx, `SELECT completed_at FROM ticket_sla_milestones WHERE ticket_id=$1 AND milestone_type='FIRST_RESPONSE'`, ticketID).Scan(&firstResponseCompleted))
+	require.NotNil(t, firstResponseCompleted)
+	status, _ = call("POST", "/transitions", permissions, "http-resolve", map[string]any{"expected_version": currentVersion, "to_status": "RESOLVED", "reason": "Resolved customer request"})
+	require.Equal(t, 200, status)
+	require.Equal(t, 201, customerReply("customer-reopen-1"))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT status,version FROM support_tickets WHERE id=$1`, ticketID).Scan(&currentStatus, &currentVersion))
+	require.Equal(t, "IN_PROGRESS", currentStatus)
+	status, _ = call("POST", "/transitions", permissions, "http-resolve-again", map[string]any{"expected_version": currentVersion, "to_status": "RESOLVED", "reason": "Resolved again"})
+	require.Equal(t, 200, status)
+	_, err = pool.Exec(ctx, `UPDATE support_tickets SET resolved_at=now()-interval '8 days' WHERE id=$1`, ticketID)
+	require.NoError(t, err)
+	require.Equal(t, 409, customerReply("customer-reopen-expired"))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT version FROM support_tickets WHERE id=$1`, ticketID).Scan(&currentVersion))
+	status, _ = call("POST", "/transitions", permissions, "http-close", map[string]any{"expected_version": currentVersion, "to_status": "CLOSED", "reason": "Final closure"})
+	require.Equal(t, 200, status)
+	require.Equal(t, 409, customerReply("customer-reply-closed"))
+
 	var returnTable *string
 	err = pool.QueryRow(ctx, `SELECT to_regclass('return_cases')::text`).Scan(&returnTable)
 	require.NoError(t, err)
@@ -233,9 +372,28 @@ func runMigration(t *testing.T, ctx context.Context, pool *pgxpool.Pool, filenam
 	require.NoError(t, err, "execute migration %s", filename)
 }
 
+// Only URL signing is faked here; ticket/file association and ownership use the real DB.
+type ticketAccessStorage struct{}
+
+func (ticketAccessStorage) EnsureBucket(context.Context) error { return nil }
+func (ticketAccessStorage) Health(context.Context) error       { return nil }
+func (ticketAccessStorage) PresignUpload(context.Context, string, string, string, time.Duration) (string, domain.UploadHeaders, error) {
+	return "", nil, fmt.Errorf("not used")
+}
+func (ticketAccessStorage) Stat(context.Context, string) (domain.StoredObject, error) {
+	return domain.StoredObject{}, fmt.Errorf("not used")
+}
+func (ticketAccessStorage) PresignDownload(_ context.Context, key string, _ time.Duration) (string, error) {
+	return "https://objects.test/" + key, nil
+}
+func (ticketAccessStorage) Remove(context.Context, string) error { return fmt.Errorf("not used") }
+
 func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table string, expected int) {
 	t.Helper()
 	allowed := map[string]bool{
+		"return_cases":          true,
+		"return_decisions":      true,
+		"return_decision_lines": true,
 		"support_tickets":       true,
 		"ticket_messages":       true,
 		"ticket_status_history": true,

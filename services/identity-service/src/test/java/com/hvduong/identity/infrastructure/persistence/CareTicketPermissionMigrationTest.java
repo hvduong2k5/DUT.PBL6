@@ -1,0 +1,51 @@
+package com.hvduong.identity.infrastructure.persistence;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+class CareTicketPermissionMigrationTest {
+    private static String sql(String name) throws Exception {
+        return new ClassPathResource("db/migration/" + name).getContentAsString(StandardCharsets.UTF_8);
+    }
+    private static void execute(Connection connection, String name) throws Exception {
+        try (var statement = connection.createStatement()) { statement.execute(sql(name)); }
+    }
+    @Test void seedIsAdditiveAndDoesNotCreateAssignments() throws Exception {
+        String seed = sql("V29__seed_care_ticket_permissions.sql");
+        assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL");
+        assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
+    }
+    @Test void realPostgresSeedIsRepeatableAndOnlyGrantsActiveAdmins() throws Exception {
+        String url = System.getenv("IDENTITY_TEST_JDBC_URL");
+        assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for migration integration tests");
+        try (var connection = DriverManager.getConnection(url)) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement = connection.createStatement()) {
+                    String schema = "care_seed_" + UUID.randomUUID().toString().replace("-", "");
+                    statement.execute("CREATE SCHEMA " + schema); statement.execute("SET LOCAL search_path TO " + schema);
+                }
+                for (String migration : new String[]{"V1__create_principals_and_provisioning.sql", "V2__create_iam_role_permission_model.sql", "V9__partial_unique_role_code_on_iam_roles.sql", "V13__separate_disabled_and_archived_roles.sql"}) execute(connection, migration);
+                UUID active = UUID.randomUUID();
+                try (var statement = connection.createStatement()) {
+                    statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled,archived_at) VALUES ('" + active + "','ADMIN','Active',true,NULL),('" + UUID.randomUUID() + "','ADMIN','Archived',false,now()),('" + UUID.randomUUID() + "','FINANCE','Other',true,NULL)");
+                }
+                execute(connection, "V29__seed_care_ticket_permissions.sql"); execute(connection, "V29__seed_care_ticket_permissions.sql");
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code LIKE 'TICKET_%'")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(8); assertThat(rows.getInt(2)).isEqualTo(8);
+                }
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*) FROM iam_role_assignments")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isZero();
+                }
+            } finally { connection.rollback(); }
+        }
+    }
+}

@@ -44,6 +44,1212 @@ security:
 - bearerAuth: []
 - adminSession: []
 paths:
+  /api/v1/admin/support/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapivadminsupport","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://care.internal"}],"security":[{"bearerAuth":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/v1/admin/care-api/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapivadmincareapi","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://identity.internal"}],"security":[{"adminSession":[]},{"bearerAuth":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/admin/support/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapiadminsupport","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://omama.vn"}],"security":[{"adminSession":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/v1/internal/care/order-ownership:
+    post:
+      tags: [Customer support]
+      operationId: verifyCareOrderOwnership
+      summary: Verify a registered Identity principal owns an Order without returning PII
+      description: Private Order provider. Requires dedicated ORDER_CARE_CALLER_TOKEN (at least 32 characters), not a browser/staff JWT. Compares immutable principal_id and customer scope, not Profile customer_id. Unknown orders and foreign/guest orders all return owned=false. No lifecycle, address or payment data is exposed.
+      servers: [{url: 'https://order.internal'}]
+      security: [{careServiceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, principal_id]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                principal_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Ownership proof only; no difference between unknown and foreign order.
+          content:
+            application/json:
+              schema: {type: object, required: [owned], properties: {owned: {type: boolean}}, additionalProperties: false}
+        '400': {description: Invalid IDs or body}
+        '401': {description: Dedicated service token absent or invalid}
+        '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/admin/support/tickets:
+    get:
+      operationId: webGetCareTicketQueue
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: status
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: priority
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: category
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_queue
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_staff_id
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: unassigned
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Current cursor page, not global totals. Filters and statusCounts are page-local.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - statusCounts
+                - subjects
+                - channels
+                - calculatedAt
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - ticketId
+                      - ticketNumber
+                      - status
+                      - revision
+                      properties:
+                        ticketId: {type: string, format: uuid}
+                        ticketNumber: {type: string}
+                        status: {type: string, enum: [NEW, TRIAGED, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, WAITING_INTERNAL, RESOLVED, CLOSED]}
+                        revision: {type: integer, minimum: 1}
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                  statusCounts:
+                    type: array
+                    items:
+                      type: object
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                  calculatedAt:
+                    type: string
+                    format: date-time
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}:
+    get:
+      operationId: webGetCareTicketticketId
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Current Ticket detail with granular masking and authoritative revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ticketId
+                - revision
+                - messages
+                - conversationMasked
+                - contextMasked
+                - history
+                properties:
+                  ticketId:
+                    type: string
+                    format: uuid
+                  revision:
+                    type: integer
+                    minimum: 1
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                  conversationMasked:
+                    type: boolean
+                  contextMasked:
+                    type: boolean
+                  history:
+                    type: array
+                    items:
+                      type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/claim:
+    post:
+      operationId: webPostCareTicketticketIdclaim
+      tags:
+      - Customer support
+      summary: TICKET_CLAIM through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/internal-notes:
+    post:
+      operationId: webPostCareTicketticketIdinternalnotes
+      tags:
+      - Customer support
+      summary: TICKET_NOTE_WRITE through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_NOTE_WRITE#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/messages:
+    post:
+      operationId: webPostCareTicketticketIdmessages
+      tags:
+      - Customer support
+      summary: TICKET_REPLY through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_REPLY#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/transitions:
+    post:
+      operationId: webPostCareTicketticketIdtransitions
+      tags:
+      - Customer support
+      summary: TICKET_TRANSITION through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_TRANSITION#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - to_status
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                to_status:
+                  type: string
+                  enum:
+                  - TRIAGED
+                  - IN_PROGRESS
+                  - WAITING_CUSTOMER
+                  - WAITING_INTERNAL
+                  - RESOLVED
+                  - CLOSED
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/v1/admin/care-api/tickets:
+    get:
+      operationId: getCareTicketQueue
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: status
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: priority
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: category
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_queue
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_staff_id
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: unassigned
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}:
+    get:
+      operationId: getCareTicketticketId
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/claim:
+    post:
+      operationId: postCareTicketticketIdclaim
+      tags:
+      - Customer support
+      summary: TICKET_CLAIM through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_CLAIM#GLOBAL. Relay defaults off (404). No
+        role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data envelope,
+        not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
+        without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/internal-notes:
+    post:
+      operationId: postCareTicketticketIdinternalnotes
+      tags:
+      - Customer support
+      summary: TICKET_NOTE_WRITE through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_NOTE_WRITE#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_NOTE_WRITE#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/messages:
+    post:
+      operationId: postCareTicketticketIdmessages
+      tags:
+      - Customer support
+      summary: TICKET_REPLY through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_REPLY#GLOBAL. Relay defaults off (404). No
+        role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data envelope,
+        not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
+        without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_REPLY#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/transitions:
+    post:
+      operationId: postCareTicketticketIdtransitions
+      tags:
+      - Customer support
+      summary: TICKET_TRANSITION through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_TRANSITION#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_TRANSITION#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - to_status
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                to_status:
+                  type: string
+                  enum:
+                  - TRIAGED
+                  - IN_PROGRESS
+                  - WAITING_CUSTOMER
+                  - WAITING_INTERNAL
+                  - RESOLVED
+                  - CLOSED
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
   /api/v1/admin/media/{file_id}/download-url:
     get:
       summary: Get presigned download URL for order evidence media
@@ -12216,6 +13422,10 @@ paths:
           minLength: 1
 components:
   securitySchemes:
+    careServiceToken:
+      type: http
+      scheme: bearer
+      description: Dedicated server-side Care caller secret; never exposed to browsers.
     bearerAuth:
       type: http
       scheme: bearer
@@ -13567,6 +14777,15 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    CareTicketError:
+      description: Care relay or Web adapter error. Stable code, safe message and requestId. 401 means missing/invalid authentication; 403 means known identity with insufficient permission, assignment or origin; 409 means stale version or idempotency conflict; 429 includes Retry-After when provided. Other provider failures never trigger an automatic mutation retry.
+      headers:
+        Retry-After:
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: Malformed request or invalid query parameters.
       content:

@@ -7,6 +7,30 @@
 
 ## 1. How to use this document
 
+### Registered Ticket MVP implementation checkpoint — 2026-11-30
+
+Implemented: registered customer live queue/create/detail/reply pages, direct
+upload/complete/file references, ticket-bound staff attachment access, employee
+queue/claim/note/reply/transition forms, Identity customer and employee relays,
+V29 permission seed and exact GLOBAL staff grants. Dedicated Order ownership proof
+uses immutable Identity principal ID, not Profile customer ID. Customer reply
+activity, pause/resume/reopen SLA, revision, audit/history and outbox are atomic.
+
+Verified locally: Care Go suite with PostgreSQL and vet, full Identity suite with
+Java 21/PostgreSQL (live Keycloak provisioning remains skipped), Order transport
+suite with PostgreSQL, full Web unit suite/typecheck/targeted lint and four shared
+OpenAPI contracts. Server rendering of three customer pages returns HTTP 200.
+
+Not acceptance-complete: browser automation was stopped because the browser URL
+could not be established safely. Authenticated browser/E2E, real object-storage
+CORS/upload/download and deployment/Keycloak acceptance remain unverified. A real
+malware scanner is still required before production; do not weaken the existing
+no-op-scanner production guard. Reassignment, external email/push, guest support,
+follow-up linking and Return/Refund/Review are not part of this Ticket slice.
+
+Earlier unchecked items below retain their broader phase scope; this checkpoint
+does not declare those external capabilities complete.
+
 Every implementation pull request should:
 
 - name one or more work-item IDs from this file;

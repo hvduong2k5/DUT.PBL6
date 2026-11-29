@@ -57,6 +57,1390 @@ x-guest-cart-policy:
   quota-code: GUEST_PENDING_ORDER_LIMIT
   admission: A locked persisted guest session serializes order admission including in-flight operations. Replays return the existing result at quota.
 paths:
+  /api/v1/care-api/tickets:
+    get:
+      operationId: identityCustomerCaregettickets
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /tickets
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+    post:
+      operationId: identityCustomerCareposttickets
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /tickets
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subject
+              - category
+              - message
+              additionalProperties: false
+              properties:
+                subject:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                category:
+                  type: string
+                  enum:
+                  - ORDER
+                  - PAYMENT
+                  - SHIPPING
+                  - PRODUCT_QUALITY
+                  - RETURN_REFUND
+                  - ACCOUNT
+                  - OTHER
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                order_id:
+                  type: string
+                  format: uuid
+                file_ids:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uuid
+      servers:
+      - url: https://identity.internal
+  /api/v1/care-api/tickets/{ticketId}:
+    get:
+      operationId: identityCustomerCaregetticketsticketId
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /tickets/{ticketId}
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+  /api/v1/care-api/tickets/{ticketId}/messages:
+    post:
+      operationId: identityCustomerCarepostticketsticketIdmessages
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /tickets/{ticketId}/messages
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              additionalProperties: false
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                file_ids:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uuid
+      servers:
+      - url: https://identity.internal
+  /api/v1/care-api/media/upload-sessions:
+    post:
+      operationId: identityCustomerCarepostmediauploadsessions
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /media/upload-sessions
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - purpose
+              - filename
+              - mime_type
+              - size_bytes
+              additionalProperties: false
+              properties:
+                purpose:
+                  type: string
+                  enum:
+                  - TICKET_ATTACHMENT
+                filename:
+                  type: string
+                  maxLength: 255
+                mime_type:
+                  type: string
+                  enum:
+                  - image/jpeg
+                  - image/png
+                  - image/webp
+                  - application/pdf
+                size_bytes:
+                  type: integer
+                  minimum: 1
+                  maximum: 10485760
+                checksum_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+      servers:
+      - url: https://identity.internal
+  /api/v1/care-api/media/upload-sessions/{fileId}/complete:
+    post:
+      operationId: identityCustomerCarepostmediauploadsessionsfileIdcomplete
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /media/upload-sessions/{fileId}/complete
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      servers:
+      - url: https://identity.internal
+  /api/v1/care-api/media/{fileId}/access:
+    get:
+      operationId: identityCustomerCaregetmediafileIdaccess
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /media/{fileId}/access
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+  /api/support/tickets:
+    get:
+      operationId: webCustomerCaregettickets
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /tickets
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+    post:
+      operationId: webCustomerCareposttickets
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /tickets
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - subject
+              - category
+              - message
+              additionalProperties: false
+              properties:
+                subject:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                category:
+                  type: string
+                  enum:
+                  - ORDER
+                  - PAYMENT
+                  - SHIPPING
+                  - PRODUCT_QUALITY
+                  - RETURN_REFUND
+                  - ACCOUNT
+                  - OTHER
+                message:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                order_id:
+                  type: string
+                  format: uuid
+                file_ids:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uuid
+      servers:
+      - url: https://omama.vn
+  /api/support/tickets/{ticketId}:
+    get:
+      operationId: webCustomerCaregetticketsticketId
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /tickets/{ticketId}
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+  /api/support/tickets/{ticketId}/messages:
+    post:
+      operationId: webCustomerCarepostticketsticketIdmessages
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /tickets/{ticketId}/messages
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              additionalProperties: false
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+                file_ids:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    format: uuid
+      servers:
+      - url: https://omama.vn
+  /api/support/media/upload-sessions:
+    post:
+      operationId: webCustomerCarepostmediauploadsessions
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /media/upload-sessions
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - purpose
+              - filename
+              - mime_type
+              - size_bytes
+              additionalProperties: false
+              properties:
+                purpose:
+                  type: string
+                  enum:
+                  - TICKET_ATTACHMENT
+                filename:
+                  type: string
+                  maxLength: 255
+                mime_type:
+                  type: string
+                  enum:
+                  - image/jpeg
+                  - image/png
+                  - image/webp
+                  - application/pdf
+                size_bytes:
+                  type: integer
+                  minimum: 1
+                  maximum: 10485760
+                checksum_sha256:
+                  type: string
+                  pattern: ^[0-9a-f]{64}$
+      servers:
+      - url: https://omama.vn
+  /api/support/media/upload-sessions/{fileId}/complete:
+    post:
+      operationId: webCustomerCarepostmediauploadsessionsfileIdcomplete
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket post /media/upload-sessions/{fileId}/complete
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+      servers:
+      - url: https://omama.vn
+  /api/support/media/{fileId}/access:
+    get:
+      operationId: webCustomerCaregetmediafileIdaccess
+      tags:
+      - Customer support
+      summary: Registered-customer Ticket get /media/{fileId}/access
+      description: Active CUSTOMER only; server resolves immutable Identity user_id. Care enforces ownership;
+        unknown and foreign ticket/file return 404. No Guest support or staff session fallback. Ticket priority
+        defaults NORMAL; arbitrary attachment metadata/URLs are rejected. Upload bytes directly to the returned
+        object-store URL, then complete verification and reference immutable file_ids. Only clean same-owner
+        TICKET_ATTACHMENT files may attach. Production scanner remains deployment-gated. JSON body is limited
+        to 64 KiB; mutations require same-origin in Web and Identity. Local mock mode is forbidden in production.
+      security:
+      - customerSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      parameters:
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care data envelope. Queue includes meta.next_cursor and data array; detail
+            includes messages but never private notes or staff data. Access returns short-lived access_url
+            and expiry. Completion requires READY/CLEAN before attaching.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
   /api/cart/merge:
     post:
       servers:
@@ -8594,6 +9978,15 @@ components:
           type: integer
       additionalProperties: false
   responses:
+    CareTicketError:
+      description: Registered customer Ticket error. 401 requires login; 403 means inactive/non-customer/origin denied; 404 hides unknown/foreign resources; 409 means closed ticket or retry conflict; 429 may include Retry-After; dependency failure is 502/503, never false ownership.
+      headers:
+        Retry-After:
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     BadRequest:
       description: Malformed request or invalid query parameters.
       content:

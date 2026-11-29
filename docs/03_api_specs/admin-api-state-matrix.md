@@ -338,3 +338,11 @@ was consolidated here; runtime URLs and response bodies are unchanged.
 |---|---|---|---|---|
 | GET `/api/v1/admin/media/{file_id}/download-url` | 200 `{ download_url, expires_at }` (15m presigned GET URL); empty N/A | Pending presigned URL fetch | 401 missing/invalid token; 403 insufficient payment/evidence staff permission | 503 `MEDIA_SERVICE_UNAVAILABLE` when Media gRPC is unreachable |
 | `/api/v1/admin/payments/reconciliation-cases*`, `/api/v1/admin/payments/refunds*`, `/api/v1/admin/payments/evidence*` | 200/201/202 per operation; empty lists return `200` with empty `items` | Pending request / mutation in progress | 401 missing/invalid staff bearer; 403 missing `payment.*` permission or scope | 400/409 validation or idempotency/version conflict; 429 rate limited; 503 upstream unavailable |
+## Care Ticket live adapter
+
+- Identity relay: `/api/v1/admin/care-api/tickets` and ticket detail/actions; disabled by default. Native Care wire DTOs are mapped by `/api/admin/support/tickets` on Web. The existing management/mock DTO routes are not the live provider boundary.
+- Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
+- Reads: messages, private notes and order reference require CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW separately, enforced in Care as well as Web. No unverified order/payment/shipping state is invented.
+- Loading: disable mutation controls; retain stable idempotency key for retry. Success: reload detail/version and queue. Empty: show an empty page. Pagination uses opaque `meta.next_cursor`; page counts/filters are page-local, not global totals.
+- Errors: 401 reauthenticate; 403 explain missing permission/assignment; 409 refresh stale detail before retry; 429 retain request and honor Retry-After; 502/503 retain user draft/key. No automatic financial or assignment mutation.
+- Attachment access requires CONVERSATION_VIEW#GLOBAL and a verified file association to the requested Ticket, enforced and audited in Care before presigning. Customer order links are verified through Order's dedicated principal ownership proof. External replies, reassignment, Return/Refund and Review remain separate tasks.

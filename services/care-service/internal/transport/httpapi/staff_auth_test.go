@@ -35,7 +35,7 @@ func TestJWTStaffAuthenticatorValidatesIdentityTokenAndMapsCareGrants(t *testing
 		"iss": server.URL + "/realms/omama", "sub": uuid.NewString(), "aud": []string{"order-api", "omama-api"},
 		"exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Add(-time.Second).Unix(), "typ": "Bearer",
 		"user_id": actorID.String(), "principal_type": "EMPLOYEE",
-		"permission_grants": []string{"TICKET_QUEUE_VIEW#GLOBAL", "TICKET_REPLY#GLOBAL", "RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL", "ORDER_VIEW#GLOBAL"},
+		"permission_grants": []string{"TICKET_QUEUE_VIEW#GLOBAL", "TICKET_REPLY#GLOBAL", "TICKET_CONVERSATION_VIEW#GLOBAL", "TICKET_INTERNAL_NOTE_VIEW#GLOBAL", "TICKET_CONTEXT_VIEW#GLOBAL", "RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL", "ORDER_VIEW#GLOBAL"},
 	})
 
 	actor, err := authenticator.Authenticate(context.Background(), "Bearer "+token)
@@ -44,6 +44,9 @@ func TestJWTStaffAuthenticatorValidatesIdentityTokenAndMapsCareGrants(t *testing
 	require.Equal(t, "EMPLOYEE", actor.PrincipalType)
 	require.Contains(t, actor.Permissions, "TICKET_QUEUE_VIEW")
 	require.Contains(t, actor.Permissions, "TICKET_REPLY")
+	require.Contains(t, actor.Permissions, "TICKET_CONVERSATION_VIEW")
+	require.Contains(t, actor.Permissions, "TICKET_INTERNAL_NOTE_VIEW")
+	require.Contains(t, actor.Permissions, "TICKET_CONTEXT_VIEW")
 	require.Contains(t, actor.Permissions, "RETURN_CASE_VIEW")
 	require.Contains(t, actor.Permissions, "RETURN_CASE_DECIDE")
 	require.NotContains(t, actor.Permissions, "ORDER_VIEW")

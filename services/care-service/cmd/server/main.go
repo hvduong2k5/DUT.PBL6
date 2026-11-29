@@ -88,12 +88,22 @@ func main() {
 	}
 
 	mediaRepository := postgresrepo.NewMediaRepository(pool)
-	ticketRepository := postgresrepo.NewTicketRepository(pool, cfg.KafkaCareTopic)
+	ticketRepository := postgresrepo.NewTicketRepository(pool, cfg.KafkaCareTopic, cfg.TicketReopenWindow)
 	mediaService := media.NewService(mediaRepository, objectStorage, scanner.Noop{}, media.Config{
 		Bucket: cfg.S3Bucket, UploadTTL: cfg.MediaUploadURLTTL,
 		AccessTTL: cfg.MediaAccessURLTTL, OrphanTTL: cfg.MediaOrphanTTL,
 	})
-	ticketService := tickets.NewService(ticketRepository, nil)
+	var ownership tickets.OrderOwnershipVerifier
+	if os.Getenv("CARE_ORDER_OWNERSHIP_URL") == "" && os.Getenv("CARE_ORDER_OWNERSHIP_TOKEN") != "" {
+		log.Fatal().Msg("Order ownership origin and token must be configured together")
+	}
+	if origin := os.Getenv("CARE_ORDER_OWNERSHIP_URL"); origin != "" {
+		ownership, err = tickets.NewHTTPOrderOwnership(origin, os.Getenv("CARE_ORDER_OWNERSHIP_TOKEN"))
+		if err != nil {
+			log.Fatal().Err(err).Msg("invalid Order ownership configuration")
+		}
+	}
+	ticketService := tickets.NewService(ticketRepository, ownership)
 	staffTicketService := tickets.NewStaffService(ticketRepository, cfg.TicketReopenWindow)
 	var orderContextProvider careReturns.OrderContextProvider
 	if cfg.OrderServiceBaseURL != "" {
@@ -142,7 +152,7 @@ func main() {
 		Pool: pool, Storage: objectStorage,
 		MediaHandler:       httpapi.NewMediaHandler(mediaService),
 		TicketHandler:      httpapi.NewTicketHandler(ticketService),
-		StaffTicketHandler: httpapi.NewStaffTicketHandler(staffTicketService),
+		StaffTicketHandler: httpapi.NewStaffTicketHandler(staffTicketService).WithMedia(mediaService),
 		ReturnHandler:      httpapi.NewReturnHandler(returnService),
 	})
 	server := &http.Server{

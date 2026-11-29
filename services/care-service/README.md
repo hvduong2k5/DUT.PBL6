@@ -37,7 +37,7 @@ Architecture and delivery references:
 Not yet implemented:
 
 - assignment/reassignment to other staff or queues and external email/push delivery;
-- Order ownership query for linking an order to a ticket;
+- Deployment acceptance of the dedicated Order ownership provider for linked tickets;
 - Refund orchestration/execution and authoritative refund-result projection; Order/Payment
   ownership is not ratified and Care never moves money;
 - Order must implement/accept `GET /api/v1/internal/orders/{order_id}/care-return-context`
@@ -53,7 +53,7 @@ Not yet implemented:
 - production malware-scanner adapter;
 - Kafka consumers and inbox processing for external events.
 
-These gaps remain explicit in the delivery plan and are not represented by permissive stubs. In particular, a ticket request containing `order_id` fails closed until Order ownership verification is connected.
+These gaps remain explicit and are not represented by permissive stubs. A Ticket's optional `order_id` is verified by Order's dedicated ownership API; missing configuration or dependency failure still fails closed.
 
 ## Run locally
 
@@ -85,6 +85,71 @@ Invoke-RestMethod http://localhost:8006/health/ready
 
 ## Trusted gateway headers
 
+### Live employee Ticket workbench
+
+Web `/admin/support/tickets` maps native Care queue/detail DTOs and offers self-claim,
+internal notes, in-app replies and state transitions. Pagination uses an opaque
+cursor; filters and counters describe the current page only. Writes retain an
+idempotency key across retry and refresh stale revisions on 409.
+
+Identity's `/api/v1/admin/care-api/tickets/**` relay enforces an explicit route/query
+allowlist, active employee DB recheck, exact GLOBAL grants, bounded JSON, no
+redirects and no browser identity-header forwarding. `identity-bff` keeps the
+existing Web login and relays the session's server-side bearer; OIDC also works.
+
+Before enabling:
+
+1. Coordinate Identity migration order: V29 adds Ticket grants; V23/V24, V27 and
+   V28 are allocated to Shipping, Promotion and Procurement peer branches. Do not
+   deploy V29 ahead of pending lower migrations without a coordinated release
+   plan; introducing those lower versions later can fail Flyway validation.
+2. Apply the seed, run PermissionSync for affected ADMIN principals and refresh
+   sessions. No accounts, roles or assignments are created by the seed.
+3. Configure Care `CARE_OIDC_ISSUER`, `CARE_OIDC_JWKS_URL` and matching
+   `CARE_OIDC_AUDIENCE` (default `omama-api`).
+4. Configure Identity `IDENTITY_CARE_API_ENABLED=true` and
+   `IDENTITY_CARE_API_URL=https://<private-care-origin>` without `/api` suffix.
+   Private HTTP requires `IDENTITY_CARE_API_ALLOW_INSECURE_HTTP=true` and network
+   restriction. The relay remains disabled by default.
+5. Configure Web's existing `IDENTITY_UPSTREAM_URL`, `WEB_PUBLIC_URL` and auth
+   settings. `ADMIN_SUPPORT_API_MODE=live` is the default; explicit `mock` is
+   read-only local UI development and is rejected in production.
+
+Reads require `TICKET_QUEUE_VIEW#GLOBAL`; each action requires its corresponding
+CLAIM, NOTE_WRITE, REPLY or TRANSITION Ticket grant with GLOBAL scope. Care also
+redacts messages, private notes and the order reference from detail reads without
+CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW Ticket grants respectively.
+
+Registered customers use `/support/tickets`, `/support/request` and
+`/support/tickets/{id}` for cursor-paged history, create, reply and direct upload.
+`CUSTOMER_SUPPORT_API_MODE=live` is the default; mock remains local-only. The
+browser uploads bytes directly to object storage, completes verification, then
+submits immutable file IDs. Staff attachment access is restricted to a public
+message in the requested Ticket and requires CONVERSATION_VIEW; it is audited
+through Care's staff context read before issuing a short-lived URL.
+
+Set `IDENTITY_CARE_INTERNAL_TOKEN` to the same 32+ character secret as
+`CARE_INTERNAL_TOKEN`, over a restricted private network. Identity derives the
+customer's principal ID from its active DB principal; browser identity/permission
+headers are never forwarded. The shared relay enable flag remains off by default.
+
+For linked orders set `CARE_ORDER_OWNERSHIP_URL` to Order's origin and
+`CARE_ORDER_OWNERSHIP_TOKEN` to the dedicated 32+ character
+`ORDER_CARE_CALLER_TOKEN`. Order compares its immutable `principal_id` and customer
+scope, not Profile `customer_id`. Unknown/foreign/guest references all yield false;
+outages are 503. This proof does not grant return eligibility or money authority.
+
+Owner replies update Ticket activity/version atomically; WAITING_CUSTOMER resumes
+IN_PROGRESS and SLA. RESOLVED reopens only within TICKET_REOPEN_WINDOW; CLOSED or
+expired resolution rejects with 409. Replay does not duplicate side effects.
+First-response completion and breach history remain intact.
+
+Reassignment, external notifications, Return/Refund and Review remain separate.
+The no-op scanner is development-only: production still fails closed until a real
+scanner is integrated. Configure private bucket CORS for the exact Web origin and
+the signed PUT headers before browser uploads. Browser/Keycloak/deployment
+acceptance is not implied by unit or HTTP/PostgreSQL integration checks.
+
 The service is not designed for direct public exposure. Customer and media API calls use the trusted API Gateway path. The staff ticket routes also retain this path for trusted internal callers, and can optionally validate Identity-issued employee JWTs directly when `CARE_OIDC_ISSUER` is configured. For direct JWT requests Care verifies RS256 signatures from the configured/discovered JWKS, exact issuer, `omama-api` audience by default, expiry, `principal_type=EMPLOYEE`, and `user_id`; a presented but invalid Bearer token is never downgraded to gateway-header authentication. Keep network access restricted to trusted callers even when JWT validation is enabled.
 
 For the gateway path, API Gateway authenticates the public bearer token, then forwards:
@@ -109,7 +174,7 @@ Direct staff JWT authorization accepts these global Identity grants:
 - `TICKET_REPLY#GLOBAL` for customer replies;
 - `TICKET_TRANSITION#GLOBAL` for ticket status transitions.
 
-Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. These grant codes and the `omama-api` audience are proposed defaults pending Identity/team confirmation. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
+Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. Ticket grants are seeded by Identity V29; the `omama-api` audience must match the deployed realm. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
 
 Authenticated API calls are limited per actor and per Care Service replica by
 `RATE_LIMIT_PER_SECOND` (default `20`) with `RATE_LIMIT_BURST` (default `40`). This
@@ -167,7 +232,7 @@ go test -count=1 -run '^TestIntegration' ./migrations ./internal/repository/post
 Remove-Item Env:CARE_TEST_DATABASE_URL
 ```
 
-The integration suite applies both migrations, verifies the transactional ticket,
+The integration suite applies all four migrations, verifies the transactional ticket,
 idempotency, SLA, and outbox writes, then applies the rollback migrations. Normal
 `go test ./...` runs skip these database tests unless `CARE_TEST_DATABASE_URL` is set.
 

@@ -39,3 +39,10 @@ func TestParseStaffTicketFilterRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestStaffTicketSummaryRedactsOrderReferenceWithoutContextGrant(t *testing.T) {
+	ticket := domain.SupportTicket{ID: uuid.New(), OrderID: "private-order"}
+	require.NotContains(t, staffTicketForActor(ticket, Actor{}), "order_id")
+	allowed := Actor{Permissions: map[string]struct{}{"TICKET_CONTEXT_VIEW": {}}}
+	require.Equal(t, "private-order", staffTicketForActor(ticket, allowed)["order_id"])
+}

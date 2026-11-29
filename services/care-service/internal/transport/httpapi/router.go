@@ -67,6 +67,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}", cfg.ReturnHandler.GetAdmin)
 			staff.Post("/admin/returns/cases/{caseID}/actions", cfg.ReturnHandler.Action)
 			staff.With(RequirePermission("TICKET_QUEUE_VIEW")).Get("/admin/support/tickets", cfg.StaffTicketHandler.List)
+			staff.With(RequirePermission("TICKET_CONVERSATION_VIEW")).Get("/admin/support/tickets/{ticketID}/attachments/{fileID}/access", cfg.StaffTicketHandler.AttachmentAccess)
 			staff.With(RequirePermission("TICKET_QUEUE_VIEW")).Get("/admin/support/tickets/{ticketID}", cfg.StaffTicketHandler.Get)
 			staff.With(RequirePermission("TICKET_CLAIM")).Post("/admin/support/tickets/{ticketID}/claim", cfg.StaffTicketHandler.Claim)
 			staff.With(RequirePermission("TICKET_NOTE_WRITE")).Post("/admin/support/tickets/{ticketID}/internal-notes", cfg.StaffTicketHandler.AddInternalNote)
