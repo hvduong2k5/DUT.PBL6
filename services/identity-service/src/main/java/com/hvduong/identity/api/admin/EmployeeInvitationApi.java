@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 
-import com.hvduong.identity.dto.common.ApiResponse;
-import com.hvduong.identity.dto.request.InviteEmployeeRequest;
-import com.hvduong.identity.dto.response.InviteEmployeeResponse;
+import com.hvduong.identity.common.response.ApiResponse;
+import com.hvduong.identity.application.dto.request.InviteEmployeeRequest;
+import com.hvduong.identity.application.dto.response.InviteEmployeeResponse;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -23,7 +23,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RequestMapping("/api/v1/admin/employee-invitations")
 public interface EmployeeInvitationApi {
 
-    @Operation(summary = "Tạo thư mời nhân viên [Chuẩn RESTful 3.3.1]", description = "Sinh mã lời mời token kèm thời hạn có hiệu lực (mặc định 7 ngày) qua POST /api/v1/admin/employee-invitations.")
+    @Operation(summary = "Tạo thư mời nhân viên [Chuẩn RESTful 3.3.1]", description = "Tạo lời mời gắn với subject Keycloak đã được chỉ định, mặc định có hiệu lực 7 ngày. Lời mời cần có subject mới được chấp nhận.")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping
     ResponseEntity<ApiResponse<InviteEmployeeResponse>> inviteEmployee(

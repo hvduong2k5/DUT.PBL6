@@ -6,8 +6,8 @@ import {
   type OrderQuote,
   type PublicErrorBody
 } from "@/lib/api-contract";
-import { authorizeCustomerCapability, customerAccessFailure } from "@/lib/auth/customer-access-server";
-import { applyTrustedAuthorization, getTrustedAccessToken } from "@/lib/auth/server-credential";
+import { customerAccessFailure } from "@/lib/auth/customer-access-server";
+import { applyStorefrontAuthorization, authorizeStorefrontCapability, withGuestCookie, storefrontUpstream, guestCredential, GuestRateLimitError } from "@/lib/auth/storefront-credential";
 import { MVP_FEATURE_GATES } from "@/lib/mvp-feature-gates";
 import {
   parseMvpCheckoutRoute,
@@ -45,7 +45,7 @@ function publicErrorResponse(
 
 function upstreamHeaders(request: NextRequest, scenario?: string, hasBody = false, idempotencyKey?: string): Headers {
   const headers = new Headers({ Accept: "application/vnd.omama.customer-mvp+json, application/json" });
-  applyTrustedAuthorization(headers, request);
+  applyStorefrontAuthorization(headers, request);
   if (hasBody) headers.set("Content-Type", "application/json");
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   if (process.env.NODE_ENV !== "production" && scenario) headers.set("X-Mock-Scenario", scenario);
@@ -60,7 +60,7 @@ async function callUpstream(
   body?: unknown,
   idempotencyKey?: string
 ) {
-  const base = (process.env.CUSTOMER_CORE_UPSTREAM_URL ?? "http://127.0.0.1:4010/api/v1").replace(/\/$/u, "");
+  const base = storefrontUpstream(request);
   const response = await fetch(`${base}/${path}`, {
     method,
     headers: upstreamHeaders(request, scenario, body !== undefined, idempotencyKey),
@@ -144,7 +144,11 @@ function isCheckoutOperation(value: unknown): value is CheckoutOperation {
     && isIsoDateTime(value.updated_at);
 }
 
-export async function handleCheckoutRequest(request: NextRequest, path: string[]): Promise<Response> {
+export function handleCheckoutRequest(request: NextRequest, path: string[]): Promise<Response> {
+  return withGuestCookie(request, () => handleAuthorizedCheckoutRequest(request, path));
+}
+
+async function handleAuthorizedCheckoutRequest(request: NextRequest, path: string[]): Promise<Response> {
   const route = parseMvpCheckoutRoute(request.method, path, request.nextUrl.searchParams);
   if (route.error || !route.operation) {
     const notFound = route.error?.field === "path";
@@ -163,11 +167,10 @@ export async function handleCheckoutRequest(request: NextRequest, path: string[]
     return publicErrorResponse(400, "INVALID_REQUEST", "Mock scenario không khả dụng trong production.", "BFF-CHECKOUT-SCENARIO");
   }
 
-  const accessToken = getTrustedAccessToken(request);
   try {
-    await authorizeCustomerCapability(accessToken, "CHECKOUT_CREATE");
+    await authorizeStorefrontCapability(request, "CHECKOUT_CREATE", request.method !== "GET");
   } catch (cause) {
-    const failure = customerAccessFailure(cause);
+    const failure = cause instanceof GuestRateLimitError ? { status: 429, code: cause.code, message: "Vui lòng thử lại sau." } : customerAccessFailure(cause);
     return publicErrorResponse(failure.status, failure.code, failure.message, "BFF-CHECKOUT-ACCESS");
   }
 
@@ -195,9 +198,10 @@ export async function handleCheckoutRequest(request: NextRequest, path: string[]
       }
       const parsed = validateMvpQuoteRequest(body);
       if (!parsed.data) return publicErrorResponse(400, "INVALID_REQUEST", "Yêu cầu tạo quote chưa hợp lệ.", "BFF-CHECKOUT-QUOTE", { errors: parsed.errors });
-      if (parsed.data.payment_method === "COD" && !MVP_FEATURE_GATES.cod) {
+      if (parsed.data.payment_method === "COD" && !(guestCredential(request) ? process.env.GUEST_COD_CHECKOUT_ENABLED === "true" : MVP_FEATURE_GATES.cod)) {
         return publicErrorResponse(403, "FEATURE_NOT_ENABLED", "COD chưa được bật cho Web MVP hiện tại.", "BFF-CHECKOUT-COD-GATE");
       }
+      if (guestCredential(request) && parsed.data.payment_method === "VIETQR" && process.env.GUEST_VIETQR_CHECKOUT_ENABLED !== "true") return publicErrorResponse(403,"GUEST_CHECKOUT_DISABLED","Thanh toán VietQR cho khách chưa được bật.","BFF-CHECKOUT-GUEST-GATE");
       if (parsed.data.voucher_code && !MVP_FEATURE_GATES.voucher) {
         return publicErrorResponse(403, "FEATURE_NOT_ENABLED", "Voucher chưa được bật cho Web MVP hiện tại.", "BFF-CHECKOUT-VOUCHER-GATE");
       }
@@ -215,9 +219,10 @@ export async function handleCheckoutRequest(request: NextRequest, path: string[]
     }
     const parsed = validateMvpAcceptRequest(body);
     if (!parsed.data) return publicErrorResponse(400, "INVALID_REQUEST", "Yêu cầu accept Checkout chưa hợp lệ.", "BFF-CHECKOUT-ACCEPT", { errors: parsed.errors });
-    if (parsed.data.payment_method === "COD" && !MVP_FEATURE_GATES.cod) {
+    if (parsed.data.payment_method === "COD" && !(guestCredential(request) ? process.env.GUEST_COD_CHECKOUT_ENABLED === "true" : MVP_FEATURE_GATES.cod)) {
       return publicErrorResponse(403, "FEATURE_NOT_ENABLED", "COD chưa được bật cho Web MVP hiện tại.", "BFF-CHECKOUT-COD-GATE");
     }
+    if (guestCredential(request) && parsed.data.payment_method === "VIETQR" && process.env.GUEST_VIETQR_CHECKOUT_ENABLED !== "true") return publicErrorResponse(403,"GUEST_CHECKOUT_DISABLED","Thanh toán VietQR cho khách chưa được bật.","BFF-CHECKOUT-GUEST-GATE");
     const result = await callUpstream(request, "checkout", "POST", route.mockScenario, parsed.data, idempotencyKey);
     if (!result.response.ok) return relayUpstreamError(result.payload, result.response);
     if (result.response.status !== 201 && result.response.status !== 202) {

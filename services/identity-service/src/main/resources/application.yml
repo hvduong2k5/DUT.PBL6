@@ -2,6 +2,8 @@ server:
   port: 8016
 
 app:
+  auth:
+    jwt-clock-skew: 30s
   customer-api:
     gateway-url: ${CUSTOMER_API_GATEWAY_URL:}
   frontend-url: ${FRONTEND_BASE_URL:http://localhost:3000}
@@ -9,6 +11,12 @@ app:
     cookie-secure: ${COOKIE_SECURE:false}
     cookie-domain: ${COOKIE_DOMAIN:}
     cookie-same-site: ${COOKIE_SAME_SITE:Lax}
+  kafka:
+    topics:
+      identity-events: ${KAFKA_TOPIC_IDENTITY_EVENTS:identity.events.v1}
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:}
+    url: ${OPENAPI_URL:${FRONTEND_BASE_URL:http://localhost:3000}}
 
 spring:
   application:
@@ -21,8 +29,19 @@ spring:
     enabled: true
     baseline-on-migrate: true
 
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
 mybatis:
-  mapper-locations: classpath:mapper/**/*.xml
+  mapper-locations: classpath:mapper/sql/*.xml
   type-handlers-package: com.hvduong.identity.infrastructure.persistence.mybatis.typehandler
   configuration:
     map-underscore-to-camel-case: true
@@ -44,3 +63,9 @@ keycloak:
   public-client-id: ${KEYCLOAK_PUBLIC_CLIENT_ID:frontend-web}
   redirect-uri: ${AUTH_REDIRECT_URI:http://localhost:8016/api/v1/public/auth/callback}
   scope: ${KEYCLOAK_SCOPE:openid}
+
+identity:
+  media:
+    grpc-enabled: ${MEDIA_GRPC_ENABLED:false}
+    grpc-target: ${MEDIA_GRPC_TARGET:localhost:9007}
+    cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:9000/om-catalog/}

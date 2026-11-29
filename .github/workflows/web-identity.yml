@@ -1,5 +1,12 @@
 name: Web Identity Gateway integration
 on:
+  workflow_call:
+    inputs:
+      guest_checkout:
+        description: "Run the fixture with --guest-checkout (set by the Dev Gate)"
+        type: boolean
+        required: false
+        default: false
   pull_request:
     paths:
       - 'apps/web-user/**'
@@ -25,6 +32,7 @@ on:
       - 'services/order-service/tests/webidentityfixture/**'
       - 'scripts/mvp_native_checks.py'
       - 'scripts/test-web-identity.py'
+      - 'scripts/profile_order_authorization_checks.py'
       - 'scripts/mvp_customer_checks.py'
       - '.github/workflows/web-identity.yml'
   push:
@@ -40,6 +48,7 @@ on:
       - 'services/api-gateway/**'
       - 'scripts/mvp_native_checks.py'
       - 'scripts/test-web-identity.py'
+      - 'scripts/profile_order_authorization_checks.py'
       - 'scripts/mvp_customer_checks.py'
       - 'services/shipping-service/**'
       - 'services/fulfillment-service/**'
@@ -68,8 +77,6 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.2.0'
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -91,7 +98,7 @@ jobs:
       - name: Real Web, Identity, Order, Inventory, Fulfillment video and Shipping
         run: |
           python -m pip install -r packages/contracts/mvp/requirements.txt
-          python scripts/test-web-identity.py --gradle gradle --flutter flutter --fulfillment
+          python scripts/test-web-identity.py --gradle gradle --flutter flutter --fulfillment ${{ inputs.guest_checkout && '--guest-checkout' || '' }}
       - name: Shipping regression and notification verification
         run: |
           cd services/shipping-service
@@ -108,4 +115,5 @@ jobs:
             .system_generated/web-identity/fulfillment-container.log
             .system_generated/web-identity/identity-build.log
             .system_generated/web-identity/catalog-build.log
+            .system_generated/web-identity/catalog.log
             .system_generated/web-identity/mobile-live.log

@@ -10,6 +10,8 @@ const ACCESS_COOKIE = "oma_access_token";
 const REFRESH_COOKIE = "oma_refresh_token";
 type Flow = { state: string; nonce: string; verifier: string; returnUrl: string; at: number };
 type Session = { sub: string; nonce: string; idToken: string };
+const JWT_CLOCK_SKEW_SECONDS = 30;
+
 type Tokens = { access_token: string; refresh_token: string; id_token: string; expires_in: number; refresh_expires_in?: number };
 type Metadata = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; end_session_endpoint: string };
 let discoveryCache: { issuer: string; until: number; promise: Promise<Metadata> } | undefined;
@@ -89,8 +91,8 @@ async function verify(raw: string, audience: string, required: string[]): Promis
     keySets.set(doc.jwks_uri, keys);
   }
   try {
-    const payload = (await jwtVerify(raw, keys, { issuer: config.issuer, audience, algorithms: ["RS256"], requiredClaims: ["sub", "iat", "exp", ...required], clockTolerance: 5 })).payload;
-    if (typeof payload.iat !== "number" || payload.iat > Date.now() / 1000 + 5 || !payload.sub || typeof payload.exp !== "number" || payload.exp <= payload.iat) throw new Error("Invalid token lifetime");
+    const payload = (await jwtVerify(raw, keys, { issuer: config.issuer, audience, algorithms: ["RS256"], requiredClaims: ["sub", "iat", "exp", ...required], clockTolerance: JWT_CLOCK_SKEW_SECONDS })).payload;
+    if (typeof payload.iat !== "number" || payload.iat > Date.now() / 1000 + JWT_CLOCK_SKEW_SECONDS || !payload.sub || typeof payload.exp !== "number" || payload.exp <= payload.iat) throw new Error("Invalid token lifetime");
     return payload;
   } catch { throw new OidcError(401, "OIDC_TOKEN_INVALID"); }
 }
@@ -112,7 +114,7 @@ async function exchange(values: Record<string, string>): Promise<Tokens> {
 
 function cookieOptions() { return { httpOnly: true, sameSite: "lax" as const, secure: oidcConfig().secure, path: "/" }; }
 
-function applyTokens(response: NextResponse, tokens: Tokens, session: Session) {
+export function applyTokens(response: NextResponse, tokens: Tokens, session: Session) {
   response.cookies.set(ACCESS_COOKIE, tokens.access_token, { ...cookieOptions(), maxAge: Math.floor(tokens.expires_in) });
   response.cookies.set(REFRESH_COOKIE, tokens.refresh_token, { ...cookieOptions(), maxAge: Math.min(tokens.refresh_expires_in ?? 28800, 28800) });
   response.cookies.set(SESSION_COOKIE, seal(session, SESSION_COOKIE), { ...cookieOptions(), maxAge: 28800 });
@@ -126,16 +128,32 @@ export function clearOidc(response: NextResponse) {
 
 export function trustedOidcOrigin(request: NextRequest): boolean { return request.headers.get("origin") === oidcConfig().origin; }
 
-export async function oidcLogin(request: NextRequest) {
+async function beginOidcFlow(request: NextRequest, extra: Record<string, string>, fallbackReturnUrl: string) {
   const config = oidcConfig();
   const doc = await metadata();
-  const flow: Flow = { state: randomBytes(32).toString("hex"), nonce: randomBytes(32).toString("hex"), verifier: randomBytes(48).toString("base64url"), returnUrl: getSafeReturnUrl(request.nextUrl.searchParams.get("returnUrl") ?? undefined), at: Date.now() };
+  const flow: Flow = { state: randomBytes(32).toString("hex"), nonce: randomBytes(32).toString("hex"), verifier: randomBytes(48).toString("base64url"), returnUrl: getSafeReturnUrl(request.nextUrl.searchParams.get("returnUrl") ?? undefined, fallbackReturnUrl), at: Date.now() };
   const url = new URL(doc.authorization_endpoint);
-  for (const [key, value] of Object.entries({ client_id: config.clientId, redirect_uri: `${config.origin}/api/auth/oidc/callback`, response_type: "code", scope: "openid", state: flow.state, nonce: flow.nonce, code_challenge_method: "S256", code_challenge: createHash("sha256").update(flow.verifier).digest("base64url") })) url.searchParams.set(key, value);
+  for (const [key, value] of Object.entries({ client_id: config.clientId, redirect_uri: `${config.origin}/api/auth/oidc/callback`, response_type: "code", scope: "openid", state: flow.state, nonce: flow.nonce, code_challenge_method: "S256", code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), ...extra })) url.searchParams.set(key, value);
   const response = NextResponse.redirect(url);
   response.cookies.set(FLOW_COOKIE, seal(flow, FLOW_COOKIE), { ...cookieOptions(), maxAge: 300 });
   response.headers.set("Cache-Control", "no-store");
   return response;
+}
+
+export async function oidcLogin(request: NextRequest) {
+  return beginOidcFlow(request, {}, "/");
+}
+
+// Step-up (F-42 MFA follow-up): re-run the authorize flow asking the realm
+// for LoA 2 (password + TOTP). prompt=login forces a full re-authentication
+// (password + OTP): on this realm the resumed-session path interposes a
+// credential-selection page and a second code entry, while the fresh
+// re-authentication path was verified end-to-end (acr "2", auth_time moves
+// to the step-up moment, refresh preserves both). The shared callback then
+// stores the upgraded tokens, which unlocks the payment write tier for its
+// freshness window.
+export async function oidcStepUp(request: NextRequest) {
+  return beginOidcFlow(request, { acr_values: "2", prompt: "login" }, "/admin/payments");
 }
 
 export async function oidcCallback(request: NextRequest) {

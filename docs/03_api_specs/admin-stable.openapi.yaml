@@ -1,10 +1,14 @@
 openapi: 3.1.0
 info:
   title: Internal Employee Web API - Stable
-  version: 1.0.0
+  version: 2.0.0
   description: Implementation-ready contract for employee sessions, permission-scoped
     management views, and approved workbench operations. Authorization MUST use effective
-    permissions and data scopes; role names alone are insufficient.
+    permissions and data scopes; role names alone are insufficient. The provisional
+    staff JWT and IAM read producer handoff is documented separately in
+    iam-consumer-read.openapi.yaml and admin-draft-planned.openapi.yaml; it does
+    not assert that producer tasks 1-2 are deployed. Existing UI response schemas
+    below remain unchanged; Order uses an adapter for its direct backend projection.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -12,6 +16,8 @@ servers:
 - url: https://api.omama.vn
   description: Production API gateway
 tags:
+- name: Inventory operations
+  description: Private Inventory monitoring endpoints, separate from employee business APIs.
 - name: Access management
   description: Access management operations for the admin web application.
 - name: B2B
@@ -34,7 +40,114 @@ tags:
   description: Shipping operations for the admin web application.
 - name: Customer support
   description: Customer support operations for the admin web application.
+security:
+- bearerAuth: []
+- adminSession: []
 paths:
+  /api/v1/admin/media/{file_id}/download-url:
+    get:
+      summary: Get presigned download URL for order evidence media
+      operationId: getAdminMediaDownloadUrl
+      tags:
+        - Payments
+      parameters:
+        - name: file_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Short-lived presigned download URL (15m)
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - download_url
+                  - expires_at
+                properties:
+                  download_url:
+                    type: string
+                    format: uri
+                  expires_at:
+                    type: string
+                    format: date-time
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '503':
+          description: Media service unavailable
+  /readyz:
+    get:
+      operationId: inventoryOperationsReadiness
+      summary: Check Procurement consumer readiness
+      responses:
+        '200':
+          description: Ready or consumer explicitly disabled
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: 'ready
+
+                '
+        '503':
+          description: Enabled consumer is starting, blocked or stopped after panic
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: PROCUREMENT_CONSUMER_UNHEALTHY
+                message: Procurement consumer is unavailable
+                requestId: 66ce37bd-f925-4b29-aaee-f3a04c521741
+      tags:
+      - Inventory operations
+      x-lifecycle: stable
+      x-internal: true
+      x-frontend-consumer: false
+      security: []
+      servers: &inventoryOperationsServers
+      - url: http://127.0.0.1:8011
+      description: Private Inventory operations listener selected by INVENTORY_METRICS_ADDR.
+        The shown address is the local default; use the configured private address on
+        deploy. Not exposed through the production API gateway and not called by Customer
+        or Employee Web. No application JWT/session is used on this private listener;
+        enforce network isolation.
+  /metrics:
+    get:
+      operationId: inventoryOperationsMetrics
+      summary: Read Procurement Prometheus counters and gauges
+      responses:
+        '200':
+          description: Process-local receiving metrics
+          content:
+            text/plain:
+              schema:
+                type: string
+              example: 'inventory_procurement_healthy 1
+
+                inventory_procurement_retries_total 0
+
+                inventory_procurement_dlq_total 0
+
+                inventory_procurement_consumer_lag 0
+
+                '
+      tags:
+      - Inventory operations
+      x-lifecycle: stable
+      x-internal: true
+      x-frontend-consumer: false
+      security: []
+      servers: *inventoryOperationsServers
+      description: Private Inventory operations listener selected by INVENTORY_METRICS_ADDR.
+        The shown address is the local default; use the configured private address on
+        deploy. Not exposed through the production API gateway and not called by Customer
+        or Employee Web. No application JWT/session is used on this private listener;
+        enforce network isolation.
   /api/v1/admin/users:
     get:
       operationId: getAdminUsers
@@ -68,6 +181,41 @@ paths:
           - ACTIVE
           - SUSPENDED
         description: Trạng thái tài khoản
+      - in: query
+        name: roleId
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Lọc người dùng có vai trò theo ID vai trò
+      - in: query
+        name: roleCode
+        required: false
+        schema:
+          type: string
+        description: Lọc người dùng có vai trò theo mã vai trò (ví dụ ADMIN, STORE_MANAGER)
+      - in: query
+        name: scopeType
+        required: false
+        schema:
+          type: string
+          enum:
+          - GLOBAL
+          - WAREHOUSE
+          - STORE
+        description: Lọc người dùng theo loại phạm vi vai trò
+      - in: query
+        name: scopeId
+        required: false
+        schema:
+          type: string
+        description: Lọc người dùng theo mã phạm vi vai trò
+      - in: query
+        name: search
+        required: false
+        schema:
+          type: string
+        description: Tìm kiếm theo từ khóa (email, họ tên, hoặc UUID người dùng)
       - in: query
         name: page
         schema:
@@ -205,6 +353,9 @@ paths:
                     items:
                       type: object
                       properties:
+                        assignmentId:
+                          type: string
+                          format: uuid
                         roleId:
                           type: string
                           format: uuid
@@ -212,6 +363,42 @@ paths:
                           type: string
                         roleName:
                           type: string
+                        scopeType:
+                          type: string
+                          enum:
+                          - GLOBAL
+                          - WAREHOUSE
+                          - STORE
+                        scopeId:
+                          type:
+                          - string
+                          - 'null'
+                        assignmentStatus:
+                          type: string
+                          enum:
+                          - ACTIVE
+                          - REVOKED
+                          - EXPIRED
+                        validFrom:
+                          type: string
+                          format: date-time
+                        validUntil:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        assignedByPrincipalId:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        reason:
+                          type:
+                          - string
+                          - 'null'
+                        createdAt:
+                          type: string
+                          format: date-time
                   permissions:
                     type: array
                     items:
@@ -404,7 +591,13 @@ paths:
       tags:
       - Access management
       operationId: postAdminEmployeeInvitations
-      summary: Tạo thư mời nhân viên mới kèm mã kích hoạt
+      summary: Tạo lời mời cho tài khoản Keycloak đã chỉ định
+      description: |
+        Yêu cầu EMPLOYEE_INVITE. Quản trị viên lấy subject từ tài khoản Keycloak
+        của người được mời. Sau khi tạo, quản trị viên gửi invitationId thủ công
+        cho người đó cho đến khi F-46 (SMTP của realm) hoàn tất. Client cũ
+        có thể bỏ idpSubject để tạo lời mời chưa liên kết. Các lời mời đó
+        chưa thể được chấp nhận.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -413,40 +606,44 @@ paths:
       - success
       - error
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
               type: object
-              required:
-              - email
               properties:
-                email:
+                idpSubject:
                   type: string
-                  format: email
-                roles:
-                  type: array
-                  items:
-                    type: string
-                temporaryPassword:
-                  type: string
+                  minLength: 1
+                  maxLength: 255
+                validDays:
+                  type: integer
+                  default: 7
       responses:
-        '201':
-          description: Invitation created.
+        '200':
+          description: Invitation created with a pending employee principal.
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  invitationId:
-                    type: string
-                    format: uuid
-                  email:
-                    type: string
-                  token:
-                    type: string
-                  expiresAt:
-                    type: string
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      invitationId:
+                        type: string
+                        format: uuid
+                      principalId:
+                        type: string
+                        format: uuid
+                      status:
+                        type: string
+                        enum: [PENDING]
+                      expiresAt:
+                        type: string
+                        format: date-time
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -518,12 +715,282 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/public/auth/employee-invitations/{invitationId}/accept:
+    post:
+      tags:
+      - Access management
+      operationId: postAcceptEmployeeInvitation
+      summary: Chấp nhận lời mời bằng tài khoản Keycloak được chỉ định
+      description: |
+        Yêu cầu bearer token hợp lệ với issuer và subject trùng principal PENDING.
+        Thành công sẽ kích hoạt principal và đồng bộ quyền. Thao tác chuyển
+        trạng thái đúng một lần theo invitationId. Lời mời cũ chưa gắn subject
+        cần được thay bằng lời mời mới.
+      x-lifecycle: stable
+      x-backlog: [EPIC_22]
+      x-ui-states: [loading, success, error, auth]
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: invitationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Invitation accepted and employee activated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, code]
+                properties:
+                  success:
+                    type: boolean
+                  code:
+                    type: string
+              example:
+                success: true
+                code: SUCCESS
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '410':
+          description: The invitation has expired.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '502':
+          description: The permissions could not be synchronized.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/admin/employees:
+    get:
+      tags:
+      - Access management
+      operationId: getAdminEmployeeProfiles
+      summary: Liệt kê hồ sơ nhân sự
+      description: |
+        Yêu cầu EMPLOYEE_PROFILE_VIEW ở phạm vi GLOBAL. Trả về mảng rỗng
+        nếu không có bản ghi khớp.
+      x-lifecycle: stable
+      x-backlog: [EPIC_22]
+      parameters:
+      - name: department_id
+        in: query
+        schema:
+          type: string
+      - name: status
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 20
+          maximum: 100
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: Array of HR profiles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, employee_code, full_name, department_id, status]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    user_id:
+                      type: string
+                      format: uuid
+                    employee_code:
+                      type: string
+                    full_name:
+                      type: string
+                    department_id:
+                      type: string
+                    status:
+                      type: string
+              examples:
+                empty:
+                  value: []
+                populated:
+                  value:
+                  - id: 814fd90b-08ac-4fb4-a04e-52eb444ad95c
+                    employee_code: HR-001
+                    full_name: HR Test
+                    department_id: DEPT-WAREHOUSE
+                    status: ACTIVE
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/admin/role-assignments:
+    get:
+      tags:
+      - Access management
+      operationId: getAdminRoleAssignments
+      summary: Liệt kê danh sách bản ghi gán vai trò
+      description: Truy vấn danh sách gán vai trò với bộ lọc tùy chọn. Trả về 200 với mảng rỗng nếu không có bản ghi khớp.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_22
+      parameters:
+      - name: principalId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: roleId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: roleCode
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lọc theo mã vai trò
+      - name: scopeType
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - GLOBAL
+          - WAREHOUSE
+          - STORE
+      - name: scopeId
+        in: query
+        required: false
+        schema:
+          type: string
+        description: Lọc theo mã phạm vi vai trò
+      - name: status
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - REVOKED
+          - EXPIRED
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      - name: size
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 20
+      responses:
+        '200':
+          description: Role assignment list (empty array when no match).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        assignmentId:
+                          type: string
+                          format: uuid
+                        principalId:
+                          type: string
+                          format: uuid
+                        roleId:
+                          type: string
+                          format: uuid
+                        scopeType:
+                          type: string
+                        scopeId:
+                          type:
+                          - string
+                          - 'null'
+                        assignmentStatus:
+                          type: string
+                        assignedByPrincipalId:
+                          type:
+                          - string
+                          - 'null'
+                          format: uuid
+                        reason:
+                          type:
+                          - string
+                          - 'null'
+                        validFrom:
+                          type: string
+                          format: date-time
+                        validUntil:
+                          type:
+                          - string
+                          - 'null'
+                          format: date-time
+                        createdAt:
+                          type: string
+                          format: date-time
+                        updatedAt:
+                          type: string
+                          format: date-time
+                        version:
+                          type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
     post:
       tags:
       - Access management
       operationId: postAdminRoleAssignments
       summary: Gán vai trò có phạm vi cho nhân viên
+      description: Gán vai trò đang hoạt động (is_enabled=true) cho nhân viên (EMPLOYEE). Chặn tự gán vai trò cho chính mình (Self-assign forbidden). Vai trò đang tắt trả 409.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -535,13 +1002,15 @@ paths:
               type: object
               required:
               - principalId
-              - roleCode
+              - roleId
+              - scopeType
               properties:
                 principalId:
                   type: string
                   format: uuid
-                roleCode:
+                roleId:
                   type: string
+                  format: uuid
                 scopeType:
                   type: string
                   enum:
@@ -549,9 +1018,36 @@ paths:
                   - WAREHOUSE
                   - STORE
                 scopeId:
-                  type: string
-                  nullable: true
+                  type:
+                  - string
+                  - 'null'
+                validFrom:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                validUntil:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                reason:
+                  type:
+                  - string
+                  - 'null'
       responses:
+        '200':
+          description: Role assigned.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: string
+                    format: uuid
         '201':
           description: Role assigned.
           content:
@@ -568,6 +1064,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
         '500':
@@ -575,11 +1073,12 @@ paths:
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/admin/role-assignments/{assignmentId}:
-    delete:
+    patch:
       tags:
       - Access management
-      operationId: deleteAdminRoleAssignmentsAssignmentId
-      summary: Thu hồi phân công vai trò
+      operationId: patchAdminRoleAssignmentsAssignmentId
+      summary: Cập nhật thông tin phân công vai trò
+      description: Cập nhật thời hạn hết hạn (validUntil) hoặc lý do phân công vai trò. Chặn thay đổi vai trò hoặc phạm vi trực tiếp (phải qua quy trình thu hồi và gán mới).
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -590,9 +1089,79 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                validUntil:
+                  type:
+                  - string
+                  - 'null'
+                  format: date-time
+                clearValidUntil:
+                  type: boolean
+                  description: Đặt thành true nếu muốn xóa thời hạn kết thúc (vô thời hạn)
+                reason:
+                  type:
+                  - string
+                  - 'null'
+                expectedVersion:
+                  type: integer
+                  description: Phiên bản kỳ vọng cho optimistic locking
       responses:
-        '204':
-          description: Assignment revoked.
+        '200':
+          description: Phân công vai trò đã được cập nhật
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      assignmentId:
+                        type: string
+                        format: uuid
+                      principalId:
+                        type: string
+                        format: uuid
+                      roleId:
+                        type: string
+                        format: uuid
+                      roleCode:
+                        type: string
+                      scopeType:
+                        type: string
+                      scopeId:
+                        type:
+                        - string
+                        - 'null'
+                      assignmentStatus:
+                        type: string
+                      validFrom:
+                        type: string
+                        format: date-time
+                      validUntil:
+                        type:
+                        - string
+                        - 'null'
+                        format: date-time
+                      reason:
+                        type:
+                        - string
+                        - 'null'
+                      updatedAt:
+                        type: string
+                        format: date-time
+                      version:
+                        type: integer
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -605,18 +1174,204 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags:
+      - Access management
+      operationId: deleteAdminRoleAssignmentsAssignmentId
+      summary: Thu hồi phân công vai trò
+      description: Thu hồi phân công vai trò (optimistic lock qua expectedVersion). Chặn thu hồi ADMIN cuối cùng (409). Đồng bộ quyền lên Keycloak, thu hồi phiên Keycloak và xóa phiên BFF (Force Re-login).
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_22
+      parameters:
+      - name: assignmentId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: reason
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: expectedVersion
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Assignment revoked.
+        '204':
+          description: Assignment revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/iam/principals/{principalId}/effective-permissions:
+    get:
+      tags:
+      - Access management
+      operationId: getAdminIamPrincipalsPrincipalIdEffectivePermissions
+      summary: Xem quyền đang cấu hình của một principal
+      description: |
+        Tính lại danh sách quyền hiệu lực trực tiếp từ cơ sở dữ liệu IAM
+        (`iam_role_assignments` ACTIVE + `iam_roles.is_enabled = TRUE` + `iam_role_permissions`).
+        Đây là "quyền đang cấu hình", không phải "quyền token đang mang": access token đã phát
+        không thể sửa và chỉ nhận thay đổi ở lần refresh kế tiếp.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_22
+      x-permission: ROLE_VIEW
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - auth
+      parameters:
+      - name: principalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Effective permission codes, empty array when the principal holds no active grant.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      principalId:
+                        type: string
+                        format: uuid
+                      permissions:
+                        type: array
+                        items:
+                          type: string
+                      tokenNote:
+                        type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/iam/principals/{principalId}/sync-permissions:
+    post:
+      tags:
+      - Access management
+      operationId: postAdminIamPrincipalsPrincipalIdSyncPermissions
+      summary: Chạy lại đồng bộ quyền Identity → Keycloak
+      description: |
+        Đường đối soát khi lần đồng bộ trước thất bại (audit `IAM_PERMISSION_SYNC_FAILED`).
+        Hệ thống tính lại quyền từ DB IAM và ghi đè user attribute `permissions` trên Keycloak.
+        `forceRelogin=true` thu hồi phiên Keycloak và xóa phiên BFF sau khi đồng bộ.
+        Token đã phát không thể sửa; thay đổi chỉ áp dụng cho token phát sau lần refresh kế tiếp.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_22
+      x-permission: PERMISSION_MANAGE
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - auth
+      parameters:
+      - name: principalId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: forceRelogin
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+      responses:
+        '200':
+          description: Sync completed.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      principalId:
+                        type: string
+                        format: uuid
+                      success:
+                        type: boolean
+                      permissionCount:
+                        type: integer
+                      errorCode:
+                        type:
+                        - string
+                        - 'null'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: Keycloak sync failed; failure is audited and can be retried.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  error:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+                      message:
+                        type: string
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/admin/roles:
     get:
       tags:
       - Access management
       operationId: getAdminRoles
       summary: Lấy danh sách tất cả vai trò
+      description: Requires an employee with ROLE_VIEW or a client-credentials token from identity-service-admin with audience identity-roles-api. The service credential grants access to this list operation only.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
       responses:
         '200':
-          description: Role list.
+          description: Role list including disabled roles with isEnabled=false. Archived roles are excluded.
           content:
             application/json:
               schema:
@@ -636,6 +1391,8 @@ paths:
                           type: string
                         description:
                           type: string
+                        isEnabled:
+                          type: boolean
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -709,7 +1466,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Role details.
+          description: Role details including isEnabled=false for a disabled role.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -720,11 +1477,17 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-    put:
+    patch:
       tags:
       - Access management
-      operationId: putAdminRolesRoleId
-      summary: Cập nhật vai trò (Optimistic Concurrency)
+      operationId: patchAdminRolesRoleId
+      summary: Cập nhật thông tin hoặc trạng thái vai trò
+      description: |
+        Role đã tắt vẫn đọc được và có thể cập nhật tên hoặc mô tả. Khi
+        isEnabled=false, Identity thu hồi phân công, đồng bộ quyền và thu hồi
+        phiên của người bị ảnh hưởng. isEnabled=true cho phép gán vai trò trở
+        lại. Phân công đã thu hồi vẫn giữ trạng thái thu hồi. Role đã lưu trữ
+        trả 409 khi PATCH.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -748,8 +1511,6 @@ paths:
                   type: string
                 isEnabled:
                   type: boolean
-                version:
-                  type: integer
       responses:
         '200':
           description: Role updated.
@@ -771,7 +1532,8 @@ paths:
       tags:
       - Access management
       operationId: deleteAdminRolesRoleId
-      summary: Xóa vai trò (Bảo vệ vai trò hệ thống)
+      summary: Xóa vai trò (Bảo vệ vai trò hệ thống, Soft/Hard Delete)
+      description: Chặn xóa vai trò hệ thống (is_protected=true) và vai trò đang có nhân viên gán active (409). Nếu vai trò chưa từng có lịch sử gán thì xóa cứng; nếu đã có lịch sử gán thì lưu trữ (archived_at được gán, giữ lịch sử). DELETE lại role đã lưu trữ trả 409.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -783,6 +1545,8 @@ paths:
           type: string
           format: uuid
       responses:
+        '200':
+          description: Role deleted or soft-deleted.
         '204':
           description: Role deleted.
         '400':
@@ -833,6 +1597,7 @@ paths:
       - Access management
       operationId: putAdminRolesRoleIdPermissions
       summary: Thay thế toàn bộ quyền của vai trò
+      description: Thay thế danh sách quyền của vai trò. Nếu tập quyền mới làm giảm quyền so với trước đó, hệ thống đồng bộ quyền lên Keycloak, thu hồi phiên Keycloak và xóa phiên BFF (Force Re-login) cho toàn bộ nhân viên đang giữ vai trò này.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -878,6 +1643,7 @@ paths:
       - Access management
       operationId: postAdminRolesRoleIdPermissions
       summary: Gán thêm quyền vào vai trò
+      description: Gán thêm quyền vào vai trò và đồng bộ lên Keycloak (không thu hồi phiên đăng nhập hiện tại).
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -922,6 +1688,7 @@ paths:
       - Access management
       operationId: deleteAdminRolesRoleIdPermissionsPermissionCode
       summary: Thu hồi quyền khỏi vai trò
+      description: Gỡ quyền khỏi vai trò, đồng bộ quyền lên Keycloak, thu hồi phiên Keycloak và xóa phiên BFF (Force Re-login) cho toàn bộ nhân viên đang giữ vai trò này.
       x-lifecycle: stable
       x-backlog:
       - EPIC_22
@@ -938,6 +1705,8 @@ paths:
         schema:
           type: string
       responses:
+        '200':
+          description: Permission removed.
         '204':
           description: Permission removed.
         '401':
@@ -2314,6 +3083,399 @@ paths:
           minimum: 1
           maximum: 100
           default: 20
+  /api/v1/admin/catalog/categories:
+    get:
+      tags: [Product management]
+      operationId: getAdminCatalogCategories
+      summary: Lấy danh sách toàn bộ danh mục sản phẩm phục vụ quản trị CMS.
+      description: Hỗ trợ duyệt cây (format=tree, mặc định) hoặc danh sách phẳng (format=flat). Khi tìm kiếm theo q, yêu cầu format=flat (format=tree&q sẽ trả về 400). Yêu cầu quyền CATALOG_VIEW.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [tree, flat]
+            default: tree
+          description: Chế độ hiển thị cây phân cấp (tree) hoặc phẳng (flat). Mặc định là tree.
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+          description: Tìm kiếm theo tên hoặc slug danh mục (chỉ áp dụng khi format=flat, nếu gọi với format=tree sẽ trả về 400 CATEGORY_SEARCH_REQUIRES_FLAT_FORMAT).
+        - name: isActive
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Lọc theo trạng thái kích hoạt (true/false, bỏ trống = lấy tất cả).
+        - name: parentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Lọc danh mục con trực tiếp (flat) hoặc cây con (tree) của parentId.
+      responses:
+        '200':
+          description: Lấy danh sách danh mục thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminCategoryListResponse'
+              examples:
+                success:
+                  summary: Danh sách cây danh mục thành công
+                  value:
+                    success: true
+                    code: SUCCESS
+                    message: Thao tác thành công
+                    data:
+                      categories:
+                        - categoryId: 4b684cb6-bf88-444a-9eb8-cbfbe9e89d1b
+                          parentId: null
+                          name: Kẹo Mè Xửng Huế
+                          slug: keo-me-xung-hue
+                          description: Các dòng mè xửng truyền thống
+                          imageUrl: https://cdn.omama.vn/categories/me-xung.jpg
+                          position: 1
+                          isActive: true
+                          productCount: 12
+                          childrenCount: 2
+                          version: 1
+                          createdAt: '2026-11-20T10:00:00Z'
+                          updatedAt: '2026-11-21T15:30:00Z'
+                          children:
+                            - categoryId: c2005555-0000-0000-0000-000000000001
+                              parentId: 4b684cb6-bf88-444a-9eb8-cbfbe9e89d1b
+                              name: Mè Xửng Giòn
+                              slug: me-xung-gion
+                              description: Mè xửng giòn hạt mè vàng ươm
+                              imageUrl: https://cdn.omama.vn/categories/gion.jpg
+                              position: 1
+                              isActive: true
+                              productCount: 5
+                              childrenCount: 0
+                              version: 0
+                              createdAt: '2026-11-20T10:05:00Z'
+                              updatedAt: '2026-11-20T10:05:00Z'
+                              children: []
+                empty:
+                  summary: Không có danh mục nào phù hợp
+                  value:
+                    success: true
+                    code: SUCCESS
+                    message: Thao tác thành công
+                    data:
+                      categories: []
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags: [Product management]
+      operationId: postAdminCatalogCategories
+      summary: Create an active Catalog category.
+      description: Requires a global CATALOG_MANAGE grant. A retry with the same key and request returns the created category.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 128
+            pattern: '^[!-~]+$'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                slug:
+                  type: string
+                  maxLength: 255
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+                parentId:
+                  type: [string, 'null']
+                  format: uuid
+                description:
+                  type: [string, 'null']
+                  maxLength: 4000
+                imageUrl:
+                  type: [string, 'null']
+                  maxLength: 2048
+                position:
+                  type: [integer, 'null']
+                  minimum: 0
+            example:
+              name: Mè xửng
+              slug: me-xung
+      responses:
+        '201':
+          description: Category created or replayed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminCategoryResponse'
+              example:
+                success: true
+                data:
+                  categoryId: e062c830-f25d-5f40-93fb-0358d9d45566
+                  name: Mè xửng
+                  slug: me-xung
+                  position: 0
+                  isActive: true
+                  version: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/admin/catalog/categories/{categoryId}:
+    put:
+      tags: [Product management]
+      operationId: putAdminCatalogCategoriesCategoryId
+      summary: Update a Catalog category.
+      description: Update category details including image URL. Requires CATALOG_MANAGE grant.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, slug, expectedVersion]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                slug:
+                  type: string
+                  maxLength: 255
+                  pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+                parentId:
+                  type: [string, 'null']
+                  format: uuid
+                description:
+                  type: [string, 'null']
+                  maxLength: 4000
+                imageUrl:
+                  type: [string, 'null']
+                  maxLength: 2048
+                position:
+                  type: [integer, 'null']
+                  minimum: 0
+                isActive:
+                  type: [boolean, 'null']
+                expectedVersion:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: Category updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminCategoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags: [Product management]
+      operationId: getAdminCatalogCategoriesCategoryId
+      summary: Read a Catalog category detail.
+      description: Get category details by ID. Requires CATALOG_VIEW grant.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminCategoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    patch:
+      tags: [Product management]
+      operationId: patchAdminCatalogCategoriesCategoryId
+      summary: Partial update of a Catalog category.
+      description: Update partial category fields including image URL without resending full payload. Requires CATALOG_MANAGE grant.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedVersion]
+              properties:
+                name:
+                  type: [string, 'null']
+                  maxLength: 255
+                slug:
+                  type: [string, 'null']
+                  maxLength: 255
+                  pattern: '^$|^[a-z0-9]+(-[a-z0-9]+)*$'
+                parentId:
+                  type: [string, 'null']
+                  format: uuid
+                description:
+                  type: [string, 'null']
+                  maxLength: 4000
+                imageUrl:
+                  type: [string, 'null']
+                  maxLength: 2048
+                position:
+                  type: [integer, 'null']
+                  minimum: 0
+                isActive:
+                  type: [boolean, 'null']
+                expectedVersion:
+                  type: integer
+                  format: int64
+                  minimum: 0
+      responses:
+        '200':
+          description: Category updated successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminCategoryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags: [Product management]
+      operationId: deleteAdminCatalogCategoriesCategoryId
+      summary: Delete an unused Catalog category.
+      description: Delete category if it has no children and no attached products. Requires CATALOG_MANAGE grant.
+      x-lifecycle: stable
+      x-backlog: [EPIC_04]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: categoryId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Category deleted successfully.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/admin/catalog/products:
     get:
       tags:
@@ -2342,173 +3504,96 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - items
-                - statusCounts
-                - categories
-                - calculatedAt
-                properties:
-                  items:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                      - productId
-                      - name
-                      - categoryId
-                      - categoryName
-                      - saleStatus
-                      - saleStatusLabel
-                      - skuCount
-                      - onSaleSkuCount
-                      - basePriceFromVnd
-                      - foodInformationComplete
-                      - updatedAt
-                      - revision
-                      properties:
-                        productId:
-                          type: string
-                        name:
-                          type: string
-                        categoryId:
-                          type: string
-                        categoryName:
-                          type: string
-                        saleStatus:
-                          type: string
-                        saleStatusLabel:
-                          type: string
-                        skuCount:
-                          type: integer
-                        onSaleSkuCount:
-                          type: integer
-                        basePriceFromVnd:
-                          type: integer
-                        foodInformationComplete:
-                          type: boolean
-                        updatedAt:
-                          type: string
-                          format: date-time
-                        revision:
-                          type: integer
-                          format: int64
-                          minimum: 0
-                          description: Catalog optimistic-lock version for this product;
-                            incremented after a successful catalog mutation.
-                      additionalProperties: false
-                  statusCounts:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                      - status
-                      - label
-                      - count
-                      properties:
-                        status:
-                          type: string
-                        label:
-                          type: string
-                        count:
-                          type: integer
-                      additionalProperties: false
-                  categories:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                      - categoryId
-                      - categoryName
-                      properties:
-                        categoryId:
-                          type: string
-                        categoryName:
-                          type: string
-                      additionalProperties: false
-                  calculatedAt:
-                    type: string
-                    format: date-time
-                additionalProperties: false
+                $ref: '#/components/schemas/CatalogAdminProductListResponse'
               examples:
                 success:
                   summary: Successful response
                   value:
-                    items:
-                    - productId: prod-me-xung-truyen-thong
-                      name: Mè Xửng Truyền Thống
-                      categoryId: cat-me-xung
-                      categoryName: Mè xửng Huế
-                      saleStatus: ON_SALE
-                      saleStatusLabel: Đang bán
-                      skuCount: 3
-                      onSaleSkuCount: 2
-                      basePriceFromVnd: 85000
-                      foodInformationComplete: true
-                      updatedAt: '2026-10-02T02:10:00.000Z'
-                      revision: 4
-                    - productId: prod-tra-sen-tinh-tam
-                      name: Trà Sen Tịnh Tâm
-                      categoryId: cat-tra-hue
-                      categoryName: Trà Huế
-                      saleStatus: PAUSED
-                      saleStatusLabel: Tạm ngừng bán
-                      skuCount: 3
-                      onSaleSkuCount: 0
-                      basePriceFromVnd: 120000
-                      foodInformationComplete: true
-                      updatedAt: '2026-10-01T08:20:00.000Z'
-                      revision: 3
-                    - productId: prod-banh-ngu-sac
-                      name: Bánh Ngũ Sắc Cung Đình
-                      categoryId: cat-banh-cung-dinh
-                      categoryName: Bánh cung đình
-                      saleStatus: DISCONTINUED
-                      saleStatusLabel: Ngừng kinh doanh
-                      skuCount: 3
-                      onSaleSkuCount: 0
-                      basePriceFromVnd: 95000
-                      foodInformationComplete: false
-                      updatedAt: '2026-09-28T03:30:00.000Z'
-                      revision: 7
-                    statusCounts:
-                    - status: ALL
-                      label: Tất cả
-                      count: 3
-                    - status: ON_SALE
-                      label: Đang bán
-                      count: 1
-                    - status: PAUSED
-                      label: Tạm ngừng bán
-                      count: 1
-                    - status: DISCONTINUED
-                      label: Ngừng kinh doanh
-                      count: 1
-                    categories:
-                    - categoryId: cat-me-xung
-                      categoryName: Mè xửng Huế
-                    - categoryId: cat-tra-hue
-                      categoryName: Trà Huế
-                    - categoryId: cat-banh-cung-dinh
-                      categoryName: Bánh cung đình
-                    calculatedAt: '2026-10-02T02:30:00.000Z'
+                    success: true
+                    code: SUCCESS
+                    message: Thao tác thành công
+                    timestamp: '2026-10-02T02:30:00.000Z'
+                    data:
+                      items:
+                      - productId: prod-me-xung-truyen-thong
+                        name: Mè Xửng Truyền Thống
+                        categoryId: cat-me-xung
+                        categoryName: Mè xửng Huế
+                        saleStatus: ON_SALE
+                        saleStatusLabel: Đang bán
+                        skuCount: 3
+                        onSaleSkuCount: 2
+                        basePriceFromVnd: 85000
+                        foodInformationComplete: true
+                        updatedAt: '2026-10-02T02:10:00.000Z'
+                        revision: 4
+                      - productId: prod-tra-sen-tinh-tam
+                        name: Trà Sen Tịnh Tâm
+                        categoryId: cat-tra-hue
+                        categoryName: Trà Huế
+                        saleStatus: PAUSED
+                        saleStatusLabel: Tạm ngừng bán
+                        skuCount: 3
+                        onSaleSkuCount: 0
+                        basePriceFromVnd: 120000
+                        foodInformationComplete: true
+                        updatedAt: '2026-10-01T08:20:00.000Z'
+                        revision: 3
+                      - productId: prod-banh-ngu-sac
+                        name: Bánh Ngũ Sắc Cung Đình
+                        categoryId: cat-banh-cung-dinh
+                        categoryName: Bánh cung đình
+                        saleStatus: DISCONTINUED
+                        saleStatusLabel: Ngừng kinh doanh
+                        skuCount: 3
+                        onSaleSkuCount: 0
+                        basePriceFromVnd: 95000
+                        foodInformationComplete: false
+                        updatedAt: '2026-09-28T03:30:00.000Z'
+                        revision: 7
+                      statusCounts:
+                      - status: ALL
+                        label: Tất cả
+                        count: 3
+                      - status: ON_SALE
+                        label: Đang bán
+                        count: 1
+                      - status: PAUSED
+                        label: Tạm ngừng bán
+                        count: 1
+                      - status: DISCONTINUED
+                        label: Ngừng kinh doanh
+                        count: 1
+                      categories:
+                      - categoryId: cat-me-xung
+                        categoryName: Mè xửng Huế
+                      - categoryId: cat-tra-hue
+                        categoryName: Trà Huế
+                      - categoryId: cat-banh-cung-dinh
+                        categoryName: Bánh cung đình
+                      calculatedAt: '2026-10-02T02:30:00.000Z'
                 empty:
                   summary: Valid empty result
                   value:
-                    items: []
-                    statusCounts: []
-                    categories: []
-                    calculatedAt: '2026-10-02T02:30:00.000Z'
+                    success: true
+                    code: SUCCESS
+                    message: Thao tác thành công
+                    timestamp: '2026-10-02T02:30:00.000Z'
+                    data:
+                      items: []
+                      statusCounts: []
+                      categories: []
+                      calculatedAt: '2026-10-02T02:30:00.000Z'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          $ref: '#/components/responses/CatalogAdminBadRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/CatalogAdminForbidden'
         '500':
-          $ref: '#/components/responses/InternalError'
+          $ref: '#/components/responses/CatalogAdminInternalError'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
       parameters:
       - name: q
         in: query
@@ -2539,14 +3624,64 @@ paths:
           minimum: 1
           maximum: 100
           default: 20
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProducts
+      summary: Tạo Product mới ở trạng thái DRAFT cho EPIC_04.
+      description: SKU được sinh tự động từ slug nếu không cung cấp.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminProductCreateRequest'
+      responses:
+        '201':
+          description: Đã tạo Product thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
   /api/v1/admin/catalog/products/{productId}:
     get:
       tags:
       - Product management
       operationId: getAdminCatalogProductsProductId
-      summary: Read-only Product detail with SKU base prices and catalog food information
-        for US-PROD-02, US-PROD-04 and US-PROD-05. Manufacturing and shelf-life values
-        are catalog policies, not actual Batch dates.
+      summary: Read-only Product detail with full editable content, SKU base prices and catalog food information
+        for US-PROD-02, US-PROD-04 and US-PROD-05. Includes story, OCOP fields and image metadata.
+        Manufacturing and shelf-life values are catalog policies, not actual Batch dates.
       x-lifecycle: stable
       x-backlog:
       - EPIC_04
@@ -2566,214 +3701,116 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required:
-                - productId
-                - name
-                - categoryId
-                - categoryName
-                - saleStatus
-                - saleStatusLabel
-                - skuCount
-                - onSaleSkuCount
-                - basePriceFromVnd
-                - foodInformationComplete
-                - updatedAt
-                - revision
-                - shortDescription
-                - longDescription
-                - coverImageUrl
-                - coverImageAlt
-                - foodInformation
-                - skus
-                properties:
-                  productId:
-                    type: string
-                  name:
-                    type: string
-                  categoryId:
-                    type: string
-                  categoryName:
-                    type: string
-                  saleStatus:
-                    type: string
-                  saleStatusLabel:
-                    type: string
-                  skuCount:
-                    type: integer
-                  onSaleSkuCount:
-                    type: integer
-                  basePriceFromVnd:
-                    type: integer
-                  foodInformationComplete:
-                    type: boolean
-                  updatedAt:
-                    type: string
-                    format: date-time
-                  revision:
-                    type: integer
-                    format: int64
-                    minimum: 0
-                    description: Catalog optimistic-lock version for this product;
-                      incremented after a successful catalog mutation.
-                  shortDescription:
-                    type: string
-                  longDescription:
-                    type: string
-                  coverImageUrl:
-                    type: string
-                    format: uri
-                  coverImageAlt:
-                    type: string
-                  foodInformation:
-                    type: object
-                    required:
-                    - ingredients
-                    - allergenStatement
-                    - storageInstructions
-                    - manufacturingDatePolicy
-                    - shelfLifeDescription
-                    properties:
-                      ingredients:
-                        type: string
-                      allergenStatement:
-                        type: string
-                      storageInstructions:
-                        type: string
-                      manufacturingDatePolicy:
-                        type: string
-                      shelfLifeDescription:
-                        type: string
-                    additionalProperties: false
-                  skus:
-                    type: array
-                    items:
-                      type: object
-                      required:
-                      - skuId
-                      - skuCode
-                      - label
-                      - weightGrams
-                      - flavor
-                      - packageType
-                      - basePriceVnd
-                      - currency
-                      - saleStatus
-                      - saleStatusLabel
-                      - updatedAt
-                      - revision
-                      properties:
-                        skuId:
-                          type: string
-                        skuCode:
-                          type: string
-                        label:
-                          type: string
-                        weightGrams:
-                          type: integer
-                        flavor:
-                          type: string
-                        packageType:
-                          type: string
-                        basePriceVnd:
-                          type: integer
-                        currency:
-                          type: string
-                        saleStatus:
-                          type: string
-                        saleStatusLabel:
-                          type: string
-                        updatedAt:
-                          type: string
-                          format: date-time
-                        revision:
-                          type: integer
-                          format: int64
-                          minimum: 0
-                          description: Catalog optimistic-lock version for this SKU;
-                            incremented after a successful catalog mutation.
-                      additionalProperties: false
-                additionalProperties: false
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
               examples:
                 success:
                   summary: Successful response
                   value:
-                    productId: '{{urlParam ''productId''}}'
-                    name: Sản phẩm catalog
-                    categoryId: cat-me-xung
-                    categoryName: Mè xửng Huế
-                    saleStatus: ON_SALE
-                    saleStatusLabel: Đang bán
-                    skuCount: 3
-                    onSaleSkuCount: 2
-                    basePriceFromVnd: 85000
-                    foodInformationComplete: true
-                    updatedAt: '2026-10-02T02:10:00.000Z'
-                    revision: 4
-                    shortDescription: Đặc sản Huế được quản lý theo từng quy cách
-                      SKU.
-                    longDescription: Dữ liệu mô tả catalog cơ bản; nội dung marketing
-                      và SEO chi tiết thuộc Epic 20.
-                    coverImageUrl: https://res.cloudinary.com/oma-demo/image/upload/v1/catalog/product-cover.webp
-                    coverImageAlt: Ảnh đại diện sản phẩm catalog
-                    foodInformation:
+                    success: true
+                    code: SUCCESS
+                    message: Thao tác thành công
+                    timestamp: '2026-10-02T02:30:00.000Z'
+                    data:
+                      productId: '{{urlParam ''productId''}}'
+                      name: Sản phẩm catalog
+                      categoryId: cat-me-xung
+                      categoryName: Mè xửng Huế
+                      saleStatus: ON_SALE
+                      saleStatusLabel: Đang bán
+                      skuCount: 3
+                      onSaleSkuCount: 2
+                      basePriceFromVnd: 85000
+                      foodInformationComplete: true
+                      updatedAt: '2026-10-02T02:10:00.000Z'
+                      revision: 4
+                      shortDescription: Đặc sản Huế được quản lý theo từng quy cách
+                        SKU.
+                      longDescription: Dữ liệu mô tả catalog cơ bản; nội dung marketing
+                        và SEO chi tiết thuộc Epic 20.
+                      slug: san-pham-catalog
+                      description: Đặc sản Huế được quản lý theo từng quy cách SKU.
+                      story: Sinh ra từ làng nghề Hương Thủy ven sông Hương, nghệ nhân
+                        O Mạ gìn giữ ngọn lửa nấu kẹo qua nhiều thế hệ.
                       ingredients: Mè trắng, mạch nha, đường và nguyên liệu theo công
                         thức công bố.
-                      allergenStatement: Có chứa mè; sản xuất tại cơ sở có xử lý đậu
-                        phộng.
-                      storageInstructions: Bảo quản nơi khô ráo, thoáng mát và tránh
-                        ánh nắng trực tiếp.
-                      manufacturingDatePolicy: Ngày sản xuất thực tế được in trên
-                        bao bì và lấy từ Batch/Lot khi xuất hàng.
-                      shelfLifeDescription: 'Chính sách catalog: 06 tháng kể từ ngày
-                        sản xuất khi bảo quản đúng hướng dẫn.'
-                    skus:
-                    - skuId: '{{urlParam ''productId''}}-sku-250'
-                      skuCode: OMA-{{urlParam 'productId'}}-250
-                      label: Hộp 250 g
-                      weightGrams: 250
-                      flavor: Truyền thống
-                      packageType: Hộp giấy
-                      basePriceVnd: 85000
-                      currency: VND
-                      saleStatus: ON_SALE
-                      saleStatusLabel: Đang bán
-                      updatedAt: '2026-10-02T02:10:00.000Z'
-                      revision: 3
-                    - skuId: '{{urlParam ''productId''}}-sku-500'
-                      skuCode: OMA-{{urlParam 'productId'}}-500
-                      label: Hộp 500 g
-                      weightGrams: 500
-                      flavor: Truyền thống
-                      packageType: Hộp giấy cao cấp
-                      basePriceVnd: 155000
-                      currency: VND
-                      saleStatus: ON_SALE
-                      saleStatusLabel: Đang bán
-                      updatedAt: '2026-10-01T09:15:00.000Z'
-                      revision: 2
-                    - skuId: '{{urlParam ''productId''}}-sku-gift'
-                      skuCode: OMA-{{urlParam 'productId'}}-GIFT
-                      label: Hộp quà 750 g
-                      weightGrams: 750
-                      flavor: Tổng hợp
-                      packageType: Hộp quà
-                      basePriceVnd: 245000
-                      currency: VND
-                      saleStatus: PAUSED
-                      saleStatusLabel: Tạm ngừng bán
-                      updatedAt: '2026-09-30T04:00:00.000Z'
-                      revision: 5
+                      storageGuide: Bảo quản nơi khô ráo, thoáng mát và tránh ánh nắng
+                        trực tiếp.
+                      ocopStar: 5
+                      ocopCertificateNo: OCOP-HUE-2026-001
+                      approvalStatus: APPROVED
+                      listingStatus: ACTIVE
+                      coverImageUrl: https://res.cloudinary.com/oma-demo/image/upload/v1/catalog/product-cover.webp
+                      coverImageAlt: Ảnh đại diện sản phẩm catalog
+                      images:
+                      - imageId: '{{urlParam ''productId''}}-img-cover'
+                        objectKey: products/catalog/product-cover.webp
+                        url: https://cdn.omama.vn/products/catalog/product-cover.webp
+                        altText: Ảnh đại diện sản phẩm catalog
+                        role: COVER
+                        position: 0
+                        mediaStatus: APPROVED
+                        scanStatus: CLEAN
+                        revision: 2
+                        createdAt: '2026-10-01T08:00:00.000Z'
+                        updatedAt: '2026-10-02T02:10:00.000Z'
+                      foodInformation:
+                        ingredients: Mè trắng, mạch nha, đường và nguyên liệu theo công
+                          thức công bố.
+                        allergenStatement: Có chứa mè; sản xuất tại cơ sở có xử lý đậu
+                          phộng.
+                        storageInstructions: Bảo quản nơi khô ráo, thoáng mát và tránh
+                          ánh nắng trực tiếp.
+                        manufacturingDatePolicy: Ngày sản xuất thực tế được in trên
+                          bao bì và lấy từ Batch/Lot khi xuất hàng.
+                        shelfLifeDescription: 'Chính sách catalog: 06 tháng kể từ ngày
+                          sản xuất khi bảo quản đúng hướng dẫn.'
+                      skus:
+                      - skuId: '{{urlParam ''productId''}}-sku-250'
+                        skuCode: OMA-{{urlParam 'productId'}}-250
+                        label: Hộp 250 g
+                        weightGrams: 250
+                        flavor: Truyền thống
+                        packageType: Hộp giấy
+                        basePriceVnd: 85000
+                        currency: VND
+                        saleStatus: ON_SALE
+                        saleStatusLabel: Đang bán
+                        updatedAt: '2026-10-02T02:10:00.000Z'
+                        revision: 3
+                      - skuId: '{{urlParam ''productId''}}-sku-500'
+                        skuCode: OMA-{{urlParam 'productId'}}-500
+                        label: Hộp 500 g
+                        weightGrams: 500
+                        flavor: Truyền thống
+                        packageType: Hộp giấy cao cấp
+                        basePriceVnd: 155000
+                        currency: VND
+                        saleStatus: ON_SALE
+                        saleStatusLabel: Đang bán
+                        updatedAt: '2026-10-01T09:15:00.000Z'
+                        revision: 2
+                      - skuId: '{{urlParam ''productId''}}-sku-gift'
+                        skuCode: OMA-{{urlParam 'productId'}}-GIFT
+                        label: Hộp quà 750 g
+                        weightGrams: 750
+                        flavor: Tổng hợp
+                        packageType: Hộp quà
+                        basePriceVnd: 245000
+                        currency: VND
+                        saleStatus: PAUSED
+                        saleStatusLabel: Tạm ngừng bán
+                        updatedAt: '2026-09-30T04:00:00.000Z'
+                        revision: 5
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
         '403':
-          $ref: '#/components/responses/Forbidden'
+          $ref: '#/components/responses/CatalogAdminForbidden'
         '404':
-          $ref: '#/components/responses/NotFound'
+          $ref: '#/components/responses/CatalogAdminNotFound'
         '500':
-          $ref: '#/components/responses/InternalError'
+          $ref: '#/components/responses/CatalogAdminInternalError'
         '503':
-          $ref: '#/components/responses/ServiceUnavailable'
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
       parameters:
       - name: productId
         in: path
@@ -2781,6 +3818,912 @@ paths:
         schema:
           type: string
           minLength: 1
+    patch:
+      tags:
+      - Product management
+      operationId: patchAdminCatalogProductsProductId
+      summary: Cập nhật một phần nội dung Product cho EPIC_04, bao gồm story và các trường OCOP.
+      description: >
+        Trường không gửi hoặc null = giữ nguyên. Chuỗi rỗng "" = xóa trường optional
+        (description, ingredients, storageGuide, ocopCertificateNo, story). name và slug
+        không được rỗng nếu cung cấp. expectedVersion là bắt buộc cho khóa lạc quan.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminProductPatchRequest'
+      responses:
+        '200':
+          description: Đã cập nhật nội dung Product thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+    put:
+      tags:
+      - Product management
+      operationId: putAdminCatalogProductsProductId
+      summary: Thay thế toàn bộ nội dung Product (legacy, ưu tiên PATCH) cho EPIC_04.
+      deprecated: true
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminProductPutRequest'
+      responses:
+        '200':
+          description: Đã cập nhật Product thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/transition:
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProductsProductIdTransition
+      summary: Chuyển trạng thái vòng đời Product cho EPIC_04.
+      description: Hỗ trợ SUBMIT_FOR_REVIEW, APPROVE, REJECT, SUSPEND và ARCHIVE.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminProductTransitionRequest'
+      responses:
+        '200':
+          description: Đã chuyển trạng thái Product thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/skus:
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProductsProductIdSkus
+      summary: Tạo SKU mới cho Product cho EPIC_04.
+      description: Mã SKU là duy nhất trên toàn catalog và bất biến sau khi tạo.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminSkuCreateRequest'
+      responses:
+        '201':
+          description: Đã tạo SKU thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/skus/{skuId}:
+    patch:
+      tags:
+      - Product management
+      operationId: patchAdminCatalogProductsProductIdSkusSkuId
+      summary: Cập nhật một phần thuộc tính SKU và trạng thái bán cho EPIC_04.
+      description: Mã SKU bất biến. Trường không gửi giữ nguyên giá trị hiện tại.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminSkuPatchRequest'
+      responses:
+        '200':
+          description: Đã cập nhật SKU thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+    get:
+      tags:
+      - Product management
+      operationId: getAdminCatalogProductsProductIdSkusSkuId
+      summary: Đọc chi tiết một SKU của sản phẩm cho EPIC_04.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Successful response.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [success, data]
+                properties:
+                  success:
+                    type: boolean
+                    const: true
+                  data:
+                    type: object
+                    required: [skuId, skuCode, name]
+                    properties:
+                      skuId:
+                        type: string
+                        format: uuid
+                      skuCode:
+                        type: string
+                      name:
+                        type: string
+                      weightValue:
+                        type: number
+                      weightUnit:
+                        type: string
+                      flavor:
+                        type: string
+                      packagingType:
+                        type: string
+                      shelfLifeDays:
+                        type: integer
+                      saleStatus:
+                        type: string
+                      stockAvailable:
+                        type: integer
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices:
+    get:
+      tags:
+      - Product management
+      operationId: getAdminCatalogProductsProductIdSkusSkuIdPrices
+      summary: Đọc toàn bộ lịch sử giá theo kênh của SKU cho EPIC_04.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Đã trả về lịch sử giá.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminPriceListResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+    put:
+      tags:
+      - Product management
+      operationId: putAdminCatalogProductsProductIdSkusSkuIdPrices
+      summary: Thay thế bảng giá theo kênh của SKU cho EPIC_04.
+      description: Mỗi mục ghi đè giá ACTIVE cùng kênh và tạo bản ghi hiệu lực mới.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminPriceUpdateRequest'
+      responses:
+        '200':
+          description: Đã cập nhật giá thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProductsProductIdSkusSkuIdPrices
+      summary: Lên lịch hoặc tạo bản ghi giá mới theo khoảng hiệu lực cho SKU.
+      description: Tạo bản ghi giá trong khoảng [effectiveFrom, effectiveTo). Nếu bị overlap với khoảng giá đã có cùng kênh, trả về 409 Conflict theo Exclusion Constraint V11.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminPriceCreateRequest'
+      responses:
+        '201':
+          description: Đã tạo và lên lịch giá thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminPriceSingleResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices/{priceId}:
+    delete:
+      tags:
+      - Product management
+      operationId: deleteAdminCatalogProductsProductIdSkusSkuIdPricesPriceId
+      summary: Hủy bản ghi giá đã lên lịch trong tương lai.
+      description: Chỉ cho phép hủy/xóa bản ghi giá chưa tới thời điểm hiệu lực (effectiveFrom > now). Giá đang hoặc đã từng có hiệu lực không được xóa.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: skuId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: priceId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      responses:
+        '200':
+          description: Đã hủy bản ghi giá tương lai thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminApiSuccessResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/images:
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProductsProductIdImages
+      summary: Đăng ký ảnh mới cho Product cho EPIC_04.
+      description: Đăng ký objectKey đã tải lên thành công qua Media Service. Trạng thái ban đầu luôn là mediaStatus=PENDING_SCAN và scanStatus=PENDING. Không cho phép client tự set trạng thái duyệt.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminImageCreateRequest'
+      responses:
+        '201':
+          description: Đã đăng ký ảnh thành công (trạng thái PENDING_SCAN).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/images/{imageId}:
+    patch:
+      tags:
+      - Product management
+      operationId: patchAdminCatalogProductsProductIdImagesImageId
+      summary: Cập nhật metadata hiển thị ảnh sản phẩm cho EPIC_04.
+      description: Cập nhật altText, role, position với optimistic locking. Không cho phép sửa mediaStatus hoặc scanStatus. Nếu ảnh đã APPROVED, không cho phép đổi role thành COVER qua PATCH.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: imageId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminImagePatchRequest'
+      responses:
+        '200':
+          description: Đã cập nhật ảnh thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+    delete:
+      tags:
+      - Product management
+      operationId: deleteAdminCatalogProductsProductIdImagesImageId
+      summary: Xóa metadata ảnh khỏi Product cho EPIC_04.
+      description: Chỉ xóa metadata trong catalog; object trên storage được dọn dẹp bởi job riêng.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: imageId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Đã xóa ảnh thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/products/{productId}/images/{imageId}/review:
+    post:
+      tags:
+      - Product management
+      operationId: postAdminCatalogProductsProductIdImagesImageIdReview
+      summary: Kiểm duyệt nội dung ảnh sản phẩm (Content Moderation) cho EPIC_04.
+      description: Yêu cầu quyền CATALOG_APPROVE. Chỉ kiểm duyệt được khi ảnh đã được Media Service quét sạch mã độc (scanStatus=CLEAN) và đang chờ duyệt (mediaStatus=PENDING_REVIEW). Không cho phép người tải ảnh tự phê duyệt (Separation of Duties). Khóa Product khi duyệt ảnh COVER để đảm bảo duy nhất.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - error
+      - unauthorized
+      - forbidden
+      x-test-latency-ms: 1200
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - name: imageId
+        in: path
+        required: true
+        schema:
+          type: string
+          minLength: 1
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CatalogAdminImageReviewRequest'
+      responses:
+        '200':
+          description: Đã kiểm duyệt ảnh thành công.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminProductDetailResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '404':
+          $ref: '#/components/responses/CatalogAdminNotFound'
+        '409':
+          $ref: '#/components/responses/CatalogAdminConflict'
+        '422':
+          $ref: '#/components/responses/CatalogAdminUnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
+  /api/v1/admin/catalog/stock-projections:
+    get:
+      tags:
+      - Product management
+      operationId: getAdminCatalogStockProjections
+      summary: Danh sách tồn kho đã đồng bộ từ Inventory (sku_stock_projection) để liên kết SKU.
+      description: Read model độc lập nhận event từ Inventory; Admin dùng để xem mã SKU kho và gắn vào biến thể qua PATCH /skus/{skuId}.
+      x-lifecycle: stable
+      x-backlog:
+      - EPIC_04
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+      - name: linked
+        in: query
+        required: false
+        description: Lọc theo trạng thái đã gắn với biến thể Catalog hay chưa.
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          default: 1
+      - name: pageSize
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Danh sách projection tồn kho phân trang.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogAdminStockProjectionPageResponse'
+        '400':
+          $ref: '#/components/responses/CatalogAdminBadRequest'
+        '401':
+          $ref: '#/components/responses/CatalogAdminUnauthorized'
+        '403':
+          $ref: '#/components/responses/CatalogAdminForbidden'
+        '500':
+          $ref: '#/components/responses/CatalogAdminInternalError'
+        '503':
+          $ref: '#/components/responses/CatalogAdminServiceUnavailable'
   /api/v1/admin/inventory/skus:
     get:
       tags:
@@ -3870,6 +5813,7 @@ paths:
       summary: Idempotent stock receipt command for US-INV-02. The real Inventory
         service validates SKU, Batch identity and source reference before updating
         balances.
+      description: Requires INVENTORY_RECEIPT_CREATE with GLOBAL scope or WAREHOUSE scope matching the SKU.
       x-lifecycle: stable
       x-backlog:
       - EPIC_09
@@ -3882,7 +5826,6 @@ paths:
       x-test-latency-ms: 1200
       security:
       - bearerAuth: []
-      - adminSession: []
       responses:
         '200':
           description: Successful response.
@@ -3954,36 +5897,46 @@ paths:
           application/json:
             schema:
               type: object
-              required:
-              - skuId
-              - batchCode
-              - quantity
-              - reasonCode
-              - expectedRevision
-              - idempotencyKey
+              required: [skuId, quantity, expectedRevision]
               properties:
-                skuId:
-                  type: string
-                batchCode:
-                  type: string
-                quantity:
-                  type: integer
-                reasonCode:
-                  type: string
-                expectedRevision:
-                  type: integer
-                idempotencyKey:
-                  type: string
+                skuId: {type: string, minLength: 1, maxLength: 50}
+                batchMode: {type: string, enum: [NEW, EXISTING]}
+                batchId: {type: string, format: uuid}
+                batchCode: {type: string, minLength: 1, maxLength: 100}
+                supplierId: {type: string, format: uuid}
+                manufacturingDate: {type: string, format: date}
+                expiresAt: {type: string, format: date}
+                quantity: {type: integer, minimum: 1, maximum: 2147483647}
+                sourceReference: {type: string, minLength: 1, maxLength: 160}
+                reasonCode: {type: string, maxLength: 80}
+                expectedRevision: {type: integer, minimum: 0}
+                idempotencyKey: {type: string, description: Must match the header if supplied.}
               additionalProperties: false
+              oneOf:
+                - required: [batchMode, batchId, sourceReference]
+                  properties:
+                    batchMode: {const: EXISTING}
+                - required: [batchMode, batchCode, supplierId, manufacturingDate, expiresAt, sourceReference]
+                  properties:
+                    batchMode: {const: NEW}
+                - required: [batchCode, reasonCode, idempotencyKey]
+                  properties:
+                    batchMode: false
             example:
-              skuId: SKU-MX-GION-500G
+              skuId: MX-GION-500G
+              batchMode: NEW
               batchCode: LOT-20261005-01
+              supplierId: b2222222-2222-2222-2222-222222222222
+              manufacturingDate: '2026-10-05'
+              expiresAt: '2027-03-05'
               quantity: 100
-              reasonCode: PRODUCTION_RECEIPT
+              sourceReference: PRODUCTION-20261005-01
               expectedRevision: 8
-              idempotencyKey: 45e011ce-c117-4644-99f9-b4f5a9873581
       parameters:
-      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: {type: string, minLength: 16, maxLength: 128}
   /api/v1/admin/orders:
     get:
       tags:
@@ -4352,6 +6305,12 @@ paths:
       tags:
       - Orders
       operationId: getAdminOrdersOrderId
+      description: >-
+        The direct Order backend principal gate admits Employee requests to this
+        projection; the application still requires ORDER_VIEW and enforces its
+        GLOBAL or WAREHOUSE scope. Guest, payment-grant and Customer principals
+        cannot use this employee endpoint. Same-warehouse ORDER_SENSITIVE_VIEW
+        controls recipient visibility.
       summary: Read-only Order detail snapshot with separate payment, reservation,
         packing and shipping projections. Recipient fields are filtered again by the
         Web Admin BFF.
@@ -4469,6 +6428,7 @@ paths:
                         format: email
                       addressDisplay:
                         type: string
+                        description: Street with ward and province names frozen at checkout. Historical snapshots can supply area codes.
                       deliveryNote:
                         type: string
                     additionalProperties: false
@@ -10314,6 +12274,1298 @@ components:
           type: object
           additionalProperties: true
       additionalProperties: false
+    AdminApiSuccessResponse:
+      type: object
+      required:
+      - success
+      - code
+      - message
+      - data
+      - timestamp
+      properties:
+        success:
+          type: boolean
+          enum:
+          - true
+        code:
+          type: string
+          description: Stable machine-readable result code; SUCCESS for successful reads.
+        message:
+          type: string
+          description: Safe user-facing message in Vietnamese or the negotiated locale.
+        data: {}
+        requestId:
+          type: string
+          description: Correlation identifier; omitted when the service has no request context.
+        timestamp:
+          type: string
+          format: date-time
+      additionalProperties: false
+    AdminApiErrorResponse:
+      type: object
+      required:
+      - success
+      - code
+      - message
+      - timestamp
+      properties:
+        success:
+          type: boolean
+          enum:
+          - false
+        code:
+          type: string
+          description: Stable machine-readable error code.
+        message:
+          type: string
+          description: Safe user-facing message in Vietnamese or the negotiated locale.
+        errors:
+          type: array
+          items:
+            type: object
+            required:
+            - field
+            - code
+            - message
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+            additionalProperties: false
+        requestId:
+          type: string
+          description: Correlation identifier; omitted when the service has no request context.
+        timestamp:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CatalogAdminProductListData:
+      type: object
+      required:
+      - items
+      - statusCounts
+      - categories
+      - calculatedAt
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required:
+            - productId
+            - name
+            - categoryId
+            - categoryName
+            - saleStatus
+            - saleStatusLabel
+            - skuCount
+            - onSaleSkuCount
+            - foodInformationComplete
+            - updatedAt
+            - revision
+            properties:
+              productId:
+                type: string
+              name:
+                type: string
+              categoryId:
+                type: string
+              categoryName:
+                type: string
+              saleStatus:
+                type: string
+              saleStatusLabel:
+                type: string
+              skuCount:
+                type: integer
+              onSaleSkuCount:
+                type: integer
+              basePriceFromVnd:
+                type:
+                - integer
+                - 'null'
+                description: Lowest effective base price across active SKUs; null when
+                  no effective price exists.
+              foodInformationComplete:
+                type: boolean
+              updatedAt:
+                type: string
+                format: date-time
+              revision:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Catalog optimistic-lock version for this product;
+                  incremented after a successful catalog mutation.
+            additionalProperties: false
+        statusCounts:
+          type: array
+          items:
+            type: object
+            required:
+            - status
+            - label
+            - count
+            properties:
+              status:
+                type: string
+              label:
+                type: string
+              count:
+                type: integer
+            additionalProperties: false
+        categories:
+          type: array
+          items:
+            type: object
+            required:
+            - categoryId
+            - categoryName
+            properties:
+              categoryId:
+                type: string
+              categoryName:
+                type: string
+            additionalProperties: false
+        calculatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CatalogAdminProductListResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/CatalogAdminProductListData'
+    CatalogAdminProductDetailData:
+      type: object
+      required:
+      - productId
+      - name
+      - categoryId
+      - categoryName
+      - saleStatus
+      - saleStatusLabel
+      - skuCount
+      - onSaleSkuCount
+      - foodInformationComplete
+      - updatedAt
+      - revision
+      - shortDescription
+      - longDescription
+      - coverImageAlt
+      - foodInformation
+      - skus
+      properties:
+        productId:
+          type: string
+        name:
+          type: string
+        categoryId:
+          type: string
+        categoryName:
+          type: string
+        saleStatus:
+          type: string
+        saleStatusLabel:
+          type: string
+        skuCount:
+          type: integer
+        onSaleSkuCount:
+          type: integer
+        basePriceFromVnd:
+          type:
+          - integer
+          - 'null'
+          description: Lowest effective base price across active SKUs; null when no
+            effective price exists.
+        foodInformationComplete:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Catalog optimistic-lock version for this product;
+            incremented after a successful catalog mutation.
+        shortDescription:
+          type: string
+        longDescription:
+          type: string
+        slug:
+          type: string
+          description: Định danh URL của sản phẩm; duy nhất toàn catalog.
+        description:
+          type:
+          - string
+          - 'null'
+          description: Mô tả nội dung sản phẩm (dùng cho PATCH admin).
+        story:
+          type:
+          - string
+          - 'null'
+          description: Câu chuyện thương hiệu/làng nghề của sản phẩm.
+        ingredients:
+          type:
+          - string
+          - 'null'
+          description: Thành phần nguyên liệu.
+        storageGuide:
+          type:
+          - string
+          - 'null'
+          description: Hướng dẫn bảo quản.
+        ocopStar:
+          type:
+          - integer
+          - 'null'
+          minimum: 3
+          maximum: 5
+          description: Số sao OCOP.
+        ocopCertificateNo:
+          type:
+          - string
+          - 'null'
+          description: Số chứng nhận OCOP.
+        approvalStatus:
+          type: string
+          enum:
+          - DRAFT
+          - PENDING
+          - APPROVED
+          - REJECTED
+        listingStatus:
+          type: string
+          enum:
+          - ACTIVE
+          - SUSPENDED
+          - ARCHIVED
+        coverImageUrl:
+          type:
+          - string
+          - 'null'
+          format: uri
+        coverImageAlt:
+          type: string
+        images:
+          type: array
+          description: Toàn bộ ảnh của sản phẩm, gồm cả ảnh chưa duyệt (admin view).
+          items:
+            $ref: '#/components/schemas/CatalogAdminProductImage'
+        foodInformation:
+          type: object
+          required:
+          - ingredients
+          - allergenStatement
+          - storageInstructions
+          - manufacturingDatePolicy
+          - shelfLifeDescription
+          properties:
+            ingredients:
+              type: string
+            allergenStatement:
+              type: string
+            storageInstructions:
+              type: string
+            manufacturingDatePolicy:
+              type: string
+            shelfLifeDescription:
+              type: string
+          additionalProperties: false
+        skus:
+          type: array
+          items:
+            type: object
+            required:
+            - skuId
+            - skuCode
+            - label
+            - weightGrams
+            - packageType
+            - currency
+            - saleStatus
+            - saleStatusLabel
+            - updatedAt
+            - revision
+            properties:
+              skuId:
+                type: string
+              skuCode:
+                type: string
+              inventorySkuCode:
+                type:
+                - string
+                - 'null'
+                description: Mã SKU kho liên kết tới sku_stock_projection (null nếu khớp mặc định theo skuCode).
+              label:
+                type: string
+              weightGrams:
+                type: integer
+              flavor:
+                type:
+                - string
+                - 'null'
+              packageType:
+                type: string
+              basePriceVnd:
+                type:
+                - integer
+                - 'null'
+              currency:
+                type: string
+              saleStatus:
+                type: string
+              saleStatusLabel:
+                type: string
+              updatedAt:
+                type: string
+                format: date-time
+              revision:
+                type: integer
+                format: int64
+                minimum: 0
+                description: Catalog optimistic-lock version for this SKU;
+                  incremented after a successful catalog mutation.
+            additionalProperties: false
+      additionalProperties: false
+    CatalogAdminProductDetailResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/CatalogAdminProductDetailData'
+    CatalogAdminProductCreateRequest:
+      type: object
+      required:
+      - name
+      - categoryId
+      properties:
+        name:
+          type: string
+          maxLength: 500
+          description: Tên sản phẩm.
+        slug:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: Định danh URL; duy nhất toàn catalog.
+        categoryId:
+          type: string
+          format: uuid
+          description: ID danh mục phải tồn tại.
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+          description: Mô tả sản phẩm.
+        ingredients:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          description: Thành phần nguyên liệu.
+        storageGuide:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+          description: Hướng dẫn bảo quản.
+        ocopStar:
+          type:
+          - integer
+          - 'null'
+          minimum: 3
+          maximum: 5
+          description: Số sao OCOP.
+        ocopCertificateNo:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Số chứng nhận OCOP.
+        story:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+          description: Câu chuyện thương hiệu/làng nghề.
+      additionalProperties: false
+    CatalogAdminProductPatchRequest:
+      type: object
+      required:
+      - expectedVersion
+      properties:
+        name:
+          type: string
+          maxLength: 500
+          description: Tên sản phẩm; không được rỗng nếu gửi.
+        slug:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+          description: Định danh URL; không được rỗng nếu gửi.
+        categoryId:
+          type: string
+          format: uuid
+          description: ID danh mục phải tồn tại.
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+          description: Mô tả sản phẩm; chuỗi rỗng xóa trường.
+        ingredients:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+          description: Thành phần nguyên liệu; chuỗi rỗng xóa trường.
+        storageGuide:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+          description: Hướng dẫn bảo quản; chuỗi rỗng xóa trường.
+        ocopStar:
+          type:
+          - integer
+          - 'null'
+          minimum: 3
+          maximum: 5
+          description: Số sao OCOP.
+        ocopCertificateNo:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Số chứng nhận OCOP; chuỗi rỗng xóa trường.
+        story:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+          description: Câu chuyện thương hiệu/làng nghề; chuỗi rỗng xóa trường.
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Bắt buộc cho khóa lạc quan; phải khớp revision hiện tại.
+      additionalProperties: false
+    CatalogAdminProductPutRequest:
+      type: object
+      required:
+      - name
+      - categoryId
+      - expectedVersion
+      properties:
+        name:
+          type: string
+          maxLength: 500
+        slug:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        categoryId:
+          type: string
+          format: uuid
+        description:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+        ingredients:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        storageGuide:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+        ocopStar:
+          type:
+          - integer
+          - 'null'
+          minimum: 3
+          maximum: 5
+        ocopCertificateNo:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+        story:
+          type:
+          - string
+          - 'null'
+          maxLength: 5000
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+      additionalProperties: false
+      deprecated: true
+    CatalogAdminProductTransitionRequest:
+      type: object
+      required:
+      - transition
+      - expectedVersion
+      properties:
+        transition:
+          type: string
+          enum:
+          - SUBMIT_FOR_REVIEW
+          - APPROVE
+          - REJECT
+          - SUSPEND
+          - ARCHIVE
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+      additionalProperties: false
+    CatalogAdminSkuCreateRequest:
+      type: object
+      required:
+      - skuCode
+      - variantName
+      - weightValue
+      - packagingType
+      - shelfLifeDays
+      properties:
+        skuCode:
+          type: string
+          maxLength: 100
+          description: Mã SKU; duy nhất toàn catalog và bất biến sau khi tạo.
+        variantName:
+          type: string
+          maxLength: 500
+          description: Tên biến thể.
+        weightValue:
+          type: number
+          format: decimal
+          minimum: 0
+          description: Trọng lượng.
+        weightUnit:
+          type: string
+          enum:
+          - GRAM
+          - KILOGRAM
+          description: Đơn vị trọng lượng; mặc định GRAM.
+        flavor:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+          description: Hương vị; chuỗi rỗng xóa trường.
+        packagingType:
+          type: string
+          enum:
+          - HOP_GIAY_KRAFT
+          - HOP_THIEC
+          - GOI_HUT_CHAN_KHONG
+          - HOP_QUA_TANG
+          - DANG_ROI
+          description: Loại bao bì.
+        shelfLifeDays:
+          type: integer
+          minimum: 1
+          description: Hạn sử dụng (ngày).
+        basePriceUnits:
+          type: integer
+          minimum: 0
+          description: Giá cơ sở (VND).
+        inventorySkuCode:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Mã SKU kho liên kết tới sku_stock_projection (tùy chọn).
+      additionalProperties: false
+    CatalogAdminSkuPatchRequest:
+      type: object
+      required:
+      - expectedVersion
+      properties:
+        variantName:
+          type: string
+          maxLength: 500
+        weightValue:
+          type: number
+          format: decimal
+          minimum: 0
+        weightUnit:
+          type: string
+          enum:
+          - GRAM
+          - KILOGRAM
+        flavor:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        inventorySkuCode:
+          type:
+          - string
+          - 'null'
+          maxLength: 100
+          description: Mã SKU kho liên kết tới sku_stock_projection; chuỗi rỗng xóa liên kết tùy chỉnh.
+        packagingType:
+          type: string
+          enum:
+          - HOP_GIAY_KRAFT
+          - HOP_THIEC
+          - GOI_HUT_CHAN_KHONG
+          - HOP_QUA_TANG
+          - DANG_ROI
+        shelfLifeDays:
+          type: integer
+          minimum: 1
+        saleStatus:
+          type: string
+          enum:
+          - ON_SALE
+          - PAUSED
+          - DISCONTINUED
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+      additionalProperties: false
+    CatalogAdminStockProjectionPageResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            type: object
+            required:
+            - items
+            - page
+            - pageSize
+            - total
+            properties:
+              page:
+                type: integer
+              pageSize:
+                type: integer
+              total:
+                type: integer
+                format: int64
+              items:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - skuCode
+                  - inventoryVersion
+                  - linkedVariantCount
+                  properties:
+                    skuCode:
+                      type: string
+                    sellableQuantity:
+                      type:
+                      - integer
+                      - 'null'
+                      format: int64
+                    inventoryVersion:
+                      type: integer
+                      format: int64
+                    sourceUpdatedAt:
+                      type:
+                      - string
+                      - 'null'
+                      format: date-time
+                    syncedAt:
+                      type:
+                      - string
+                      - 'null'
+                      format: date-time
+                    linkedVariantCount:
+                      type: integer
+                      format: int64
+                  additionalProperties: false
+            additionalProperties: false
+    CatalogAdminPriceUpdateRequest:
+      type: object
+      required:
+      - prices
+      properties:
+        expectedVariantVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Optimistic lock version của ProductVariant để chống ghi đè đồng thời.
+        prices:
+          type: array
+          items:
+            type: object
+            required:
+            - channel
+            - amountUnits
+            properties:
+              channel:
+                type: string
+                enum:
+                - D2C_WEB
+                - MOBILE_APP
+                - B2B_WHOLESALE
+                - POS_QUAY
+                - SHOPEE
+                - TIKTOK
+              amountUnits:
+                type: integer
+                minimum: 0
+              amountNanos:
+                type: integer
+                minimum: 0
+                maximum: 999999999
+                default: 0
+              currencyCode:
+                type: string
+                default: VND
+              effectiveFrom:
+                type: string
+                format: date-time
+              effectiveTo:
+                type:
+                - string
+                - 'null'
+                format: date-time
+      additionalProperties: false
+    CatalogAdminPriceCreateRequest:
+      type: object
+      required:
+      - channel
+      - amountUnits
+      - effectiveFrom
+      properties:
+        channel:
+          type: string
+          enum:
+          - D2C_WEB
+          - MOBILE_APP
+          - B2B_WHOLESALE
+          - POS_QUAY
+          - SHOPEE
+          - TIKTOK
+        currencyCode:
+          type: string
+          default: VND
+        amountUnits:
+          type: integer
+          minimum: 0
+        amountNanos:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+          default: 0
+        effectiveFrom:
+          type: string
+          format: date-time
+          description: Thời điểm bắt đầu hiệu lực (hỗ trợ hẹn giờ tương lai).
+        effectiveTo:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Thời điểm kết thúc hiệu lực (null = vô thời hạn).
+      additionalProperties: false
+    CatalogAdminPriceSingleResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/CatalogAdminPriceRecord'
+      additionalProperties: false
+    CatalogAdminImageCreateRequest:
+      type: object
+      required:
+      - objectKey
+      properties:
+        objectKey:
+          type: string
+          maxLength: 1024
+          description: Khóa object trên MinIO/S3.
+        altText:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        role:
+          type: string
+          enum:
+          - COVER
+          - GALLERY
+          - THUMBNAIL
+          description: Mặc định GALLERY.
+        position:
+          type: integer
+          minimum: 0
+          description: Vị trí hiển thị; mặc định 0.
+      additionalProperties: false
+    CatalogAdminImagePatchRequest:
+      type: object
+      required:
+      - expectedVersion
+      properties:
+        altText:
+          type:
+          - string
+          - 'null'
+          maxLength: 500
+        role:
+          type: string
+          enum:
+          - COVER
+          - GALLERY
+          - THUMBNAIL
+        position:
+          type: integer
+          minimum: 0
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+      additionalProperties: false
+    CatalogAdminImageReviewRequest:
+      type: object
+      required:
+      - decision
+      - expectedVersion
+      properties:
+        decision:
+          type: string
+          enum:
+          - APPROVED
+          - REJECTED
+          description: Quyết định kiểm duyệt ảnh (APPROVED hoặc REJECTED).
+        reason:
+          type:
+          - string
+          - 'null'
+          maxLength: 1000
+          description: Lý do từ chối ảnh; bắt buộc khi decision là REJECTED.
+        expectedVersion:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Phiên bản optimistic-lock hiện tại của ảnh.
+      additionalProperties: false
+    CatalogAdminProductWriteResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            $ref: '#/components/schemas/CatalogAdminProductWriteData'
+    CatalogAdminProductWriteData:
+      type: object
+      required:
+      - productId
+      - name
+      - saleStatus
+      - revision
+      properties:
+        productId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        saleStatus:
+          type: string
+          enum:
+          - ON_SALE
+          - PAUSED
+          - DISCONTINUED
+        revision:
+          type: integer
+          format: int64
+      additionalProperties: false
+    CatalogAdminProductWriteVariant:
+      type: object
+      required:
+      - skuId
+      - skuCode
+      - variantName
+      - saleStatus
+      properties:
+        skuId:
+          type: string
+          format: uuid
+        skuCode:
+          type: string
+        variantName:
+          type: string
+        saleStatus:
+          type: string
+          enum:
+          - ON_SALE
+          - PAUSED
+          - DISCONTINUED
+      additionalProperties: false
+    CatalogAdminMoney:
+      type: object
+      required:
+      - amountUnits
+      properties:
+        amountUnits:
+          type: integer
+          minimum: 0
+        amountNanos:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        currencyCode:
+          type: string
+      additionalProperties: false
+    CatalogAdminPriceRecord:
+      type: object
+      required:
+      - priceId
+      - channel
+      - amountUnits
+      - status
+      - effectiveFrom
+      - revision
+      properties:
+        priceId:
+          type: string
+          format: uuid
+        channel:
+          type: string
+        currencyCode:
+          type: string
+        amountUnits:
+          type: integer
+          minimum: 0
+        amountNanos:
+          type: integer
+          minimum: 0
+          maximum: 999999999
+        status:
+          type: string
+          enum:
+          - ACTIVE
+          - SUPERSEDED
+          - EXPIRED
+        effectiveFrom:
+          type: string
+          format: date-time
+        effectiveTo:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+      additionalProperties: false
+    CatalogAdminPriceListResponse:
+      allOf:
+      - $ref: '#/components/schemas/AdminApiSuccessResponse'
+      - type: object
+        required:
+        - data
+        properties:
+          data:
+            type: object
+            required:
+            - skuId
+            - prices
+            properties:
+              skuId:
+                type: string
+                format: uuid
+              prices:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogAdminPriceRecord'
+      additionalProperties: false
+    CatalogAdminCategoryItem:
+      type: object
+      required:
+        - categoryId
+        - name
+        - slug
+        - position
+        - isActive
+        - productCount
+        - childrenCount
+        - version
+        - children
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        parentId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          description: ID danh mục cha (null nếu là root).
+        parentName:
+          type:
+            - string
+            - 'null'
+          description: Tên danh mục cha (hỗ trợ hiển thị ngữ cảnh ở flat mode).
+        name:
+          type: string
+          description: Tên danh mục.
+        slug:
+          type: string
+          description: Đường dẫn slug URL-friendly.
+        description:
+          type:
+            - string
+            - 'null'
+          description: Mô tả danh mục.
+        imageUrl:
+          type:
+            - string
+            - 'null'
+          format: uri
+          description: URL ảnh đại diện danh mục.
+        position:
+          type: integer
+          minimum: 0
+          description: Thứ tự sắp xếp trong cùng cấp.
+        isActive:
+          type: boolean
+          description: Trạng thái hiển thị công khai.
+        productCount:
+          type: integer
+          minimum: 0
+          description: Số lượng sản phẩm được gán trực tiếp vào danh mục này.
+        childrenCount:
+          type: integer
+          minimum: 0
+          description: Số lượng danh mục con trực tiếp.
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Phiên bản optimistic locking.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/CatalogAdminCategoryItem'
+          description: Danh sách danh mục con (luôn là mảng rỗng [] nếu không có con hoặc ở chế độ flat).
+      additionalProperties: false
+    CatalogAdminCategoryListResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        code:
+          type: string
+          example: SUCCESS
+        message:
+          type: string
+          example: Thao tác thành công
+        data:
+          type: object
+          required:
+            - categories
+          properties:
+            categories:
+              type: array
+              items:
+                $ref: '#/components/schemas/CatalogAdminCategoryItem'
+          additionalProperties: false
+        timestamp:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CatalogAdminCategoryDetail:
+      type: object
+      required:
+        - categoryId
+        - name
+        - slug
+        - position
+        - isActive
+        - version
+      properties:
+        categoryId:
+          type: string
+          format: uuid
+        parentId:
+          type:
+            - string
+            - 'null'
+          format: uuid
+          description: ID danh mục cha (null nếu là root).
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type:
+            - string
+            - 'null'
+        imageUrl:
+          type:
+            - string
+            - 'null'
+          format: uri
+        position:
+          type: integer
+          minimum: 0
+        isActive:
+          type: boolean
+        version:
+          type: integer
+          format: int64
+          minimum: 0
+        createdAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updatedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        children:
+          type:
+            - array
+            - 'null'
+          items:
+            $ref: '#/components/schemas/CatalogAdminCategoryDetail'
+      additionalProperties: false
+    CatalogAdminCategoryResponse:
+      type: object
+      required:
+        - success
+        - data
+      properties:
+        success:
+          type: boolean
+          const: true
+        code:
+          type: string
+          example: SUCCESS
+        message:
+          type: string
+          example: Thao tác thành công
+        data:
+          $ref: '#/components/schemas/CatalogAdminCategoryDetail'
+      additionalProperties: false
+    CatalogAdminProductImage:
+      type: object
+      required:
+        - imageId
+        - objectKey
+        - role
+        - position
+        - mediaStatus
+        - scanStatus
+      properties:
+        imageId:
+          type: string
+        objectKey:
+          type: string
+        url:
+          type:
+            - string
+            - 'null'
+          format: uri
+        altText:
+          type:
+            - string
+            - 'null'
+        role:
+          type: string
+          enum:
+            - COVER
+            - GALLERY
+            - THUMBNAIL
+        position:
+          type: integer
+          minimum: 0
+        mediaStatus:
+          type: string
+          enum:
+            - PENDING_SCAN
+            - PENDING_REVIEW
+            - APPROVED
+            - REJECTED
+        scanStatus:
+          type: string
+          enum:
+            - PENDING
+            - CLEAN
+            - INFECTED
+            - FAILED
+        scannedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        rejectedReason:
+          type:
+            - string
+            - 'null'
+        uploadedBy:
+          type:
+            - string
+            - 'null'
+        reviewedBy:
+          type:
+            - string
+            - 'null'
+        reviewedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        revision:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      additionalProperties: false
   responses:
     BadRequest:
       description: Malformed request or invalid query parameters.
@@ -10410,4 +13662,102 @@ components:
             code: SERVICE_UNAVAILABLE
             message: A required service is temporarily unavailable.
             requestId: req-01J9YAJ6CX8G5E0K7M8N9PQRST
+            errors: []
+    CatalogAdminBadRequest:
+      description: Invalid query parameters or malformed request. Catalog admin
+        endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: INVALID_ARGUMENT
+            message: Dữ liệu đầu vào không hợp lệ.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminForbidden:
+      description: Authenticated actor lacks CATALOG_VIEW or ADMIN role. Catalog
+        admin endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: FORBIDDEN
+            message: Bạn không có quyền thực hiện thao tác này.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminNotFound:
+      description: Product does not exist. Catalog admin endpoints return the service
+        ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: CATALOG_PRODUCT_NOT_FOUND
+            message: Không tìm thấy sản phẩm.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminInternalError:
+      description: Unexpected server error. Catalog admin endpoints return the service
+        ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: INTERNAL_SERVER_ERROR
+            message: Hệ thống gặp sự cố, vui lòng thử lại sau.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminUnauthorized:
+      description: Authentication is missing, invalid, or expired. Catalog admin
+        endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: AUTHENTICATION_REQUIRED
+            message: Bạn chưa đăng nhập hoặc phiên làm việc đã hết hạn.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminServiceUnavailable:
+      description: A required service is temporarily unavailable. Catalog admin
+        endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: SERVICE_UNAVAILABLE
+            message: Dịch vụ tạm thời không khả dụng, vui lòng thử lại sau.
+            timestamp: '2026-10-02T02:30:00.000Z'
+    CatalogAdminConflict:
+      description: Xung đột trạng thái, bản sửa đổi, khóa idempotency, hoặc giá trị duy nhất. Catalog admin endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: CATALOG_VERSION_CONFLICT
+            message: expectedVersion không khớp với revision hiện tại.
+            requestId: req-01J9YAJ6CX8G5E0K7M8N9PQRST
+            timestamp: '2026-10-02T02:30:00.000Z'
+            errors: []
+    CatalogAdminUnprocessableEntity:
+      description: Payload đúng cú pháp nhưng vi phạm quy tắc kiểm tra trường hoặc nghiệp vụ. Catalog admin endpoints return the service ApiResponse error envelope.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AdminApiErrorResponse'
+          example:
+            success: false
+            code: VALIDATION_FAILED
+            message: Dữ liệu đầu vào không hợp lệ.
+            requestId: req-01J9YAJ6CX8G5E0K7M8N9PQRST
+            timestamp: '2026-10-02T02:30:00.000Z'
             errors: []

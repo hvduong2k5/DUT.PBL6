@@ -21,11 +21,17 @@ func (s *Service) Start(ctx context.Context) {
 			s.stop.Add(1)
 			go s.consumeFulfillment(ctx, topic)
 		}
-		s.startPaymentLoop(ctx, time.Second, "fulfillment shipment retry", s.WorkFulfillmentShipment)
+		if !s.C.ShippingOwnsPackingHandoff {
+			s.startPaymentLoop(ctx, time.Second, "fulfillment shipment retry", s.WorkFulfillmentShipment)
+		}
 	}
 	if s.Shipping != nil && s.CoreCheckout != nil && s.C.Kafka != "" {
 		s.stop.Add(1)
 		go s.consumeShipping(ctx)
+	}
+	if s.DB != nil && s.C.Kafka != "" {
+		s.stop.Add(1)
+		go s.consumeCatalog(ctx)
 	}
 	if s.CoreCheckout != nil {
 		s.startPaymentLoop(ctx, s.C.Poll, "target checkout retry", func(ctx context.Context) error { _, e := s.CoreCheckout.Work(ctx); return e })
@@ -215,7 +221,7 @@ func (s *Service) startPaymentLoop(ctx context.Context, interval time.Duration, 
 				return
 			case <-ticker.C:
 				if e := work(ctx); e != nil && ctx.Err() == nil {
-					slog.Error(label)
+					slog.Error(label, "error", e)
 				}
 			}
 		}

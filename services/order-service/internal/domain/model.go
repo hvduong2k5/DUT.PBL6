@@ -27,17 +27,50 @@ func (e *Error) Error() string        { return e.Code }
 func E(code string, status int) error { return &Error{code, status} }
 
 type Principal struct {
-	ID         string `json:"id"`
-	Role       string `json:"role"`
-	Warehouse  string `json:"warehouse"`
-	CustomerID string `json:"customer_id,omitempty"`
+	IAM        bool              `json:"-"`
+	Grants     []PermissionGrant `json:"-"`
+	Kind       PrincipalKind     `json:"kind,omitempty"`
+	ID         string            `json:"id"`
+	Role       string            `json:"role"`
+	Warehouse  string            `json:"warehouse"`
+	CustomerID string            `json:"customer_id,omitempty"`
+}
+
+type PrincipalKind string
+
+const (
+	Customer          PrincipalKind = "CUSTOMER"
+	Guest             PrincipalKind = "GUEST"
+	GuestPaymentGrant PrincipalKind = "GUEST_PAYMENT_GRANT"
+	Employee          PrincipalKind = "EMPLOYEE"
+)
+
+func (p Principal) PrincipalKind() PrincipalKind {
+	if p.Kind != "" {
+		return p.Kind
+	}
+	if p.Role == "CUSTOMER" {
+		return Customer
+	}
+	if p.Role == "GUEST" {
+		return Guest
+	}
+	return Employee
 }
 
 func (p Principal) Scope() string { return strings.ToLower(p.Role) + ":" + p.ID }
 func (p Principal) Staff() bool {
+	if p.IAM {
+		return p.Role == "EMPLOYEE"
+	}
 	return p.Role == "ADMIN" || p.Role == "SALES_MANAGER" || p.Role == "WAREHOUSE_STAFF" || p.Role == "PACKING_STAFF" || p.Role == "CUSTOMER_SERVICE"
 }
-func (p Principal) Manager() bool { return p.Role == "ADMIN" || p.Role == "SALES_MANAGER" }
+func (p Principal) Manager() bool {
+	if p.IAM {
+		return p.HasPermission("ORDER_HOLD_MANAGE") || p.HasPermission("ORDER_RECOVERY_EXECUTE") || p.HasPermission("ORDER_CANCEL_REQUEST")
+	}
+	return p.Role == "ADMIN" || p.Role == "SALES_MANAGER"
+}
 
 type Item struct {
 	ItemID    string `json:"item_id,omitempty"`
@@ -49,11 +82,13 @@ type Item struct {
 	Version   int64  `json:"catalog_version,omitempty"`
 }
 type Address struct {
-	Name     string `json:"recipient_name"`
-	Phone    string `json:"phone"`
-	Street   string `json:"street"`
-	Ward     string `json:"ward_code"`
-	Province string `json:"province_code"`
+	Name         string `json:"recipient_name"`
+	Phone        string `json:"phone"`
+	Street       string `json:"street"`
+	Ward         string `json:"ward_code"`
+	WardName     string `json:"ward_name,omitempty"`
+	Province     string `json:"province_code"`
+	ProvinceName string `json:"province_name,omitempty"`
 }
 
 var phonePattern = regexp.MustCompile(`^(?:\+84|0)[35789][0-9]{8}$`)
@@ -74,6 +109,20 @@ func (a Address) Validate() error {
 type Cart struct {
 	Revision int64  `json:"revision"`
 	Items    []Item `json:"items"`
+}
+
+type CartMergeItem struct {
+	SKU       string `json:"sku_code"`
+	Status    string `json:"status"`
+	Requested int    `json:"requested_quantity"`
+	Quantity  int    `json:"quantity"`
+	Reason    string `json:"reason,omitempty"`
+}
+type CartMergeResult struct {
+	Key      string          `json:"merge_key"`
+	Cart     Cart            `json:"cart"`
+	Items    []CartMergeItem `json:"items"`
+	MergedAt time.Time       `json:"merged_at"`
 }
 type QuoteInput struct {
 	Revision  int64    `json:"cart_revision"`

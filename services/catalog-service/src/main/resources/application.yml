@@ -1,7 +1,12 @@
 server:
-  port: ${HTTP_PORT:8006}
+  port: ${SERVER_PORT:${HTTP_PORT:8006}}
 
 spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_PUBLIC_URL:https://keycloak.omama.vn}/realms/${KEYCLOAK_REALM:omama}
   application:
     name: catalog-service
 
@@ -73,22 +78,30 @@ mybatis:
 
 grpc:
   server:
-    port: ${GRPC_PORT:8005}
+    port: ${GRPC_SERVER_PORT:${GRPC_PORT:9005}}
     security:
       enabled: false
 
 app:
+  auth:
+    jwt-clock-skew: 30s
   kafka:
     inventory-stock-topic: ${INVENTORY_STOCK_TOPIC:inventory.stock-changed.v1}
+    inventory-stock-dlt-topic: ${INVENTORY_STOCK_DLT_TOPIC:inventory.stock-changed.v1.DLT}
 
 catalog:
   identity-url: ${IDENTITY_URL:}
   internal-token: ${CATALOG_INTERNAL_TOKEN:}
+  media:
+    base-url: ${CATALOG_MEDIA_BASE_URL:http://localhost:9000/om-catalog/}
+    grpc-enabled: ${CATALOG_MEDIA_GRPC_ENABLED:false}
+    grpc-target: ${MEDIA_GRPC_TARGET:localhost:9007}
   cache:
     product-ttl-seconds: ${REDIS_TTL_SECONDS:3600}
     category-ttl-seconds: 86400
   events:
     topic: ${CATALOG_EVENTS_TOPIC:catalog.events.v1}
+    source: ${CATALOG_EVENTS_SOURCE:https://omama.vn/services/catalog-service}
   outbox:
     enabled: ${CATALOG_OUTBOX_ENABLED:true}
     poll-interval-ms: ${CATALOG_OUTBOX_POLL_INTERVAL_MS:1000}
@@ -97,5 +110,7 @@ catalog:
 
 logging:
   level:
-    "[com.hvduong.catalog]": DEBUG
-    "[org.mybatis]": DEBUG
+    root: INFO
+    com.hvduong.catalog: ${LOG_LEVEL:DEBUG}
+    org.springframework.security: INFO
+    org.mybatis: WARN
