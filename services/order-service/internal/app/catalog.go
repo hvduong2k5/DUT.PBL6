@@ -3,13 +3,17 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/omamx/order-service/internal/catalogprovider"
 	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/domain/core"
+	"github.com/omamx/order-service/internal/shippingprovider"
 )
 
 type catalogSnapshot struct {
@@ -30,33 +34,96 @@ type catalogSnapshot struct {
 	Channel  string `json:"channel"`
 }
 
-func (s *Service) catalogSnapshot(ctx context.Context, items []domain.Item) (catalogSnapshot, error) {
-	var snapshot catalogSnapshot
-	err := s.callURL(ctx, s.C.CatalogURL, "POST", "/api/v1/internal/catalog/snapshots", map[string]any{"items": items, "channel": "D2C_WEB"}, &snapshot)
+func (s *Service) EnableCatalogFromEnv(ctx context.Context) error {
+	target := s.C.CatalogGRPC
+	if target == "" {
+		target = os.Getenv("ORDER_CATALOG_GRPC")
+	}
+	token := s.C.CatalogToken
+	if token == "" {
+		token = os.Getenv("ORDER_CATALOG_TOKEN")
+	}
+	tokenFile := s.C.CatalogTokenFile
+	if tokenFile == "" {
+		tokenFile = os.Getenv("ORDER_CATALOG_TOKEN_FILE")
+	}
+	caFile := s.C.CatalogCAFile
+	if caFile == "" {
+		caFile = os.Getenv("ORDER_CATALOG_CA_FILE")
+	}
+	serverName := s.C.CatalogServerName
+	if serverName == "" {
+		serverName = os.Getenv("ORDER_CATALOG_SERVER_NAME")
+	}
+	allowLocal := s.C.CatalogAllowLocalInsecure || os.Getenv("ORDER_CATALOG_ALLOW_LOCAL_INSECURE") == "true"
+
+	if target == "" {
+		if token != "" || tokenFile != "" || caFile != "" || serverName != "" || allowLocal {
+			return errors.New("Catalog configuration requires ORDER_CATALOG_GRPC")
+		}
+		return nil
+	}
+	if token == "" && tokenFile != "" {
+		var err error
+		token, err = shippingprovider.TokenFile(tokenFile)
+		if err != nil {
+			return err
+		}
+	}
+	if token == "" {
+		return errors.New("Catalog configuration requires ORDER_CATALOG_TOKEN or ORDER_CATALOG_TOKEN_FILE")
+	}
+	adapter, conn, err := catalogprovider.Dial(ctx, target, token, caFile, serverName, s.C.Mode == "sandbox" && allowLocal)
 	if err != nil {
-		return snapshot, err
+		return err
 	}
-	if snapshot.Contract != "catalog-checkout-1.0" || snapshot.Channel != "D2C_WEB" || snapshot.Version < 1 || !time.Now().Before(snapshot.Until) || len(snapshot.Items) != len(items) {
-		return snapshot, domain.E("CATALOG_INCONSISTENT", 503)
-	}
-	if _, err = uuid.Parse(snapshot.ID); err != nil {
-		return snapshot, domain.E("CATALOG_INCONSISTENT", 503)
-	}
-	var total int64
-	for index, item := range snapshot.Items {
-		if item.SKU != items[index].SKU || item.Quantity != items[index].Quantity || !item.Active || item.Weight < 1 || item.Name == "" || item.Packaging == "" || item.Quantity < 1 || item.Quantity > 999 || item.Price < 1 || item.Price > domain.MaxMoney/int64(item.Quantity) {
-			return snapshot, domain.E("CATALOG_INCONSISTENT", 503)
+	s.Catalog = adapter
+	prior := s.PaymentClose
+	s.PaymentClose = func() error {
+		if prior != nil {
+			_ = prior()
 		}
-		line := item.Price * int64(item.Quantity)
-		if total > domain.MaxMoney-line {
-			return snapshot, domain.E("INVALID_TOTAL", 422)
-		}
-		total += line
+		return conn.Close()
 	}
-	if total != snapshot.Subtotal {
-		return snapshot, domain.E("CATALOG_INCONSISTENT", 503)
+	return nil
+}
+
+func (s *Service) catalogSnapshot(ctx context.Context, items []domain.Item) (catalogSnapshot, error) {
+	if s.Catalog == nil {
+		return catalogSnapshot{}, domain.E("CATALOG_UNAVAILABLE", 503)
 	}
-	return snapshot, nil
+	snap, err := s.Catalog.ValidateCheckoutPricing(ctx, items, false)
+	if err != nil {
+		return catalogSnapshot{}, err
+	}
+	converted := catalogSnapshot{
+		ID:       snap.ID,
+		Version:  snap.Version,
+		Until:    snap.Until,
+		Subtotal: snap.Subtotal,
+		Contract: snap.Contract,
+		Channel:  snap.Channel,
+	}
+	for _, item := range snap.Items {
+		converted.Items = append(converted.Items, struct {
+			SKU       string `json:"sku_code"`
+			Quantity  int    `json:"quantity"`
+			Name      string `json:"product_name"`
+			Price     int64  `json:"unit_price"`
+			Weight    int64  `json:"weight_grams"`
+			Packaging string `json:"packaging_type"`
+			Active    bool   `json:"is_active"`
+		}{
+			SKU:       item.SKU,
+			Quantity:  item.Quantity,
+			Name:      item.Name,
+			Price:     item.Price,
+			Weight:    item.Weight,
+			Packaging: item.Packaging,
+			Active:    item.Active,
+		})
+	}
+	return converted, nil
 }
 
 func (s *Service) catalogValidation(ctx context.Context, input, output any) error {
@@ -110,8 +177,12 @@ func (s *Service) catalogTerms(ctx context.Context, q domain.Quote) (core.Snapsh
 		return terms, err
 	}
 	version := strconv.FormatInt(snapshot.Version, 10)
+	evaluatedAt := snapshot.Until.Add(-15 * time.Minute)
+	if evaluatedAt.IsZero() {
+		evaluatedAt = time.Now().UTC()
+	}
 	terms.WarehouseID = s.C.CatalogWarehouse
-	terms.Catalog = core.CatalogEvidence{SnapshotID: snapshot.ID, Version: version, ValidUntil: snapshot.Until}
+	terms.Catalog = core.CatalogEvidence{CatalogVersion: version, EvaluatedAt: evaluatedAt, Channel: snapshot.Channel}
 	var weight int64
 	for _, item := range snapshot.Items {
 		terms.Items = append(terms.Items, core.SnapshotItem{LineID: uuid.NewString(), SKU: item.SKU, Name: item.Name, Quantity: int64(item.Quantity), UnitPrice: item.Price, LineSubtotal: item.Price * int64(item.Quantity), WeightGrams: item.Weight, Packaging: core.Packaging{Description: item.Packaging, UnitCode: "UNIT", Version: "catalog-packaging-1"}, CatalogVersion: version})

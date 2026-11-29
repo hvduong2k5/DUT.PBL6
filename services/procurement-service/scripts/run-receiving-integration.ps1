@@ -1,7 +1,9 @@
-param([switch]$KeepStack)
+param([switch]$KeepStack, [string]$InventoryRef = 'HEAD')
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
-$revision = '21775d667bdf1373dce76c33d27f35aba1c8f5b0'
+$revision = (& git -C $repoRoot rev-parse --verify --end-of-options ($InventoryRef + '^{commit}'))
+if ($LASTEXITCODE -ne 0) { throw 'InventoryRef must resolve to a local commit.' }
+$revision = $revision.Trim()
 $runID = [guid]::NewGuid().ToString('N')
 $project = 'proc-inv-e2e-' + $runID.Substring(0,10)
 $runDir = Join-Path $repoRoot ('.tmp/receiving-e2e-' + $runID)
@@ -21,8 +23,8 @@ try {
         $env:PROCUREMENT_TEST_PG_PORT = [string]$listeners[0].LocalEndpoint.Port
         $env:PROCUREMENT_TEST_KAFKA_PORT = [string]$listeners[1].LocalEndpoint.Port
     } finally { foreach ($listener in $listeners) { $listener.Stop() } }
-    $archive = Join-Path $runDir 'inventory-pr118.zip'
-    git archive --format=zip "--output=$archive" $revision services/inventory-service; Assert-Exit 'Pinned Inventory archive'
+    $archive = Join-Path $runDir 'inventory-source.zip'
+    git archive --format=zip "--output=$archive" $revision services/inventory-service; Assert-Exit 'Selected Inventory archive'
     Expand-Archive -LiteralPath $archive -DestinationPath $runDir
     $inventoryDir = Join-Path $runDir 'services/inventory-service'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'testdata/inventory_receiving_e2e_test.go.txt') -Destination (Join-Path $inventoryDir 'internal/presentation/kafka/procurement_producer_e2e_test.go')
@@ -40,7 +42,7 @@ try {
     try { go test -p 1 -c -o $env:PROCUREMENT_E2E_PRODUCER_BIN ./internal/repository/postgres; Assert-Exit 'Producer test build' } finally { Pop-Location }
     Push-Location $inventoryDir
     try { go test -p 1 ./internal/presentation/kafka -run '^TestProcurementProducerConsumerE2E$' -count=1 -timeout=4m -v; Assert-Exit 'Producer-consumer integration' } finally { Pop-Location }
-    Write-Output "PASS: pinned Inventory $revision; evidence: $runDir"
+    Write-Output "PASS: Inventory $InventoryRef ($revision); evidence: $runDir"
 } finally {
     if ($started) {
         docker compose -p $project -f $compose logs --no-color --tail 40

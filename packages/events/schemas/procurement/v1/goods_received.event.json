@@ -3,7 +3,17 @@
   "title": "GoodsReceivedEvent",
   "description": "One event per inspected procurement receipt line. quantity_received is physical stock received into Inventory QUARANTINE, never sellable stock. Optional Procurement inspection fields do not authorize Inventory QC release. Topic: procurement.events.v1. Partition key: sku_code.",
   "type": "object",
-  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "traceparent", "data"],
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "subject",
+    "time",
+    "datacontenttype",
+    "traceparent",
+    "data"
+  ],
   "properties": {
     "specversion": { "type": "string", "enum": ["1.0"] },
     "id": { "type": "string" },
@@ -15,14 +25,23 @@
     "traceparent": { "type": "string", "minLength": 1, "description": "W3C trace context; Procurement creates a stable unsampled receipt-local root when no inbound trace is persisted." },
     "data": {
       "type": "object",
-      "required": ["receipt_id", "po_number", "supplier_id", "sku_code", "quantity_received", "unit", "warehouse_id", "received_at"],
+      "required": [
+        "receipt_id",
+        "po_number",
+        "supplier_id",
+        "sku_code",
+        "quantity_received",
+        "unit",
+        "warehouse_id",
+        "received_at"
+      ],
       "properties": {
         "receipt_id": { "type": "string" },
         "receipt_line_id": { "type": "string", "format": "uuid" },
         "purchase_order_id": { "type": "string", "format": "uuid" },
         "purchase_order_line_id": { "type": "string", "format": "uuid" },
         "po_number": { "type": "string", "example": "PO-2026-0881" },
-        "supplier_id": { "type": "string" },
+        "supplier_id": { "type": "string", "example": "SUP-HTX-QUANG-THO" },
         "supplier_name": { "type": "string", "example": "Hợp Tác Xã Nông Nghiệp Quảng Thọ - Thừa Thiên Huế" },
         "sku_code": { "type": "string" },
         "quantity_received": { "type": "number", "minimum": 0.01 },

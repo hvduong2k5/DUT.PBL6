@@ -438,13 +438,13 @@ Example create request:
 
 ## Integration boundary
 
-`GoodsReceivedEvent` is emitted to `procurement.events.v1` after receipt inspection commits. One immutable line ID is reused on outbox retries and the Kafka key is sku_code. The contract is aligned with Inventory PR #118 at 21775d667bdf1373dce76c33d27f35aba1c8f5b0, without merging that branch. Supplier UUID strings are valid opaque supplier codes; Inventory maps them separately. warehouse_id is the Procurement warehouse code and requires Inventory mapping. Inventory also requires each SKU to be provisioned with the correct warehouse and explicit GRAM/UNIT base unit.
+`GoodsReceivedEvent` is emitted to `procurement.events.v1` after receipt inspection commits. One immutable line ID is reused on outbox retries and the Kafka key is sku_code. Inventory PR #118 has been merged through dev; the producer remains aligned with that canonical consumer. Supplier UUID strings are valid opaque supplier codes; Inventory maps them separately. warehouse_id is the Procurement warehouse code and requires Inventory mapping. Inventory also requires each SKU to be provisioned with the correct warehouse and explicit GRAM/UNIT base unit.
 
 Physical quantity_received enters QUARANTINE, not sellable inventory. Do not substitute quantity_accepted into that field or drop fully rejected receipts: that would conceal physical custody. Optional inspection/lot/date fields remain evidence only; the consumer ignores them for quantity/QC and generates its own batch identity. Rejected-stock disposal/return and Inventory QC release need separate owning-service acceptance before production rollout.
 
 The producer supplies stable unsampled receipt-local traceparent context. Quantities must be at least 0.01; KG converts exactly to whole grams, G/GRAM/UNIT/PIECE must be integral, and converted stock cannot exceed int32. Unsupported/inexact values fail inspection atomically with 400 INVALID_ARGUMENT; no rounding or partial receipt/PO/outbox commit is allowed. This does not validate Inventory's live warehouse/SKU/unit configuration.
 
-Run `python scripts/verify-procurement-receipt-contract.py` from the repository root with the MVP Python dependencies and Go installed. Add `--inventory-ref 21775d66` to also validate actual producer bytes against the PR's schema, using only local Git objects. This is schema compatibility, not execution of the real Inventory consumer or a broker/DB E2E test.
+Run `python scripts/verify-procurement-receipt-contract.py --inventory-ref dev` from the repository root with the MVP Python dependencies and Go installed to validate actual producer bytes against the merged dev schema, using only local Git objects. `--inventory-ref 21775d66` remains available for historical PR #118 regression checks. This is schema compatibility, not execution of the real Inventory consumer or a broker/DB E2E test.
 
 Cutover: new events have traceparent, but persisted older outbox payloads are never rewritten by retries. Audit pending/published events before enabling the consumer; missing trace context or incompatible quantities require an operator-reviewed replay/correction plan. Do not regenerate IDs or blindly replay old receipts into stock. Inventory's new-group LastOffset policy also requires coordinated startup before new Procurement events, or an explicit retained-offset replay plan.
 
@@ -457,11 +457,13 @@ From the repository root on Windows with Docker Desktop and Go available:
 ```
 
 The launcher creates a uniquely named disposable PostgreSQL 16/Kafka project on loopback-only
-temporary ports. It archives Inventory PR #118 at `21775d667bdf1373dce76c33d27f35aba1c8f5b0`
-into `.tmp`, copies only a test adapter there, and does not merge/edit that Inventory branch.
-The pinned commit must exist in local Git objects. Procurement uses its real migrations,
+temporary ports. It archives Inventory from `-InventoryRef` (default `HEAD`) into `.tmp`
+and copies only a test adapter there, without editing Inventory production code.
+During a pending merge, pass `-InventoryRef dev` to verify the incoming Inventory revision;
+after committing the merge, the default verifies Inventory at the checked-out revision.
+The selected commit must exist in local Git objects. Procurement uses its real migrations,
 application/repository, inspection transaction, outbox worker and Kafka producer. Inventory
-uses the pinned real migrations and consumer. Each service has its own generated DB schema.
+uses the selected real migrations and consumer. Each service has its own generated DB schema.
 
 Coverage: migration rerun; concurrent submit/approve/reject/send and supplier
 acknowledgement/change/decline/cancel/close, restart replay,

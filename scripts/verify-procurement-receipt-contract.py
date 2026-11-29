@@ -1,4 +1,4 @@
-"""Validate real Procurement event bytes; optionally compare an unmerged Inventory ref.
+"""Validate real Procurement event bytes; optionally compare another Inventory revision.
 
 No network, Git writes, broker or DB mutations. Requires MVP Python dependencies and Go.
 """
@@ -17,7 +17,7 @@ SCHEMA = "packages/events/schemas/procurement/v1/goods_received.event.json"
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inventory-ref", help="Optional local Git revision, e.g. PR #118 head 21775d66")
+    parser.add_argument("--inventory-ref", help="Optional local Git revision, e.g. dev or historical PR #118 head 21775d66")
     args = parser.parse_args()
     schemas = {"current": json.loads((ROOT / SCHEMA).read_text(encoding="utf-8"), parse_float=Decimal)}
     if args.inventory_ref:

@@ -14,8 +14,8 @@ import (
     "github.com/stretchr/testify/require"
 )
 
-// Test adapter copied into an archived PR snapshot, never the real Inventory branch.
-// Consumer/store/migrations are the unmodified production code at the pinned commit.
+// Test adapter copied into an archived Inventory snapshot, never the real Inventory branch.
+// Consumer/store/migrations are the unmodified production code at the selected commit.
 func TestProcurementProducerConsumerE2E(t *testing.T) {
     if os.Getenv("PROCUREMENT_E2E_ISOLATED") != "1" { t.Skip("isolated launcher required") }
     brokers := strings.Split(os.Getenv("PROCUREMENT_E2E_KAFKA_BROKERS"), ",")
