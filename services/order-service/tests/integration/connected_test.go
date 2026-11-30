@@ -350,6 +350,18 @@ func checkShippingSnapshot(t *testing.T, h *harness, order *domain.Order, task s
 		t.Fatalf("snapshot does not match the packed order: %v %v", out, err)
 	}
 	request.PackageId = uuid.NewString()
+	var scope string
+	if err := h.S.DB.QueryRow(h.ctx, "SELECT scope FROM orders WHERE id=$1", order.ID).Scan(&scope); err != nil {
+		t.Fatal(err)
+	}
+	aggregate, err := h.S.CoreCheckout.Store.LoadOrder(h.ctx, order.ID, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := aggregate.Snapshot().Data().Address
+	if out.Recipient == nil || out.Recipient.Ward != address.WardName || out.Recipient.Province != address.ProvinceName || out.Recipient.Ward == address.WardCode || out.Recipient.Province == address.ProvinceCode {
+		t.Fatalf("shipping-owned handoff leaked codes instead of snapshot names: %+v", out.Recipient)
+	}
 	if _, err = rpc.GetShippingSnapshot(ctx, request); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("snapshot was not bound to the verified package: %v", err)
 	}

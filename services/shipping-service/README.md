@@ -2,6 +2,27 @@
 
 Shipping Service owns Shipment, waybill and tracking data. The MVP foundation includes PostgreSQL persistence, a transactional outbox, Kafka publication, HTTP and gRPC APIs, and a deterministic fake carrier. A feature-gated GHN staging adapter supports quote preview, order creation and authenticated status callbacks without exposing GHN-specific payloads to Order Service.
 
+## PR handoff and INTERNAL acceptance fixes (2026-11-30)
+
+- Both Order handoffs now use the immutable snapshot's `ward_name` and
+  `province_name`: the persisted Order-owned CreateShipment request and the
+  Shipping-owned GetShippingSnapshot response. Neither sends national codes as
+  carrier names. Request mapping has a regression test; the connected snapshot
+  fixture also asserts names rather than codes. Old snapshots and already-pinned
+  handoff requests are not rewritten by this change.
+- INTERNAL handover requires acceptance of the current assignment's exact driver
+  and version. The PostgreSQL save transaction takes the same shipment row lock
+  used by assignment/acceptance before checking the receipt; that lock remains
+  held through the state, revision and outbox commit. Missing assignment or stale/
+  absent acceptance returns HTTP 409 `CONFLICT`, without a handover event or
+  revision advance. The same action key can retry after acceptance. Existing
+  idempotency binding/replay behavior and GHN/FAKE lifecycle remain unchanged.
+- PostgreSQL regressions cover unassigned/unaccepted handover, stale acceptance
+  after reassignment, replay/recovery, a deterministic reassignment between the
+  service read and repository save, and concurrent handover/reassignment.
+  This is local regression evidence, not a new CI/deployment acceptance result;
+  INTERNAL remains disabled by default.
+
 ## Run locally
 
 ```powershell

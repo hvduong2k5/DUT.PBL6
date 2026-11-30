@@ -236,6 +236,37 @@ func (r *Repository) Save(ctx context.Context, shipment *domain.Shipment, expect
 }
 
 func saveShipmentTx(ctx context.Context, tx pgx.Tx, shipment *domain.Shipment, expectedRevision int64, tracking *domain.TrackingEvent, event *domain.DomainEvent) error {
+	if shipment.Status == domain.StatusHandedOver {
+		// Assignment and acceptance writers take this same shipment lock first.
+		// Keep it through the acceptance check, revision and outbox commit so a
+		// reassignment cannot invalidate the current driver's receipt mid-handover.
+		var carrierCode string
+		var currentStatus domain.ShipmentStatus
+		var revision int64
+		err := tx.QueryRow(ctx, `SELECT carrier_code,status,revision FROM shipments WHERE id=$1 FOR UPDATE`, shipment.ID).Scan(&carrierCode, &currentStatus, &revision)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.ErrShipmentNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if revision != expectedRevision {
+			return domain.ErrConcurrentUpdate
+		}
+		if carrierCode == "INTERNAL" && currentStatus != domain.StatusHandedOver {
+			var accepted bool
+			if err = tx.QueryRow(ctx, `SELECT EXISTS (
+				SELECT 1 FROM internal_deliveries d
+				JOIN internal_delivery_acceptances a ON a.shipment_id=d.shipment_id
+				AND a.driver_id=d.driver_id AND a.assignment_version=d.version
+				WHERE d.shipment_id=$1)`, shipment.ID).Scan(&accepted); err != nil {
+				return err
+			}
+			if !accepted {
+				return fmt.Errorf("%w: current assignment must be accepted before handover", domain.ErrInvalidTransition)
+			}
+		}
+	}
 	if tracking != nil {
 		tag, insertErr := tx.Exec(ctx, `
 			INSERT INTO tracking_events (

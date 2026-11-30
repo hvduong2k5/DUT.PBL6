@@ -1,5 +1,12 @@
 # Internal Employee API State Matrix
 
+INTERNAL handover prerequisite: assigning a driver is insufficient. The current
+driver must accept the current assignment version before the internal handover
+operation can succeed; otherwise it returns 409 CONFLICT without
+advancing shipment revision or emitting a handover event. Reassignment invalidates
+old acceptance. Handover, assignment and acceptance serialize on the shipment row.
+Exact handover retries remain idempotent; GHN/FAKE handover behavior is unchanged.
+
 ### Company dispatcher Web UI (opt-in)
 
 - `/admin/shipping/dispatch` requires SHIPMENT_ASSIGN for navigation and uses BFF GET/POST `/api/admin/shipping/company/shipments/{shipmentId}/assignment` plus GET `.../assignment/history`. Same SHIPPING_COMPANY_BFF_ENABLED flag, OIDC bearer or identity-bff session relay; no mock 4030 fallback. Existing management page is preserved and links to this screen when enabled.

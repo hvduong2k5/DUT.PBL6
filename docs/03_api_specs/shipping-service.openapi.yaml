@@ -33,6 +33,7 @@ tags:
 paths:
   /health/live:
     get:
+      security: []
       tags: [Health]
       operationId: shippingLiveness
       summary: Check that the process is running
@@ -48,6 +49,7 @@ paths:
                   status: { type: string, enum: [ok] }
   /health/ready:
     get:
+      security: []
       tags: [Health]
       operationId: shippingReadiness
       summary: Check database readiness
@@ -293,7 +295,12 @@ paths:
         The idempotency key is bound to this shipment handover. Reusing it for a different
         action or using a different key for the same shipment handover returns 409
         IDEMPOTENCY_KEY_REUSED. A matching retry returns the current shipment state without
-        repeating the state transition.
+        repeating the state transition. INTERNAL requires acceptance by the driver of
+        the current assignment version. Missing assignment, unaccepted assignment or
+        acceptance for an older driver/version returns 409 CONFLICT.
+        The acceptance check, shipment update and outbox write share one transaction
+        and shipment row lock with assignment/acceptance mutations. A failed handover
+        can be retried with the same key after current-assignment acceptance.
       security:
         - internalBearer: []
         - internalToken: []

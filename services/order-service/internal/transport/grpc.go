@@ -115,7 +115,7 @@ func (r *RPC) GetShippingSnapshot(ctx context.Context, in *order.GetShippingSnap
 		PaymentMethod: s.Payment.Method, CarrierCode: &s.Shipping.CarrierCode,
 		ServiceCode: &s.Shipping.ServiceCode, QuoteId: &s.Shipping.QuoteReference, EligibleForShipping: true,
 		Recipient: &common.Address{RecipientName: s.Address.RecipientName, PhoneNumber: s.Address.PhoneE164,
-			StreetAddress: s.Address.Street, Ward: s.Address.WardCode, Province: s.Address.ProvinceCode, CountryCode: "VN"},
+			StreetAddress: s.Address.Street, Ward: s.Address.WardName, Province: s.Address.ProvinceName, CountryCode: "VN"},
 	}, nil
 }
 

@@ -19,6 +19,22 @@ import (
 	"github.com/omamx/shipping-service/migrations"
 )
 
+type handoverSaveBarrier struct {
+	*postgres.Repository
+	ready   chan struct{}
+	release chan struct{}
+}
+
+func (r *handoverSaveBarrier) Save(ctx context.Context, s *domain.Shipment, version int64, tracking *domain.TrackingEvent, event *domain.DomainEvent) error {
+	close(r.ready)
+	select {
+	case <-r.release:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return r.Repository.Save(ctx, s, version, tracking, event)
+}
+
 func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 	dsn := os.Getenv("SHIPPING_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -73,6 +89,55 @@ func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 	command := func(s *domain.Shipment) domain.AssignInternalDelivery {
 		return domain.AssignInternalDelivery{ShipmentID: s.ID, DriverID: uuid.New(), ActorID: uuid.New(), Reason: "Initial dispatch", IdempotencyKey: "assign-" + uuid.NewString()}
 	}
+
+	t.Run("handover requires acceptance of current assignment", func(t *testing.T) {
+		s := create(carrier.InternalCode)
+		key := "handover-" + uuid.NewString()
+		var before int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`, s.ID).Scan(&before); err != nil {
+			t.Fatal(err)
+		}
+		denied := func() {
+			t.Helper()
+			if _, err := svc.ConfirmHandover(ctx, s.ID, key); !errors.Is(err, domain.ErrInvalidTransition) {
+				t.Fatalf("unaccepted handover: %v", err)
+			}
+			current, err := repo.GetByID(ctx, s.ID)
+			if err != nil || current.HandedOverAt != nil || current.Revision != s.Revision || current.Status != s.Status {
+				t.Fatal("denied handover changed shipment", current, err)
+			}
+			var after int
+			if err := pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE aggregate_id=$1`, s.ID).Scan(&after); err != nil || after != before {
+				t.Fatal("denied handover published event", after, err)
+			}
+		}
+		denied()
+		assignment := command(s)
+		if _, err := svc.AssignInternalDelivery(ctx, assignment); err != nil {
+			t.Fatal(err)
+		}
+		denied()
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: assignment.DriverID, ExpectedVersion: 1, IdempotencyKey: "accept-" + uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+		// An old driver's acceptance must not authorize the next assignment.
+		assignment.DriverID, assignment.ExpectedVersion, assignment.IdempotencyKey = uuid.New(), 1, "reassign-"+uuid.NewString()
+		if _, err := svc.AssignInternalDelivery(ctx, assignment); err != nil {
+			t.Fatal(err)
+		}
+		denied()
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: assignment.DriverID, ExpectedVersion: 2, IdempotencyKey: "accept-" + uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+		handed, err := svc.ConfirmHandover(ctx, s.ID, key)
+		if err != nil || handed.HandedOverAt == nil {
+			t.Fatal("accepted driver could not hand over", err)
+		}
+		replayed, err := svc.ConfirmHandover(ctx, s.ID, key)
+		if err != nil || replayed.Revision != handed.Revision {
+			t.Fatal("handover replay advanced revision", err)
+		}
+	})
 
 	t.Run("driver progress atomic outbox revisions replay and return", func(t *testing.T) {
 		prepare := func() (*domain.Shipment, domain.ProgressInternalDelivery) {
@@ -394,6 +459,9 @@ func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 		if err != nil || latest.Status != s.Status || latest.Revision != s.Revision {
 			t.Fatal("assignment mutated shipment proof revision")
 		}
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: change.DriverID, ExpectedVersion: 2, IdempotencyKey: "accept-audit-" + uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := svc.ConfirmHandover(ctx, s.ID, "handover-"+uuid.NewString()); err != nil {
 			t.Fatal(err)
 		}
@@ -407,6 +475,87 @@ func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 			t.Fatalf("assigned after handover: %v", err)
 		}
 	})
+	t.Run("reassignment between handover read and save invalidates old acceptance", func(t *testing.T) {
+		s := create(carrier.InternalCode)
+		a := command(s)
+		if _, err := svc.AssignInternalDelivery(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: a.DriverID, ExpectedVersion: 1, IdempotencyKey: "barrier-accept-" + uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+		barrier := &handoverSaveBarrier{Repository: repo, ready: make(chan struct{}), release: make(chan struct{})}
+		paused := application.NewService(barrier, carrier.NewRegistry(provider))
+		result := make(chan error, 1)
+		key := "barrier-handover-" + uuid.NewString()
+		go func() { _, err := paused.ConfirmHandover(ctx, s.ID, key); result <- err }()
+		select {
+		case <-barrier.ready:
+		case err := <-result:
+			t.Fatalf("did not reach save: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		a.DriverID, a.ExpectedVersion, a.IdempotencyKey = uuid.New(), 1, "barrier-reassign-"+uuid.NewString()
+		_, err := svc.AssignInternalDelivery(ctx, a)
+		close(barrier.release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := <-result; !errors.Is(err, domain.ErrInvalidTransition) {
+			t.Fatalf("stale acceptance authorized handover: %v", err)
+		}
+		current, err := repo.GetByID(ctx, s.ID)
+		if err != nil || current.HandedOverAt != nil || current.Revision != s.Revision {
+			t.Fatal("denied race changed shipment", current, err)
+		}
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: a.DriverID, ExpectedVersion: 2, IdempotencyKey: "barrier-new-accept-" + uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.ConfirmHandover(ctx, s.ID, key); err != nil {
+			t.Fatal("same key could not recover", err)
+		}
+	})
+
+	t.Run("handover and reassignment serialize against current acceptance", func(t *testing.T) {
+		for i := 0; i < 12; i++ {
+			s := create(carrier.InternalCode)
+			assignment := command(s)
+			if _, err := svc.AssignInternalDelivery(ctx, assignment); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: assignment.DriverID, ExpectedVersion: 1, IdempotencyKey: "race-accept-" + uuid.NewString()}); err != nil {
+				t.Fatal(err)
+			}
+			assignment.DriverID, assignment.ExpectedVersion, assignment.IdempotencyKey = uuid.New(), 1, "race-reassign-"+uuid.NewString()
+			start := make(chan struct{})
+			handoverResult, assignmentResult := make(chan error, 1), make(chan error, 1)
+			go func() {
+				<-start
+				_, err := svc.ConfirmHandover(ctx, s.ID, "race-handover-"+uuid.NewString())
+				handoverResult <- err
+			}()
+			go func() { <-start; _, err := svc.AssignInternalDelivery(ctx, assignment); assignmentResult <- err }()
+			close(start)
+			handoverErr, assignErr := <-handoverResult, <-assignmentResult
+			if handoverErr == nil {
+				if !errors.Is(assignErr, domain.ErrInvalidTransition) {
+					t.Fatalf("handover allowed concurrent reassignment: %v", assignErr)
+				}
+			} else if assignErr == nil {
+				if !errors.Is(handoverErr, domain.ErrInvalidTransition) {
+					t.Fatalf("unexpected handover failure: %v", handoverErr)
+				}
+				current, err := repo.GetByID(ctx, s.ID)
+				if err != nil || current.HandedOverAt != nil || current.Revision != s.Revision {
+					t.Fatal("new unaccepted driver was handed over", current, err)
+				}
+			} else {
+				t.Fatalf("neither race operation succeeded: %v / %v", handoverErr, assignErr)
+			}
+		}
+	})
+
 	t.Run("concurrent assignment has one winner", func(t *testing.T) {
 		s := create(carrier.InternalCode)
 		start := make(chan struct{})

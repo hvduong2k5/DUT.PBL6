@@ -6,7 +6,10 @@ x-shipping-address-canonicalization:
     New connected checkout snapshots and Shipping fee requests resolve names from
     the validated province/ward pair. Caller display names cannot override canonical
     names; unknown or cross-province pairs fail with INVALID_ADMINISTRATIVE_UNIT (422).
-    GHN receives names, not national codes. Historical immutable snapshots are not
+    GHN receives names, not national codes. Both the Order-owned CreateShipment
+    request and Shipping-owned GetShippingSnapshot recipient use the immutable
+    snapshot's ward/province names, while codes remain internal identifiers.
+    Historical immutable snapshots are not
     rewritten; code-as-name records require reconciliation before live fulfillment.
 info:
   title: Customer Web API - Stable

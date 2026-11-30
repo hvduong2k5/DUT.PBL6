@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -237,6 +238,12 @@ func TestPostgresAssignmentHTTPAndSignedJWT(t *testing.T) {
 	var n int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM internal_delivery_assignment_events WHERE shipment_id=$1`, s.ID).Scan(&n); err != nil || n != 1 {
 		t.Fatalf("denied requests wrote audit: %d %v", n, err)
+	}
+	if _, err := svc.ConfirmHandover(ctx, s.ID, "handover-after-assign-001"); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("unaccepted handover: %v", err)
+	}
+	if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: f.driverID, ExpectedVersion: 1, IdempotencyKey: "accept-before-handover-001"}); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := svc.ConfirmHandover(ctx, s.ID, "handover-after-assign-001"); err != nil {
 		t.Fatal(err)
