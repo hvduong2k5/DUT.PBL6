@@ -3,6 +3,7 @@ server:
 
 app:
   care-api:
+    returns-enabled: ${IDENTITY_CARE_RETURNS_ENABLED:false}
     internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}
     enabled: ${IDENTITY_CARE_API_ENABLED:false}
     url: ${IDENTITY_CARE_API_URL:}

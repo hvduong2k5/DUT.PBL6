@@ -33,6 +33,27 @@ capabilities must be added with their code and contracts.
 
 ## Return decision / reverse-pickup recovery
 
+### Customer Return relay rollout gates
+
+Web UI `/care/returns` is separate from legacy `/after-sales/{caseId}`. Enable only
+after migration 000005, principal/session ownership tests and authenticated browser
+acceptance. Flags are deliberately off in examples:
+
+- Identity: IDENTITY_CARE_API_ENABLED=true, IDENTITY_CARE_RETURNS_ENABLED=true,
+  IDENTITY_CARE_API_URL=the private Care origin, IDENTITY_CARE_INTERNAL_TOKEN matching
+  Care. Prefer HTTPS; private HTTP requires explicit IDENTITY_CARE_API_ALLOW_INSECURE_HTTP.
+- Web: CARE_RETURNS_ENABLED=true and the existing IDENTITY_UPSTREAM_URL/auth settings.
+- Route `/api/v1/care-returns-api/**` to Identity, not directly to Care. Web's
+  `/api/care-returns/**` owns browser same-origin writes. Neither the internal token
+  nor forged X-User-ID/X-Permissions is accepted from a browser as identity proof.
+
+This rollout allows existing-case list/detail, supplements and RETURN_EVIDENCE
+upload/complete/owned access only. It does NOT enable creation or employee review,
+refund execution, Inventory disposition or a real Order return-context provider.
+Test real storage CORS/PUT/checksum/scan and signed access before rollout; keep the
+production no-op-scanner guard. Existing Ticket routes and Order Return routes are
+not redirected or silently migrated by these flags.
+
 ### Isolated real Shipping verification
 
 `TestReturnShippingProviderLostAcknowledgement` uses a running Shipping HTTP
@@ -72,9 +93,9 @@ request timeout at five seconds to protect internal service credentials.
 Apply migration 000005 before deploying the supplement reader/writer. It adds an
 append-only application-owned customer history table; its down migration removes
 that history, so export/backup and reconcile before any rollback on a populated DB.
-Old migrations must not be edited. This slice does not add a browser Identity relay
-for Return: native Care requests require the trusted internal token and immutable
-customer principal header, which must never be supplied directly by a browser.
+Old migrations must not be edited. The default-off browser relay is described above.
+Native Care requests require the trusted internal token and immutable customer
+principal header; only the server-side relay supplies these, never a browser.
 
 For `POST /api/v1/returns/{caseID}/supplements`, preserve the original payload and
 Idempotency-Key across retries. Only NEEDS_INFORMATION at expected_revision accepts

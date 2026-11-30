@@ -161,9 +161,40 @@ SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
 ## Registered customer Ticket MVP (live)
 
+The separate Care Return surface is documented below; it does not change Ticket routes.
+
 - Web `/api/support/tickets` maps to Identity `/api/v1/care-api/tickets`; cookie OIDC and identity-bff are supported. Identity rechecks active CUSTOMER and derives X-User-ID server-side. No guest identity, arbitrary user headers, order data, URLs or attachment metadata are trusted.
 - Customer pages: `/support/tickets`, `/support/request`, `/support/tickets/{ticketId}`. Loading disables writes; empty queue is 200 with data=[]; opaque cursor selects the next page. Create/reply preserve idempotency keys after ambiguous errors; successful writes are not retried when a subsequent read fails.
 - Optional order_id is verified through Order's private ownership provider using Identity principal_id, not Profile customer_id. Foreign/missing references fail identically; provider outage remains 503.
 - Upload: same-owner TICKET_ATTACHMENT session → direct object-store PUT (no cookies) → complete HEAD/checksum/scan verification → file_ids on create/reply. Only READY/CLEAN files attach. Access URLs are short-lived and owner-scoped; staff access is separately ticket-bound and audited. Abandoned uploads are removed by the existing cleanup worker.
 - Errors: 401 login; 403 known but non-customer/inactive/origin denied; 404 unknown/foreign resource; 409 closed ticket or idempotency conflict; 429 bounded retry; 502/503 preserve draft and retry key. No email/push, CSAT, guest proof, reassignment, returns or refunds are implied.
 - Customer reply resumes WAITING_CUSTOMER automatically; a RESOLVED Ticket reopens only within the configured seven-day window, otherwise 409/new Ticket. Updates, SLA, revision, history, audit and outbox are atomic and replay-safe. First-response SLA and breach history never reset.
+
+## Native Care Return customer relay (default off)
+
+- UI: `/care/returns` and `/care/returns/{caseId}`. Legacy `/after-sales/{caseId}`
+  and `/api/returns` remain unchanged and are NOT fallback sources for Care cases.
+- Web `/api/care-returns/*` -> Identity `/api/v1/care-returns-api/*` -> native Care.
+  Both OIDC and identity-bff use the existing login mechanism. Identity rechecks
+  active CUSTOMER + issuer/subject/principal UUID in its database; browser identity,
+  permission and internal-token headers are never relayed. No new IAM seed is needed.
+- Gates default off: Web `CARE_RETURNS_ENABLED`; Identity
+  `IDENTITY_CARE_API_ENABLED` and `IDENTITY_CARE_RETURNS_ENABLED`. Disabled pages/API
+  return 404. The existing Care upstream URL/token/private-HTTP setting is reused.
+- List/detail: loading state, bounded page navigation, zero-total empty state,
+  owned DTOs only; 401 login, 403 inactive/non-customer, 404 foreign/unknown,
+  429 rate limit, 502/503 dependency errors. Failed reload clears stale case data.
+- Supplements: only NEEDS_INFORMATION shows the form; expected_revision is bound
+  to the displayed case, drafts/keys persist on ambiguous failure, same-key replay
+  is 200, first append is 201, stale/version/key conflicts are 409. Refresh case
+  before editing after conflict. No quantities, money, URLs or bank details in input.
+- Evidence: image-only UI subset (JPEG/PNG/WebP <=10 MiB), direct upload without
+  session credentials -> complete READY/CLEAN verification -> immutable fileIds;
+  six files per case including existing evidence. Access URLs are short-lived,
+  fetched only after ownership authorization, and never persisted in the form.
+- Mutation boundary: trusted Origin, JSON <=64 KiB, 16-128 printable Idempotency-Key,
+  exact path/query allowlists, <=1 MiB JSON responses, no redirects, no-store.
+  UI blocks writes while loading/uploading/submitting; retry errors preserve draft.
+- Creation, eligibility, staff decisions, inspections, refunds and Order integration
+  are NOT enabled by these gates. Authenticated browser and real storage/CORS/
+  scanner acceptance remain required before rollout.

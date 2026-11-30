@@ -1,11 +1,34 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-10-11
+> Updated: 2026-11-30
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
 ## 1. How to use this document
+
+### Customer Return relay/UI checkpoint - 2026-11-30
+
+Implemented a separately gated Identity customer relay and Web `/care/returns`
+list/detail/supplement workspace for existing Care cases. Identity resolves the
+active CUSTOMER principal from IAM and forwards only trusted internal identity;
+Web supports existing OIDC/identity-bff login. Exact allowlists exclude Return
+creation, staff mutations, Order eligibility and refunds. RETURN_EVIDENCE upload,
+completion and owner access reuse Care media checks; Ticket upload purpose and
+legacy Order Return pages/API remain unchanged. No IAM migration is introduced.
+
+Flags default false: IDENTITY_CARE_RETURNS_ENABLED and CARE_RETURNS_ENABLED, in
+addition to the existing IDENTITY_CARE_API_ENABLED. UI handles loading/empty/error/
+auth states, binds supplements to revision, preserves retry keys/drafts and attaches
+only verified image file IDs. Shared draft contract and customer state matrix
+describe the relay and its separate service URLs. Browser/real object-storage
+acceptance, staff Return UI and full Order integration remain open release gates.
+
+Verification: full Identity suite with Java 21/disposable PostgreSQL PASS (129
+tests, two external integration skips); full Web suite, typecheck and targeted
+lint PASS, plus relay/form/initial-render regressions. All four shared OpenAPI
+contracts lint successfully with the existing warnings. No deployment, IAM seed,
+production object storage or authenticated browser acceptance is claimed.
 
 ### Real Shipping reverse-pickup compatibility checkpoint - 2026-11-30
 
@@ -320,7 +343,7 @@ Contract gate: do not start externally integrated refund execution before `CARE-
 - [x] Enforce one non-conflicting active return quantity per order line under a transaction advisory lock.
 - [x] Create return with `evidence_file_ids`, same-owner/clean/purpose checks, and idempotency.
 - [x] Store a timestamped minimum Order snapshot including pickup/parcel context needed for a reverse pickup.
-- [x] Implement customer create/list/detail and owner-bound requested-information supplements; browser Return relay/UI remain separate.
+- [x] Implement native customer create/list/detail and owner-bound supplements; default-off browser relay/UI covers existing-case list/detail/supplements/evidence only. Browser creation remains gated on real Order context.
 - [x] Run PostgreSQL integration tests for case create/replay, evidence attachment, quantity race, and decision/Shipping reference persistence; Shipping HTTP remains a test double, not provider acceptance.
 
 ### `CARE-410` - Review and decision workflow

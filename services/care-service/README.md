@@ -15,6 +15,12 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Default-off customer Return relay/UI at Web `/care/returns`, using Identity's
+  `/api/v1/care-returns-api` with existing OIDC or identity-bff sessions. Supports
+  existing-case list/detail, supplements and verified evidence, not Return creation.
+  Gates: IDENTITY_CARE_API_ENABLED + IDENTITY_CARE_RETURNS_ENABLED, CARE_RETURNS_ENABLED.
+  Legacy Order Return pages/API remain unchanged. Browser/storage acceptance is open.
+
 - PostgreSQL 16 private schema for platform, media, and ticket data.
 - Transactional idempotency and Kafka outbox.
 - S3-compatible direct upload sessions using immutable `file_id` references.
@@ -31,7 +37,8 @@ Architecture and delivery references:
 - Native owner-only Return supplements resume `NEEDS_INFORMATION` to `REVIEWING`
   with expected revision, idempotent replay, transactional evidence attachment,
   append-only customer information and metadata-only audit. Apply migration 000005.
-  Browser Return relay/UI and real-provider acceptance remain separate work.
+  The default-off customer relay/UI now covers existing cases; creation/staff UI,
+  authenticated browser/storage acceptance and full provider E2E remain separate work.
 - Attachment ownership, purpose, status, and scan checks in the same transaction as ticket writes.
 - Health, readiness, Prometheus metrics, structured logs, and optional OTLP traces.
 - Per-actor token-bucket rate limiting as a service-side safeguard, with bounded

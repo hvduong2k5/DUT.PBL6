@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from "next/server";
+import { withCustomerAuth } from "@/lib/auth/customer-auth";
+import { credentialHeaders } from "@/lib/auth/server-credential";
+import { hasTrustedOrigin } from "@/lib/auth/request-origin";
+
+const id = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
+const getPath = new RegExp(`^(?:returns(?:/${id})?|media/${id}/access)$`, "u");
+const postPath = new RegExp(`^(?:returns/${id}/supplements|media/upload-sessions(?:/${id}/complete)?)$`, "u");
+const statuses = new Set(["REQUESTED", "NEEDS_INFORMATION", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "IN_FULFILLMENT", "COMPLETED", "CLOSED"]);
+function failure(status: number, code: string) {
+  return NextResponse.json({ code, message: "Không thể xử lý hồ sơ trả hàng. Kiểm tra đăng nhập hoặc thử lại.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
+}
+async function boundedJson(body: ReadableStream<Uint8Array> | null, limit: number): Promise<Record<string, unknown>> {
+  if (!body) throw new Error("missing body");
+  const reader = body.getReader(); const chunks: Uint8Array[] = []; let size = 0;
+  while (true) {
+    const chunk = await reader.read(); if (chunk.done) break;
+    size += chunk.value.length;
+    if (size > limit) { await reader.cancel(); throw new RangeError("body limit"); }
+    chunks.push(chunk.value);
+  }
+  const bytes = new Uint8Array(size); let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  const input: unknown = JSON.parse(new TextDecoder().decode(bytes));
+  if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("object required");
+  return input as Record<string, unknown>;
+}
+export async function handleCareReturns(request: NextRequest, path: string[]) {
+  if (process.env.CARE_RETURNS_ENABLED !== "true") return failure(404, "NOT_FOUND");
+  const joined = path.join("/");
+  if (!(request.method === "GET" && getPath.test(joined) || request.method === "POST" && postPath.test(joined))) return failure(404, "NOT_FOUND");
+  if (request.method === "POST" && !hasTrustedOrigin(request)) return failure(403, "UNTRUSTED_ORIGIN");
+  const query = request.nextUrl.searchParams;
+  const names = new Set<string>();
+  for (const [name, value] of query) {
+    if (joined !== "returns" || names.has(name)) return failure(400, "INVALID_QUERY");
+    names.add(name);
+    if ((name === "page" || name === "pageSize") && /^[1-9][0-9]{0,3}$/u.test(value) && (name === "page" || Number(value) <= 100)) continue;
+    if (name === "status" && statuses.has(value)) continue;
+    return failure(400, "INVALID_QUERY");
+  }
+  return withCustomerAuth(request, async credential => {
+    if (!credential) return failure(401, "AUTH_REQUIRED");
+    try {
+      const headers = credentialHeaders(new Headers({ Accept: "application/json" }), credential);
+      let body: string | undefined;
+      if (request.method === "POST") {
+        if ((request.headers.get("content-type") ?? "").split(";", 1)[0].trim().toLowerCase() !== "application/json") return failure(415, "UNSUPPORTED_MEDIA_TYPE");
+        const key = request.headers.get("idempotency-key") ?? "";
+        if (!/^[!-~]{16,128}$/u.test(key)) return failure(400, "IDEMPOTENCY_KEY_REQUIRED");
+        let input: Record<string, unknown>;
+        try { input = await boundedJson(request.body, 65536); } catch (error) { return failure(error instanceof RangeError ? 413 : 400, "INVALID_ARGUMENT"); }
+        if (joined === "media/upload-sessions" && input.purpose !== "RETURN_EVIDENCE") return failure(400, "INVALID_MEDIA_PURPOSE");
+        if (joined.endsWith("/complete") && Object.keys(input).length) return failure(400, "INVALID_ARGUMENT");
+        if (joined.endsWith("/supplements") && Object.keys(input).some(name => !["message", "fileIds", "expected_revision"].includes(name))) return failure(400, "INVALID_ARGUMENT");
+        headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
+        body = JSON.stringify(input);
+      }
+      const base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
+      const response = await fetch(`${base}/care-returns-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
+      if (response.status >= 300 && response.status < 400 || !(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return failure(502, "INVALID_UPSTREAM_RESPONSE");
+      let payload: Record<string, unknown>;
+      try { payload = await boundedJson(response.body, 1 << 20); } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }
+      const result = NextResponse.json(payload, { status: response.status, headers: { "Cache-Control": "no-store" } });
+      const retry = response.headers.get("retry-after"); if (retry && /^[0-9]{1,6}$/u.test(retry)) result.headers.set("Retry-After", retry);
+      return result;
+    } catch { return failure(503, "CARE_UPSTREAM_UNAVAILABLE"); }
+  });
+}

@@ -41,6 +41,214 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /returns:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: listNativeCareReturns
+      summary: List the authenticated customer's existing Care Return cases
+      description: "Both gates default off: IDENTITY_CARE_API_ENABLED + IDENTITY_CARE_RETURNS_ENABLED in Identity; CARE_RETURNS_ENABLED in Web. Identity rechecks the active CUSTOMER principal in its database and supplies immutable user identity. No Order legacy Return fallback. Creation and staff actions are not allowlisted."
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - name: status
+          in: query
+          schema: {type: string, enum: [REQUESTED, NEEDS_INFORMATION, REVIEWING, APPROVED, PARTIALLY_APPROVED, REJECTED, IN_FULFILLMENT, COMPLETED, CLOSED]}
+      responses:
+        '200':
+          description: Owned cases, or an empty list with zero total
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/NativeCareReturnCase'}}
+                  total: {type: integer}
+                  page: {type: integer}
+                  pageSize: {type: integer}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/{caseId}:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: getNativeCareReturn
+      summary: Read an owned Care Return and its supplement history
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{name: caseId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200':
+          description: Native customer-safe Care DTO; no Order snapshot or staff identity
+          content: {application/json: {schema: {$ref: '#/components/schemas/NativeCareReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/{caseId}/supplements:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [After-sales]
+      operationId: supplementNativeCareReturn
+      summary: Submit requested information through the customer session relay
+      description: "Requires NEEDS_INFORMATION and expected revision. Message/evidence + resume REVIEWING are atomic in Care. Same payload/key replay returns 200, changed payload/key reuse or stale state returns 409. Browser writes require a trusted Origin. Requests are JSON <=64 KiB; responses <=1 MiB; redirects are rejected. Evidence accepts immutable verified file IDs, never URLs/bank details."
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision]
+              additionalProperties: false
+              properties:
+                expected_revision: {type: integer, minimum: 1}
+                message: {type: string, maxLength: 2000}
+                fileIds: {type: array, maxItems: 6, uniqueItems: true, items: {type: string, format: uuid}}
+              anyOf:
+                - required: [message]
+                  properties: {message: {type: string, pattern: '\S'}}
+                - required: [fileIds]
+                  properties: {fileIds: {type: array, minItems: 1}}
+      responses:
+        '201':
+          description: Supplement appended
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareReturnSupplement'}}}
+        '200':
+          description: Original supplement returned on replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareReturnSupplement'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/upload-sessions:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [Media]
+      operationId: createCareReturnEvidenceUpload
+      summary: Create a RETURN_EVIDENCE direct upload session
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{$ref: '#/components/parameters/CareReturnIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: './care-service.openapi.yaml#/components/schemas/CreateUploadSessionRequest'}
+                - type: object
+                  properties: {purpose: {const: RETURN_EVIDENCE}}
+      responses:
+        '201': {description: Presigned upload session, content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/UploadSessionResponse'}}}}
+        '200': {description: Original upload session on replay, content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/UploadSessionResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/upload-sessions/{fileId}/complete:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [Media]
+      operationId: completeCareReturnEvidenceUpload
+      summary: Verify a stored evidence object before attachment
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '200':
+          description: Verified media
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, status, scan_status]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      status: {type: string}
+                      scan_status: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/{fileId}/access:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [Media]
+      operationId: accessCareReturnEvidence
+      summary: Obtain a short-lived URL for an owned verified media file
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{name: fileId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200':
+          description: Short-lived authorized media access
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, access_url, access_url_expires_at]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      access_url: {type: string, format: uri}
+                      access_url_expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   "/api/v1/orders/{orderId}/returns/eligibility":
     get:
       tags:
@@ -1293,6 +1501,10 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    careIdentitySession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
     careGatewayToken:
       type: apiKey
       in: header
@@ -1311,6 +1523,11 @@ components:
       in: "cookie"
       name: "guest_session"
   parameters:
+    CareReturnIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
     IdempotencyKey:
       name: "Idempotency-Key"
       in: "header"
@@ -1336,6 +1553,29 @@ components:
         type: "string"
         format: "uuid"
   schemas:
+    NativeCareReturnCase:
+      type: object
+      required: [case_id, case_number, order_id, status, revision, lines, supplements]
+      properties:
+        case_id: {type: string, format: uuid}
+        case_number: {type: string}
+        order_id: {type: string}
+        status: {type: string}
+        revision: {type: integer}
+        customer_note: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              case_line_id: {type: string, format: uuid}
+              order_line_id: {type: string}
+              product_name: {type: string}
+              requested_quantity: {type: integer}
+        evidence_file_ids: {type: [array, 'null'], items: {type: string, format: uuid}}
+        supplements: {type: array, items: {$ref: '#/components/schemas/CareReturnSupplement'}}
     CareReturnSupplement:
       type: object
       required: [messageId, message, fileIds, occurredAt]

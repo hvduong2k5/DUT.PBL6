@@ -22,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -37,6 +38,7 @@ import java.util.concurrent.TimeoutException;
 public class CustomerCareApiProxyController {
     private final IdentityPrincipalMapper principals;
     @Value("${app.care-api.enabled:false}") private boolean enabled;
+    @Value("${app.care-api.returns-enabled:false}") private boolean returnsEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     @Value("${app.care-api.internal-token:}") private String internalToken;
@@ -48,6 +50,16 @@ public class CustomerCareApiProxyController {
 
     @RequestMapping(value = PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<byte[]> forward(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
+        return forwardScoped(jwt, request, PREFIX, false);
+    }
+
+    @RequestMapping(value = "/api/v1/care-returns-api/**", method = {RequestMethod.GET, RequestMethod.POST})
+    public ResponseEntity<byte[]> forwardReturns(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
+        if (!returnsEnabled) return error(404, "NOT_FOUND");
+        return forwardScoped(jwt, request, "/api/v1/care-returns-api", true);
+    }
+
+    private ResponseEntity<byte[]> forwardScoped(Jwt jwt, HttpServletRequest request, String prefix, boolean returns) throws IOException {
         if (!enabled) return error(404, "NOT_FOUND");
         if (jwt == null || jwt.getIssuer() == null) return error(401, "UNAUTHENTICATED");
         var principal = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject());
@@ -55,13 +67,13 @@ public class CustomerCareApiProxyController {
                 || !"CUSTOMER".equals(principal.getPrincipalType()) || !"ACTIVE".equals(principal.getProvisioningStatus())
                 || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
         String uri = request.getRequestURI();
-        if (!uri.startsWith(PREFIX + "/")) return error(404, "NOT_FOUND");
-        String path = uri.substring(PREFIX.length() + 1);
+        if (!uri.startsWith(prefix + "/")) return error(404, "NOT_FOUND");
+        String path = uri.substring(prefix.length() + 1);
         String method = request.getMethod();
-        if (!allowedRoute(method, path)) return error(404, "NOT_FOUND");
+        if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
 
         String query = request.getQueryString();
-        if (!allowedQuery(path, query) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
+        if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
         try {
             base = URI.create(upstreamUrl == null ? "" : upstreamUrl);
@@ -73,14 +85,22 @@ public class CustomerCareApiProxyController {
         byte[] body = new byte[0];
         String key = request.getHeader("Idempotency-Key");
         if (!method.equals("GET")) {
-            if (key == null || !key.matches("[!-~]{16,128}")) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
+            if (Collections.list(request.getHeaders("Idempotency-Key")).size() != 1 || key == null || !key.matches("[!-~]{16,128}")) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
             String contentType = request.getContentType();
             if (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE");
             body = request.getInputStream().readNBytes(65537);
             if (body.length > 65536) return error(413, "REQUEST_TOO_LARGE");
-            try { if (!json.readTree(body).isObject()) return error(400, "INVALID_ARGUMENT"); }
+            try {
+                var payload = json.readTree(body);
+                if (payload == null || !payload.isObject()) return error(400, "INVALID_ARGUMENT");
+                if (path.equals("media/upload-sessions") && !payload.path("purpose").asText().equals(returns ? "RETURN_EVIDENCE" : "TICKET_ATTACHMENT")) return error(400, "INVALID_MEDIA_PURPOSE");
+                if (returns && path.endsWith("/complete") && payload.size() != 0) return error(400, "INVALID_ARGUMENT");
+                if (returns && path.endsWith("/supplements")) {
+                    var fields = payload.fieldNames();
+                    while (fields.hasNext()) if (!Set.of("message", "fileIds", "expected_revision").contains(fields.next())) return error(400, "INVALID_ARGUMENT");
+                }
+            }
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
-            if (path.equals("media/upload-sessions") && !json.readTree(body).path("purpose").asText().equals("TICKET_ATTACHMENT")) return error(400, "INVALID_MEDIA_PURPOSE");
         }
         var target = URI.create(base.toString().replaceAll("/$", "") + "/api/v1/" + path + (query == null ? "" : "?" + query));
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
@@ -115,6 +135,32 @@ public class CustomerCareApiProxyController {
         return method.equals("GET") && (path.matches("tickets(?:/" + ID + ")?") || path.matches("media/" + ID + "/access"))
                 || method.equals("POST") && (path.matches("tickets(?:/" + ID + "/messages)?")
                 || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
+    }
+
+    static boolean allowedReturnRoute(String method, String path) {
+        return method.equals("GET") && (path.matches("returns(?:/" + ID + ")?") || path.matches("media/" + ID + "/access"))
+                || method.equals("POST") && (path.matches("returns/" + ID + "/supplements")
+                || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
+    }
+
+    private boolean allowedReturnQuery(String path, String raw) {
+        if (raw == null || raw.isEmpty()) return true;
+        if (!path.equals("returns") || raw.length() > 1024) return false;
+        Set<String> names = new HashSet<>();
+        try {
+            for (String pair : raw.split("&", -1)) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length != 2) return false;
+                String name = URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
+                String value = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+                if (!names.add(name)) return false;
+                if ((name.equals("page") || name.equals("pageSize")) && value.matches("[1-9][0-9]{0,3}")
+                        && (name.equals("page") || Integer.parseInt(value) <= 100)) continue;
+                if (name.equals("status") && Set.of("REQUESTED", "NEEDS_INFORMATION", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "IN_FULFILLMENT", "COMPLETED", "CLOSED").contains(value)) continue;
+                return false;
+            }
+        } catch (IllegalArgumentException ex) { return false; }
+        return true;
     }
 
     private boolean allowedQuery(String path, String raw) {
