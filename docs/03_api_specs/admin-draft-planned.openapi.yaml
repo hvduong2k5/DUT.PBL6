@@ -160,6 +160,11 @@ paths:
       operationId: actOnWebCareStaffReturn
       summary: Submit an explicit employee review or line-level return decision
       description: >-
+        CLOSE_REJECTED requires REVIEW and a nonblank note; only REJECTED may become CLOSED.
+        Revision/idempotency checks apply; history, audit, immutable inactive hold proof
+        and outbox are atomic. Other statuses return 409. No refund, stock or automatic
+        completion effect. Order verifies the proof and retains its barrier while another
+        case is active; this is not a synchronous release guarantee.
         Requires configured frontend Origin, trusted employee cookie and VIEW plus
         REVIEW/DECIDE permission by action; positive approval without returned goods
         also requires REFUND_WITHOUT_RETURN. The Identity relay independently validates
@@ -279,10 +284,15 @@ paths:
     post:
       tags: [After-sales]
       operationId: actOnNativeCareStaffReturn
-      summary: Review, request information or record a Care return decision
+      summary: Review, decide or explicitly close a rejected Care return
       description: >-
+        CLOSE_REJECTED permits only REJECTED -> CLOSED with a nonblank note,
+        current revision and stable retry key. Any other status conflicts; the
+        closure does not accept decision lines or return_required. It preserves
+        the rejection and atomically writes history, audit, inactive hold revision
+        and outbox. Order release remains asynchronous and case-aggregated.
         Requires VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL for START_REVIEW and
-        REQUEST_INFORMATION, or RETURN_CASE_DECIDE#GLOBAL for DECIDE. Positive approval
+        REQUEST_INFORMATION and CLOSE_REJECTED, or RETURN_CASE_DECIDE#GLOBAL for DECIDE. Positive approval
         with return_required=false additionally requires RETURN_CASE_REFUND_WITHOUT_RETURN#GLOBAL,
         which is not assigned by the seed. No role-name bypass. Identity rechecks the
         active employee principal and forwards only its validated bearer to Care.
@@ -308,6 +318,7 @@ paths:
             examples:
               review: {value: {action: START_REVIEW, expected_revision: 1, note: Begin review}}
               information: {value: {action: REQUEST_INFORMATION, expected_revision: 2, note: Please provide a photo}}
+              closeRejected: {value: {action: CLOSE_REJECTED, expected_revision: 4, note: Rejection reviewed and case closed}}
               reject:
                 value:
                   action: DECIDE
@@ -1226,7 +1237,7 @@ paths:
               properties:
                 action:
                   type: "string"
-                  enum: ["START_REVIEW", "REQUEST_INFORMATION", "DECIDE"]
+                  enum: ["START_REVIEW", "REQUEST_INFORMATION", "CLOSE_REJECTED", "DECIDE"]
                 note:
                   type: "string"
                   minLength: 1
@@ -1682,7 +1693,7 @@ components:
       additionalProperties: false
       required: [action, expected_revision, note]
       properties:
-        action: {type: string, enum: [START_REVIEW, REQUEST_INFORMATION]}
+        action: {type: string, enum: [START_REVIEW, REQUEST_INFORMATION, CLOSE_REJECTED]}
         expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
         note: {type: string, minLength: 1, description: 'Non-blank after trimming; at most 2000 UTF-8 bytes, checked by Care'}
         reason_code: {type: string}

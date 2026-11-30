@@ -333,6 +333,12 @@ func (r *ReturnRepository) action(ctx context.Context, record careReturns.Action
 	from := current.Status
 	to := from
 	switch record.Action {
+	case "CLOSE_REJECTED":
+		// Closing a rejection must never finalize an approved return or a refund.
+		if from != domain.ReturnCaseRejected {
+			return careReturns.Case{}, false, domain.ErrConflict
+		}
+		to = domain.ReturnCaseClosed
 	case "START_REVIEW":
 		if !from.CanTransitionTo(domain.ReturnCaseReviewing) {
 			return careReturns.Case{}, false, domain.ErrConflict

@@ -127,8 +127,13 @@ class AdminCareReturnsProxyTest {
     @Test void eachActionRequiresItsOwnGrantAndWaiverIsSeparate() throws Exception {
         enable();
         var view = token("RETURN_CASE_VIEW#GLOBAL");
-        for (String action : List.of("START_REVIEW", "REQUEST_INFORMATION"))
+        for (String action : List.of("START_REVIEW", "REQUEST_INFORMATION", "CLOSE_REJECTED"))
             assertThat(controller.forwardReturns(view, action("{\"action\":\"" + action + "\",\"expected_revision\":1}")).getStatusCode().value()).isEqualTo(403);
+        String closure = "{\"action\":\"CLOSE_REJECTED\",\"expected_revision\":3,\"note\":\"Rejection checked\"}";
+        for (String grant : List.of("RETURN_CASE_DECIDE#GLOBAL", "RETURN_CASE_REVIEW#STORE#S1", "RETURN_CASE_REVIEW", "ROLE_ADMIN"))
+            assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", grant), action(closure)).getStatusCode().value()).isEqualTo(403);
+        String approvalOnClosure = "{\"action\":\"CLOSE_REJECTED\",\"expected_revision\":3,\"note\":\"Checked\",\"lines\":[]}";
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL"), action(approvalOnClosure)).getStatusCode().value()).isEqualTo(400);
         assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL"), action(decision(true, 1))).getStatusCode().value()).isEqualTo(403);
         assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL"), action(decision(false, 1))).getStatusCode().value()).isEqualTo(403);
         assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL", "RETURN_CASE_REFUND_WITHOUT_RETURN#STORE#S1"), action(decision(false, 1))).getStatusCode().value()).isEqualTo(403);
@@ -153,7 +158,8 @@ class AdminCareReturnsProxyTest {
             assertThat(controller.forwardReturns(jwt, get("cases")).getStatusCode().value()).isEqualTo(503);
             ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
             for (String body : List.of("{\"action\":\"START_REVIEW\",\"expected_revision\":1,\"note\":\"Begin review\"}",
-                    "{\"action\":\"REQUEST_INFORMATION\",\"expected_revision\":2,\"note\":\"More evidence\"}", decision(true, 1), decision(false, 1), decision(false, 0))) {
+                    "{\"action\":\"REQUEST_INFORMATION\",\"expected_revision\":2,\"note\":\"More evidence\"}",
+                    "{\"action\":\"CLOSE_REJECTED\",\"expected_revision\":4,\"note\":\"Rejection checked\"}", decision(true, 1), decision(false, 1), decision(false, 0))) {
                 var request = action(body); request.addHeader("Cookie", "browser-secret"); request.addHeader("X-User-Id", UUID.randomUUID().toString());
                 request.addHeader("Authorization", "Bearer forged"); request.addHeader("X-Internal-Token", "forged");
                 var response = controller.forwardReturns(jwt, request);
@@ -163,7 +169,7 @@ class AdminCareReturnsProxyTest {
             var list = get("cases"); list.setQueryString("page=2&pageSize=10&status=REVIEWING");
             assertThat(controller.forwardReturns(jwt, list).getStatusCode().value()).isEqualTo(200);
             assertThat(controller.forwardReturns(jwt, get("cases/" + id)).getStatusCode().value()).isEqualTo(200);
-            assertThat(requests.get()).isEqualTo(7);
+            assertThat(requests.get()).isEqualTo(8);
         } finally { server.stop(0); }
     }
 

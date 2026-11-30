@@ -7,6 +7,19 @@ import { ReturnEditor, StaffReturnWorkspace } from "./workspace";
 import { returnFixture } from "./fixture";
 function render(status = "REVIEWING") { return renderToStaticMarkup(<ReturnEditor detail={{...returnFixture, status}} onLock={() => {}} onReload={() => {}} onSaved={() => {}} />); }
 describe("staff Care Return workspace", () => {
+  it("shows a confirmed closure only for rejected cases and review-capable staff", () => {
+    permissions.clear(); permissions.add("RETURN_CASE_REVIEW");
+    const html = render("REJECTED");
+    expect(html).toContain("Đóng hồ sơ đã từ chối");
+    expect(html).toContain("Tôi đã kiểm tra quyết định từ chối");
+    expect(html).toMatch(/<button disabled="">Đóng hồ sơ đã từ chối/);
+    expect(html).not.toContain("Ghi quyết định");
+    for (const status of ["REQUESTED", "APPROVED", "PARTIALLY_APPROVED", "IN_FULFILLMENT", "COMPLETED", "CLOSED"]) expect(render(status)).not.toContain("Đóng hồ sơ đã từ chối");
+    permissions.clear(); permissions.add("RETURN_CASE_DECIDE");
+    expect(render("REJECTED")).not.toContain("Đóng hồ sơ đã từ chối");
+    permissions.clear(); permissions.add("RETURN_CASE_VIEW");
+    expect(render("REJECTED")).not.toContain("Đóng hồ sơ đã từ chối");
+  });
   it("renders initial loading without inventing refund controls", () => {
     const html = renderToStaticMarkup(<StaffReturnWorkspace />);
     expect(html).toContain("Đang tải hồ sơ"); expect(html).toContain("không phải màn hình thực thi hoàn tiền"); expect(html).not.toContain("refundAccountNumber");

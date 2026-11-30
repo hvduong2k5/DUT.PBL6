@@ -237,6 +237,9 @@ func (s *Service) Action(ctx context.Context, input ActionInput) (Case, bool, er
 	if input.ActorID == uuid.Nil || input.CaseID == uuid.Nil || input.ExpectedVersion < 1 || input.Note == "" || len(input.Note) > 2000 {
 		return Case{}, false, fmt.Errorf("%w: actor, case, expected revision, and reason are required", domain.ErrInvalidArgument)
 	}
+	if input.Action == "CLOSE_REJECTED" && (input.ReturnRequired || len(input.Lines) > 0) {
+		return Case{}, false, fmt.Errorf("%w: closure cannot carry approval instructions", domain.ErrInvalidArgument)
+	}
 	if err := validateIdempotencyKey(input.IdempotencyKey); err != nil {
 		return Case{}, false, err
 	}
@@ -256,7 +259,7 @@ func (s *Service) Action(ctx context.Context, input ActionInput) (Case, bool, er
 				return Case{}, false, err
 			}
 		}
-	} else if input.Action != "START_REVIEW" && input.Action != "REQUEST_INFORMATION" {
+	} else if input.Action != "START_REVIEW" && input.Action != "REQUEST_INFORMATION" && input.Action != "CLOSE_REJECTED" {
 		return Case{}, false, fmt.Errorf("%w: unsupported return case action", domain.ErrInvalidArgument)
 	}
 	updated, applied, err := s.repository.Action(ctx, ActionRecord{

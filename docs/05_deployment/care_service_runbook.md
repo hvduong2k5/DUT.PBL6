@@ -1,5 +1,17 @@
 # Care Service Operations Runbook
 
+## Rejected Return closure (2026-11-30, release-gated)
+
+Use the gated employee Return workbench with VIEW/REVIEW GLOBAL permissions. Inspect
+the existing rejection, enter the closure reason and confirm `CLOSE_REJECTED`.
+Never issue SQL status updates to close a real case. Preserve the exact key/body
+after an unknown result; reload after a revision conflict rather than overwriting.
+The action has no refund or stock side effect and creates an inactive immutable
+hold revision plus outbox event. Verify Order processed the proof and aggregated
+other cases before expecting its barrier to clear. A parked stream needs the
+existing reconciliation procedure, not a manual flag reset. No new environment
+variables or migration; default-off rollout and all previous acceptance gates apply.
+
 > Service: `MS-06 care-service`  
 > Updated: 2026-10-11  
 > Scope: implemented Media and Ticket capabilities only
@@ -99,13 +111,13 @@ Order uses a dedicated consumer group ending `-care-return-holds-v1`, from earli
 offset for a new group. Each message must match its exact immutable Care revision.
 Only after verified SQL application and broker acknowledgement does it advance.
 One case closing cannot release another active case. Missing/invalid data is not
-a release signal. REJECTED remains held until explicit closure; closure/completion
-APIs are not supplied by this event work.
+a release signal. REJECTED remains held until explicit CLOSE_REJECTED; this action
+does not supply approved-return completion or refund APIs.
 
 The existing opt-in Order/Care HTTP contract test now also exercises actual Care
 hold revision reads, outbox payloads and Order SQL hold application/replay/release.
-It bypasses Kafka and uses a synthetic terminal projection; it does not authorize
-or implement business closure. Run broker transport/failure/restart acceptance
+It bypasses Kafka and now uses real review, rejection and closure commands.
+Run broker transport/failure/restart acceptance
 separately before enabling the flags. Ensure service clocks are synchronized.
 
 After three failures/backoff 1/2/4s, the encrypted record and partition/offset are
@@ -117,8 +129,9 @@ hold or decrypt/log event bodies casually. No operator replay/DLQ UI is provided
 
 ENABLE_AUTO_COMPLETE must remain false; Order refuses this feature otherwise.
 Async delivery cannot make Care create and Order completion one transaction.
-Public intake stays off until synchronous admission/finalization, authorized
-closure, broker failure/restart tests, alerts and browser/E2E acceptance are ready.
+Public intake stays off until synchronous admission/finalization, broker
+failure/restart tests, alerts and browser/E2E acceptance are ready. Rejected-case
+closure is implemented but remains subject to those rollout gates.
 
 ### Gated Order return-context MVP dependency
 

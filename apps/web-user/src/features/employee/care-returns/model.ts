@@ -14,13 +14,13 @@ export interface StaffReturnCase {
 }
 export interface DecisionDraftLine { return_case_line_id: string; approved_quantity: number; approved_amount_minor: number; reason_code: string }
 export interface ReturnAction {
-  action: "START_REVIEW" | "REQUEST_INFORMATION" | "DECIDE"; expected_revision: number; note: string;
+  action: "START_REVIEW" | "REQUEST_INFORMATION" | "CLOSE_REJECTED" | "DECIDE"; expected_revision: number; note: string;
   reason_code?: string; return_required?: boolean; lines?: DecisionDraftLine[];
 }
 function object(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
 export function parseAction(value: unknown): ReturnAction | undefined {
   if (!object(value) || Object.keys(value).some(key => !["action", "expected_revision", "note", "reason_code", "return_required", "lines"].includes(key))) return;
-  if (!["START_REVIEW", "REQUEST_INFORMATION", "DECIDE"].includes(String(value.action)) || !Number.isSafeInteger(value.expected_revision) || Number(value.expected_revision) < 1 || Number(value.expected_revision) > 2147483647) return;
+  if (!["START_REVIEW", "REQUEST_INFORMATION", "CLOSE_REJECTED", "DECIDE"].includes(String(value.action)) || !Number.isSafeInteger(value.expected_revision) || Number(value.expected_revision) < 1 || Number(value.expected_revision) > 2147483647) return;
   if (typeof value.note !== "string" || !value.note.trim() || new TextEncoder().encode(value.note.trim()).length > 2000 || value.reason_code !== undefined && typeof value.reason_code !== "string") return;
   if (value.action !== "DECIDE") return value.lines === undefined && value.return_required === undefined ? value as unknown as ReturnAction : undefined;
   if (typeof value.reason_code !== "string" || !value.reason_code.trim() || new TextEncoder().encode(value.reason_code.trim()).length > 50 || typeof value.return_required !== "boolean" || !Array.isArray(value.lines) || !value.lines.length || value.lines.length > 100) return;
@@ -36,7 +36,8 @@ export function parseAction(value: unknown): ReturnAction | undefined {
 export function actionPermission(action: ReturnAction) { return action.action === "DECIDE" ? "RETURN_CASE_DECIDE" : "RETURN_CASE_REVIEW"; }
 export function needsWaiver(action: ReturnAction) { return action.action === "DECIDE" && action.return_required === false && action.lines!.some(line => line.approved_quantity > 0); }
 export function buildAction(detail: StaffReturnCase, action: ReturnAction["action"], note: string, reason: string, required: boolean, lines: DecisionDraftLine[]): ReturnAction {
-  if (action === "START_REVIEW" ? detail.status !== "REQUESTED" : detail.status !== "REVIEWING") throw new Error("Trạng thái đã thay đổi. Hãy tải lại hồ sơ.");
+  const allowed = action === "CLOSE_REJECTED" ? detail.status === "REJECTED" : action === "START_REVIEW" ? detail.status === "REQUESTED" : detail.status === "REVIEWING";
+  if (!allowed) throw new Error("Trạng thái đã thay đổi. Hãy tải lại hồ sơ.");
   const approved = lines.some(line => line.approved_quantity > 0);
   const body = { action, expected_revision: detail.revision, note: note.trim(), ...(action === "DECIDE" ? { reason_code: reason.trim(), return_required: approved && required, lines } : {}) };
   if (!parseAction(body)) throw new Error("Kiểm tra lý do, số lượng và số tiền nguyên không âm; nội dung tối đa 2.000 byte.");

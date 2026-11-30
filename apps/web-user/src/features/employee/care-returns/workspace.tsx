@@ -99,7 +99,7 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
     let request = pending;
     try {
       if (!request) {
-        if (!action || action === "DECIDE" && !confirmed) throw new Error("Xác nhận đã kiểm tra từng dòng trước khi ghi quyết định.");
+        if (!action || (action === "DECIDE" || action === "CLOSE_REJECTED") && !confirmed) throw new Error("Vui lòng xác nhận đã kiểm tra trước khi ghi quyết định hoặc đóng hồ sơ.");
         request = prepareAction(buildAction(detail, action, note, reason, required, lines));
       }
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Kiểm tra dữ liệu."); return; }
@@ -130,11 +130,16 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
     {detail.supplements.map(item => <blockquote key={item.messageId}><p>{item.message}</p><small>{item.occurredAt} · {item.fileIds.length} tệp bổ sung</small></blockquote>)}
     <div className={styles.scroll}><table><thead><tr><th>Sản phẩm</th><th>Yêu cầu</th><th>Hạn mức / đơn vị</th><th>Hạn mức dòng</th></tr></thead><tbody>{detail.lines.map(line => <tr key={line.case_line_id}><td>{line.product_name}<br />{line.sku}</td><td>{line.requested_quantity} / đã mua {line.purchased_quantity}</td><td>{money(line.refundable_unit_ceiling_minor, line.currency)}</td><td>{money(line.refundable_ceiling_minor, line.currency)}</td></tr>)}</tbody></table></div>
     {detail.decision && <aside><h3>Quyết định đã ghi</h3><p>{statusLabels[detail.decision.outcome] ?? detail.decision.outcome} — {detail.decision.reason}</p><p>Hạn mức được duyệt: {money(detail.decision.approved_total_minor, detail.decision.currency)}. {detail.decision.return_required ? "Yêu cầu trả hàng." : "Không yêu cầu trả hàng."}</p><p>Chuyến lấy hàng hoàn: {detail.reverse_shipment_id || "Chưa có mã liên kết."}</p><strong>Không đồng nghĩa với đã nhận hàng hoặc đã hoàn tiền.</strong></aside>}
-    {(detail.status === "REQUESTED" && review || detail.status === "REVIEWING" && (review || decide)) && <fieldset disabled={busy || !!pending || stale}>
+    {(detail.status === "REQUESTED" && review || detail.status === "REVIEWING" && (review || decide) || detail.status === "REJECTED" && review) && <fieldset disabled={busy || !!pending || stale}>
       <legend>Xem xét hồ sơ</legend>
       <label>Nội dung / lý do xử lý (bắt buộc)<textarea value={note} onChange={event => { setNote(event.target.value); setConfirmed(false); }} rows={3} /></label>
       {detail.status === "REQUESTED" && review && <button onClick={() => void send("START_REVIEW")}>Bắt đầu duyệt</button>}
       {detail.status === "REVIEWING" && review && <button onClick={() => void send("REQUEST_INFORMATION")}>Yêu cầu khách bổ sung</button>}
+      {detail.status === "REJECTED" && review && <>
+        <p>Chỉ đóng hồ sơ đã từ chối. Không xác nhận hoàn tiền hoặc nhận hàng hoàn. Order chỉ bỏ chặn sau khi xác minh sự kiện và không còn hồ sơ khác đang mở.</p>
+        <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Tôi đã kiểm tra quyết định từ chối và xác nhận đóng hồ sơ.</label>
+        <button disabled={!confirmed} onClick={() => void send("CLOSE_REJECTED")}>Đóng hồ sơ đã từ chối</button>
+      </>}
       {detail.status === "REVIEWING" && decide && <>
         <h3>Quyết định theo từng dòng</h3><p>Mặc định số lượng và số tiền duyệt bằng 0 (từ chối toàn bộ, không yêu cầu trả hàng). Kiểm tra toàn bộ dòng; dùng đơn vị tiền nhỏ nhất, không nhập số thập phân.</p>
         <label>Mã lý do quyết định<input value={reason} onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>

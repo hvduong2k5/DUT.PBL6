@@ -6,6 +6,17 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-018 - Explicit rejection closure (implemented, release-gated)
+
+Staff holding VIEW and REVIEW at GLOBAL scope may explicitly close only a REJECTED
+case with a required note, expected revision and idempotency key. Use the existing
+review capability because closure neither changes the rejection decision nor grants
+money/stock authority. CLOSED cannot reopen through START_REVIEW. Transactional
+history/audit/hold proof/outbox are mandatory; Order clears its barrier only after
+proof verification and only when no other case is active. Keep all rollout flags
+off; this does not resolve the asynchronous admission/finalization gap or establish
+an appeal-window policy or financial completion workflow.
+
 | Status | Meaning |
 | --- | --- |
 | `ACCEPTED` | May be implemented by Care without another design decision. |

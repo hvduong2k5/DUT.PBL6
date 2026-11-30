@@ -7,6 +7,27 @@
 
 ## 1. How to use this document
 
+### Explicit rejected-case closure checkpoint - 2026-11-30
+
+Implemented `CLOSE_REJECTED` through Care, Identity and employee Web with existing
+VIEW/REVIEW GLOBAL grants. A required reason, revision and stable idempotency key
+guard REJECTED -> CLOSED; approved, in-fulfillment and completed cases are excluded.
+History, audit, immutable inactive hold revision and outbox commit atomically.
+The real Care-to-Order HTTP proof test now uses review/rejection/closure commands,
+not a synthetic terminal SQL write. No new migration or permission seed is needed.
+No refund, inventory disposition or completion command is introduced.
+
+Verification: complete Care PostgreSQL suite, vet/build PASS; close/review race
+regressions repeated three times PASS; actual Care -> Order HTTP proof contract
+PASS. Identity: 141 tests, one conditional skip, zero failures. Web: 320 tests,
+typecheck and scoped ESLint PASS. Five shared/native OpenAPI files lint PASS
+with 40 pre-existing warnings. No Kafka, authenticated browser or live acceptance
+claim; no commit, deployment or live database modification.
+
+Still gated: broker transport/restart acceptance, historical reconciliation,
+synchronous admission/finalization handshake, real scanner/private storage,
+browser/E2E acceptance, refund ownership and public Return creation UI.
+
 ### Case-scoped Order hold protocol checkpoint - 2026-11-30
 
 Care migration 000007 adds immutable `care-return-hold.v1` revisions. Create,
@@ -34,11 +55,10 @@ park also stops without acknowledgement. Auto-completion must stay disabled;
 startup rejects this feature with ENABLE_AUTO_COMPLETE=true.
 
 Only CLOSED/COMPLETED revisions release a hold. REJECTED remains active during
-the explicit closure/appeal workflow. This task does NOT add a close/complete
-command, financial completion event or public UI action; synthetic terminal
-fixtures test the protocol, not proof that those business workflows exist.
-Next: implement authorized rejected-case closure and its UI, then ratify the
-synchronous admission/finalization handshake before public create is enabled.
+the explicit closure/appeal workflow. The later CARE-RETURN-018 checkpoint adds
+rejected-case closure and its employee UI, but no completion/refund command.
+Next: ratify and implement the synchronous admission/finalization handshake
+before public create is enabled.
 
 Remaining rollout gates: provision topic/ACLs, reconcile historical cases/legacy
 barriers, real broker transport and failure/restart acceptance, lag/parked-stream

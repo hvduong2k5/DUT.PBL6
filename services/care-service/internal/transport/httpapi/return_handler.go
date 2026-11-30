@@ -201,7 +201,7 @@ func (h *ReturnHandler) Action(w http.ResponseWriter, r *http.Request) {
 	switch request.Action {
 	case "DECIDE":
 		permission = "RETURN_CASE_DECIDE"
-	case "START_REVIEW", "REQUEST_INFORMATION":
+	case "START_REVIEW", "REQUEST_INFORMATION", "CLOSE_REJECTED":
 		permission = "RETURN_CASE_REVIEW"
 	default:
 		writeError(w, r, http.StatusBadRequest, "INVALID_ACTION", "The return case action is invalid", nil)

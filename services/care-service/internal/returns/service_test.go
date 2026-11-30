@@ -14,6 +14,20 @@ import (
 	"github.com/omamx/care-service/internal/shipping"
 )
 
+func TestClosureRejectsApprovalInstructions(t *testing.T) {
+	service := NewService(&fakeRepository{}, nil, nil)
+	input := ActionInput{ActorID: uuid.New(), CaseID: uuid.New(), ExpectedVersion: 3, Action: "CLOSE_REJECTED", Note: "Rejection checked", IdempotencyKey: uuid.NewString()}
+	input.ReturnRequired = true
+	if _, _, err := service.Action(context.Background(), input); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("closure with pickup instructions: %v", err)
+	}
+	input.ReturnRequired = false
+	input.Lines = []DecisionLineInput{{ReturnCaseLineID: uuid.New(), ApprovedQuantity: 1, ApprovedAmountMinor: 1}}
+	if _, _, err := service.Action(context.Background(), input); !errors.Is(err, domain.ErrInvalidArgument) {
+		t.Fatalf("closure with approval lines: %v", err)
+	}
+}
+
 func TestCreateUsesOrderSnapshotAndRejectsForgedOwnership(t *testing.T) {
 	actorID := uuid.New()
 	provider := &fakeOrderProvider{value: validOrderContext(actorID)}

@@ -4,6 +4,18 @@ Updated: 2026-11-21
 
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
 
+### Return rejection closure checkpoint (2026-11-30)
+
+`CLOSE_REJECTED` uses the existing staff Return actions route and requires VIEW plus
+REVIEW with exact GLOBAL grants. Only REJECTED becomes CLOSED. The workbench shows
+a required note and explicit confirmation, without approval or refund inputs.
+Success refreshes the case; loading disables controls. Unknown outcomes retain the
+exact body/key for identical retry and lock navigation; 409 requires reload, 429
+respects Retry-After, 401 requires login and 403 shows denied access. CLOSED has no
+reopen action. Atomic history/audit/inactive hold proof/outbox do not imply money,
+stock or synchronous Order release. Another active case retains the Order barrier.
+All existing feature gates remain off by default; no empty-state change.
+
 ## State semantics
 
 - **Loading:** client state while a request is pending; test with controlled latency. It has no dedicated HTTP status.

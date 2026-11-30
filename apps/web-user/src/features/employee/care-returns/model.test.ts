@@ -3,6 +3,18 @@ import { actionPermission, buildAction, needsWaiver, parseAction, prepareAction 
 import { returnFixture as detail } from "./fixture";
 const line = {return_case_line_id: detail.lines[0].case_line_id, approved_quantity: 1, approved_amount_minor: 10000, reason_code: "DAMAGED"};
 describe("staff Care Return decisions", () => {
+  it("closes only rejected cases with review permission and the original retry payload", () => {
+    const body = buildAction({...detail, status: "REJECTED"}, "CLOSE_REJECTED", " Rejection checked ", "", true, []);
+    expect(body).toEqual({action: "CLOSE_REJECTED", expected_revision: detail.revision, note: "Rejection checked"});
+    expect(actionPermission(body)).toBe("RETURN_CASE_REVIEW");
+    expect(needsWaiver(body)).toBe(false);
+    expect(prepareAction(body, prepareAction(body)).body).toBe(JSON.stringify(body));
+    for (const status of ["REQUESTED", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "IN_FULFILLMENT", "COMPLETED", "CLOSED"]) {
+      expect(() => buildAction({...detail, status}, "CLOSE_REJECTED", "Checked", "", false, [])).toThrow();
+    }
+    expect(parseAction({...body, lines: []})).toBeUndefined();
+    expect(parseAction({...body, return_required: false})).toBeUndefined();
+  });
   it("binds every decision to revision and immutable case lines", () => {
     expect(buildAction(detail, "DECIDE", " Reviewed ", " DAMAGED ", true, [line])).toMatchObject({expected_revision: 2, note: "Reviewed", reason_code: "DAMAGED", return_required: true, lines: [line]});
     expect(() => buildAction(detail, "DECIDE", "Reviewed", "DAMAGED", true, [])).toThrow();

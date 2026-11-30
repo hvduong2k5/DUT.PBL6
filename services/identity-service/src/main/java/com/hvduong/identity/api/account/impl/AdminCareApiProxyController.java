@@ -151,7 +151,7 @@ public class AdminCareApiProxyController {
 
     private static boolean validReturnAction(JsonNode body) {
         if (!fieldsWithin(body, Set.of("action", "expected_revision", "note", "reason_code", "return_required", "lines"))
-                || !body.path("action").isTextual() || !Set.of("START_REVIEW", "REQUEST_INFORMATION", "DECIDE").contains(body.path("action").asText())
+                || !body.path("action").isTextual() || !Set.of("START_REVIEW", "REQUEST_INFORMATION", "CLOSE_REJECTED", "DECIDE").contains(body.path("action").asText())
                 || !body.path("expected_revision").isIntegralNumber() || !body.path("expected_revision").canConvertToInt() || body.path("expected_revision").intValue() < 1) return false;
         for (String name : List.of("note", "reason_code")) if (body.has(name) && !body.path(name).isTextual()) return false;
         if (!body.path("action").asText().equals("DECIDE")) return !body.has("lines") && !body.has("return_required");
