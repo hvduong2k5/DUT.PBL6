@@ -293,6 +293,50 @@ without matching objects is not a complete Care recovery.
 
 ## 9. Current procedural gaps
 
+### Employee Return relay preparation (2026-11-30)
+
+Identity exposes an independent native relay at
+`/api/v1/admin/care-returns-api/cases`, `/{case_id}` and `/{case_id}/actions`.
+This does not change the legacy Order Return screens or enable a staff Return UI.
+Keep `IDENTITY_CARE_STAFF_RETURNS_ENABLED=false` until dedicated acceptance.
+
+Preparation, not an instruction to enable production now:
+
+1. Apply Identity V29 then V30 in order. V30 is additive; verify the complete
+   deployment migration stack first (Shipping V23/V24, Promotion V27,
+   Procurement V28 are allocated on peer branches). Do not renumber migrations
+   already applied to any database or enable Flyway out-of-order as a shortcut.
+2. V30 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
+   It seeds but deliberately does not grant REFUND_WITHOUT_RETURN. Any waiver
+   assignment needs an approved IAM role policy; no role-name authorization bypass.
+3. Run PermissionSync for affected ADMIN principals, then refresh their sessions.
+   Confirm exact `RETURN_CASE_*#GLOBAL` grants, not only flat permissions.
+4. Configure `IDENTITY_CARE_API_URL` as the Care origin without `/api`. Prefer
+   private HTTPS; explicit `IDENTITY_CARE_API_ALLOW_INSECURE_HTTP=true` is only for
+   a controlled private/local HTTP network. Configure Care OIDC issuer/JWKS/audience
+   to validate Identity's employee access tokens. Staff relay uses the validated
+   employee bearer, not `IDENTITY_CARE_INTERNAL_TOKEN` or a forged customer ID.
+5. Verify both parent `IDENTITY_CARE_API_ENABLED` and independent
+   `IDENTITY_CARE_STAFF_RETURNS_ENABLED` gates in isolation. The customer
+   `IDENTITY_CARE_RETURNS_ENABLED` gate has no effect on this employee relay.
+6. Before enabling, prove real browser cookie Origin checks, expired sessions,
+   active staff permissions, stale revisions, identical replay and reverse-pickup
+   recovery with the deployed Care/Shipping providers. No refund execution is exposed.
+
+Only GET cases/detail and POST actions are allowlisted. Private media access,
+create, inspection and refund endpoints remain inaccessible through this relay.
+VIEW includes review amounts/ceilings, not Payment execution evidence or private
+signed URLs. Review/decision writes also require VIEW because they return that
+same review context. Staff should not use customer media endpoints for evidence.
+
+If approval committed but Shipping failed, preserve the original Idempotency-Key
+and exact JSON body. Replay them to recover the immutable decision's shipment
+reference. A 503 is not evidence that the decision rolled back. Do not change
+approved quantities or issue money movement as a recovery step.
+
+Local verification uses HTTP test providers and disposable PostgreSQL only;
+production permissions, real browser sessions and provider acceptance are separate.
+
 - Inbox/DLQ inspection and replay: consumer framework is not implemented.
 - Refund reconciliation: refund workflow and ownership contract are not implemented.
 - Attached-media deletion/export/redaction: retention and legal-hold policy is not

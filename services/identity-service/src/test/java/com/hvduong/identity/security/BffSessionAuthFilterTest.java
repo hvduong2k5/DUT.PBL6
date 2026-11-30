@@ -63,6 +63,37 @@ class BffSessionAuthFilterTest {
     }
 
     @Test
+    void careReturnCookieMutationUsesExistingSessionWithoutChangingLogin() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/cases/11111111-1111-4111-8111-111111111111/actions");
+        request.setCookies(new Cookie("OMAMA_SESSION", sessionId.toString()));
+        request.addHeader("Origin", "http://localhost:3000");
+        org.springframework.test.util.ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "http://localhost:3000");
+        BffSession session = BffSession.builder().sessionId(sessionId).accessToken("trusted-return-staff-token")
+                .accessTokenExpiresAt(Instant.now().plusSeconds(900))
+                .refreshTokenExpiresAt(Instant.now().plusSeconds(3600)).build();
+        when(bffSessionStore.getSession(sessionId)).thenReturn(Optional.of(session));
+        ArgumentCaptor<HttpServletRequest> captor = ArgumentCaptor.forClass(HttpServletRequest.class);
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        verify(filterChain).doFilter(captor.capture(), eq(response));
+        assertThat(captor.getValue().getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer trusted-return-staff-token");
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void careReturnCookieMutationRejectsForeignOriginBeforeAnyBusinessCall() throws Exception {
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/cases/11111111-1111-4111-8111-111111111111/actions");
+        request.setCookies(new Cookie("OMAMA_SESSION", UUID.randomUUID().toString()));
+        request.addHeader("Origin", "https://attacker.example");
+        org.springframework.test.util.ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "https://omama.vn");
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(filterChain, authenticationService);
+    }
+
+    @Test
     void callbackRequiresStateBoundToTheSameBrowser() throws Exception {
         request.setRequestURI("/api/v1/public/auth/callback");
         request.setParameter("state", "attacker-state");

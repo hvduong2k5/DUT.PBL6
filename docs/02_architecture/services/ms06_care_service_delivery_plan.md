@@ -7,6 +7,41 @@
 
 ## 1. How to use this document
 
+### Employee Return Identity relay checkpoint - 2026-11-30
+
+Implemented native employee list/detail/actions relay on a separate default-off
+Identity prefix `/api/v1/admin/care-returns-api`. Requires an active EMPLOYEE
+principal rechecked against IAM, exact VIEW#GLOBAL for the returned review context,
+and REVIEW/DECIDE#GLOBAL according to the strict action body. Positive approval
+without returned goods additionally requires REFUND_WITHOUT_RETURN#GLOBAL.
+No arbitrary paths, query/body fields, browser identity headers or private media
+access are forwarded. The validated employee bearer is used; Care retains its
+own JWT checks and transactional decision/idempotency/ceiling validation.
+
+Additive V30 seeds four permissions, grants VIEW/REVIEW/DECIDE only to active
+ADMIN bundles and leaves the waiver permission unassigned. V30 was checked
+against local Shipping/Promotion/Procurement migration allocations, not against
+unfetched remote branches. PermissionSync plus session refresh is required after
+seed. Existing Ticket/customer relay flags and legacy Order Return UI are unchanged.
+
+The shared admin draft contract and state matrix describe the backend relay,
+including recovery after a committed decision but failed reverse-shipment call.
+Staff Return Web BFF/UI, case-bound private evidence access, real browser/OIDC
+acceptance and Order/provider release gates remain open. No refund execution,
+deployment, live IAM mutation or money movement is included in this checkpoint.
+
+The native Care action handler also normalizes the action once before both normal
+and waiver permission checks. Regression tests reject DECIDE casing/whitespace
+variants without waiver permission before reaching any business write.
+
+Verification: full Identity suite on Java 21/disposable PostgreSQL PASS (139
+tests, one external integration skip), including repeatable permission seeds,
+relay allowlists/grants/privacy/redirects and cookie Origin/session regressions.
+Full Care suite against disposable PostgreSQL, go vet and go build PASS; the
+optional real Shipping-provider test was not rerun in this checkpoint. All four
+shared OpenAPI contracts lint PASS with the existing 40 warnings. No Web source
+was changed and no real-browser acceptance is claimed.
+
 ### Customer Return relay/UI checkpoint - 2026-11-30
 
 Implemented a separately gated Identity customer relay and Web `/care/returns`

@@ -352,3 +352,30 @@ was consolidated here; runtime URLs and response bodies are unchanged.
 - Loading: disable mutation controls; retain stable idempotency key for retry. Success: reload detail/version and queue. Empty: show an empty page. Pagination uses opaque `meta.next_cursor`; page counts/filters are page-local, not global totals.
 - Errors: 401 reauthenticate; 403 explain missing permission/assignment; 409 refresh stale detail before retry; 429 retain request and honor Retry-After; 502/503 retain user draft/key. No automatic financial or assignment mutation.
 - Attachment access requires CONVERSATION_VIEW#GLOBAL and a verified file association to the requested Ticket, enforced and audited in Care before presigning. Customer order links are verified through Order's dedicated principal ownership proof. External replies, reassignment, Return/Refund and Review remain separate tasks.
+
+## Native Care employee Return relay (draft acceptance gate)
+
+This is a backend relay, not the legacy `/admin/returns` UI/API and not a claim of
+completed staff UI. Both `IDENTITY_CARE_API_ENABLED` and
+`IDENTITY_CARE_STAFF_RETURNS_ENABLED` default false. The customer Return gate is
+independent. Native statuses and snake_case DTOs are preserved, never mapped to
+legacy `RETURNED`/`REFUNDED` money states.
+
+| Operation under `/api/v1/admin/care-returns-api` | Success / empty | Loading / retry | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/cases` | 200 native page; `items: []`, total 0 when empty | Future UI retains current filter while pending | Active EMPLOYEE + `RETURN_CASE_VIEW#GLOBAL` | 400 invalid/duplicate query; 404 gate off; 429/502/503 safe error |
+| GET `/cases/{case_id}` | 200 review context, ceilings, supplements and recorded decision | Future UI shows loading, not invented case/refund state | Same VIEW; no private file access or customer impersonation | 404 absent case; 400 invalid query; 429/502/503 safe error |
+| POST `/cases/{case_id}/actions` | 200 updated native case or original idempotent outcome | Disable repeat submission; retain exact key/body on uncertain failure | VIEW plus REVIEW for START_REVIEW/REQUEST_INFORMATION; VIEW plus DECIDE for DECIDE; positive waiver additionally requires REFUND_WITHOUT_RETURN, all exact GLOBAL | 400 malformed/body/key/query; 403 missing action/waiver grant; 409 revision/payload/state conflict; 413/415 size/type; 429/502/503 retain draft/key |
+
+All operations: missing/invalid authentication is 401 at the authentication layer;
+known non-employee/inactive/mismatched principal or insufficient scope is 403.
+Cookie writes require the configured frontend Origin through Identity's existing
+BFF filter. No role bypass; no browser identity headers, cookies or internal
+credentials are forwarded to Care. Responses are no-store and upstream error
+messages are redacted. Private file viewing, Return creation, inspection, refunds
+and the staff Web workspace remain separate tasks.
+
+Approval requiring returned goods may persist before reverse-shipment creation
+fails. A 503 does not prove rollback: replay the original key/body to recover the
+same shipment, then refresh the case. Never replace this recovery with a new
+decision, direct database edit or manual refund.

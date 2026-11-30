@@ -1,5 +1,8 @@
 package com.hvduong.identity.api.account.impl;
 
+import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +25,7 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -38,9 +42,11 @@ import java.util.concurrent.TimeoutException;
 public class AdminCareApiProxyController {
     private final IdentityPrincipalMapper principals;
     @Value("${app.care-api.enabled:false}") private boolean enabled;
+    @Value("${app.care-api.staff-returns-enabled:false}") private boolean staffReturnsEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
+    private static final String RETURNS_PREFIX = "/api/v1/admin/care-returns-api";
     private static final String ID = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
@@ -49,20 +55,31 @@ public class AdminCareApiProxyController {
     @PreAuthorize("hasAnyAuthority('TICKET_QUEUE_VIEW','TICKET_CONVERSATION_VIEW','TICKET_CLAIM','TICKET_NOTE_WRITE','TICKET_REPLY','TICKET_TRANSITION')")
     @RequestMapping(value = PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<byte[]> forward(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
-        if (!enabled) return error(404, "NOT_FOUND");
+        return forwardScoped(jwt, request, false);
+    }
+
+    @PreAuthorize("hasAnyAuthority('RETURN_CASE_VIEW','RETURN_CASE_REVIEW','RETURN_CASE_DECIDE')")
+    @RequestMapping(value = RETURNS_PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
+    public ResponseEntity<byte[]> forwardReturns(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
+        return forwardScoped(jwt, request, true);
+    }
+
+    private ResponseEntity<byte[]> forwardScoped(Jwt jwt, HttpServletRequest request, boolean returns) throws IOException {
+        if (!enabled || returns && !staffReturnsEnabled) return error(404, "NOT_FOUND");
         if (jwt == null || jwt.getIssuer() == null) return error(401, "UNAUTHENTICATED");
         var principal = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject());
         if (!"EMPLOYEE".equals(jwt.getClaimAsString("principal_type")) || principal == null
                 || !"EMPLOYEE".equals(principal.getPrincipalType()) || !"ACTIVE".equals(principal.getProvisioningStatus())
                 || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
         String uri = request.getRequestURI();
-        if (!uri.startsWith(PREFIX + "/")) return error(404, "NOT_FOUND");
-        String path = uri.substring(PREFIX.length() + 1);
+        String prefix = returns ? RETURNS_PREFIX : PREFIX;
+        if (!uri.startsWith(prefix + "/")) return error(404, "NOT_FOUND");
+        String path = uri.substring(prefix.length() + 1);
         String method = request.getMethod();
-        if (!allowedRoute(method, path)) return error(404, "NOT_FOUND");
-        if (!permitted(jwt, method, path)) return error(403, "FORBIDDEN");
+        if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
+        if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         String query = request.getQueryString();
-        if (!allowedQuery(path, query) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
+        if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
         try {
             base = URI.create(upstreamUrl == null ? "" : upstreamUrl);
@@ -73,15 +90,20 @@ public class AdminCareApiProxyController {
         byte[] body = new byte[0];
         String key = request.getHeader("Idempotency-Key");
         if (!method.equals("GET")) {
-            if (key == null || !key.matches("[!-~]{16,128}")) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
+            if (key == null || !key.matches("[!-~]{16,128}") || Collections.list(request.getHeaders("Idempotency-Key")).size() != 1) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
             String contentType = request.getContentType();
             if (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE");
             body = request.getInputStream().readNBytes(65537);
             if (body.length > 65536) return error(413, "REQUEST_TOO_LARGE");
-            try { if (!json.readTree(body).isObject()) return error(400, "INVALID_ARGUMENT"); }
+            try {
+                JsonNode parsed = returns ? json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body) : json.readTree(body);
+                if (parsed == null || !parsed.isObject() || returns && !validReturnAction(parsed)) return error(400, "INVALID_ARGUMENT");
+                if (returns && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
+            }
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
         }
-        var target = URI.create(base.toString().replaceAll("/$", "") + "/api/v1/admin/support/" + path + (query == null ? "" : "?" + query));
+        var target = URI.create(base.toString().replaceAll("/$", "") + (returns ? "/api/v1/admin/returns/" : "/api/v1/admin/support/") + path + (query == null ? "" : "?" + query));
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + jwt.getTokenValue()).header("Accept", "application/json");
         if (!method.equals("GET")) builder.header("Content-Type", "application/json").header("Idempotency-Key", key);
@@ -108,6 +130,70 @@ public class AdminCareApiProxyController {
             pending.cancel(true); return error(503, "CARE_UPSTREAM_UNAVAILABLE");
         } catch (ExecutionException ex) { return error(502, "CARE_UPSTREAM_UNAVAILABLE"); }
         catch (InterruptedException ex) { pending.cancel(true); Thread.currentThread().interrupt(); return error(503, "CARE_UPSTREAM_UNAVAILABLE"); }
+    }
+
+    private static boolean allowedReturnRoute(String method, String path) {
+        return method.equals("GET") && path.matches("cases(?:/" + ID + ")?")
+                || method.equals("POST") && path.matches("cases/" + ID + "/actions");
+    }
+
+    private static boolean hasGrant(Jwt jwt, String permission) {
+        Object raw = jwt.getClaims().get("permission_grants");
+        return raw instanceof List<?> grants && grants.contains(permission + "#GLOBAL");
+    }
+
+    private static boolean fieldsWithin(JsonNode node, Set<String> names) {
+        var fields = node.fieldNames();
+        while (fields.hasNext()) if (!names.contains(fields.next())) return false;
+        return true;
+    }
+
+    private static boolean validReturnAction(JsonNode body) {
+        if (!fieldsWithin(body, Set.of("action", "expected_revision", "note", "reason_code", "return_required", "lines"))
+                || !body.path("action").isTextual() || !Set.of("START_REVIEW", "REQUEST_INFORMATION", "DECIDE").contains(body.path("action").asText())
+                || !body.path("expected_revision").isIntegralNumber() || !body.path("expected_revision").canConvertToInt() || body.path("expected_revision").intValue() < 1) return false;
+        for (String name : List.of("note", "reason_code")) if (body.has(name) && !body.path(name).isTextual()) return false;
+        if (!body.path("action").asText().equals("DECIDE")) return !body.has("lines") && !body.has("return_required");
+        if (!body.path("return_required").isBoolean() || !body.path("lines").isArray() || body.path("lines").isEmpty() || body.path("lines").size() > 100) return false;
+        Set<String> ids = new HashSet<>();
+        for (JsonNode line : body.path("lines")) {
+            if (!line.isObject() || !fieldsWithin(line, Set.of("return_case_line_id", "approved_quantity", "approved_amount_minor", "reason_code"))
+                    || !line.path("return_case_line_id").asText().matches(ID) || !ids.add(line.path("return_case_line_id").asText())
+                    || !line.path("approved_quantity").isIntegralNumber() || !line.path("approved_quantity").canConvertToInt() || line.path("approved_quantity").intValue() < 0
+                    || !line.path("approved_amount_minor").isIntegralNumber() || !line.path("approved_amount_minor").canConvertToLong() || line.path("approved_amount_minor").longValue() < 0
+                    || line.has("reason_code") && !line.path("reason_code").isTextual()) return false;
+        }
+        return true;
+    }
+
+    private static boolean permittedReturnAction(Jwt jwt, JsonNode body) {
+        if (!body.path("action").asText().equals("DECIDE")) return hasGrant(jwt, "RETURN_CASE_REVIEW");
+        if (!hasGrant(jwt, "RETURN_CASE_DECIDE")) return false;
+        for (JsonNode line : body.path("lines")) {
+            if (!body.path("return_required").booleanValue() && line.path("approved_quantity").intValue() > 0
+                    && !hasGrant(jwt, "RETURN_CASE_REFUND_WITHOUT_RETURN")) return false;
+        }
+        return true;
+    }
+
+    private static boolean allowedReturnQuery(String path, String raw) {
+        if (raw == null || raw.isEmpty()) return true;
+        if (!path.equals("cases") || raw.length() > 256) return false;
+        Set<String> names = new HashSet<>();
+        try {
+            for (String pair : raw.split("&", -1)) {
+                String[] parts = pair.split("=", 2);
+                if (parts.length != 2) return false;
+                String name = URLDecoder.decode(parts[0], StandardCharsets.UTF_8);
+                String value = URLDecoder.decode(parts[1], StandardCharsets.UTF_8);
+                if (!names.add(name)) return false;
+                if (name.equals("page") && value.matches("[1-9][0-9]{0,3}")) continue;
+                if (name.equals("pageSize") && value.matches("[1-9][0-9]{0,2}") && Integer.parseInt(value) <= 100) continue;
+                if (name.equals("status") && Set.of("REQUESTED", "NEEDS_INFORMATION", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "IN_FULFILLMENT", "COMPLETED", "CLOSED").contains(value)) continue;
+                return false;
+            }
+        } catch (IllegalArgumentException ex) { return false; }
+        return true;
     }
 
     static boolean allowedRoute(String method, String path) {

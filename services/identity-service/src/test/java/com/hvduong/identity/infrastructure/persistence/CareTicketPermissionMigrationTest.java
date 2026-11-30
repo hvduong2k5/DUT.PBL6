@@ -48,4 +48,41 @@ class CareTicketPermissionMigrationTest {
             } finally { connection.rollback(); }
         }
     }
+
+    @Test void returnSeedIsAdditiveAndKeepsWaiverUnassigned() throws Exception {
+        String seed = sql("V30__seed_care_return_permissions.sql");
+        assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL", "PermissionSync");
+        assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
+        String grants = seed.substring(seed.indexOf("INSERT INTO iam_role_permissions"), seed.indexOf("-- RETURN_CASE_REFUND_WITHOUT_RETURN"));
+        assertThat(grants).contains("RETURN_CASE_VIEW", "RETURN_CASE_REVIEW", "RETURN_CASE_DECIDE").doesNotContain("RETURN_CASE_REFUND_WITHOUT_RETURN");
+    }
+
+    @Test void realPostgresReturnSeedIsRepeatableAndDoesNotGrantWaiver() throws Exception {
+        String url = System.getenv("IDENTITY_TEST_JDBC_URL");
+        assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for migration integration tests");
+        try (var connection = DriverManager.getConnection(url)) {
+            connection.setAutoCommit(false);
+            try {
+                try (var statement = connection.createStatement()) {
+                    String schema = "care_return_seed_" + UUID.randomUUID().toString().replace("-", "");
+                    statement.execute("CREATE SCHEMA " + schema); statement.execute("SET LOCAL search_path TO " + schema);
+                }
+                for (String migration : new String[]{"V1__create_principals_and_provisioning.sql", "V2__create_iam_role_permission_model.sql", "V9__partial_unique_role_code_on_iam_roles.sql", "V13__separate_disabled_and_archived_roles.sql"}) execute(connection, migration);
+                UUID active = UUID.randomUUID();
+                try (var statement = connection.createStatement()) {
+                    statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled,archived_at) VALUES ('" + active + "','ADMIN','Active',true,NULL),('" + UUID.randomUUID() + "','ADMIN','Archived',false,now()),('" + UUID.randomUUID() + "','OTHER','Other',true,NULL)");
+                }
+                execute(connection, "V30__seed_care_return_permissions.sql"); execute(connection, "V30__seed_care_return_permissions.sql");
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code LIKE 'RETURN_CASE_%'")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(3); assertThat(rows.getInt(2)).isEqualTo(3);
+                }
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*) FROM iam_permissions WHERE permission_code LIKE 'RETURN_CASE_%' AND scope_required=true")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(4);
+                }
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*) FROM iam_role_assignments")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isZero();
+                }
+            } finally { connection.rollback(); }
+        }
+    }
 }

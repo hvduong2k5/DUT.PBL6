@@ -157,7 +157,8 @@ func (h *ReturnHandler) Action(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	permission := "RETURN_CASE_REVIEW"
-	switch strings.ToUpper(strings.TrimSpace(request.Action)) {
+	request.Action = strings.ToUpper(strings.TrimSpace(request.Action))
+	switch request.Action {
 	case "DECIDE":
 		permission = "RETURN_CASE_DECIDE"
 	case "START_REVIEW", "REQUEST_INFORMATION":
@@ -170,7 +171,7 @@ func (h *ReturnHandler) Action(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "The operation is not permitted", nil)
 		return
 	}
-	if strings.EqualFold(request.Action, "DECIDE") && !request.ReturnRequired && hasPositiveApproval(request.Lines) && !hasPermission(actor, "RETURN_CASE_REFUND_WITHOUT_RETURN") {
+	if request.Action == "DECIDE" && !request.ReturnRequired && hasPositiveApproval(request.Lines) && !hasPermission(actor, "RETURN_CASE_REFUND_WITHOUT_RETURN") {
 		writeError(w, r, http.StatusForbidden, "FORBIDDEN", "A separate exception permission is required for refund without returned goods", nil)
 		return
 	}

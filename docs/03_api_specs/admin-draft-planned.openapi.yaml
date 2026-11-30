@@ -35,6 +35,137 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/care-returns-api/cases:
+    get:
+      tags: [After-sales]
+      operationId: listNativeCareStaffReturns
+      summary: List native Care return review cases through Identity
+      description: >-
+        Draft acceptance gate. Requires both IDENTITY_CARE_API_ENABLED and
+        IDENTITY_CARE_STAFF_RETURNS_ENABLED; disabled returns 404 after authentication.
+        Active EMPLOYEE with exact RETURN_CASE_VIEW#GLOBAL only. The view includes
+        review ceilings and recorded decisions, not payment execution or private file access.
+        Proxies GET /api/v1/admin/returns/cases on Care. Not the legacy Order Return DTO.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
+      responses:
+        '200':
+          description: Native paged review cases; an empty queue has items [] and total 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize, statusCounts, caseTypes, calculatedAt]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CareStaffReturnCase'}}
+                  total: {type: integer, minimum: 0}
+                  page: {type: integer, minimum: 1}
+                  pageSize: {type: integer, minimum: 1, maximum: 100}
+                  statusCounts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
+                        count: {type: integer, minimum: 0}
+                  caseTypes:
+                    type: array
+                    items:
+                      type: object
+                      properties: {code: {type: string}, label: {type: string}}
+                  calculatedAt: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{case_id}:
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    get:
+      tags: [After-sales]
+      operationId: getNativeCareStaffReturn
+      summary: Read native Care return review context
+      description: >-
+        Active EMPLOYEE and RETURN_CASE_VIEW#GLOBAL; both relay gates must be enabled.
+        Proxies Care GET /api/v1/admin/returns/cases/{case_id}. Evidence IDs and
+        customer supplements are review context only; no presigned URLs, customer
+        impersonation, inspection result or refund-executed state is fabricated.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      responses:
+        '200':
+          description: Native return case
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{case_id}/actions:
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    post:
+      tags: [After-sales]
+      operationId: actOnNativeCareStaffReturn
+      summary: Review, request information or record a Care return decision
+      description: >-
+        Requires VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL for START_REVIEW and
+        REQUEST_INFORMATION, or RETURN_CASE_DECIDE#GLOBAL for DECIDE. Positive approval
+        with return_required=false additionally requires RETURN_CASE_REFUND_WITHOUT_RETURN#GLOBAL,
+        which is not assigned by the seed. No role-name bypass. Identity rechecks the
+        active employee principal and forwards only its validated bearer to Care.
+        Cookie mutations require the configured frontend Origin. Strict JSON object,
+        no duplicate keys, trailing JSON, unknown fields or query parameters; 64 KiB limit.
+        Care enforces revision, line ownership, quantities, ceilings and idempotency atomically.
+        Same key/body replays; changed payload or stale revision conflicts. This records
+        a decision, never executes money movement. An approval requiring return can also
+        create its reverse shipment. A 503 after approval can mean the decision already
+        committed: retry the identical key/body to recover the same shipment reference;
+        do not submit a new decision. Production/browser acceptance remains pending.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/CareStaffReviewAction'}
+                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
+            examples:
+              review: {value: {action: START_REVIEW, expected_revision: 1, note: Begin review}}
+              information: {value: {action: REQUEST_INFORMATION, expected_revision: 2, note: Please provide a photo}}
+              reject:
+                value:
+                  action: DECIDE
+                  expected_revision: 3
+                  return_required: false
+                  reason_code: NOT_ELIGIBLE
+                  note: Request does not meet policy
+                  lines: [{return_case_line_id: '11111111-1111-4111-8111-111111111111', approved_quantity: 0, approved_amount_minor: 0, reason_code: NOT_ELIGIBLE}]
+      responses:
+        '200':
+          description: Updated case or identical idempotent replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
+        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/access/employees:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1access~1employees'
   /api/v1/admin/access/employees/{id}:
@@ -1334,6 +1465,11 @@ paths:
               expectedRevision: 1
 components:
   securitySchemes:
+    careStaffSession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+      description: Existing Identity BFF session; mutations require the configured frontend Origin
     bearerAuth:
       type: "http"
       scheme: "bearer"
@@ -1343,6 +1479,17 @@ components:
       in: "cookie"
       name: "admin_session"
   parameters:
+    CareStaffCaseId:
+      name: case_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+    CareStaffIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Exactly one header; retain key and payload for uncertain retries
+      schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]{16,128}$'}
     IdempotencyKey:
       name: "Idempotency-Key"
       in: "header"
@@ -1352,6 +1499,90 @@ components:
         type: "string"
         format: "uuid"
   schemas:
+    CareStaffReturnStatus:
+      type: string
+      enum: [REQUESTED, NEEDS_INFORMATION, REVIEWING, APPROVED, PARTIALLY_APPROVED, REJECTED, IN_FULFILLMENT, COMPLETED, CLOSED]
+    CareStaffReviewAction:
+      type: object
+      additionalProperties: false
+      required: [action, expected_revision, note]
+      properties:
+        action: {type: string, enum: [START_REVIEW, REQUEST_INFORMATION]}
+        expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+        note: {type: string, minLength: 1, description: 'Non-blank after trimming; at most 2000 UTF-8 bytes, checked by Care'}
+        reason_code: {type: string}
+    CareStaffDecisionLine:
+      type: object
+      additionalProperties: false
+      required: [return_case_line_id, approved_quantity, approved_amount_minor]
+      properties:
+        return_case_line_id: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        approved_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+        approved_amount_minor: {type: integer, format: int64, minimum: 0, maximum: 9223372036854775807}
+        reason_code: {type: string}
+    CareStaffDecisionAction:
+      type: object
+      additionalProperties: false
+      required: [action, expected_revision, note, reason_code, return_required, lines]
+      properties:
+        action: {type: string, enum: [DECIDE]}
+        expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+        note: {type: string, minLength: 1, description: 'Non-blank after trimming; at most 2000 UTF-8 bytes, checked by Care'}
+        reason_code: {type: string, minLength: 1, maxLength: 50}
+        return_required: {type: boolean}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: Unique case line IDs; Care checks complete line coverage and captured ceilings
+          items: {$ref: '#/components/schemas/CareStaffDecisionLine'}
+    CareStaffReturnCase:
+      type: object
+      required: [case_id, case_number, order_id, order_number, status, revision, lines, supplements, decision, evidence_file_ids, reverse_shipment_id, updated_at]
+      properties:
+        case_id: {type: string, format: uuid}
+        case_number: {type: string}
+        order_id: {type: string}
+        order_number: {type: string}
+        status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
+        revision: {type: integer, minimum: 1}
+        requested_resolution: {type: string}
+        reason_code: {type: string}
+        customer_note: {type: string}
+        reverse_shipment_id: {type: string}
+        updated_at: {type: string, format: date-time}
+        evidence_file_ids: {type: [array, 'null'], items: {type: string, format: uuid}}
+        supplements:
+          type: array
+          items: {$ref: './customer-draft-planned.openapi.yaml#/components/schemas/CareReturnSupplement'}
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              case_line_id: {type: string, format: uuid}
+              order_line_id: {type: string}
+              product_id: {type: string}
+              sku: {type: string}
+              product_name: {type: string}
+              purchased_quantity: {type: integer}
+              requested_quantity: {type: integer}
+              refundable_ceiling_minor: {type: integer, format: int64}
+              refundable_unit_ceiling_minor: {type: integer, format: int64}
+              currency: {type: string}
+        decision:
+          type: [object, 'null']
+          properties:
+            decision_id: {type: string, format: uuid}
+            decision_version: {type: integer}
+            outcome: {$ref: '#/components/schemas/CareStaffReturnStatus'}
+            reason_code: {type: string}
+            reason: {type: string}
+            return_required: {type: boolean}
+            approved_total_minor: {type: integer, format: int64}
+            currency: {type: string}
+            lines: {type: array, items: {$ref: '#/components/schemas/CareStaffDecisionLine'}}
+            decided_at: {type: string, format: date-time}
     Error:
       type: "object"
       required:
@@ -1392,6 +1623,19 @@ components:
           additionalProperties: true
       additionalProperties: false
   responses:
+    CareRequestTooLarge:
+      description: Request exceeds 64 KiB
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareUnsupportedMediaType:
+      description: Only application/json is accepted
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareRateLimited:
+      description: Care request limit reached; honor Retry-After
+      headers: {Retry-After: {schema: {type: string}}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareBadGateway:
+      description: Care failed, redirected or returned an invalid or oversized response
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
     BadRequest:
       description: "Malformed request or invalid query parameters."
       content:
