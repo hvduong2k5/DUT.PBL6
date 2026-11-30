@@ -29,6 +29,16 @@ type MalwareScanner interface {
 	Scan(context.Context, string) error
 }
 
+// SnapshotStorage only writes a pre-registered server-only candidate key.
+type SnapshotStorage interface {
+	SnapshotTo(context.Context, string, string, StoredObject) (StoredObject, error)
+}
+
+type MediaFinalizationRepository interface {
+	BeginFinalization(context.Context, uuid.UUID, uuid.UUID, string, time.Time) (string, error)
+	PublishFinalization(context.Context, uuid.UUID, uuid.UUID, string, StoredObject) (MediaFile, error)
+}
+
 type CreateMediaRecord struct {
 	File              MediaFile
 	IdempotencyKey    string
@@ -39,7 +49,6 @@ type CreateMediaRecord struct {
 type MediaRepository interface {
 	CreatePending(context.Context, CreateMediaRecord) (MediaFile, bool, error)
 	GetOwned(context.Context, uuid.UUID, uuid.UUID) (MediaFile, error)
-	MarkReady(context.Context, uuid.UUID, uuid.UUID, StoredObject) (MediaFile, error)
 	DeleteUnattached(context.Context, uuid.UUID, uuid.UUID) (MediaFile, error)
 }
 

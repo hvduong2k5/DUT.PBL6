@@ -46,7 +46,7 @@ and decision authority, audit history, and unpublished outbox records.
 | IDOR across customers | Customer repositories always scope ticket/media reads and writes by authenticated owner ID; missing ownership returns non-enumerating `404`/conflict behavior. | Add automated HTTP+PostgreSQL integration coverage for all customer resource combinations. |
 | Staff privilege escalation | Each staff action has a distinct permission; claim fixes assignee to the actor; replies/transitions enforce current assignment and optimistic version. | Staff-directory/queue contracts are required before arbitrary reassignment. Manager override must be a separate permission and audited path. |
 | Internal-note leakage | Notes use a separate table, repository operation, DTO collection, and permission; content is excluded from outbox and audit payloads. | Add response-schema regression tests whenever customer DTOs change. Notification must never consume internal notes. |
-| Malicious or oversized upload | Binary bypasses Care HTTP; purpose/MIME/size/checksum/object HEAD checks run before readiness; attachment requires same owner, correct purpose, clean scan, READY state, and unexpired TTL. | `noop` scanning is staging-only and configuration fails in production. Implement production scanner, quarantine, timeout, retry, and incident procedure. |
+| Malicious or oversized upload | Binary bypasses Care HTTP; new completion captures bounded bytes, verifies size/sniffed MIME/SHA-256, scans an isolated candidate and atomically publishes it; attachment requires same owner, correct purpose, clean scan, READY state, and unexpired TTL. | `noop` scanning is staging-only and configuration fails in production. Implement production scanner, quarantine, retry and incident procedure; reconcile legacy evidence separately. |
 | Arbitrary URL/SSRF | Business APIs accept immutable `file_id`, not caller-provided URLs. S3 internal/public endpoints come only from deployment configuration. | Restrict egress to approved dependencies and validate production endpoint/DNS policy. Never add URL-fetch behavior to evidence APIs. |
 | Signed URL disclosure/reuse | URLs are generated only after authorization, short-lived, not stored, and not logged. Bucket is private and object keys are non-guessable. | Configure log/trace redaction at Gateway and observability backends; use storage access logs and rotate credentials after suspected leakage. |
 | Replay or duplicate side effects | Mutations hash payloads under actor/operation/idempotency key; same request replays the resource, changed payload conflicts. Outbox IDs are stable and workers use row locks. | External consumers must deduplicate event IDs. Gateway rate limiting is still required against large key-cardinality attacks. |
@@ -81,19 +81,19 @@ threats and require an updated review before their APIs are released.
 
 ### Actual-byte verification and upload replay (storage groundwork)
 
-Current upload completion still verifies object headers/checksum metadata and
-retains the original upload key. Those checks do not prove actual-byte integrity;
-an unexpired PUT capability can mutate that source even after completion. Keep
-production scanning/acceptance gates closed until this is addressed end-to-end.
+New upload completion captures a bounded conditional source read, computes actual
+digest/MIME and writes a durably registered server-only candidate with a
+write-once precondition. Only that exact key is passed to the configured scanner;
+reference/digest/readiness/scan result publish atomically. A live original PUT
+capability cannot address the published object. Cleanup closes publication leases
+before deleting tracked abandoned keys; it never deletes a published candidate
+as an abandoned attempt. Durable repeated deletion covers late storage writes.
 
-The inactive VerifyAndSnapshot primitive captures a bounded conditional source
-read, computes its digest/MIME from bytes and creates a fresh server-only candidate
-which cannot receive a new presigned PUT through the adapter. Real isolated S3
-tests prove source overwrite does not mutate that candidate and that conditional
-replacement is denied. This is storage-level evidence only: business completion,
-candidate ownership tracking, exact-object scanning, atomic publication/retry,
-safe cleanup and legacy evidence migration remain required. Neither a candidate
-nor MIME sniffing is proof of a clean malware result or deep format validity.
+Existing READY/ATTACHED files are not silently reverified or migrated and remain
+a separate legacy reconciliation gate. Neither MIME sniffing nor a development
+no-op CLEAN result proves malware safety or deep format validity. The production
+scanner prohibition, restricted storage credentials, private bucket policy and
+browser acceptance gates remain mandatory.
 
 ### Order return-context adapter hardening (2026-11-30)
 

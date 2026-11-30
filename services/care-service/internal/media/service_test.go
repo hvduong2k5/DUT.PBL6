@@ -12,7 +12,22 @@ import (
 )
 
 type fakeMediaRepository struct {
-	file domain.MediaFile
+	file       domain.MediaFile
+	candidate  string
+	beginError error
+}
+
+func (f *fakeMediaRepository) BeginFinalization(_ context.Context, _, _ uuid.UUID, key string, _ time.Time) (string, error) {
+	if f.beginError != nil {
+		return "", f.beginError
+	}
+	f.candidate = key
+	return f.file.ObjectKey, nil
+}
+
+func (f *fakeMediaRepository) PublishFinalization(ctx context.Context, id, owner uuid.UUID, key string, object domain.StoredObject) (domain.MediaFile, error) {
+	f.file.ObjectKey = key
+	return f.MarkReady(ctx, id, owner, object)
 }
 
 func (f *fakeMediaRepository) CreatePending(_ context.Context, record domain.CreateMediaRecord) (domain.MediaFile, bool, error) {
@@ -45,6 +60,7 @@ func (f *fakeMediaRepository) DeleteUnattached(context.Context, uuid.UUID, uuid.
 type fakeStorage struct {
 	object        domain.StoredObject
 	downloadError error
+	snapshots     int
 }
 
 func (f *fakeStorage) EnsureBucket(context.Context) error { return nil }
@@ -55,12 +71,37 @@ func (f *fakeStorage) PresignUpload(context.Context, string, string, string, tim
 func (f *fakeStorage) Stat(context.Context, string) (domain.StoredObject, error) {
 	return f.object, nil
 }
+func (f *fakeStorage) SnapshotTo(_ context.Context, _, _ string, expected domain.StoredObject) (domain.StoredObject, error) {
+	f.snapshots++
+	if f.object.Size != expected.Size || f.object.ContentType != expected.ContentType {
+		return domain.StoredObject{}, domain.ErrMediaPolicy
+	}
+	return f.object, nil
+}
 func (f *fakeStorage) PresignDownload(context.Context, string, time.Duration) (string, error) {
 	return "https://download.invalid", f.downloadError
 }
 func (f *fakeStorage) Remove(context.Context, string) error { return nil }
 
 type fakeScanner struct{}
+
+type unavailableSnapshotStorage struct{ domain.ObjectStorage }
+
+func TestCompleteFailsClosedBeforeUnregisteredStorageWrites(t *testing.T) {
+	now := time.Now().UTC()
+	repository := &fakeMediaRepository{file: domain.MediaFile{ID: uuid.New(), OwnerID: uuid.New(), ObjectKey: "source", DeclaredSize: 10, DeclaredMIMEType: "image/png", Status: domain.MediaStatusPendingUpload, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}}
+	storage := &fakeStorage{}
+	service := NewService(repository, storage, fakeScanner{}, Config{UploadTTL: time.Hour})
+	repository.beginError = errors.New("uncertain registration commit")
+	_, err := service.Complete(context.Background(), repository.file.OwnerID, repository.file.ID)
+	require.Error(t, err)
+	require.Zero(t, storage.snapshots)
+	require.Equal(t, domain.MediaStatusPendingUpload, repository.file.Status)
+	repository.beginError = nil
+	service = NewService(repository, unavailableSnapshotStorage{}, fakeScanner{}, Config{UploadTTL: time.Hour})
+	_, err = service.Complete(context.Background(), repository.file.OwnerID, repository.file.ID)
+	require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+}
 
 func TestReturnEvidenceAccessRechecksPurposeOwnerScanAndAttachment(t *testing.T) {
 	owner, fileID := uuid.New(), uuid.New()

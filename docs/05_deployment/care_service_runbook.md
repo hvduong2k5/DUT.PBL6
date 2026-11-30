@@ -13,13 +13,26 @@ capabilities must be added with their code and contracts.
 
 ### Verified-copy storage tests (not a rollout switch)
 
-`S3.VerifyAndSnapshot` is not yet used by `Media.Complete`. Its reserved
-`care/verified-candidates/` namespace is a server-only staging area for future
-verified publication, not proof that current API uploads are immutable or scanned.
-Do not point current file records at candidates manually or expose them to clients.
-An uncertain storage/DB outcome must not trigger speculative candidate deletion.
-Durable candidate tracking, publication and safe cleanup are required before
-activating this primitive. Never bulk-delete this namespace in a live bucket.
+Apply schema migration **000006** before running the new completion path.
+`Media.Complete` durably registers a server-only `care/verified-candidates/` key,
+captures verified bytes with `S3.SnapshotTo`, scans that exact key and atomically
+publishes its reference. Do not edit object references manually. Never bulk-delete
+this namespace: it contains published evidence as well as abandoned candidates.
+An uncertain storage/DB outcome must not trigger speculative deletion; retry
+complete/read the record and allow the tracked cleanup worker to reconcile.
+
+Pending attempts may publish for at most three minutes, never beyond original
+upload/file expiry. Storage/scan work has a two-minute context budget. Cleanup
+starts after one hour, closes the expired publication lease before deletion and
+retains hourly deletion tombstones for late provider writes. Upload sources are
+only deleted after upload URL expiry plus one hour and when no live media row
+points at them. Do not prune this ledger without an explicit retention protocol.
+
+Existing READY/ATTACHED evidence is preserved without a new verification claim.
+Inventory old evidence and ratify a re-verification/quarantine plan separately;
+do not blindly reset its status or alter case attachments. Rollback migration 000006
+refuses while any publication exists; reconcile references/storage before downgrade.
+The real malware scanner and browser/production acceptance gates remain open.
 
 To repeat the isolated provider test, run pinned SeaweedFS 4.48 with the checked-in
 development-only S3 identity configuration, on a random 127.0.0.1 port and disposable

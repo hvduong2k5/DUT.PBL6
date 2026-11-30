@@ -28,11 +28,27 @@ type VerifiedSnapshot struct {
 	Object    domain.StoredObject
 }
 
-// VerifyAndSnapshot copies verified bytes into a fresh server-only key. It never
-// trusts Content-Type/checksum metadata as proof of content, and never overwrites
-// the upload object. It is deliberately not wired into Media.Complete yet: durable
-// candidate tracking, publication/retry and cleanup must land before activation.
+// VerifyAndSnapshot is the isolated storage-test convenience helper. Business
+// completion must register a key durably and use SnapshotTo instead.
 func (s *S3) VerifyAndSnapshot(ctx context.Context, sourceKey string, expected domain.StoredObject) (VerifiedSnapshot, error) {
+	key := verifiedPrefix + uuid.NewString()
+	object, err := s.SnapshotTo(ctx, sourceKey, key, expected)
+	return VerifiedSnapshot{ObjectKey: key, Object: object}, err
+}
+
+// SnapshotTo requires the caller to durably register key before invoking storage.
+func (s *S3) SnapshotTo(ctx context.Context, sourceKey, key string, expected domain.StoredObject) (domain.StoredObject, error) {
+	result, err := s.snapshotTo(ctx, sourceKey, key, expected)
+	return result.Object, err
+}
+
+func (s *S3) snapshotTo(ctx context.Context, sourceKey, key string, expected domain.StoredObject) (VerifiedSnapshot, error) {
+	if !strings.HasPrefix(key, verifiedPrefix) || path.Clean(key) != key {
+		return VerifiedSnapshot{}, domain.ErrMediaPolicy
+	}
+	if _, err := uuid.Parse(strings.TrimPrefix(key, verifiedPrefix)); err != nil {
+		return VerifiedSnapshot{}, domain.ErrMediaPolicy
+	}
 	if sourceKey == "" || isVerifiedCandidateKey(sourceKey) || expected.Size < 1 || expected.Size > maximumVerificationBytes {
 		return VerifiedSnapshot{}, domain.ErrMediaPolicy
 	}
@@ -93,7 +109,6 @@ func (s *S3) VerifyAndSnapshot(ctx context.Context, sourceKey string, expected d
 	if _, err := capture.Seek(0, io.SeekStart); err != nil {
 		return VerifiedSnapshot{}, domain.ErrDependencyUnavailable
 	}
-	key := verifiedPrefix + uuid.NewString()
 	put := minio.PutObjectOptions{ContentType: detected, UserMetadata: map[string]string{"sha256": digest}, DisableMultipart: true}
 	put.SetMatchETagExcept("*")
 	written, err := s.client.PutObject(ctx, s.bucket, key, capture, size, put)

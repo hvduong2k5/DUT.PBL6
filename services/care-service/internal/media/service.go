@@ -148,20 +148,34 @@ func (s *Service) Complete(ctx context.Context, ownerID, fileID uuid.UUID) (doma
 	if !currentTime.Before(file.CreatedAt.Add(s.uploadTTL)) || !currentTime.Before(file.ExpiresAt) {
 		return domain.MediaFile{}, domain.ErrMediaNotReady
 	}
-	object, err := s.storage.Stat(ctx, file.ObjectKey)
+	repository, ok := s.repository.(domain.MediaFinalizationRepository)
+	storage, supported := s.storage.(domain.SnapshotStorage)
+	if !ok || !supported || s.scanner == nil {
+		return domain.MediaFile{}, domain.ErrDependencyUnavailable
+	}
+	// Register first. On uncertain commits/writes, leave reconciliation to the
+	// durable cleanup ledger; never guess whether a candidate is safe to delete.
+	key := "care/verified-candidates/" + uuid.NewString()
+	source, err := repository.BeginFinalization(ctx, file.ID, ownerID, key, file.CreatedAt.Add(s.uploadTTL))
 	if err != nil {
-		return domain.MediaFile{}, fmt.Errorf("stat uploaded object: %w", err)
+		// A concurrent complete may already have published the winner.
+		if latest, readErr := s.repository.GetOwned(ctx, fileID, ownerID); readErr == nil && (latest.Status == domain.MediaStatusReady || latest.Status == domain.MediaStatusAttached) {
+			return latest, nil
+		}
+		return domain.MediaFile{}, err
 	}
-	if object.Size != file.DeclaredSize || !strings.EqualFold(object.ContentType, file.DeclaredMIMEType) {
-		return domain.MediaFile{}, fmt.Errorf("%w: uploaded object does not match declared size or MIME type", domain.ErrMediaPolicy)
+	operationCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	object, err := storage.SnapshotTo(operationCtx, source, key, domain.StoredObject{
+		Size: file.DeclaredSize, ContentType: file.DeclaredMIMEType, ChecksumSHA256: file.ChecksumSHA256,
+	})
+	if err != nil {
+		return domain.MediaFile{}, err
 	}
-	if file.ChecksumSHA256 != "" && !strings.EqualFold(object.ChecksumSHA256, file.ChecksumSHA256) {
-		return domain.MediaFile{}, fmt.Errorf("%w: uploaded object checksum does not match", domain.ErrMediaPolicy)
+	if err := s.scanner.Scan(operationCtx, key); err != nil {
+		return domain.MediaFile{}, domain.ErrDependencyUnavailable
 	}
-	if err := s.scanner.Scan(ctx, file.ObjectKey); err != nil {
-		return domain.MediaFile{}, fmt.Errorf("scan media: %w", err)
-	}
-	return s.repository.MarkReady(ctx, file.ID, ownerID, object)
+	return repository.PublishFinalization(operationCtx, file.ID, ownerID, key, object)
 }
 
 func (s *Service) Access(ctx context.Context, ownerID, fileID uuid.UUID) (string, time.Time, error) {

@@ -15,14 +15,18 @@ Architecture and delivery references:
 
 ## Implemented scope
 
-- Storage verification foundation: `S3.VerifyAndSnapshot` derives size, sniffed
-  MIME and SHA-256 from captured object bytes and writes a fresh server-only
-  candidate with a write-once precondition. Reserved candidate keys cannot receive
-  presigned uploads. **Not yet wired into upload completion or READY/CLEAN:**
-  durable candidate publication, scan integration, concurrency/recovery, orphan
-  cleanup and existing-file handling must land before activation. The old API
-  upload URL can still mutate its original object; this is not an end-to-end fix
-  until business references use the verified candidate safely.
+- Upload completion now registers a candidate in PostgreSQL before storage writes,
+  derives size, sniffed MIME and SHA-256 from captured bytes, scans that exact
+  server-only key, and atomically publishes the key/digest/readiness/scan result.
+  Apply additive migration **000006** before deploying this code. Concurrent
+  completion and replay return the committed winner. Old upload capabilities can
+  mutate only the source, not the published object. Cleanup retains retryable
+  tombstones for abandoned candidates and staging sources, preserving published
+  references. No bucket-wide deletion is used.
+  Existing READY/ATTACHED files are preserved, not automatically reverified or
+  upgraded; reconcile them explicitly before production acceptance. MIME sniffing
+  is not deep format validation. `noop` is still development-only and production
+  remains blocked until a real scanner and acceptance checks are implemented.
 
 - The proposed Order return-context adapter clones injected HTTP clients, strips
   inherited cookie jars, never follows redirects and limits the complete request

@@ -7,6 +7,39 @@
 
 ## 1. How to use this document
 
+### Active immutable completion checkpoint - 2026-11-30
+
+Migration 000006 registers each candidate before storage effects. Media.Complete
+uses byte-derived verification, scans the exact isolated candidate and atomically
+publishes object key, digest, READY/CLEAN and scan audit under the media row lock.
+The metadata-only MarkReady path was removed. A losing completion or replay reads
+the committed winner. Failed/uncertain writes are never speculatively deleted.
+Publication is bounded by the original upload deadline, file expiry and a
+three-minute attempt lease; capture/scan/publication have a two-minute budget.
+
+Cleanup abandons expired attempts under the same candidate row lock used by
+publication. It only deletes exact tracked, unreferenced candidate keys and source
+uploads after the original capability deadline plus one hour. Deletion tombstones
+are retained and swept hourly, including after successful deletion, to cover
+delayed storage writes. Published candidate keys are not candidate-cleanup targets;
+ordinary orphan cleanup still owns unreferenced READY file expiry.
+
+Existing READY/ATTACHED evidence is deliberately not rewritten or reverified.
+Legacy reconciliation, real scanning, private-bucket deployment policy and browser
+acceptance remain release gates. CLEAN with the development no-op scanner is not
+malware evidence; the production prohibition is unchanged.
+
+Verification: full Care suite with disposable PostgreSQL 16 and private SeaweedFS
+4.48 PASS; go vet/build PASS. Regression coverage includes actual completion and
+source overwrite isolation, exact candidate scanning, scan failure, concurrent
+publication/replay, expiry/delete guards, atomic audit rollback, retryable cleanup,
+late-write tombstones, reference preservation and guarded schema downgrade.
+Five OpenAPI specifications lint PASS (40 pre-existing shared-contract warnings).
+No authenticated browser E2E, production deployment or real malware scan is claimed.
+
+The following primitive checkpoint describes the earlier, now superseded inactive
+stage; active completion is described above.
+
 ### Verified-object storage primitive checkpoint - 2026-11-30
 
 Implemented `S3.VerifyAndSnapshot` as a deliberately inactive storage primitive.
@@ -49,7 +82,7 @@ current delivery (`CARE-MEDIA-012`). Do not redirect Care to the shared Media
 Service merely to replace the no-op scanner. Shared integration remains a later,
 owner-ratified contract/migration decision (`CARE-MEDIA-013`).
 
-Next implementation sequence, not completed work:
+Implementation sequence (step 1 now implemented for new completions):
 
 1. Design and implement authoritative content verification from actual bytes and
    immutable finalization, so an outstanding upload capability cannot overwrite
@@ -446,7 +479,7 @@ Foundation definition of done:
 - [x] Create upload session with `file_id` and expiry.
 - [x] Complete upload by storage HEAD/stat verification.
 - [x] Detect/verify MIME, size, and checksum metadata.
-- [ ] Wire actual-byte verification and immutable candidate publication into completion, with durable tracking, exact-object scanning, concurrent retry recovery and safe orphan cleanup; metadata checks alone are not authoritative verification.
+- [x] Wire actual-byte verification and immutable candidate publication into new completion, with durable tracking, exact-key configured scanning, concurrent retry recovery and safe orphan cleanup; real scanner and legacy evidence acceptance remain separate gates.
 - [x] Integrate scanner port and fail configuration closed when production uses the no-op scanner.
 - [x] Issue short-lived access URL only after resource authorization.
 - [x] Reject cross-owner, wrong-purpose, non-ready, scan-failed/infected, expired, and deleted files from attachment/access paths.

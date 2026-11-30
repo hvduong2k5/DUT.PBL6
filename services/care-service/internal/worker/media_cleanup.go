@@ -93,7 +93,10 @@ func (w *MediaCleanup) processBatch(ctx context.Context) error {
 	if err := w.expireCandidates(ctx, now); err != nil {
 		return err
 	}
-	return w.deleteExpired(ctx, now)
+	if err := w.deleteExpired(ctx, now); err != nil {
+		return err
+	}
+	return w.cleanupFinalizations(ctx)
 }
 
 func (w *MediaCleanup) expireCandidates(ctx context.Context, now time.Time) error {

@@ -107,6 +107,14 @@ paths:
       tags: [Media]
       operationId: completeCareMediaUpload
       summary: Verify a direct upload and mark the file ready
+      description: >-
+        For a new completion, capture actual bytes into a durably registered,
+        server-only candidate, validate size, sniffed MIME and optional SHA-256,
+        scan that exact candidate, then atomically publish its reference and scan
+        result. Replaying completion returns the committed READY/ATTACHED record.
+        Upload URLs cannot overwrite the published candidate. Legacy completed
+        records are preserved without automatic re-verification. The development
+        noop scanner is not malware verification and is prohibited in production.
       parameters:
         - $ref: '#/components/parameters/FileId'
       responses:
@@ -116,6 +124,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/MediaResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503':
+          description: Snapshot storage or configured scanner is unavailable; no new readiness is published.
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }

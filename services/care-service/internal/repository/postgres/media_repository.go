@@ -8,7 +8,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/care-service/internal/domain"
-	"github.com/omamx/care-service/internal/idgen"
 )
 
 type MediaRepository struct {
@@ -76,57 +75,6 @@ func (r *MediaRepository) CreatePending(ctx context.Context, record domain.Creat
 
 func (r *MediaRepository) GetOwned(ctx context.Context, id, ownerID uuid.UUID) (domain.MediaFile, error) {
 	return getMedia(ctx, r.pool, id, ownerID)
-}
-
-func (r *MediaRepository) MarkReady(ctx context.Context, id, ownerID uuid.UUID, object domain.StoredObject) (domain.MediaFile, error) {
-	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
-	if err != nil {
-		return domain.MediaFile{}, err
-	}
-	defer tx.Rollback(ctx)
-
-	file, err := getMediaForUpdate(ctx, tx, id, ownerID)
-	if err != nil {
-		return domain.MediaFile{}, err
-	}
-	if file.Status == domain.MediaStatusReady || file.Status == domain.MediaStatusAttached {
-		if err := tx.Commit(ctx); err != nil {
-			return domain.MediaFile{}, err
-		}
-		return file, nil
-	}
-	if file.Status != domain.MediaStatusPendingUpload && file.Status != domain.MediaStatusUploaded && file.Status != domain.MediaStatusScanning {
-		return domain.MediaFile{}, domain.ErrMediaNotReady
-	}
-
-	row := tx.QueryRow(ctx, `
-		UPDATE media_files
-		SET detected_mime_type = $3,
-			actual_size_bytes = $4,
-			storage_etag = $5,
-			status = 'READY',
-			scan_status = 'CLEAN',
-			uploaded_at = COALESCE(uploaded_at, NOW()),
-			updated_at = NOW(),
-			version = version + 1
-		WHERE id = $1 AND owner_id = $2
-		RETURNING `+mediaColumns+`
-	`, id, ownerID, object.ContentType, object.Size, object.ETag)
-	ready, err := scanMedia(row)
-	if err != nil {
-		return domain.MediaFile{}, fmt.Errorf("mark media ready: %w", err)
-	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO media_scan_results (id, media_id, scanner, result)
-		VALUES ($1, $2, 'configured-scanner', 'CLEAN')
-	`, idgen.New(), id)
-	if err != nil {
-		return domain.MediaFile{}, fmt.Errorf("record media scan: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return domain.MediaFile{}, err
-	}
-	return ready, nil
 }
 
 func (r *MediaRepository) DeleteUnattached(ctx context.Context, id, ownerID uuid.UUID) (domain.MediaFile, error) {
