@@ -7,6 +7,29 @@
 
 ## 1. How to use this document
 
+### Confirmed next Media work - 2026-11-30
+
+The project owner confirmed retaining the internal Care Media Module for the
+current delivery (`CARE-MEDIA-012`). Do not redirect Care to the shared Media
+Service merely to replace the no-op scanner. Shared integration remains a later,
+owner-ratified contract/migration decision (`CARE-MEDIA-013`).
+
+Next implementation sequence, not completed work:
+
+1. Design and implement authoritative content verification from actual bytes and
+   immutable finalization, so an outstanding upload capability cannot overwrite
+   content after verification/scanning.
+2. Integrate a real malware scanner against those same finalized bytes. Keep
+   pending, failed, infected and unavailable outcomes closed to attachment/new
+   access issuance; preserve the existing production no-op prohibition.
+3. Verify with isolated private object storage, PostgreSQL and failure/replay/race
+   cases; then exercise real browser upload/download, expiry and permissions.
+4. Reassess shared Media Service integration only when its owner accepts the
+   required security/lifecycle contract and an existing-file migration strategy.
+
+This records direction only. It does not implement a scanner, prove current object
+immutability, enable production, change retention or move existing evidence.
+
 ### Order return-context credential-boundary checkpoint - 2026-11-30
 
 The proposed Order adapter now clones injected clients, removes inherited cookie

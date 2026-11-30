@@ -1,7 +1,7 @@
 # MS-06 Care Service - Decision Log and Policy Defaults
 
 > Status: **Implementation decision register**  
-> Updated: 2026-10-10  
+> Updated: 2026-11-30
 > Related design: [MS-06 Care Service Technical Design](./ms06_care_service_design.md)
 
 ## 1. Status meanings
@@ -45,6 +45,8 @@ Policy values in this document are initial defaults, not magic constants. They m
 | `CARE-MEDIA-009` | `PROPOSED` | Retention is policy-driven; physical deletion is disabled until legal/product retention is ratified. | Prevents accidental evidence destruction. Cleanup may remove never-attached orphan objects only. |
 | `CARE-MEDIA-010` | `ACCEPTED` | Use pinned SeaweedFS in S3-compatible mode for local development and private S3-compatible object storage in production. | Preserves the S3 contract and provider portability without relying on unavailable MinIO Community images. Internal storage and client-facing signing endpoints are configured separately. |
 | `CARE-MEDIA-011` | `ACCEPTED` | The original upload session deadline is immutable and cannot be extended by idempotent replay. Never-attached records become `EXPIRED` at orphan TTL, then their object is removed before the record becomes `DELETED`. | Prevents upload capability renewal and makes cleanup retry-safe. Attached evidence is excluded; failed object deletion leaves an `EXPIRED` tombstone for the next worker poll. |
+| `CARE-MEDIA-012` | `ACCEPTED` | Confirmed by the project owner on 2026-11-30: retain the internal Care Media Module for the current delivery. Prioritize real malware scanning, verification from actual object bytes, and protection against overwriting verified evidence, followed by isolated storage and browser verification. | Do not treat `noop`, client-supplied checksum metadata or image optimization as proof of a clean, immutable file. Pending, failed or unavailable verification must not permit attachment or new access issuance. Scanner product/transport and finalization mechanics still require implementation design; no production guard is relaxed. |
+| `CARE-MEDIA-013` | `PROPOSED` | Reconsider shared Media Service integration only after its owner ratifies a contract covering private objects, owner/purpose verification, authoritative scan results, immutable finalized content, resource binding, short-lived authorized access and retention. | A future migration must preserve existing Care file references and audit/evidence associations. Media would own storage/scanning/file lifecycle; Care would retain Ticket/Return relationships, business authorization and audit. No shared-service rewrite or data migration is authorized by the current delivery decision. |
 
 Initial upload limits:
 
