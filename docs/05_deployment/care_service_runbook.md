@@ -31,6 +31,27 @@ capabilities must be added with their code and contracts.
 5. Confirm whether the incident affects writes, reads, event publication, uploads,
    or only background processing before restarting anything.
 
+## Return decision / reverse-pickup recovery
+
+An action requiring returned goods commits its immutable decision before calling
+Shipping. A `503 DEPENDENCY_UNAVAILABLE` therefore does not mean approval was
+rolled back. Retry the exact original action payload with the same actor and
+`Idempotency-Key` while the action key remains valid (24 hours); do not generate a
+new decision or manually change the case status. The retry reuses the persisted
+decision and the deterministic Shipping key, then attaches the reference once.
+After the key expires, reconcile the case and Shipping record before further
+action; an unattended recovery worker is not implemented by this slice.
+
+Persistent database contention returns `409 CONFLICT` after up to three attempts
+for PostgreSQL serialization/deadlock aborts. The loop never retries external
+Shipping requests or uncertain commits. Re-read the case before choosing a next
+action. A changed-payload `409 IDEMPOTENCY_CONFLICT` must not be retried unchanged
+under a newly invented key to bypass the original decision.
+
+Do not attach a shipment to a decision with `return_required=false`. Linking a
+reverse shipment does not mean goods received, stock sellable, or refund complete.
+Provider acceptance and full Order/Care/Shipping E2E remain release gates.
+
 ## 3. Outbox backlog recovery
 
 The business write and outbox insert are atomic. An unpublished row means the

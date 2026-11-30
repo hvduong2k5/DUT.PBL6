@@ -156,6 +156,12 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `POST /api/v1/admin/support/tickets/{ticketId}/internal-notes` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/inventory/approval-requests/{approvalRequestId}/decision` | EPIC_09 | planned | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 
+Return decision recovery: on 503 from Shipping, preserve the original action payload
+and Idempotency-Key for retry. Care reuses the committed immutable decision and
+attaches the reverse-shipment reference once; no refund is executed. Decisions
+without physical return requirements cannot attach a reverse shipment. Persistent
+database contention returns 409 after bounded transaction-only retries.
+
 ## Catalog admin write contract
 
 Nguồn chi tiết: [`admin-stable.openapi.yaml`](./admin-stable.openapi.yaml) cho tất cả thao tác catalog admin (đọc và ghi). Catalog admin chỉ dùng REST; gRPC chỉ internal.

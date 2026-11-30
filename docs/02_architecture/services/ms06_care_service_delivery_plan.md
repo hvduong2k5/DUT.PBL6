@@ -7,6 +7,26 @@
 
 ## 1. How to use this document
 
+### Return persistence and recovery checkpoint - 2026-11-30
+
+PostgreSQL integration coverage now verifies atomic evidence attachment/rollback,
+owner isolation, create replay and changed-payload conflicts, concurrent same-key
+replay and competing quantity requests, committed immutable decisions before
+Shipping calls, same-key recovery after Shipping failure, and idempotent/conflicting
+reverse-shipment attachment. No refund obligation is created by this slice.
+
+Return repository transactions retry only PostgreSQL-confirmed serialization or
+deadlock aborts, with a three-attempt bound; exhausted contention becomes a domain
+conflict. External Shipping calls and uncertain commit failures are not retried by
+that loop. Attaching a shipment requires a decision with `return_required=true` and
+a nonblank bounded reference. Reverse-reference read errors are no longer ignored.
+
+Verification: full Care Go suite with disposable PostgreSQL 16, vet and build PASS;
+all five Return integration cases also passed five consecutive runs.
+Order return-context and Shipping reverse-pickup provider acceptance/E2E remain
+open: those provider endpoints are absent from the current Care branch. This
+checkpoint does not enable refunds, inspection, or live carrier operations.
+
 ### Registered Ticket MVP implementation checkpoint — 2026-11-30
 
 Implemented: registered customer live queue/create/detail/reply pages, direct
@@ -259,7 +279,7 @@ Contract gate: do not start externally integrated refund execution before `CARE-
 - [x] Create return with `evidence_file_ids`, same-owner/clean/purpose checks, and idempotency.
 - [x] Store a timestamped minimum Order snapshot including pickup/parcel context needed for a reverse pickup.
 - [x] Implement customer create/list/detail; supplements remain unimplemented.
-- [ ] Run PostgreSQL integration tests for case create/replay, evidence attachment, quantity race, and decision/Shipping reference persistence.
+- [x] Run PostgreSQL integration tests for case create/replay, evidence attachment, quantity race, and decision/Shipping reference persistence; Shipping HTTP remains a test double, not provider acceptance.
 
 ### `CARE-410` - Review and decision workflow
 
@@ -272,7 +292,7 @@ Contract gate: do not start externally integrated refund execution before `CARE-
 
 ### `CARE-420` - Returned goods
 
-- [ ] Track reverse-shipment reference without owning shipment state.
+- [x] Track reverse-shipment reference without owning shipment state; attachment/replay/conflict and no-return-required guards are verified with PostgreSQL. Live provider integration remains open.
 - [ ] Request/consume inspection according to ratified ownership.
 - [ ] Deduplicate inspection events.
 - [ ] Project Inventory disposition; never directly restock.

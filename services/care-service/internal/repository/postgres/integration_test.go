@@ -391,15 +391,22 @@ func (ticketAccessStorage) Remove(context.Context, string) error { return fmt.Er
 func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table string, expected int) {
 	t.Helper()
 	allowed := map[string]bool{
-		"return_cases":          true,
-		"return_decisions":      true,
-		"return_decision_lines": true,
-		"support_tickets":       true,
-		"ticket_messages":       true,
-		"ticket_status_history": true,
-		"ticket_sla_milestones": true,
-		"outbox_events":         true,
-		"idempotency_records":   true,
+		"return_case_lines":       true,
+		"return_evidence":         true,
+		"returned_goods_tracking": true,
+		"return_status_history":   true,
+		"refund_obligations":      true,
+		"media_references":        true,
+		"audit_logs":              true,
+		"return_cases":            true,
+		"return_decisions":        true,
+		"return_decision_lines":   true,
+		"support_tickets":         true,
+		"ticket_messages":         true,
+		"ticket_status_history":   true,
+		"ticket_sla_milestones":   true,
+		"outbox_events":           true,
+		"idempotency_records":     true,
 	}
 	if !allowed[table] {
 		t.Fatalf("table %q is not allowed", table)

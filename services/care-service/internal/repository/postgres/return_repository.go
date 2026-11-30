@@ -3,12 +3,15 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/care-service/internal/domain"
 	"github.com/omamx/care-service/internal/idgen"
@@ -42,6 +45,10 @@ func (r *ReturnRepository) ReplayCreate(ctx context.Context, actorID uuid.UUID, 
 }
 
 func (r *ReturnRepository) Create(ctx context.Context, record careReturns.CreateRecord) (careReturns.Case, bool, error) {
+	return retryReturnTransaction(ctx, func() (careReturns.Case, bool, error) { return r.create(ctx, record) })
+}
+
+func (r *ReturnRepository) create(ctx context.Context, record careReturns.CreateRecord) (careReturns.Case, bool, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
 		return careReturns.Case{}, false, err
@@ -267,6 +274,10 @@ func (r *ReturnRepository) StatusCounts(ctx context.Context) (map[domain.ReturnC
 }
 
 func (r *ReturnRepository) Action(ctx context.Context, record careReturns.ActionRecord) (careReturns.Case, bool, error) {
+	return retryReturnTransaction(ctx, func() (careReturns.Case, bool, error) { return r.action(ctx, record) })
+}
+
+func (r *ReturnRepository) action(ctx context.Context, record careReturns.ActionRecord) (careReturns.Case, bool, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
 		return careReturns.Case{}, false, err
@@ -388,6 +399,17 @@ func (r *ReturnRepository) Action(ctx context.Context, record careReturns.Action
 }
 
 func (r *ReturnRepository) AttachReverseShipment(ctx context.Context, caseID, decisionID uuid.UUID, shipmentID string, at time.Time) (careReturns.Case, error) {
+	if strings.TrimSpace(shipmentID) == "" || len(shipmentID) > 100 || shipmentID != strings.TrimSpace(shipmentID) {
+		return careReturns.Case{}, domain.ErrInvalidArgument
+	}
+	value, _, err := retryReturnTransaction(ctx, func() (careReturns.Case, bool, error) {
+		value, err := r.attachReverseShipment(ctx, caseID, decisionID, shipmentID, at)
+		return value, false, err
+	})
+	return value, err
+}
+
+func (r *ReturnRepository) attachReverseShipment(ctx context.Context, caseID, decisionID uuid.UUID, shipmentID string, at time.Time) (careReturns.Case, error) {
 	tx, err := r.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.Serializable})
 	if err != nil {
 		return careReturns.Case{}, err
@@ -404,12 +426,16 @@ func (r *ReturnRepository) AttachReverseShipment(ctx context.Context, caseID, de
 	}
 	var existing string
 	var actorID uuid.UUID
-	err = tx.QueryRow(ctx, `SELECT COALESCE(t.reverse_shipment_id,''),d.decided_by FROM returned_goods_tracking t JOIN return_decisions d ON d.id=t.return_decision_id WHERE t.return_case_id=$1 AND t.return_decision_id=$2 FOR UPDATE OF t`, caseID, decisionID).Scan(&existing, &actorID)
+	var returnRequired bool
+	err = tx.QueryRow(ctx, `SELECT COALESCE(t.reverse_shipment_id,''),d.decided_by,d.return_required FROM returned_goods_tracking t JOIN return_decisions d ON d.id=t.return_decision_id WHERE t.return_case_id=$1 AND t.return_decision_id=$2 FOR UPDATE OF t`, caseID, decisionID).Scan(&existing, &actorID, &returnRequired)
 	if err == pgx.ErrNoRows {
 		return careReturns.Case{}, domain.ErrNotFound
 	}
 	if err != nil {
 		return careReturns.Case{}, err
+	}
+	if !returnRequired {
+		return careReturns.Case{}, domain.ErrConflict
 	}
 	if existing != "" {
 		if existing != shipmentID {
@@ -498,7 +524,10 @@ func getReturnCase(ctx context.Context, db returnQuerier, caseID uuid.UUID, owne
 	}
 	rows.Close()
 	var shipmentID string
-	_ = db.QueryRow(ctx, `SELECT COALESCE(reverse_shipment_id,'') FROM returned_goods_tracking WHERE return_case_id=$1 ORDER BY created_at DESC LIMIT 1`, caseID).Scan(&shipmentID)
+	err = db.QueryRow(ctx, `SELECT COALESCE(reverse_shipment_id,'') FROM returned_goods_tracking WHERE return_case_id=$1 ORDER BY created_at DESC LIMIT 1`, caseID).Scan(&shipmentID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return careReturns.Case{}, fmt.Errorf("read reverse shipment reference: %w", err)
+	}
 	value.ReverseShipmentID = shipmentID
 	decision, err := getLatestDecision(ctx, db, caseID)
 	if err != nil {
@@ -577,3 +606,20 @@ func writeReturnAudit(ctx context.Context, tx pgx.Tx, actorID uuid.UUID, action 
 }
 
 var _ careReturns.Repository = (*ReturnRepository)(nil)
+
+// Retry only PostgreSQL-confirmed transaction aborts, never uncertain commits,
+// business conflicts or external Shipping calls. Each attempt starts a fresh
+// serializable snapshot after the previous transaction has been rolled back.
+func retryReturnTransaction(ctx context.Context, operation func() (careReturns.Case, bool, error)) (careReturns.Case, bool, error) {
+	for attempt := 0; attempt < 3; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return careReturns.Case{}, false, err
+		}
+		value, applied, err := operation()
+		var failure *pgconn.PgError
+		if !errors.As(err, &failure) || (failure.Code != "40001" && failure.Code != "40P01") {
+			return value, applied, err
+		}
+	}
+	return careReturns.Case{}, false, fmt.Errorf("%w: concurrent return update; retry with the same idempotency key", domain.ErrConflict)
+}

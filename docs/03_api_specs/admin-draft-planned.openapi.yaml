@@ -827,6 +827,7 @@ paths:
         - "After-sales"
       operationId: "postAdminReturnsCasesCaseIdActions"
       summary: "Request information, start review, or record an immutable return decision. A physical reverse pickup is requested from Shipping after approval when required; Care does not execute refunds."
+      description: "The decision is committed before contacting Shipping. If Shipping is unavailable, retry the identical payload with the same Idempotency-Key to recover the reverse-shipment reference without recording another decision. Decisions not requiring returned goods never create a reverse pickup. PostgreSQL serialization/deadlock aborts are retried within a bounded transaction-only loop; persistent contention returns 409."
       x-lifecycle: "draft"
       x-decision-required: true
       x-backlog:
