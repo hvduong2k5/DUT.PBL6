@@ -215,6 +215,36 @@ func (f *fakeOrderProvider) GetReturnContext(_ context.Context, _ string) (Order
 
 type fakeRepository struct{ value Case }
 
+func TestSupplementRejectsInvalidRequests(t *testing.T) {
+	valid := SupplementInput{ActorID: uuid.New(), CaseID: uuid.New(), ExpectedVersion: 2, Message: "Proof", IdempotencyKey: "supplement-key"}
+	for _, mutate := range []func(*SupplementInput){
+		func(v *SupplementInput) { v.ActorID = uuid.Nil },
+		func(v *SupplementInput) { v.CaseID = uuid.Nil },
+		func(v *SupplementInput) { v.ExpectedVersion = 0 },
+		func(v *SupplementInput) { v.Message = " " },
+		func(v *SupplementInput) { v.Message = strings.Repeat("x", 2001) },
+		func(v *SupplementInput) { v.IdempotencyKey = "" },
+		func(v *SupplementInput) { v.FileIDs = []uuid.UUID{uuid.Nil} },
+		func(v *SupplementInput) { id := uuid.New(); v.FileIDs = []uuid.UUID{id, id} },
+		func(v *SupplementInput) {
+			for range 7 {
+				v.FileIDs = append(v.FileIDs, uuid.New())
+			}
+		},
+	} {
+		input := valid
+		mutate(&input)
+		_, _, err := NewService(&fakeRepository{}, nil, nil).Supplement(context.Background(), input)
+		if !errors.Is(err, domain.ErrInvalidArgument) {
+			t.Fatalf("invalid supplement accepted: %v", err)
+		}
+	}
+}
+
+func (f *fakeRepository) Supplement(_ context.Context, record SupplementRecord) (Supplement, bool, error) {
+	return Supplement{ID: record.ID, Message: record.Message, FileIDs: record.FileIDs, CreatedAt: record.At}, true, nil
+}
+
 func (f *fakeRepository) ReplayCreate(context.Context, uuid.UUID, string, string) (Case, bool, error) {
 	return Case{}, false, nil
 }

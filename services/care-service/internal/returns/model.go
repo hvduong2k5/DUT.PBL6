@@ -101,6 +101,7 @@ type Case struct {
 	OrderContext      OrderContext            `json:"-"`
 	Lines             []CaseLine              `json:"lines"`
 	EvidenceFileIDs   []uuid.UUID             `json:"evidence_file_ids,omitempty"`
+	Supplements       []Supplement            `json:"supplements"`
 	Decision          *Decision               `json:"decision,omitempty"`
 	ReverseShipmentID string                  `json:"reverse_shipment_id,omitempty"`
 	CreatedAt         time.Time               `json:"created_at"`
@@ -170,7 +171,33 @@ type OrderContextProvider interface {
 	GetReturnContext(context.Context, string) (OrderContext, error)
 }
 
+type Supplement struct {
+	ID        uuid.UUID   `json:"messageId"`
+	Message   string      `json:"message"`
+	FileIDs   []uuid.UUID `json:"fileIds"`
+	CreatedAt time.Time   `json:"occurredAt"`
+}
+
+type SupplementInput struct {
+	ActorID         uuid.UUID
+	CaseID          uuid.UUID
+	ExpectedVersion int
+	Message         string
+	FileIDs         []uuid.UUID
+	IdempotencyKey  string
+	RequestID       string
+}
+
+type SupplementRecord struct {
+	SupplementInput
+	ID                uuid.UUID
+	RequestHash       string
+	At                time.Time
+	IdempotencyExpiry time.Time
+}
+
 type Repository interface {
+	Supplement(context.Context, SupplementRecord) (Supplement, bool, error)
 	ReplayCreate(context.Context, uuid.UUID, string, string) (Case, bool, error)
 	Create(context.Context, CreateRecord) (Case, bool, error)
 	GetOwned(context.Context, uuid.UUID, uuid.UUID) (Case, error)

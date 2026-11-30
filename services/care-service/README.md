@@ -28,6 +28,10 @@ Architecture and delivery references:
   returned-goods, and refund-obligation lifecycles; registered-customer return intake,
   staff review/decision, immutable Order snapshots, and idempotent Shipping reverse-pickup
   requests are implemented behind proposed provider contracts.
+- Native owner-only Return supplements resume `NEEDS_INFORMATION` to `REVIEWING`
+  with expected revision, idempotent replay, transactional evidence attachment,
+  append-only customer information and metadata-only audit. Apply migration 000005.
+  Browser Return relay/UI and real-provider acceptance remain separate work.
 - Attachment ownership, purpose, status, and scan checks in the same transaction as ticket writes.
 - Health, readiness, Prometheus metrics, structured logs, and optional OTLP traces.
 - Per-actor token-bucket rate limiting as a service-side safeguard, with bounded
@@ -47,7 +51,7 @@ Not yet implemented:
 - Shipping must provide `POST /api/v1/internal/return-shipments`; the Care adapter uses
   `CARE_SHIPPING_SERVICE_BASE_URL` and `CARE_SHIPPING_INTERNAL_TOKEN` and has only been
   verified with an HTTP mock, not against the running provider;
-- customer supplements/appeals, Fulfillment packing-video access, versioned decision
+- customer appeals, Fulfillment packing-video access, versioned decision
   events, warehouse inspection, and consumer-side return-shipment status updates;
 - Review workflows;
 - production malware-scanner adapter;

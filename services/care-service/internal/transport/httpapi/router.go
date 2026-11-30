@@ -60,6 +60,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			customer.Post("/returns", cfg.ReturnHandler.Create)
 			customer.Get("/returns", cfg.ReturnHandler.ListOwned)
 			customer.Get("/returns/{caseID}", cfg.ReturnHandler.GetOwned)
+			customer.Post("/returns/{caseID}/supplements", cfg.ReturnHandler.Supplement)
 		})
 		api.Group(func(staff chi.Router) {
 			staff.Use(GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware)

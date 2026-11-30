@@ -534,6 +534,23 @@ func getReturnCase(ctx context.Context, db returnQuerier, caseID uuid.UUID, owne
 		return careReturns.Case{}, err
 	}
 	value.Decision = decision
+	value.Supplements = []careReturns.Supplement{}
+	supplements, err := db.Query(ctx, `SELECT id,message,file_ids,created_at FROM return_supplements WHERE return_case_id=$1 ORDER BY created_at,id`, caseID)
+	if err != nil {
+		return careReturns.Case{}, err
+	}
+	defer supplements.Close()
+	for supplements.Next() {
+		var item careReturns.Supplement
+		if err := supplements.Scan(&item.ID, &item.Message, &item.FileIDs, &item.CreatedAt); err != nil {
+			return careReturns.Case{}, err
+		}
+		item.CreatedAt = item.CreatedAt.UTC()
+		value.Supplements = append(value.Supplements, item)
+	}
+	if err := supplements.Err(); err != nil {
+		return careReturns.Case{}, err
+	}
 	return value, nil
 }
 

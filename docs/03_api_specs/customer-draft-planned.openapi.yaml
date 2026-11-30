@@ -234,6 +234,9 @@ paths:
                         status: {type: "string"}
                         requested_resolution: {type: "string"}
                         reason_code: {type: "string"}
+                        supplements:
+                          type: array
+                          items: {$ref: '#/components/schemas/CareReturnSupplement'}
                         revision: {type: "integer"}
                         created_at: {type: "string", format: "date-time"}
                         updated_at: {type: "string", format: "date-time"}
@@ -272,10 +275,12 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
   "/api/v1/returns/{returnId}/supplements":
     post:
+      servers: [{url: "https://care.internal"}]
       tags:
         - "After-sales"
       operationId: "postReturnsReturnIdSupplements"
       summary: "Add requested information or approved evidence to an after-sales case."
+      description: "Registered owner only. Requires NEEDS_INFORMATION and expected_revision; appends an immutable message and optional ready, clean, unexpired RETURN_EVIDENCE files, then resumes REVIEWING atomically. At most six evidence files per case. Order lines, quantities and decision amounts cannot be changed. Same-key replay returns 200 even after the case advances; changed payload returns 409. Provider acceptance and browser relay remain release gates."
       x-lifecycle: "draft"
       x-decision-required: true
       x-backlog:
@@ -287,11 +292,17 @@ paths:
         - "unauthorized"
         - "forbidden"
       security:
-        -
-          bearerAuth: []
-        -
-          customerSession: []
+        - careGatewayToken: []
       parameters:
+        - name: X-User-ID
+          in: header
+          required: true
+          description: "Immutable customer Identity principal UUID forwarded by a trusted gateway/BFF; never trust a browser-supplied value. Browser relay is not implemented by this slice."
+          schema: {type: string, format: uuid}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 200}
         -
           name: "returnId"
           in: "path"
@@ -299,8 +310,7 @@ paths:
           schema:
             type: "string"
             minLength: 1
-        -
-          $ref: "#/components/parameters/IdempotencyKey"
+            format: uuid
       responses:
         "201":
           description: "Proposed successful response."
@@ -310,10 +320,20 @@ paths:
                 type: "object"
                 required:
                   - "messageId"
+                  - "message"
+                  - "fileIds"
                   - "occurredAt"
                 properties:
                   messageId:
                     type: "string"
+                    format: "uuid"
+                  message:
+                    type: "string"
+                  fileIds:
+                    type: "array"
+                    items:
+                      type: "string"
+                      format: "uuid"
                   occurredAt:
                     type: "string"
                     format: "date-time"
@@ -321,8 +341,33 @@ paths:
               examples:
                 success:
                   value:
-                    messageId: "MSG-01"
+                    messageId: "123e4567-e89b-42d3-a456-426614174000"
+                    message: "Bo sung anh kien hang"
+                    fileIds: []
                     occurredAt: "2026-10-05T09:00:00Z"
+        "200":
+          description: "Previously stored supplement returned on same-key replay."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messageId, message, fileIds, occurredAt]
+                properties:
+                  messageId:
+                    type: string
+                    format: uuid
+                  message:
+                    type: string
+                  fileIds:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  occurredAt:
+                    type: string
+                    format: date-time
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -346,24 +391,34 @@ paths:
             schema:
               type: "object"
               required:
-                - "message"
-                - "fileIds"
-                - "idempotencyKey"
+                - "expected_revision"
+              anyOf:
+                - required: [message]
+                  properties:
+                    message: {type: string, pattern: '\S'}
+                - required: [fileIds]
+                  properties:
+                    fileIds: {type: array, minItems: 1}
               properties:
                 message:
                   type: "string"
+                  maxLength: 2000
                 fileIds:
                   type: "array"
+                  maxItems: 6
+                  uniqueItems: true
                   items:
                     type: "string"
-                idempotencyKey:
-                  type: "string"
+                    format: "uuid"
+                expected_revision:
+                  type: integer
+                  minimum: 1
               additionalProperties: false
             example:
               message: "Bo sung anh kien hang"
               fileIds:
-                - "FILE-01"
-              idempotencyKey: "64b31cce-a68c-41ef-aa43-99a1b0150ed9"
+                - "123e4567-e89b-42d3-a456-426614174000"
+              expected_revision: 3
   "/api/v1/support/tickets":
     get:
       tags:
@@ -1238,6 +1293,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    careGatewayToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: "Server-only Care shared token plus trusted X-User-ID. Not a browser credential."
     bearerAuth:
       type: "http"
       scheme: "bearer"
@@ -1276,6 +1336,18 @@ components:
         type: "string"
         format: "uuid"
   schemas:
+    CareReturnSupplement:
+      type: object
+      required: [messageId, message, fileIds, occurredAt]
+      properties:
+        messageId: {type: string, format: uuid}
+        message: {type: string, maxLength: 2000}
+        fileIds:
+          type: array
+          maxItems: 6
+          items: {type: string, format: uuid}
+        occurredAt: {type: string, format: date-time}
+      additionalProperties: false
     AiConversationCreated:
       type: "object"
       required: ["conversation_id", "owner_type", "expires_at", "guest_token"]

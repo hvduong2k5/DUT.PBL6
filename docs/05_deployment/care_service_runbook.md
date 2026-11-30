@@ -33,6 +33,25 @@ capabilities must be added with their code and contracts.
 
 ## Return decision / reverse-pickup recovery
 
+### Requested-information supplements
+
+Apply migration 000005 before deploying the supplement reader/writer. It adds an
+append-only application-owned customer history table; its down migration removes
+that history, so export/backup and reconcile before any rollback on a populated DB.
+Old migrations must not be edited. This slice does not add a browser Identity relay
+for Return: native Care requests require the trusted internal token and immutable
+customer principal header, which must never be supplied directly by a browser.
+
+For `POST /api/v1/returns/{caseID}/supplements`, preserve the original payload and
+Idempotency-Key across retries. Only NEEDS_INFORMATION at expected_revision accepts
+a new supplement; successful submission resumes REVIEWING. A stale revision or
+wrong state returns 409; another owner sees 404. Same-key replay returns the original
+200 response without another message/evidence link, including after state changes.
+Ready/clean, owned, unexpired RETURN_EVIDENCE references only; six files per case.
+An evidence error rolls back the complete supplement, state change and attachments.
+
+### Decision and pickup recovery
+
 An action requiring returned goods commits its immutable decision before calling
 Shipping. A `503 DEPENDENCY_UNAVAILABLE` therefore does not mean approval was
 rolled back. Retry the exact original action payload with the same actor and

@@ -151,6 +151,35 @@ func (s *Service) GetOwned(ctx context.Context, customerID, caseID uuid.UUID) (C
 	return s.repository.GetOwned(ctx, customerID, caseID)
 }
 
+func (s *Service) Supplement(ctx context.Context, input SupplementInput) (Supplement, bool, error) {
+	input.Message = strings.TrimSpace(input.Message)
+	if input.FileIDs == nil {
+		input.FileIDs = []uuid.UUID{}
+	}
+	input.IdempotencyKey = strings.TrimSpace(input.IdempotencyKey)
+	if input.ActorID == uuid.Nil || input.CaseID == uuid.Nil || input.ExpectedVersion < 1 || len(input.Message) > 2000 || len(input.FileIDs) > 6 || (input.Message == "" && len(input.FileIDs) == 0) {
+		return Supplement{}, false, domain.ErrInvalidArgument
+	}
+	if err := validateIdempotencyKey(input.IdempotencyKey); err != nil {
+		return Supplement{}, false, err
+	}
+	seen := make(map[uuid.UUID]bool)
+	for _, id := range input.FileIDs {
+		if id == uuid.Nil || seen[id] {
+			return Supplement{}, false, domain.ErrInvalidArgument
+		}
+		seen[id] = true
+	}
+	hash := digest(struct {
+		CaseID   uuid.UUID
+		Revision int
+		Message  string
+		FileIDs  []uuid.UUID
+	}{input.CaseID, input.ExpectedVersion, input.Message, input.FileIDs})
+	now := s.now().UTC()
+	return s.repository.Supplement(ctx, SupplementRecord{SupplementInput: input, ID: idgen.New(), RequestHash: hash, At: now.Truncate(time.Microsecond), IdempotencyExpiry: now.Add(24 * time.Hour)})
+}
+
 func (s *Service) ListOwned(ctx context.Context, customerID uuid.UUID, status domain.ReturnCaseStatus, page, pageSize int) ([]Case, int, error) {
 	if customerID == uuid.Nil {
 		return nil, 0, domain.ErrForbidden

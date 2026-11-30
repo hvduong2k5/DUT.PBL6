@@ -190,6 +190,38 @@ func hasPermission(actor Actor, permission string) bool {
 	_, ok := actor.Permissions[permission]
 	return ok
 }
+
+func (h *ReturnHandler) Supplement(w http.ResponseWriter, r *http.Request) {
+	actor, ok := AuthenticatedActor(r.Context())
+	if !ok {
+		writeError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required", nil)
+		return
+	}
+	caseID, err := uuid.Parse(chi.URLParam(r, "caseID"))
+	if err != nil {
+		writeError(w, r, http.StatusBadRequest, "INVALID_CASE_ID", "The return case ID is invalid", nil)
+		return
+	}
+	var body struct {
+		Message         string      `json:"message"`
+		FileIDs         []uuid.UUID `json:"fileIds"`
+		ExpectedVersion int         `json:"expected_revision"`
+	}
+	if err := decodeJSON(w, r, &body); err != nil {
+		writeError(w, r, http.StatusBadRequest, "INVALID_JSON", "The request body is invalid", nil)
+		return
+	}
+	value, created, err := h.service.Supplement(r.Context(), careReturns.SupplementInput{ActorID: actor.ID, CaseID: caseID, ExpectedVersion: body.ExpectedVersion, Message: body.Message, FileIDs: body.FileIDs, IdempotencyKey: r.Header.Get("Idempotency-Key"), RequestID: RequestID(r.Context())})
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	status := http.StatusCreated
+	if !created {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, value)
+}
 func hasPositiveApproval(lines []careReturns.DecisionLineInput) bool {
 	for _, line := range lines {
 		if line.ApprovedQuantity > 0 {
@@ -204,11 +236,11 @@ func customerReturnDTO(value careReturns.Case) map[string]any {
 	for _, line := range value.Lines {
 		lines = append(lines, map[string]any{"case_line_id": line.ID, "order_line_id": line.OrderLineID, "product_name": line.ProductName, "requested_quantity": line.RequestedQuantity})
 	}
-	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": lines, "evidence_file_ids": value.EvidenceFileIDs, "decision": customerDecisionDTO(value.Decision), "created_at": value.CreatedAt, "updated_at": value.UpdatedAt}
+	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "created_at": value.CreatedAt, "updated_at": value.UpdatedAt}
 }
 
 func adminReturnDTO(value careReturns.Case) map[string]any {
-	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "order_number": value.OrderNumber, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": value.Lines, "evidence_file_ids": value.EvidenceFileIDs, "decision": customerDecisionDTO(value.Decision), "reverse_shipment_id": value.ReverseShipmentID, "updated_at": value.UpdatedAt}
+	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "order_number": value.OrderNumber, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": value.Lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "reverse_shipment_id": value.ReverseShipmentID, "updated_at": value.UpdatedAt}
 }
 
 func customerDecisionDTO(value *careReturns.Decision) any {

@@ -873,6 +873,19 @@ paths:
                     type: "integer"
                   reverse_shipment_id:
                     type: "string"
+                  supplements:
+                    type: array
+                    description: "Append-only customer information from the native Care case; no staff-only notes or provider snapshots. Browser Return relay remains separate."
+                    items:
+                      type: object
+                      required: [messageId, message, fileIds, occurredAt]
+                      properties:
+                        messageId: {type: string, format: uuid}
+                        message: {type: string}
+                        fileIds:
+                          type: array
+                          items: {type: string, format: uuid}
+                        occurredAt: {type: string, format: date-time}
                   decision:
                     type: [object, 'null']
                     additionalProperties: true

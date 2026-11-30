@@ -57,6 +57,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	runMigration(t, ctx, pool, "000002_sla_alerts.up.sql")
 	runMigration(t, ctx, pool, "000003_return_foundation.up.sql")
 	runMigration(t, ctx, pool, "000004_correlation_ids.up.sql")
+	runMigration(t, ctx, pool, "000005_return_supplements.up.sql")
 
 	returnRepository := NewReturnRepository(pool)
 	returnNow := time.Now().UTC().Truncate(time.Microsecond)
@@ -348,6 +349,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, returnTable)
 
+	runMigration(t, ctx, pool, "000005_return_supplements.down.sql")
 	runMigration(t, ctx, pool, "000004_correlation_ids.down.sql")
 	runMigration(t, ctx, pool, "000003_return_foundation.down.sql")
 	err = pool.QueryRow(ctx, `SELECT to_regclass('return_cases')::text`).Scan(&returnTable)

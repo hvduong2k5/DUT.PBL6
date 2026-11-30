@@ -7,6 +7,27 @@
 
 ## 1. How to use this document
 
+### Return requested-information checkpoint - 2026-11-30
+
+Implemented native Care `POST /api/v1/returns/{caseID}/supplements` for the
+registered case owner. Requires `NEEDS_INFORMATION`, expected revision and an
+idempotency key. Appends the customer's message and immutable file IDs, attaches
+only owned/READY/CLEAN/unexpired RETURN_EVIDENCE (six evidence files per case),
+then resumes REVIEWING in one serializable transaction with history and
+metadata-only audit. Same-key replay preserves the original supplement even after
+the state advances. No quantity, money, decision or Order snapshot mutation.
+Migration 000005 is additive with a down file; historical migrations are unchanged.
+Native customer/staff DTOs expose supplement history. Identity Return relay/UI,
+Order/Shipping provider acceptance and authenticated browser E2E remain separate
+release gates; this is not a completed Return/Refund feature.
+
+Verified with PostgreSQL 16: native HTTP authentication, ownership masking,
+unknown-field rejection, create/replay/conflicting payload, transactional evidence
+rollback, invalid purpose/scan/status/expiry, stale revisions/wrong states,
+concurrent submissions and the six-file ceiling. Full Care test suite (including
+migration up/down), vet, build and all four shared OpenAPI lints pass (existing
+lint warnings remain).
+
 ### Return persistence and recovery checkpoint - 2026-11-30
 
 PostgreSQL integration coverage now verifies atomic evidence attachment/rollback,
@@ -278,7 +299,7 @@ Contract gate: do not start externally integrated refund execution before `CARE-
 - [x] Enforce one non-conflicting active return quantity per order line under a transaction advisory lock.
 - [x] Create return with `evidence_file_ids`, same-owner/clean/purpose checks, and idempotency.
 - [x] Store a timestamped minimum Order snapshot including pickup/parcel context needed for a reverse pickup.
-- [x] Implement customer create/list/detail; supplements remain unimplemented.
+- [x] Implement customer create/list/detail and owner-bound requested-information supplements; browser Return relay/UI remain separate.
 - [x] Run PostgreSQL integration tests for case create/replay, evidence attachment, quantity race, and decision/Shipping reference persistence; Shipping HTTP remains a test double, not provider acceptance.
 
 ### `CARE-410` - Review and decision workflow
