@@ -295,9 +295,25 @@ without matching objects is not a complete Care recovery.
 
 ### Employee Return relay preparation (2026-11-30)
 
+Web now has a separate `/admin/care/returns` workspace and
+`/api/admin/care-returns/cases*` BFF. Keep `ADMIN_CARE_RETURNS_ENABLED=false`
+alongside the default-off Identity staff flag until acceptance. Configure the
+existing `IDENTITY_UPSTREAM_URL` including `/api/v1` and trusted `WEB_PUBLIC_URL`;
+do not point this BFF directly at Care or change login mode just for Return.
+After V30/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
+in the employee session as well as scoped JWT grants. The menu is flag + VIEW gated.
+Private evidence opening is still unavailable; no customer-media impersonation is used.
+
+For an uncertain write, stay on the page and use its exact-request retry control.
+The key/body are intentionally not persisted in browser storage. If a page/session
+is lost, reconcile the case/decision and Shipping reference before any new write;
+do not assume refreshing the page means the old command failed. Validation or
+409 locks new edits until detail reload. Browser/provider acceptance remains open.
+
 Identity exposes an independent native relay at
 `/api/v1/admin/care-returns-api/cases`, `/{case_id}` and `/{case_id}/actions`.
-This does not change the legacy Order Return screens or enable a staff Return UI.
+This does not change the legacy Order Return screens. Relay configuration alone
+does not enable the separate Web workspace flag described above.
 Keep `IDENTITY_CARE_STAFF_RETURNS_ENABLED=false` until dedicated acceptance.
 
 Preparation, not an instruction to enable production now:

@@ -35,6 +35,111 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/admin/care-returns/cases:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: listWebCareStaffReturns
+      summary: List native Care returns through the employee Web BFF
+      description: >-
+        Independent default-off ADMIN_CARE_RETURNS_ENABLED gate. Requires the existing
+        employee Web login (OIDC access-token cookie or Identity BFF session), not a
+        browser-supplied bearer or identity header. VIEW permission is a local affordance;
+        Identity and Care enforce exact GLOBAL grants and active employee identity.
+        Forwards only bounded page/pageSize/status query to the separate Identity relay.
+        Does not call the legacy Order Return API and has no mock fallback.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
+      responses:
+        '200':
+          description: Native Care queue, unchanged from Identity; empty items [] and total 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/paths/~1api~1v1~1admin~1care-returns-api~1cases/get/responses/200/content/application~1json/schema'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}:
+    servers: [{url: 'https://omama.vn'}]
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    get:
+      tags: [After-sales]
+      operationId: getWebCareStaffReturn
+      summary: Read native Care review context through the Web BFF
+      description: >-
+        Same default-off Web gate and active employee VIEW authorization as the list.
+        Exact case UUID only, no query or media path. No browser identity headers,
+        upstream cookies, private URLs or invented financial lifecycle states are returned.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      responses:
+        '200':
+          description: Native Care return review context
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/actions:
+    servers: [{url: 'https://omama.vn'}]
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    post:
+      tags: [After-sales]
+      operationId: actOnWebCareStaffReturn
+      summary: Submit an explicit employee review or line-level return decision
+      description: >-
+        Requires configured frontend Origin, trusted employee cookie and VIEW plus
+        REVIEW/DECIDE permission by action; positive approval without returned goods
+        also requires REFUND_WITHOUT_RETURN. The Identity relay independently validates
+        active identity and exact GLOBAL grants. JSON only, 64 KiB maximum, exact fields,
+        safe-integer quantities/money and one stable retry key (commas are not accepted).
+        Original JSON bytes are forwarded so Identity can reject duplicate keys/trailing JSON.
+        Response is bounded to 1 MiB, JSON-only, no-store, redirects rejected and errors redacted.
+        UI /admin/care/returns binds decisions to revision and every case line, checks
+        Order ceilings, defaults all lines to zero, requires explicit confirmation and
+        never executes a refund. Full rejection sets return_required=false without a
+        waiver; positive approval requires positive total. Uncertain failures lock the
+        draft and retain the exact retry key/body in memory; stay on the page to retry.
+        Validation/conflict failures require a detail reload before a new action.
+        A decision can commit before Shipping fails; never infer rollback from 503.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/CareStaffReviewAction'}
+                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
+      responses:
+        '200':
+          description: Updated native case or original idempotent replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
+        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/care-returns-api/cases:
     get:
       tags: [After-sales]
@@ -1465,6 +1570,11 @@ paths:
               expectedRevision: 1
 components:
   securitySchemes:
+    careStaffOidcCookie:
+      type: apiKey
+      in: cookie
+      name: oma_access_token
+      description: Existing HttpOnly OIDC cookie; Web verifies the employee through Identity, never from a browser Authorization header
     careStaffSession:
       type: apiKey
       in: cookie

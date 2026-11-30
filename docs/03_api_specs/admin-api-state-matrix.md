@@ -379,3 +379,29 @@ Approval requiring returned goods may persist before reverse-shipment creation
 fails. A 503 does not prove rollback: replay the original key/body to recover the
 same shipment, then refresh the case. Never replace this recovery with a new
 decision, direct database edit or manual refund.
+
+### Employee Return Web workspace (2026-11-30)
+
+Native `/admin/care/returns` and `/api/admin/care-returns/cases*` are separate from
+legacy `/admin/returns` and `/api/admin/returns`. Server-side
+`ADMIN_CARE_RETURNS_ENABLED=false` hides its navigation and renders a disabled
+page; its BFF returns 404. Existing Identity parent/staff relay gates also remain
+required. No mock fallback, new login method or financial execution endpoint.
+
+| State | Required behavior |
+|---|---|
+| Loading | Queue/detail pending status; prevent repeated submissions and disable queue navigation while a mutation is unresolved; abort obsolete read requests |
+| Empty | 200 empty queue shows no matching cases, not a network or permission failure; bounded page controls use server total |
+| Success | Display native status/revision, requested lines, Order ceilings, customer text/supplements and recorded decision; refresh queue after action; never equate approval with refund execution |
+| View only | No review/decision controls; permission bundles do not imply other permissions; private file links remain unavailable |
+| Review | REVIEW affordance permits START_REVIEW from REQUESTED and REQUEST_INFORMATION from REVIEWING with a nonblank note |
+| Decision | DECIDE affordance from REVIEWING; all lines start at zero, validate quantities/money/ceilings and require explicit confirmation; full rejection needs no waiver; positive waiver requires separate permission |
+| 401 / 403 | Reauthenticate or explain insufficient permission; Identity/Care still enforce exact GLOBAL scope even if flat UI affordance is visible |
+| 400 / 409 / 413 / 415 / 422 | Explain validation/conflict, require detail reload before any new action, do not silently resubmit changed payload |
+| 429 / 502 / 503 / network / malformed response | Keep exact key/body in memory, lock editing and case/filter/page changes, offer explicit identical retry; honor upstream Retry-After and do not infer rollback |
+| Leaving with pending action | Show stay-on-page warning and browser unload prompt; no PII or decision body in persistent browser storage; reload/navigation loses in-memory retry state and requires operator reconciliation, not blind new submission |
+
+Money inputs use integer minor units and JavaScript safe-integer limits; larger
+values cannot be approved by this Web form. Native backend int64 policy remains
+unchanged. Public text uses normal escaped React rendering. No private media,
+customer impersonation, Return creation, inspection or payment action is exposed.

@@ -7,6 +7,36 @@
 
 ## 1. How to use this document
 
+### Employee Return Web workspace checkpoint - 2026-11-30
+
+Added separate `/admin/care/returns` list/detail/review/decision workspace and
+`/api/admin/care-returns/cases*` BFF. The server-side Web flag
+`ADMIN_CARE_RETURNS_ENABLED` defaults false and hides navigation independently
+of existing Identity gates. Existing OIDC/identity-bff credentials and employee
+session projection are reused; new atomic action permissions are retained by the
+projection without deriving grants from ADMIN. Identity/Care remain authoritative
+for active identity and exact GLOBAL scope.
+
+Native statuses and DTOs are preserved; legacy Order Return pages/API are untouched.
+Review uses expected revision and a nonblank note. Decisions include every case
+line, captured quantity/money ceilings, integer minor units, positive approved
+total, explicit confirmation and separate positive-waiver permission. Full rejection
+requires no waiver. Unknown fields/routes/queries, unsafe numeric values and spoofed
+identity headers are rejected or never forwarded. Upstream errors are redacted,
+requests/responses bounded, redirects rejected and replies no-store.
+
+Uncertain writes retain the original key/body in memory and lock editing/navigation
+until identical retry resolves. Conflict/validation requires detail reload. Private
+evidence viewing, browser acceptance with real Identity/Care/Shipping, Order intake,
+inspection and refund execution remain open tasks; no deployment or live writes.
+
+Verification: full Web suite PASS (75 files / 313 tests), route/type generation
+and TypeScript check PASS, targeted ESLint PASS. New tests cover both existing
+authentication modes, action/waiver affordances, bounded relay/privacy/errors,
+decision ceilings/full rejection, exact retry identity and initial/read-only UI
+rendering. All four shared OpenAPI contracts lint PASS with the existing 40
+warnings. No authenticated browser E2E or real provider acceptance is claimed.
+
 ### Employee Return Identity relay checkpoint - 2026-11-30
 
 Implemented native employee list/detail/actions relay on a separate default-off

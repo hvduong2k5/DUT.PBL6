@@ -108,4 +108,9 @@ describe("employee session projection from identity profiles", () => {
     expect(session?.permissions).not.toContain("PRODUCT_VIEW");
     expect(session?.permissions).not.toContain("PRODUCT_MANAGE");
   });
+  it("projects return action permissions without inventing a waiver from ADMIN", () => {
+    const session = toEmployeeSession(profileWith(["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW", "RETURN_CASE_DECIDE"]));
+    expect(session?.permissions).toEqual(expect.arrayContaining(["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW", "RETURN_CASE_DECIDE"]));
+    expect(session?.permissions).not.toContain("RETURN_CASE_REFUND_WITHOUT_RETURN");
+  });
 });
