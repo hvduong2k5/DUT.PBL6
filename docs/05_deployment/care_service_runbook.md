@@ -33,6 +33,23 @@ capabilities must be added with their code and contracts.
 
 ## Return decision / reverse-pickup recovery
 
+### Proposed Order return-context dependency
+
+`CARE_ORDER_SERVICE_BASE_URL` is the private Order origin only (no `/api` suffix,
+path prefix, credentials, query or fragment); configure its dedicated
+`CARE_ORDER_INTERNAL_TOKEN` separately. Prefer private HTTPS. Do not work around
+a redirect by permitting redirects, passing browser cookies or changing host based
+on the provider's Location header. Configure the final origin directly after its
+owner confirms it. The adapter enforces a three-second total budget, JSON-only
+successful replies, a 1 MiB body bound and exact requested-order correlation.
+
+404 stays masked as not-found; redirects, malformed/unrelated/oversized context,
+body stalls and transport failures remain dependency failures, never proof of
+return eligibility or a reason to create a synthetic Order snapshot. Adapter
+errors omit upstream body/Location/credential details. This does not add retries,
+ratify the provider route or open customer Return creation. Order/Inventory/
+Payment/Finance contract gates remain in force before integrated return/refund work.
+
 ### Customer Return relay rollout gates
 
 Web UI `/care/returns` is separate from legacy `/after-sales/{caseId}`. Enable only

@@ -7,6 +7,30 @@
 
 ## 1. How to use this document
 
+### Order return-context credential-boundary checkpoint - 2026-11-30
+
+The proposed Order adapter now clones injected clients, removes inherited cookie
+jars and unconditionally refuses 301/302/303/307/308 redirects. The complete HTTP
+operation, including response reads, is capped at three seconds unless the caller
+already specifies a shorter timeout. Caller-owned client configuration remains
+unchanged. Origin-only configuration and a single non-control, non-dot Order ID
+segment prevent accidental route-prefix composition or path traversal. Successful
+responses must have application/json content type, fit the 1 MiB bound and identify
+the requested Order. Provider bodies/Location/token/cookie details never appear in
+adapter errors; 404 remains a masked not-found, other dependency failures fail closed.
+
+This is Care-side security/resilience work, not implementation of the Order provider
+or acceptance of the proposed HTTP contract. Order return context, Inventory
+inspection/disposition, refund command/result ownership, staff reassignment targets
+and Notification delivery are still gated on their ratified peer contracts. No
+new REST endpoint, migration, permission, feature flag or live external effect.
+
+Verification: focused Order adapter tests PASS, including all five redirect status
+codes, inherited-cookie suppression/client immutability, timeout and body-stall
+behavior, cancellation, route/response guards and error redaction. Full Care suite
+with disposable PostgreSQL, go vet and go build PASS. No real Order call, browser
+E2E or external financial effect is claimed.
+
 ### Case-bound employee Return evidence checkpoint - 2026-11-30
 
 Implemented native Care, Identity and Web GET evidence-access routes and employee

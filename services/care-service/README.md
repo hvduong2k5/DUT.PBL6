@@ -15,6 +15,14 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- The proposed Order return-context adapter clones injected HTTP clients, strips
+  inherited cookie jars, never follows redirects and limits the complete request
+  (including response-body reads) to three seconds or a shorter caller timeout.
+  `CARE_ORDER_SERVICE_BASE_URL` must be an HTTP(S) origin with no `/api` suffix,
+  credentials, query or fragment. Context responses must be JSON, at most 1 MiB,
+  and match the requested Order ID. This hardening does not ratify or enable the
+  proposed provider contract; browser Return creation remains gated.
+
 - Default-off customer Return relay/UI at Web `/care/returns`, using Identity's
   `/api/v1/care-returns-api` with existing OIDC or identity-bff sessions. Supports
   existing-case list/detail, supplements and verified evidence, not Return creation.

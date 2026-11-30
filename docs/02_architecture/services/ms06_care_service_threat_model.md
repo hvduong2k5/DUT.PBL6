@@ -79,6 +79,24 @@ threats and require an updated review before their APIs are released.
 
 ## 5. Verification checklist
 
+### Order return-context adapter hardening (2026-11-30)
+
+An injected HTTP client previously retained its redirect policy, cookie jar and
+unbounded/long timeout. A redirect could therefore send the non-standard internal
+token to another target; this is not mitigated by the default client's redirect
+policy when a caller supplies a different client. The adapter now clones caller
+configuration, refuses all redirects, clears its inherited cookie jar and caps
+the total request/response-body budget at three seconds (preserving shorter limits).
+Configuration is origin-only. Dot/traversal/control-character Order identifiers
+are rejected before transport. Replies must be bounded JSON and match the requested
+Order ID; raw provider bodies, Location and transport errors are not propagated.
+
+Local regressions cover 301/302/303/307/308 with a second credential-trap server,
+client immutability, cookie suppression, shorter timeout/cancellation, body stalls,
+invalid origins/identifiers, wrong-order/invalid/oversized/non-JSON responses and
+redacted 403/404/503 failures. This closes the Care adapter issue only: it does
+not prove the proposed Order provider's authorization or ratify that contract.
+
 - Attempt access to every customer resource as another customer.
 - Attempt each staff mutation without permission, with permission but wrong assignment,
   with stale version, and with replayed/changed idempotency payload.
