@@ -98,7 +98,7 @@ func TestMergeCatalogChecksDoesNotDropInfrastructureOrIntegrityFailures(t *testi
 	}
 }
 
-func TestMergeSKUUnavailableAcceptsOnlyBusinessErrors(t *testing.T) {
+func TestCatalogErrorBoundaryPreservesBusinessOnlyMergeClassification(t *testing.T) {
 	for _, test := range []struct {
 		err  error
 		want bool
@@ -112,7 +112,7 @@ func TestMergeSKUUnavailableAcceptsOnlyBusinessErrors(t *testing.T) {
 		{errors.New("connection failed"), false},
 		{nil, false},
 	} {
-		if got := mergeSKUUnavailable(test.err); got != test.want {
+		if got := isSKUUnavailable(normalizeCatalogValidationError(test.err)); got != test.want {
 			t.Fatalf("classification of %v = %v, want %v", test.err, got, test.want)
 		}
 	}

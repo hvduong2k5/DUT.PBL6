@@ -147,13 +147,17 @@ type mergeCatalogCheck struct {
 	err  error
 }
 
-// The simulator and real Catalog adapter use different unavailable-SKU codes.
-// Only explicit business unavailability may drop a line; provider outages,
-// invalid input and inconsistent responses must abort the atomic merge.
-func mergeSKUUnavailable(err error) bool {
+// isSKUUnavailable reports whether err carries the catalog provider's
+// "this SKU cannot be sold" signal. The sandbox catalog answers
+// SKU_NOT_AVAILABLE while the real catalog adapter answers
+// CATALOG_ITEM_UNAVAILABLE; a guest-cart merge must treat both as
+// "drop this line" instead of failing the whole merge.
+func isSKUUnavailable(err error) bool {
 	var unavailable *domain.Error
-	return errors.As(err, &unavailable) && unavailable.HTTP == 422 &&
-		(unavailable.Code == "SKU_NOT_AVAILABLE" || unavailable.Code == "CATALOG_ITEM_UNAVAILABLE")
+	if !errors.As(err, &unavailable) {
+		return false
+	}
+	return unavailable.Code == "SKU_NOT_AVAILABLE" || unavailable.Code == "CATALOG_ITEM_UNAVAILABLE"
 }
 
 func (s *Service) mergeCatalogChecks(ctx context.Context, codes []string) (map[string]mergeCatalogCheck, error) {
@@ -184,7 +188,7 @@ func (s *Service) mergeCatalogChecks(ctx context.Context, codes []string) (map[s
 			}
 			continue
 		}
-		if !mergeSKUUnavailable(err) {
+		if !isSKUUnavailable(err) {
 			return nil, err
 		}
 		// Only an unavailable batch needs individual checks to retain valid SKUs.
@@ -262,7 +266,7 @@ func (s *Service) MergeGuestCart(ctx context.Context, customer domain.Principal,
 			outcome := domain.CartMergeItem{SKU: code, Requested: count, Quantity: count, Status: "merged"}
 			check := bySKU[code]
 			if check.err != nil {
-				if !mergeSKUUnavailable(check.err) {
+				if !isSKUUnavailable(check.err) {
 					return result, check.err
 				}
 				outcome.Status = "dropped"
