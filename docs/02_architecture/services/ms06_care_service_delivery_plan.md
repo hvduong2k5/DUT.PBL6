@@ -7,6 +7,41 @@
 
 ## 1. How to use this document
 
+### Verified-object storage primitive checkpoint - 2026-11-30
+
+Implemented `S3.VerifyAndSnapshot` as a deliberately inactive storage primitive.
+It compares source size, conditionally reads the observed ETag, captures at most
+the declared size plus one byte into temporary storage, sniffs MIME from bytes,
+computes actual SHA-256 and compares an optional declared checksum. It ignores
+user checksum/MIME metadata as proof. Only the captured bytes are written to a
+fresh `care/verified-candidates/` UUID key, with an If-None-Match write precondition.
+PresignUpload rejects that reserved namespace, including normalized dot paths.
+Source upload capabilities cannot address the new key. Temporary captures are
+closed/deleted after success or failure. MIME sniffing is not deep format
+validation or a malware scan; the result is not a READY/CLEAN record.
+
+**Not activated in Media.Complete or private access.** Current API behavior,
+database references and existing evidence remain unchanged. Before activation,
+persist candidate identity before storage effects, scan the exact candidate,
+atomically publish its reference/verification result, handle concurrent completion
+and lost acknowledgements, and clean abandoned candidates/staging objects without
+deleting a referenced object or guessing the result of an uncertain commit. A
+legacy-file verification/migration policy is also required; do not silently mark
+old files verified. No production/noop guard is relaxed by this storage work.
+
+The opt-in real S3 test uses a disposable loopback SeaweedFS 4.48 instance with
+test-only credentials, creates one random bucket and deletes only that bucket's
+test data. It proves direct PUT, actual-byte digest, private signed GET, anonymous
+read denial, source overwrite isolation, reserved-prefix rejection and provider
+write-once preconditions. Fake-provider regressions cover metadata forgery,
+incorrect MIME/checksum/size, changed ETag, truncated reads and safe write errors.
+
+Verification: full Care Go suite with disposable PostgreSQL and real SeaweedFS
+PASS, go vet/build PASS. A focused repeat also verifies forged MIME metadata does
+not override the byte-derived type. No REST contract, frontend or schema change;
+no real scanner, authenticated browser acceptance or active completion-path fix
+is claimed by this checkpoint.
+
 ### Confirmed next Media work - 2026-11-30
 
 The project owner confirmed retaining the internal Care Media Module for the
@@ -404,12 +439,14 @@ Foundation definition of done:
 - [x] Use non-guessable object keys independent of original file name.
 - [x] Enforce required private bucket configuration and startup validation.
 - [ ] Add Testcontainers S3-compatible storage integration tests.
+- [x] Add opt-in real SeaweedFS tests for the inactive verified-snapshot storage primitive, using a disposable loopback provider and per-test bucket cleanup; business completion/publication is not yet integrated.
 
 ### `CARE-220` - Upload and access API
 
 - [x] Create upload session with `file_id` and expiry.
 - [x] Complete upload by storage HEAD/stat verification.
 - [x] Detect/verify MIME, size, and checksum metadata.
+- [ ] Wire actual-byte verification and immutable candidate publication into completion, with durable tracking, exact-object scanning, concurrent retry recovery and safe orphan cleanup; metadata checks alone are not authoritative verification.
 - [x] Integrate scanner port and fail configuration closed when production uses the no-op scanner.
 - [x] Issue short-lived access URL only after resource authorization.
 - [x] Reject cross-owner, wrong-purpose, non-ready, scan-failed/infected, expired, and deleted files from attachment/access paths.

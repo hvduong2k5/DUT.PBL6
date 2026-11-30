@@ -85,6 +85,9 @@ func (s *S3) Health(ctx context.Context) error {
 }
 
 func (s *S3) PresignUpload(ctx context.Context, objectKey, contentType, checksum string, ttl time.Duration) (string, domain.UploadHeaders, error) {
+	if isVerifiedCandidateKey(objectKey) {
+		return "", nil, domain.ErrMediaPolicy
+	}
 	headers := make(http.Header)
 	headers.Set("Content-Type", contentType)
 	if checksum != "" {

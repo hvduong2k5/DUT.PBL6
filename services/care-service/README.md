@@ -15,6 +15,15 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Storage verification foundation: `S3.VerifyAndSnapshot` derives size, sniffed
+  MIME and SHA-256 from captured object bytes and writes a fresh server-only
+  candidate with a write-once precondition. Reserved candidate keys cannot receive
+  presigned uploads. **Not yet wired into upload completion or READY/CLEAN:**
+  durable candidate publication, scan integration, concurrency/recovery, orphan
+  cleanup and existing-file handling must land before activation. The old API
+  upload URL can still mutate its original object; this is not an end-to-end fix
+  until business references use the verified candidate safely.
+
 - The proposed Order return-context adapter clones injected HTTP clients, strips
   inherited cookie jars, never follows redirects and limits the complete request
   (including response-body reads) to three seconds or a shorter caller timeout.

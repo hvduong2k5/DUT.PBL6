@@ -79,6 +79,22 @@ threats and require an updated review before their APIs are released.
 
 ## 5. Verification checklist
 
+### Actual-byte verification and upload replay (storage groundwork)
+
+Current upload completion still verifies object headers/checksum metadata and
+retains the original upload key. Those checks do not prove actual-byte integrity;
+an unexpired PUT capability can mutate that source even after completion. Keep
+production scanning/acceptance gates closed until this is addressed end-to-end.
+
+The inactive VerifyAndSnapshot primitive captures a bounded conditional source
+read, computes its digest/MIME from bytes and creates a fresh server-only candidate
+which cannot receive a new presigned PUT through the adapter. Real isolated S3
+tests prove source overwrite does not mutate that candidate and that conditional
+replacement is denied. This is storage-level evidence only: business completion,
+candidate ownership tracking, exact-object scanning, atomic publication/retry,
+safe cleanup and legacy evidence migration remain required. Neither a candidate
+nor MIME sniffing is proof of a clean malware result or deep format validity.
+
 ### Order return-context adapter hardening (2026-11-30)
 
 An injected HTTP client previously retained its redirect policy, cookie jar and

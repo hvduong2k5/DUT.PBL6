@@ -11,6 +11,33 @@ capabilities must be added with their code and contracts.
 
 ## 1. Safety rules
 
+### Verified-copy storage tests (not a rollout switch)
+
+`S3.VerifyAndSnapshot` is not yet used by `Media.Complete`. Its reserved
+`care/verified-candidates/` namespace is a server-only staging area for future
+verified publication, not proof that current API uploads are immutable or scanned.
+Do not point current file records at candidates manually or expose them to clients.
+An uncertain storage/DB outcome must not trigger speculative candidate deletion.
+Durable candidate tracking, publication and safe cleanup are required before
+activating this primitive. Never bulk-delete this namespace in a live bucket.
+
+To repeat the isolated provider test, run pinned SeaweedFS 4.48 with the checked-in
+development-only S3 identity configuration, on a random 127.0.0.1 port and disposable
+data. Quote dotted arguments in PowerShell (for example `'-s3.port=9000'`) so native
+argument parsing does not split the flags. Do not use a persistent/live bucket or
+production credentials. No per-service Compose configuration is required.
+
+```powershell
+$env:CARE_S3_VERIFY_TEST_ENDPOINT = '127.0.0.1:<disposable-port>'
+go test ./internal/infrastructure/storage -run '^TestIntegrationVerifiedSnapshotWithRealS3$' -count=1
+Remove-Item Env:CARE_S3_VERIFY_TEST_ENDPOINT
+```
+
+The test accepts only an explicit loopback endpoint, uses fixed development
+credentials, creates a unique `care-verify-<uuid>` bucket and cleans only its own
+objects/bucket. Default Go tests skip it without the opt-in variable. This tests
+S3 behavior, not authenticated browser CORS or a real malware scanner.
+
 - Treat PostgreSQL as the source of truth for Care-owned state.
 - Never edit a published outbox row or create a replacement event by hand.
 - Never set a media record to `READY`, `ATTACHED`, or `DELETED` manually.
