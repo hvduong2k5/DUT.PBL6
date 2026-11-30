@@ -156,6 +156,13 @@ SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute
 
 ## F-53 cart merge after login/registration (B-G3)
 
+Catalog adapter compatibility: legacy `SKU_NOT_AVAILABLE` and gRPC
+`CATALOG_ITEM_UNAVAILABLE` business errors (422) trigger bounded individual SKU
+checks. Only unavailable lines are dropped, using stable reason
+`SKU_NOT_AVAILABLE`; valid lines retain fresh prices. Provider outages, malformed
+responses, input/price errors abort the merge, preserve the source session/cart,
+and permit an idempotent retry. They must never become dropped-SKU outcomes.
+
 | Operation | Success/loading/empty | Errors/auth |
 | --- | --- | --- |
 | `POST /api/v1/cart` | 200 persisted outcome; one Customer revision; empty source allowed | 400 body/key, 401 invalid/expired/revoked source, 403 Customer/flag, 409 key/source conflict, 503 Catalog/store; all changes rollback together |

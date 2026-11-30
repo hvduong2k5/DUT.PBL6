@@ -451,6 +451,18 @@ go build ./cmd/server
   Public log download returned 403. Do not claim the gate is repaired without
   the failure log, a fix and a green run at the intended candidate SHA. Do not
   bypass `cd-deploy-v2.yml` or confuse local tests with deployment authorization.
+
+  Follow-up: the supplied job log identifies `mvp_guest_checks.merge_after_login`
+  failing with 422 `CATALOG_ITEM_UNAVAILABLE`. Order's guest merge recognized only
+  the legacy `SKU_NOT_AVAILABLE` code, so the real Catalog gRPC adapter prevented
+  the intended per-SKU fallback. The local fix recognizes both explicit 422
+  business codes at batch and individual-item boundaries, keeps the stable
+  dropped-line reason `SKU_NOT_AVAILABLE`, and still aborts atomically on provider
+  outages/input/price/integrity errors. A regression reproduced the failure before
+  the fix; PostgreSQL/Redis tests cover fresh prices, rollback, retry, replay and
+  source revocation with the gRPC adapter and a test peer. Full Web/Identity/
+  Catalog/Fulfillment/Shipping acceptance and a new authoritative Dev Gate run
+  remain required; no CI success or deployment is asserted by this local fix.
 - Preview/create address flags and Order canonical snapshot/quote names have
   regression coverage. Unit tests do not establish real GHN catalogue parity.
   [GHN create documentation](https://developer.ghn.vn/en/docs/order/create) defines
@@ -471,7 +483,36 @@ go build ./cmd/server
   not evidence that preview accepts that national name. GHN IDs and national
   codes are distinct; ward matching is always inside the matched province.
   Obtain actual preview/create acceptance before enabling GHN, even after a
-  successful metadata audit. This checkpoint has no live-token audit result.
+  successful metadata audit.
+
+  Live read-only staging audit on 2026-11-30 authenticated successfully using
+  local environment credentials (not recorded here). It checked all 34 national
+  provinces and 3,321 wards. All province names matched a GHN alias, but differed
+  from its canonical short name. Ward results: 3,290 EXACT, 3 REVIEW_REQUIRED,
+  28 MISSING under the audit's strict name/alias matching. MISSING is not proof
+  of lack of service coverage; spelling, catalogue state and routing need review.
+  Hue's 40 ward names were all EXACT; its province matched the alias for `Huế`.
+
+  Non-creating staging preview probes did not pass: `Phường Phú Xuân` returned
+  `RECEIVE_WARD_IS_INVALID` with both the national and GHN province names;
+  `Phường Thuận Hóa` returned the same code using GHN catalogue names. A
+  `Phường Tân Định` / `Hồ Chí Minh` probe returned `TO_ADDRESS_CONFLICT`.
+  These synthetic-address probes do not establish a root cause: confirm actual
+  street/ward consistency and GHN catalogue-to-routing resolution before enabling
+  delivery. No create/cancel API was called, no waybill was created and no existing
+  snapshot was modified. Production credentials, webhook delivery and live
+  create/fulfillment acceptance remain unverified. Keep the rollout gate closed.
+
+  Follow-up staging preview on 2026-11-30 with a user-confirmed full street address
+  in `Phường Liên Chiểu`, `Thành phố Đà Nẵng` succeeded: HTTP/API 200, total fee
+  20,900 VND for a 500 g / 20 x 15 x 10 cm parcel, and an empty `order_code`.
+  The street address and credentials are not recorded here. The national ward
+  code `20197` resolved to active GHN ward `1003812` in GHN province `1000003`.
+  The request used the national province name `Thành phố Đà Nẵng`, the exact
+  ward name, `is_new_to_address=true` and no district; GHN accepted the province
+  alias for this case. This proves the earlier failed synthetic probes are not
+  sufficient to declare all two-tier previews unsupported. It does not verify
+  every catalogue difference, actual create/cancel, webhook delivery or Dev Gate.
 - Live rollout still requires realm issuer/JWKS, service TLS and internal token,
   explicit Shipping v2 flag, Identity relay origin/enablement, ordered IAM seeds
   and PermissionSync, live Kong routes, F-41 smoke and company-driver acceptance.

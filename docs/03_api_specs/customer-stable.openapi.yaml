@@ -90,7 +90,12 @@ paths:
       description: Uses the guest httpOnly cookie as source and a server-derived SHA-256 merge key. Customer
         authentication remains separate. Clears the guest cookie only after a valid successful result. No
         guest cookie or rollout flag off returns 204 without calling Identity or Order. A merge failure
-        never invalidates or blocks the login session.
+        never invalidates or blocks the login session. Catalog business-unavailable SKUs
+        are dropped individually with the stable per-line reason SKU_NOT_AVAILABLE;
+        valid lines keep their freshly validated prices. Both legacy SKU_NOT_AVAILABLE
+        and gRPC CATALOG_ITEM_UNAVAILABLE are recognized internally. Provider outages,
+        invalid input and inconsistent responses must fail atomically without clearing
+        the guest source or revoking its session.
       responses:
         '200':
           description: Merge result; source cookie cleared.
