@@ -73,7 +73,31 @@ S3 behavior, not authenticated browser CORS or a real malware scanner.
 
 ## Return decision / reverse-pickup recovery
 
-### Proposed Order return-context dependency
+### Gated Order return-context MVP dependency
+
+Order implements the backend read behind `ORDER_CARE_RETURN_CONTEXT_ENABLED=false`.
+Before isolated acceptance, configure a dedicated >=32-byte
+`ORDER_CARE_RETURN_TOKEN` matching `CARE_ORDER_INTERNAL_TOKEN`, and
+`ORDER_CARE_RETURN_WAREHOUSES_JSON` keyed by the exact Order warehouse ID.
+Each destination requires real name/phone/street/ward/province/country_code=VN.
+No default warehouse/address/parcel is supplied. Keep this route private; do not
+add a public Kong route or forward customer cookies/JWTs as its credential.
+
+Only core D2C CUSTOMER VIETQR orders with verified Payment allocation and delivery,
+within 48 hours, no discounts/hold/active case/refund/reconciliation are supported.
+Original encrypted packing handoff measurements must exist and match the root's
+task/generation/seal/items digest; a conflicting stored shipment ID is rejected.
+Missing legacy association bookkeeping alone does not invalidate the authenticated
+root's Shipping-owned delivery. Missing or corrupt proof/destination yields 503;
+ineligible business state yields 409. No synthetic parcel defaults or money math
+for discounted orders are permitted. Shipping fees are excluded from ceilings.
+
+Reconcile historical cases and retain Care as the sole return-quantity writer.
+The read itself is not a reservation or an Order case hold. Keep customer creation
+gated until case events/holds, rollout coordination and browser/E2E acceptance
+are completed. Full refund orchestration remains a separate contract.
+Care retains consumed quantities for completed cases and closed approved lines;
+do not remove historical decisions/lines or run a second return-quantity writer.
 
 `CARE_ORDER_SERVICE_BASE_URL` is the private Order origin only (no `/api` suffix,
 path prefix, credentials, query or fragment); configure its dedicated
@@ -86,9 +110,25 @@ successful replies, a 1 MiB body bound and exact requested-order correlation.
 404 stays masked as not-found; redirects, malformed/unrelated/oversized context,
 body stalls and transport failures remain dependency failures, never proof of
 return eligibility or a reason to create a synthetic Order snapshot. Adapter
-errors omit upstream body/Location/credential details. This does not add retries,
-ratify the provider route or open customer Return creation. Order/Inventory/
-Payment/Finance contract gates remain in force before integrated return/refund work.
+errors omit upstream body/Location/credential details. The limited backend wire
+contract is accepted in CARE-RETURN-016; this does not add retries or open customer
+Return creation. Order/Inventory/Payment/Finance gates remain in force before
+integrated return/refund release.
+
+Repeat backend interoperability on disposable PostgreSQL only:
+
+```powershell
+# Run from services/order-service; URL must identify the isolated test DB.
+$env:ORDER_CORE_TEST_DATABASE='postgres://test-user:test-password@127.0.0.1:TEST_PORT/test-db?sslmode=disable'
+$env:ORDER_CARE_CONSUMER_CONTRACT_TEST='true'
+go test -p 1 ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -timeout=90s
+```
+
+This test launches the real Order HTTP handler and Care consumer tests in their
+own module. The Care persistence check uses its own random schema in the same
+disposable test database and verifies create/replay/ownership/quantity limits.
+It uses synthetic encrypted roots/provider facts, not live services, bank calls,
+browser sessions or real refunds. No actual deployment is performed.
 
 ### Customer Return relay rollout gates
 

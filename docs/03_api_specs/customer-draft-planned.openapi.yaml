@@ -41,6 +41,47 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /api/v1/internal/orders/{orderId}/care-return-context:
+    servers: [{url: 'https://order.internal'}]
+    get:
+      tags: [Orders]
+      operationId: getOrderCareReturnContext
+      summary: Read the Order-owned return intake snapshot (internal MVP)
+      x-lifecycle: draft
+      security: [{orderCareReturnToken: []}]
+      description: >-
+        Server-to-server only, never routed to browsers or the public gateway.
+        Default off via ORDER_CARE_RETURN_CONTEXT_ENABLED. Dedicated >=32-byte
+        ORDER_CARE_RETURN_TOKEN matches Care CARE_ORDER_INTERNAL_TOKEN.
+        Supports authenticated core D2C customer VIETQR orders only, with verified
+        payment allocation, DELIVERED proof and a half-open 48-hour window.
+        Discounts, COD, holds, active cases, any prior refund and open payment
+        reconciliation fail closed. Money ceilings are merchandise unit prices,
+        excluding shipping. No financial execution or return reservation occurs.
+        Pickup names come from the immutable Order address; warehouse destinations
+        must be configured by exact warehouse ID. Measurements come from the
+        hash-checked encrypted original packing handoff, not constants or clients.
+        No product_id is invented when absent from the commercial snapshot.
+        Previously committed return quantity is zero for the Order ledger in this
+        MVP; Care remains the sole return-quantity ledger and must atomically
+        enforce its own reservations. Do not connect a second intake writer.
+        Cross-service case holds/events, UI creation and integrated release remain gated.
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Consistent authenticated Order snapshot, Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/OrderCareReturnContext'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /returns:
     servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
     get:
@@ -1501,6 +1542,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    orderCareReturnToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated internal Order return-context reader, not a customer/staff JWT or Care gateway credential.
     careIdentitySession:
       type: apiKey
       in: cookie
@@ -1632,6 +1678,55 @@ components:
       properties:
         history_use: {type: "boolean"}
       additionalProperties: false
+    OrderCareReturnAddress:
+      type: object
+      required: [name, phone, street, ward, province, country_code]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+        phone: {type: string, minLength: 1, maxLength: 255}
+        street: {type: string, minLength: 1, maxLength: 255}
+        ward: {type: string, minLength: 1, maxLength: 255, description: 'Human-readable ward name, never its administrative code'}
+        province: {type: string, minLength: 1, maxLength: 255, description: Human-readable province name}
+        country_code: {type: string, const: VN}
+    OrderCareReturnContext:
+      type: object
+      required: [order_id, order_number, customer_id, channel, status, contract_version, captured_at, return_eligible_at, eligibility_expires_at, pickup_address, destination, parcel, lines]
+      properties:
+        order_id: {type: string, format: uuid}
+        order_number: {type: string}
+        customer_id: {type: string, format: uuid, description: 'Current Identity principal UUID, not the Profile customer UUID'}
+        channel: {type: string, const: D2C_WEB}
+        status: {type: string, const: DELIVERED}
+        contract_version: {type: string, const: care-return-context.v1}
+        captured_at: {type: string, format: date-time}
+        return_eligible_at: {type: string, format: date-time}
+        eligibility_expires_at: {type: string, format: date-time, description: Exactly delivery proof time plus 48 hours; exclusive end}
+        pickup_address: {$ref: '#/components/schemas/OrderCareReturnAddress'}
+        destination: {$ref: '#/components/schemas/OrderCareReturnAddress'}
+        parcel:
+          type: object
+          required: [weight_grams, length_cm, width_cm, height_cm, fragile]
+          properties:
+            weight_grams: {type: integer, minimum: 1, maximum: 1000000000}
+            length_cm: {type: integer, minimum: 1}
+            width_cm: {type: integer, minimum: 1}
+            height_cm: {type: integer, minimum: 1}
+            fragile: {type: boolean}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [order_line_id, sku, product_name, purchased_quantity, previously_committed_return_quantity, refundable_unit_ceiling_minor, currency]
+            properties:
+              order_line_id: {type: string, format: uuid}
+              sku: {type: string}
+              product_name: {type: string}
+              purchased_quantity: {type: integer, minimum: 1, maximum: 2147483647}
+              previously_committed_return_quantity: {type: integer, const: 0}
+              refundable_unit_ceiling_minor: {type: integer, minimum: 0, description: VND merchandise-only ceiling; never a refund execution certificate}
+              currency: {type: string, const: VND}
     Error:
       type: "object"
       required:

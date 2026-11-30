@@ -7,6 +7,48 @@
 
 ## 1. How to use this document
 
+### Order return-context backend MVP checkpoint - 2026-11-30
+
+Added the real internal Order provider behind default-off
+`ORDER_CARE_RETURN_CONTEXT_ENABLED` and a dedicated >=32-byte credential.
+The provider reads the authenticated/decrypted core root and payment guards in
+one repeatable-read transaction, verifies the Payment allocation/receipt link,
+and projects original hash-checked encrypted packing measurements. Human-readable
+pickup names and explicitly configured warehouse destinations are mandatory.
+The owning Identity principal is returned, never the Profile customer UUID.
+
+Scope accepted in CARE-RETURN-016: D2C CUSTOMER VIETQR, delivered within 48 hours,
+no discounts, holds, active cases, prior refund or reconciliation. Merchandise
+unit prices alone form ceilings; shipping is excluded. Care now rejects unknown
+versions, non-D2C/non-delivered/stale/over-48-hour contexts; provider 409 maps to
+business ineligibility rather than infrastructure failure. Original upload,
+Ticket and existing Return list/detail/supplement APIs are unchanged.
+
+The Order provider and actual Care HTTP client/intake validator have an opt-in
+live HTTP interoperability test backed by isolated PostgreSQL and synthetic
+encrypted Order/payment/packing fixtures. It covers both the Care intake validator
+and real Care PostgreSQL persistence in a separate disposable schema, including
+replay, foreign ownership and quantity limits. It is not an end-to-end deployed
+Order/Care/Shipping flow and never calls a bank or carrier.
+Completed cases and closed approved lines now retain their consumed quantities;
+closed rejected lines without approval do not consume an item forever. This is a
+quantity-ledger guard, not implementation of completion/inspection/refund events.
+As with the existing active-case guard, terminal approved lines conservatively
+retain requested quantities; releasing unapproved units after a partial decision
+requires a separately ratified quantity-ledger policy, not an implicit release.
+
+Still gated: public create UI/relay, Order case-open/close holds and versioned
+events, historical reconciliation, discounted/COD refund allocation, warehouse
+configuration on deployment and browser/full-stack acceptance. This read does
+not reserve a return, change Order state, execute money movement or make the full
+return workflow release-ready.
+
+Verification: Order full Go suite with isolated PostgreSQL PASS; focused repeat
+of the live Order/Care interoperability test PASS. Care full PostgreSQL suite
+PASS. Both services' vet/build PASS. Four shared OpenAPI files lint PASS with
+40 pre-existing warnings. No migration, live DB change, deployment or browser
+acceptance was performed for this checkpoint.
+
 ### Active immutable completion checkpoint - 2026-11-30
 
 Migration 000006 registers each candidate before storage effects. Media.Complete

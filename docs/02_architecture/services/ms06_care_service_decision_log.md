@@ -102,6 +102,22 @@ These are policy defaults: `MEDIA_MAX_*` configuration. Storage-side policy and 
 
 ## 6. Review policy decisions
 
+Limited provider implementation decision (owner confirmed 2026-11-30):
+`CARE-RETURN-016` is **ACCEPTED** for the gated backend MVP only. Order supplies
+`care-return-context.v1` for authenticated core D2C CUSTOMER VIETQR orders with
+verified payment allocation and delivery, no merchandise/shipping discount,
+no hold/active case/refund/reconciliation, within 48 hours of delivery (exclusive
+end). Merchandise unit prices are ceilings, never a refund execution certificate;
+shipping is excluded. Identity principal ownership is distinct from Profile ID.
+Warehouse return destinations require explicit configuration; original verified
+packing handoff measurements are reused, never fabricated. Missing data fails
+closed. Product IDs absent from the commercial snapshot are not invented.
+Order reports no Order-side committed return quantity in this MVP; Care remains
+the sole return-quantity writer and enforces its existing transactional ledger.
+Reconcile historical cases before enabling intake. This accepts only a restricted
+subset of CARE-RETURN-014, not discounted/COD/multi-capture refund allocation,
+Order case holds/events, financial orchestration or public UI release.
+
 | ID | Status | Decision | Rationale and consequence |
 | --- | --- | --- | --- |
 | `CARE-REVIEW-001` | `ACCEPTED` | Review is Phase 2. | Ticket and return workflows have higher MVP priority. |

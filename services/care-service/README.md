@@ -28,13 +28,15 @@ Architecture and delivery references:
   is not deep format validation. `noop` is still development-only and production
   remains blocked until a real scanner and acceptance checks are implemented.
 
-- The proposed Order return-context adapter clones injected HTTP clients, strips
+- The gated Order return-context MVP adapter clones injected HTTP clients, strips
   inherited cookie jars, never follows redirects and limits the complete request
   (including response-body reads) to three seconds or a shorter caller timeout.
   `CARE_ORDER_SERVICE_BASE_URL` must be an HTTP(S) origin with no `/api` suffix,
   credentials, query or fragment. Context responses must be JSON, at most 1 MiB,
-  and match the requested Order ID. This hardening does not ratify or enable the
-  proposed provider contract; browser Return creation remains gated.
+  and match the requested Order ID. Order now implements the default-off provider
+  for the accepted no-discount, paid VIETQR, delivered-within-48-hours subset.
+  Warehouse configuration and verified original packing data are mandatory;
+  browser Return creation, case holds/events and full refund release remain gated.
 
 - Default-off customer Return relay/UI at Web `/care/returns`, using Identity's
   `/api/v1/care-returns-api` with existing OIDC or identity-bff sessions. Supports
@@ -72,10 +74,10 @@ Not yet implemented:
 - Deployment acceptance of the dedicated Order ownership provider for linked tickets;
 - Refund orchestration/execution and authoritative refund-result projection; Order/Payment
   ownership is not ratified and Care never moves money;
-- Order must implement/accept `GET /api/v1/internal/orders/{order_id}/care-return-context`
-  and provide ownership, immutable lines, return eligibility, committed-return quantities,
-  a promotion/tax-allocated refundable ceiling per unit, pickup address, warehouse
-  destination, and parcel dimensions;
+- Order return-context deployment/acceptance, historical return reconciliation,
+  cross-service case holds/events and discounted/COD financial allocation remain
+  open. The limited backend read is implemented; Care remains the sole quantity
+  ledger and Order's context read is not a return reservation;
 - Shipping must provide `POST /api/v1/internal/return-shipments`; the Care adapter uses
   `CARE_SHIPPING_SERVICE_BASE_URL` and `CARE_SHIPPING_INTERNAL_TOKEN`. Isolated FAKE
   provider verification against Shipping branch commit `da19709f` now passes,

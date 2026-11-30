@@ -172,6 +172,15 @@ The separate Care Return surface is documented below; it does not change Ticket 
 
 ## Native Care Return customer relay (default off)
 
+Internal Order dependency (not a customer route):
+`GET /api/v1/internal/orders/{orderId}/care-return-context` is default off and
+requires a dedicated service credential. 200 is a no-store backend snapshot;
+401 is an invalid/missing credential, 404 is disabled/missing/invalid order,
+409 is business ineligibility, and 503 is missing/unverified dependency data.
+Care masks foreign ownership as 404, enforces the version/D2C/delivery/48-hour
+window, and never treats a dependency error as permission to synthesize context.
+This does not add a create button or change current Web loading/empty/auth states.
+
 - UI: `/care/returns` and `/care/returns/{caseId}`. Legacy `/after-sales/{caseId}`
   and `/api/returns` remain unchanged and are NOT fallback sources for Care cases.
 - Web `/api/care-returns/*` -> Identity `/api/v1/care-returns-api/*` -> native Care.

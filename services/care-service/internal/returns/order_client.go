@@ -17,7 +17,7 @@ import (
 
 const orderReturnContextPath = "/api/v1/internal/orders/"
 
-// HTTPOrderClient implements the proposed Order-owned return-context contract:
+// HTTPOrderClient consumes the gated Order-owned return-context MVP:
 // GET /api/v1/internal/orders/{orderId}/care-return-context with X-Internal-Token.
 type HTTPOrderClient struct {
 	baseURL string
@@ -67,6 +67,9 @@ func (c *HTTPOrderClient) GetReturnContext(ctx context.Context, orderID string) 
 	// body. Never expose provider body text, Location or credentials in errors.
 	if response.StatusCode == http.StatusNotFound {
 		return OrderContext{}, domain.ErrNotFound
+	}
+	if response.StatusCode == http.StatusConflict {
+		return OrderContext{}, fmt.Errorf("%w: Order is not eligible for return intake", domain.ErrConflict)
 	}
 	if response.StatusCode != http.StatusOK {
 		return OrderContext{}, fmt.Errorf("Order return-context returned HTTP %d: %w", response.StatusCode, domain.ErrDependencyUnavailable)

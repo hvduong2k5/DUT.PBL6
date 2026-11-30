@@ -86,12 +86,15 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, orderLineID); err != nil {
 			return careReturns.Case{}, false, fmt.Errorf("lock return quantity: %w", err)
 		}
-		var activeQuantity int
+		var consumedAndActiveQuantity int
 		if err := tx.QueryRow(ctx, `
 			SELECT COALESCE(SUM(l.requested_quantity), 0)
 			FROM return_case_lines l JOIN return_cases c ON c.id = l.return_case_id
-			WHERE l.order_line_id = $1 AND c.order_id = $2 AND c.status IN ('REQUESTED','NEEDS_INFORMATION','REVIEWING','APPROVED','PARTIALLY_APPROVED','IN_FULFILLMENT')
-		`, orderLineID, record.Case.OrderID).Scan(&activeQuantity); err != nil {
+			WHERE l.order_line_id = $1 AND c.order_id = $2 AND (
+				c.status IN ('REQUESTED','NEEDS_INFORMATION','REVIEWING','APPROVED','PARTIALLY_APPROVED','IN_FULFILLMENT','COMPLETED')
+				OR (c.status='CLOSED' AND EXISTS(SELECT 1 FROM return_decision_lines d WHERE d.return_case_line_id=l.id AND d.approved_quantity>0))
+			)
+		`, orderLineID, record.Case.OrderID).Scan(&consumedAndActiveQuantity); err != nil {
 			return careReturns.Case{}, false, fmt.Errorf("check active return quantity: %w", err)
 		}
 		var source careReturns.OrderLine
@@ -102,7 +105,7 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 			}
 		}
 		caseLine := caseLinesByOrderLine[orderLineID]
-		if caseLine.OrderLineID == "" || source.OrderLineID == "" || source.PreviouslyCommittedReturnQuantity+activeQuantity+caseLine.RequestedQuantity > source.PurchasedQuantity {
+		if caseLine.OrderLineID == "" || source.OrderLineID == "" || source.PreviouslyCommittedReturnQuantity+consumedAndActiveQuantity+caseLine.RequestedQuantity > source.PurchasedQuantity {
 			return careReturns.Case{}, false, domain.ErrConflict
 		}
 	}

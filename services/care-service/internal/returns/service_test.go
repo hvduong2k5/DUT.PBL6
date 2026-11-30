@@ -71,6 +71,11 @@ func TestCreateRejectsIncompleteOrOversizedOrderSnapshot(t *testing.T) {
 		mutate func(*OrderContext)
 	}{
 		{name: "missing customer identity", mutate: func(order *OrderContext) { order.CustomerID = uuid.Nil }},
+		{name: "unsupported contract", mutate: func(order *OrderContext) { order.ContractVersion = "care-return-context.v999" }},
+		{name: "unsupported channel", mutate: func(order *OrderContext) { order.Channel = "B2B" }},
+		{name: "not delivered", mutate: func(order *OrderContext) { order.Status = "SHIPPED" }},
+		{name: "stale snapshot", mutate: func(order *OrderContext) { order.CapturedAt = time.Now().Add(-4 * time.Minute) }},
+		{name: "excessive return window", mutate: func(order *OrderContext) { order.EligibilityExpiresAt = order.ReturnEligibleAt.Add(49 * time.Hour) }},
 		{name: "oversized snapshot", mutate: func(order *OrderContext) { order.Channel = strings.Repeat("x", 70_000) }},
 		{name: "oversized line field", mutate: func(order *OrderContext) { order.Lines[0].ProductName = strings.Repeat("x", 256) }},
 	} {

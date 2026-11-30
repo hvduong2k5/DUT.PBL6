@@ -8,7 +8,7 @@ import (
 	"github.com/omamx/care-service/internal/domain"
 )
 
-// OrderContext is the proposed Order-owned snapshot for Care return intake.
+// OrderContext is the versioned Order-owned snapshot for gated Care return intake.
 // It is fetched server-to-server; customer requests never supply authoritative
 // quantities, eligibility, money ceilings, addresses, or parcel dimensions.
 type OrderContext struct {

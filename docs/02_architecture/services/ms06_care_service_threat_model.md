@@ -79,6 +79,19 @@ threats and require an updated review before their APIs are released.
 
 ## 5. Verification checklist
 
+### Gated Order return-context MVP
+
+The provider is private, default off and protected by a dedicated >=32-byte
+service credential with duplicate-header rejection and no-store responses.
+Authenticated/decrypted Order roots, delivery facts, Payment allocation/receipt
+links and original encrypted packing hashes are mandatory. Unknown warehouse
+destinations, numeric address names or missing/corrupt proof never generate
+synthetic eligibility. Only non-discounted customer VIETQR delivery within 48
+hours is supported. Care verifies owner principal, version, channel, status and
+snapshot freshness; errors never expose upstream bodies or credentials.
+This read is not a distributed reservation, case hold or refund authority.
+Keep public intake closed pending case-event/hold integration and acceptance.
+
 ### Actual-byte verification and upload replay (storage groundwork)
 
 New upload completion captures a bounded conditional source read, computes actual

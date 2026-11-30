@@ -85,10 +85,10 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 	if order.CustomerID != input.ActorID {
 		return Case{}, false, domain.ErrNotFound
 	}
-	if order.ContractVersion == "" || len(order.ContractVersion) > 50 || order.CapturedAt.IsZero() || order.CapturedAt.After(now) || order.ReturnEligibleAt.IsZero() || order.EligibilityExpiresAt.Before(order.ReturnEligibleAt) {
+	if order.ContractVersion != "care-return-context.v1" || order.Channel != "D2C_WEB" || order.Status != "DELIVERED" || order.CapturedAt.IsZero() || order.CapturedAt.After(now) || order.CapturedAt.Before(now.Add(-3*time.Minute)) || order.ReturnEligibleAt.IsZero() || !order.EligibilityExpiresAt.After(order.ReturnEligibleAt) || order.EligibilityExpiresAt.After(order.ReturnEligibleAt.Add(48*time.Hour)) {
 		return Case{}, false, fmt.Errorf("%w: Order returned an incomplete eligibility snapshot", domain.ErrDependencyUnavailable)
 	}
-	if now.Before(order.ReturnEligibleAt) || now.After(order.EligibilityExpiresAt) {
+	if now.Before(order.ReturnEligibleAt) || !now.Before(order.EligibilityExpiresAt) {
 		return Case{}, false, fmt.Errorf("%w: the Order return eligibility window is not open", domain.ErrConflict)
 	}
 	if err := validateShippingContext(order); err != nil {

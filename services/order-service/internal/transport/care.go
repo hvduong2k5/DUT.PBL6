@@ -12,6 +12,30 @@ import (
 )
 
 func registerCareOwnership(r chi.Router, s *app.Service) {
+	r.Get("/api/v1/internal/orders/{orderID}/care-return-context", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if os.Getenv("ORDER_CARE_RETURN_CONTEXT_ENABLED") != "true" {
+			careReturnContextError(w, 404, "NOT_FOUND")
+			return
+		}
+		token := strings.TrimSpace(os.Getenv("ORDER_CARE_RETURN_TOKEN"))
+		if len(token) < 32 || len(r.Header.Values("X-Internal-Token")) != 1 || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Internal-Token")), []byte(token)) != 1 {
+			careReturnContextError(w, 401, "UNAUTHENTICATED")
+			return
+		}
+		id, err := uuid.Parse(chi.URLParam(r, "orderID"))
+		if err != nil || id == uuid.Nil {
+			careReturnContextError(w, 404, "NOT_FOUND")
+			return
+		}
+		out, err := s.CareReturnContext(r.Context(), id.String(), os.Getenv("ORDER_CARE_RETURN_WAREHOUSES_JSON"))
+		if err != nil {
+			code, status := s.ErrorCode(err)
+			careReturnContextError(w, status, code)
+			return
+		}
+		write(w, 200, map[string]any{"data": out})
+	})
 	r.Post("/api/v1/internal/care/order-ownership", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		token := strings.TrimSpace(os.Getenv("ORDER_CARE_CALLER_TOKEN"))
@@ -46,4 +70,8 @@ func registerCareOwnership(r chi.Router, s *app.Service) {
 
 func careOwnershipError(w http.ResponseWriter, status int, code string) {
 	write(w, status, map[string]any{"code": code, "message": "Unable to verify order ownership.", "requestId": uuid.NewString(), "errors": []any{}})
+}
+
+func careReturnContextError(w http.ResponseWriter, status int, code string) {
+	write(w, status, map[string]any{"code": code, "message": "Unable to obtain return eligibility context.", "requestId": uuid.NewString(), "errors": []any{}})
 }
