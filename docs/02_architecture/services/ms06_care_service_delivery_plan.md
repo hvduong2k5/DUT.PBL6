@@ -7,6 +7,27 @@
 
 ## 1. How to use this document
 
+### Real Shipping reverse-pickup compatibility checkpoint - 2026-11-30
+
+Verified Care's real HTTP adapter against the Shipping server built from detached
+`feat/shipping-service` commit `da19709f3437a1cb38bd76ef67c4cb744daa8060`, using
+separate disposable Care/Shipping PostgreSQL databases and carrier FAKE only.
+The test drops one successful response after Shipping commits, proves Care retains
+the immutable approval without a reference, then retries the original action and
+binds exactly the original provider shipment. A further replay makes no provider
+call. Authenticated provider GET confirms identity, revision, addresses, parcel,
+COD=0 and SHOP fee payer; wrong service token is denied. No refund is created.
+
+Shipping client now clones injected HTTP clients, rejects every redirect and bounds
+requests to five seconds. Regression cases cover 301/302/307/308 without forwarding
+the internal credential or body and without mutating caller configuration.
+
+This is local provider compatibility, not deployment acceptance or the complete
+Order-to-return flow: Order is a fixture, not a real return-context provider. No GHN,
+INTERNAL delivery, stock disposition or financial effect is exercised. Kafka
+publication/consumption is deliberately not part of this test. The Shipping
+checkout was not merged into Care; its endpoint still depends on that branch landing.
+
 ### Return requested-information checkpoint - 2026-11-30
 
 Implemented native Care `POST /api/v1/returns/{caseID}/supplements` for the
@@ -309,7 +330,7 @@ Contract gate: do not start externally integrated refund execution before `CARE-
 - [x] Store immutable decision scope, reasons, quantities, amount, currency, source snapshot, and return-required flag.
 - [ ] Implement packing-video access through Fulfillment and audit it.
 - [ ] Publish versioned decision event via outbox.
-- [x] Request an idempotent fake-carrier reverse pickup from Shipping only after an approved decision requiring returned goods; external provider acceptance and live E2E remain pending.
+- [x] Request an idempotent fake-carrier reverse pickup only after approval; isolated real Shipping HTTP verification (FAKE, commit da19709f) covers lost acknowledgement/replay. Live deployment and complete Order/provider E2E remain pending.
 
 ### `CARE-420` - Returned goods
 

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/omamx/care-service/internal/domain"
 )
@@ -161,5 +162,36 @@ func validDecision(status domain.ReturnCaseStatus) ApprovedDecision {
 		PickupAddress: Address{Name: "Customer", Phone: "+84900000000", Street: "1 Example St", Ward: "Ward 1", Province: "Da Nang", CountryCode: "VN"},
 		Destination:   Address{Name: "Warehouse", Phone: "+842800000000", Street: "2 Warehouse Rd", Ward: "Ward 2", Province: "Ho Chi Minh City", CountryCode: "VN"},
 		Parcel:        Parcel{WeightGrams: 1000, LengthCM: 20, WidthCM: 15, HeightCM: 10},
+	}
+}
+
+func TestShippingClientNeverFollowsRedirects(t *testing.T) {
+	for _, status := range []int{http.StatusMovedPermanently, http.StatusFound, http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			targetCalls := 0
+			target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { targetCalls++; w.WriteHeader(http.StatusCreated) }))
+			defer target.Close()
+			upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, target.URL, status) }))
+			defer upstream.Close()
+			injected := upstream.Client()
+			client, err := NewClient(upstream.URL, "internal-secret", injected)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = client.CreateForApprovedDecision(context.Background(), validDecision(domain.ReturnCaseApproved))
+			var failure *Error
+			if !errors.As(err, &failure) || failure.StatusCode != status {
+				t.Fatalf("redirect must fail closed: %v", err)
+			}
+			if targetCalls != 0 {
+				t.Fatal("internal request reached redirect target")
+			}
+			if injected.CheckRedirect != nil || injected.Timeout != 0 {
+				t.Fatal("caller-owned HTTP client was modified")
+			}
+			if client.http.Timeout != 5*time.Second {
+				t.Fatal("injected client was not bounded")
+			}
+		})
 	}
 }

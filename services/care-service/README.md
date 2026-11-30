@@ -49,8 +49,10 @@ Not yet implemented:
   a promotion/tax-allocated refundable ceiling per unit, pickup address, warehouse
   destination, and parcel dimensions;
 - Shipping must provide `POST /api/v1/internal/return-shipments`; the Care adapter uses
-  `CARE_SHIPPING_SERVICE_BASE_URL` and `CARE_SHIPPING_INTERNAL_TOKEN` and has only been
-  verified with an HTTP mock, not against the running provider;
+  `CARE_SHIPPING_SERVICE_BASE_URL` and `CARE_SHIPPING_INTERNAL_TOKEN`. Isolated FAKE
+  provider verification against Shipping branch commit `da19709f` now passes,
+  including response loss after provider commit and replay recovery. Deployment,
+  live carriers, Order eligibility and Kafka consumer E2E remain unverified;
 - customer appeals, Fulfillment packing-video access, versioned decision
   events, warehouse inspection, and consumer-side return-shipment status updates;
 - Review workflows;

@@ -110,7 +110,14 @@ func NewClient(baseURL, token string, httpClient *http.Client) (*Client, error) 
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 5 * time.Second}
 	}
-	return &Client{baseURL: strings.TrimRight(parsed.String(), "/"), token: strings.TrimSpace(token), http: httpClient}, nil
+	// Clone caller configuration: never forward an internal credential/body to a
+	// redirect target, even when an injected client normally follows redirects.
+	bounded := *httpClient
+	bounded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	if bounded.Timeout <= 0 || bounded.Timeout > 5*time.Second {
+		bounded.Timeout = 5 * time.Second
+	}
+	return &Client{baseURL: strings.TrimRight(parsed.String(), "/"), token: strings.TrimSpace(token), http: &bounded}, nil
 }
 
 // CreateForApprovedDecision is intentionally the only exposed operation: an

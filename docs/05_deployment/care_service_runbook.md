@@ -33,6 +33,40 @@ capabilities must be added with their code and contracts.
 
 ## Return decision / reverse-pickup recovery
 
+### Isolated real Shipping verification
+
+`TestReturnShippingProviderLostAcknowledgement` uses a running Shipping HTTP
+provider and a real Care repository. It never uses GHN: the Care adapter selects
+FAKE/STANDARD. Use only disposable loopback services and test databases; the test
+creates real provider rows and intentionally leaves them for inspection until the
+test database/container is discarded. It creates/cleans an isolated Care schema.
+
+Prepare Shipping from a commit containing return shipment migration/API (verified
+with `da19709f` on feat/shipping-service); no branch merge is required. Run its server
+with SHIPPING_ENV=local, a dedicated SHIPPING_DATABASE_URL, a 32+ character test
+SHIPPING_INTERNAL_TOKEN, a test SHIPPING_FAKE_WEBHOOK_SECRET, loopback HTTP/gRPC
+addresses, GHN/INTERNAL delivery/assignments disabled, and no Order endpoint.
+The proof used a one-hour outbox poll interval and no Kafka broker; outbox rows are
+durable but publication/consumption is NOT verified. Do not use this configuration
+as a production deployment template.
+
+From `services/care-service`, with the provider already running:
+
+```powershell
+# All three values must refer to the isolated test setup, never live credentials.
+$env:CARE_TEST_DATABASE_URL = "postgres://test_user:test_password@127.0.0.1:23020/care_test?sslmode=disable"
+$env:CARE_SHIPPING_TEST_ORIGIN = "http://127.0.0.1:28012"
+$env:CARE_SHIPPING_TEST_TOKEN = "replace-with-the-isolated-shipping-token"
+go test ./internal/repository/postgres -run '^TestReturnShippingProviderLostAcknowledgement$' -count=1 -v
+```
+
+Without CARE_SHIPPING_TEST_ORIGIN the provider test is skipped. The test rejects
+non-loopback/non-HTTP targets and proves response-loss recovery using the real
+provider response, not a mock response. Order context remains an explicit fixture;
+this is not evidence of real Order eligibility or a complete return/refund saga.
+The adapter never follows redirects, including with injected clients, and caps
+request timeout at five seconds to protect internal service credentials.
+
 ### Requested-information supplements
 
 Apply migration 000005 before deploying the supplement reader/writer. It adds an
