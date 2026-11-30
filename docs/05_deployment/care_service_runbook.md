@@ -295,6 +295,28 @@ without matching objects is not a complete Care recovery.
 
 ### Employee Return relay preparation (2026-11-30)
 
+Case-bound employee evidence access is now implemented through the same default-off
+staff/Web Return gates. Apply Identity V31 after V30, sync permissions for affected
+ADMIN principals and refresh employee sessions before testing
+`RETURN_CASE_VIEW#GLOBAL` + `RETURN_EVIDENCE_VIEW#GLOBAL`. The old unavailable-file
+notes in earlier checkpoints are superseded by this implementation, not by production
+acceptance. There is no Care schema change and no waiver grant added by V31.
+
+`MEDIA_ACCESS_URL_TTL` controls signed-link lifetime (default ten minutes). Treat the
+URL as a temporary bearer secret: no logs, tickets, persistent browser storage or
+analytics capture. Object storage access logs must redact signature query values.
+Configure private storage and its public signing endpoint correctly; production
+Web only opens HTTPS URLs. Loopback HTTP is accepted only in non-production builds.
+Validate real browser downloads, object permissions/expiry, scanner state, staff
+denials and audit-before-signing behavior before enabling. A previously issued URL
+cannot be revoked just by removing an IAM grant; keep TTL appropriate to policy.
+
+Audit action `RETURN_EVIDENCE_ACCESS_AUTHORIZED` means association/authorization was
+verified before signing, not that signing or a download succeeded. If audit storage
+fails, issuance fails closed. Attached media is not subject to its old orphan-upload
+expiry, but must remain ATTACHED and CLEAN. Private staff access never reuses the
+customer-owned generic media endpoint or accepts a client-supplied owner ID.
+
 Web now has a separate `/admin/care/returns` workspace and
 `/api/admin/care-returns/cases*` BFF. Keep `ADMIN_CARE_RETURNS_ENABLED=false`
 alongside the default-off Identity staff flag until acceptance. Configure the
@@ -302,7 +324,8 @@ existing `IDENTITY_UPSTREAM_URL` including `/api/v1` and trusted `WEB_PUBLIC_URL
 do not point this BFF directly at Care or change login mode just for Return.
 After V30/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
 in the employee session as well as scoped JWT grants. The menu is flag + VIEW gated.
-Private evidence opening is still unavailable; no customer-media impersonation is used.
+Private evidence opening uses its case/file endpoint and separate evidence grant;
+no customer-media impersonation is used.
 
 For an uncertain write, stay on the page and use its exact-request retry control.
 The key/body are intentionally not persisted in browser storage. If a page/session
@@ -339,8 +362,9 @@ Preparation, not an instruction to enable production now:
    active staff permissions, stale revisions, identical replay and reverse-pickup
    recovery with the deployed Care/Shipping providers. No refund execution is exposed.
 
-Only GET cases/detail and POST actions are allowlisted. Private media access,
-create, inspection and refund endpoints remain inaccessible through this relay.
+Only GET cases/detail/case-bound evidence and POST actions are allowlisted.
+Generic private media, create, inspection and refund endpoints remain inaccessible
+through this relay.
 VIEW includes review amounts/ceilings, not Payment execution evidence or private
 signed URLs. Review/decision writes also require VIEW because they return that
 same review context. Staff should not use customer media endpoints for evidence.

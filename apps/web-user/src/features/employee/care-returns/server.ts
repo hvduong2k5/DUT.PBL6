@@ -20,7 +20,8 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
   const list = path.length === 1 && path[0] === "cases";
   const detail = path[0] === "cases" && path.length === 2 && caseIdPattern.test(path[1]);
   const action = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "actions";
-  if (!(request.method === "GET" && (list || detail) || request.method === "POST" && action)) return failure(404, "NOT_FOUND");
+  const evidence = path[0] === "cases" && path.length === 5 && caseIdPattern.test(path[1]) && path[2] === "evidence" && caseIdPattern.test(path[3]) && path[4] === "access";
+  if (!(request.method === "GET" && (list || detail || evidence) || request.method === "POST" && action)) return failure(404, "NOT_FOUND");
   if (action && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return failure(403, "UNTRUSTED_ORIGIN");
   const names = new Set<string>();
   for (const [name, value] of request.nextUrl.searchParams) {
@@ -33,6 +34,7 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
   try {
     const session = await requireEmployeeSession(request);
     if (!session.permissions.includes("RETURN_CASE_VIEW")) return failure(403, "FORBIDDEN");
+    if (evidence && !session.permissions.includes("RETURN_EVIDENCE_VIEW")) return failure(403, "FORBIDDEN");
     const headers = new Headers({ Accept: "application/json" });
     if (!applyTrustedAuthorization(headers, request)) return failure(401, "AUTH_REQUIRED");
     let body: string | undefined;

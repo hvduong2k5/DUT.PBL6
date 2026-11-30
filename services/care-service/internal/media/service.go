@@ -184,6 +184,26 @@ func (s *Service) Access(ctx context.Context, ownerID, fileID uuid.UUID) (string
 	return url, expiresAt, nil
 }
 
+// AccessReturnEvidence is only called after case-bound staff authorization/audit.
+// Recheck immutable purpose, attachment and scan state immediately before signing.
+func (s *Service) AccessReturnEvidence(ctx context.Context, ownerID, fileID uuid.UUID) (string, time.Time, error) {
+	file, err := s.repository.GetOwned(ctx, fileID, ownerID)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	if file.Purpose != domain.MediaPurposeReturnEvidence || file.Status != domain.MediaStatusAttached || file.ScanStatus != domain.ScanStatusClean {
+		return "", time.Time{}, domain.ErrNotFound
+	}
+	expiresAt := s.now().UTC().Add(s.accessTTL)
+	url, err := s.storage.PresignDownload(ctx, file.ObjectKey, s.accessTTL)
+	if err != nil {
+		// Provider errors may contain object keys or signed query strings. Do not
+		// propagate them to the generic transport logger or employee response.
+		return "", time.Time{}, domain.ErrDependencyUnavailable
+	}
+	return url, expiresAt, nil
+}
+
 func (s *Service) DeleteUnattached(ctx context.Context, ownerID, fileID uuid.UUID) error {
 	file, err := s.repository.DeleteUnattached(ctx, fileID, ownerID)
 	if err != nil {

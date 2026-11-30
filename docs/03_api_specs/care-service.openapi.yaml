@@ -26,6 +26,53 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /admin/returns/cases/{caseID}/evidence/{fileId}/access:
+    get:
+      tags: [Media]
+      operationId: accessNativeCareReturnEvidence
+      summary: Verify and audit employee access to attached Return evidence
+      description: >-
+        Internal employee JWT requires RETURN_CASE_VIEW#GLOBAL and RETURN_EVIDENCE_VIEW#GLOBAL.
+        The trusted gateway path is supported only on the private service boundary.
+        Verifies case/evidence/reference/owner/purpose/ATTACHED/CLEAN state in one
+        transaction and commits metadata-only RETURN_EVIDENCE_ACCESS_AUTHORIZED audit
+        before presigning; media state is rechecked immediately before signing.
+        Unknown or unrelated files return 404; no owner or object key supplied by client.
+        Configured MEDIA_ACCESS_URL_TTL defaults to ten minutes. This authorization audit
+        does not claim a successful download. Identity/Web relays normalize native errors
+        into the shared employee Error envelope. No refund or stock effect.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/FileId'}
+      responses:
+        '200':
+          description: Short-lived case-bound evidence URL
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, access_url, access_url_expires_at]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      access_url: {type: string, format: uri}
+                      access_url_expires_at: {type: string, format: date-time}
+        '401':
+          description: Missing or invalid trusted authentication
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500':
+          description: Audit or signing failed; no link returned
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Media dependency unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /media/upload-sessions:
     post:
       tags: [Media]

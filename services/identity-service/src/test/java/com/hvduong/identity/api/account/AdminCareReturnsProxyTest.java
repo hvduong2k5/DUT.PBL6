@@ -21,6 +21,31 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AdminCareReturnsProxyTest {
+    @Test void evidenceRequiresBothExactGlobalGrantsAndDoesNotAcceptQueryOrOwner() throws Exception {
+        enable(); String path = "cases/" + id + "/evidence/" + id + "/access";
+        for (String grant : List.of("RETURN_EVIDENCE_VIEW", "RETURN_EVIDENCE_VIEW#STORE#S1", "ROLE_ADMIN"))
+            assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", grant), get(path)).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.forwardReturns(token("RETURN_EVIDENCE_VIEW#GLOBAL"), get(path)).getStatusCode().value()).isEqualTo(403);
+        var request = get(path); request.setQueryString("owner_id=" + id);
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_EVIDENCE_VIEW#GLOBAL"), request).getStatusCode().value()).isEqualTo(400);
+        var seen = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/admin/returns/" + path, exchange -> {
+            seen.set(exchange.getRequestURI().toString());
+            assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer trusted-staff-token");
+            assertThat(exchange.getRequestHeaders().getFirst("X-User-Id")).isNull();
+            byte[] body = "{\"data\":{\"file_id\":\"verified\",\"access_url\":\"https://storage.test/private\"}}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length); exchange.getResponseBody().write(body); exchange.close();
+        }); server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
+            var response = controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_EVIDENCE_VIEW#GLOBAL"), get(path));
+            assertThat(response.getStatusCode().value()).isEqualTo(200); assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+            assertThat(seen.get()).isEqualTo("/api/v1/admin/returns/" + path);
+        } finally { server.stop(0); }
+    }
     private final UUID id = UUID.randomUUID();
     private final IdentityPrincipalMapper principals = mock(IdentityPrincipalMapper.class);
     private final AdminCareApiProxyController controller = new AdminCareApiProxyController(principals);

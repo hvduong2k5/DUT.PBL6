@@ -27,6 +27,15 @@ func NewService(repository Repository, orders OrderContextProvider, shippingClie
 	return &Service{repository: repository, orders: orders, shipping: shippingClient, now: time.Now}
 }
 
+// EvidenceOwner verifies the case/file relationship and commits a metadata-only
+// staff access audit before any private object can be presigned.
+func (s *Service) EvidenceOwner(ctx context.Context, actorID, caseID, fileID uuid.UUID, requestID string) (uuid.UUID, error) {
+	if actorID == uuid.Nil || caseID == uuid.Nil || fileID == uuid.Nil {
+		return uuid.Nil, domain.ErrNotFound
+	}
+	return s.repository.EvidenceOwner(ctx, actorID, caseID, fileID, requestID)
+}
+
 func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, error) {
 	input.OrderID = strings.TrimSpace(input.OrderID)
 	input.Resolution = strings.TrimSpace(input.Resolution)

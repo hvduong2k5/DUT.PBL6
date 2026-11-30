@@ -12,6 +12,17 @@ function request(body?: unknown, origin = "http://localhost:3000", key = "care-r
 const review = {action: "START_REVIEW", expected_revision: 1, note: "Review evidence"};
 const paths = ["cases", id, "actions"];
 describe("native staff Return BFF", () => {
+  it("requires separate evidence permission and forwards only the case/file route", async () => {
+    const path = ["cases", id, "evidence", returnFixture.lines[0].case_line_id, "access"];
+    expect((await handleStaffCareReturns(request(), path)).status).toBe(403); expect(fetchMock).not.toHaveBeenCalled();
+    vi.mocked(requireEmployeeSession).mockResolvedValue({permissions: ["RETURN_CASE_VIEW", "RETURN_EVIDENCE_VIEW"]} as never);
+    fetchMock.mockResolvedValue(Response.json({data: {file_id: path[3], access_url: "https://storage.test/private"}}));
+    const response = await handleStaffCareReturns(request(), path);
+    expect(response.status).toBe(200); expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetchMock.mock.calls[0][0]).toBe(`http://identity.test/api/v1/admin/care-returns-api/cases/${id}/evidence/${path[3]}/access`);
+    const withOwner = new NextRequest(`http://localhost/api/admin/care-returns/cases/${id}/evidence/${path[3]}/access?owner_id=forged`);
+    expect((await handleStaffCareReturns(withOwner, path)).status).toBe(400);
+  });
   beforeEach(() => {
     vi.stubEnv("ADMIN_CARE_RETURNS_ENABLED", "true"); vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1");
     fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock); vi.mocked(requireEmployeeSession).mockReset();

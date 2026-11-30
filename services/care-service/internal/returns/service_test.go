@@ -215,6 +215,10 @@ func (f *fakeOrderProvider) GetReturnContext(_ context.Context, _ string) (Order
 
 type fakeRepository struct{ value Case }
 
+func (f *fakeRepository) EvidenceOwner(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) (uuid.UUID, error) {
+	return uuid.Nil, domain.ErrNotFound
+}
+
 func TestSupplementRejectsInvalidRequests(t *testing.T) {
 	valid := SupplementInput{ActorID: uuid.New(), CaseID: uuid.New(), ExpectedVersion: 2, Message: "Proof", IdempotencyKey: "supplement-key"}
 	for _, mutate := range []func(*SupplementInput){

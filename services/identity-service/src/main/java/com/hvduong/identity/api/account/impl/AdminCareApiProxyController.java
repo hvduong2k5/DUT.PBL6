@@ -78,6 +78,7 @@ public class AdminCareApiProxyController {
         String method = request.getMethod();
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
         if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
+        if (returns && path.contains("/evidence/") && !hasGrant(jwt, "RETURN_EVIDENCE_VIEW")) return error(403, "FORBIDDEN");
         String query = request.getQueryString();
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
@@ -133,7 +134,7 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
-        return method.equals("GET") && path.matches("cases(?:/" + ID + ")?")
+        return method.equals("GET") && (path.matches("cases(?:/" + ID + ")?") || path.matches("cases/" + ID + "/evidence/" + ID + "/access"))
                 || method.equals("POST") && path.matches("cases/" + ID + "/actions");
     }
 

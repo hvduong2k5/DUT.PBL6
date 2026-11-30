@@ -35,6 +35,66 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/care-returns-api/cases/{case_id}/evidence/{file_id}/access:
+    get:
+      tags: [After-sales]
+      operationId: accessIdentityCareReturnEvidence
+      summary: Authorize short-lived access to case-bound Return evidence
+      description: >-
+        Existing parent/staff Return gates must be enabled. Active EMPLOYEE with both
+        RETURN_CASE_VIEW#GLOBAL and RETURN_EVIDENCE_VIEW#GLOBAL; no role-name bypass.
+        Exact case/file UUIDs only, no owner/object key/URL/query accepted. Care verifies
+        return_evidence plus RETURN_CASE media reference, owner, RETURN_EVIDENCE purpose,
+        ATTACHED status and CLEAN scan in a transaction. Authorization audit commits
+        before signing; failed audit never issues a URL. Media state is rechecked before
+        signing. The metadata-only audit contains actor/case/file/request correlation,
+        never a signed URL, object key or customer content. A successful authorization
+        audit is not a claim that object signing or actual viewing succeeded.
+        Signed URL lifetime uses MEDIA_ACCESS_URL_TTL (default ten minutes). Response
+        is no-store. The validated employee bearer is forwarded, not a customer identity.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/evidence/{file_id}/access:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: accessWebCareReturnEvidence
+      summary: Obtain a verified private evidence link from the employee workspace
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED defaults false. Existing employee login is reused;
+        VIEW and EVIDENCE_VIEW are checked locally, then exact GLOBAL grants and active
+        identity are independently enforced by Identity/Care. Native signed URL/expiry
+        is returned in a bounded JSON no-store response. Redirects and arbitrary paths,
+        query, owner ID or URL are rejected. The workspace only requests links on an
+        explicit click, verifies the file ID, HTTPS scheme, no credentials/fragment and
+        future expiry, clears expired links, uses noreferrer/noopener and no-referrer.
+        Loopback HTTP is allowed only in non-production Web builds. URLs live only in
+        component memory, not persistent browser storage or logs. Actual storage/browser
+        acceptance remains a release gate; no financial or stock action is enabled.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/admin/care-returns/cases:
     servers: [{url: 'https://omama.vn'}]
     get:
@@ -1589,6 +1649,11 @@ components:
       in: "cookie"
       name: "admin_session"
   parameters:
+    CareEvidenceFileId:
+      name: file_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
     CareStaffCaseId:
       name: case_id
       in: path
@@ -1733,6 +1798,24 @@ components:
           additionalProperties: true
       additionalProperties: false
   responses:
+    CareEvidenceAccess:
+      description: Case-bound presigned URL and expiry; treat the URL as a temporary bearer secret
+      headers: {Cache-Control: {schema: {type: string, const: no-store}}}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [file_id, access_url, access_url_expires_at]
+                properties:
+                  file_id: {type: string, format: uuid}
+                  access_url: {type: string, format: uri}
+                  access_url_expires_at: {type: string, format: date-time}
+                additionalProperties: false
+            additionalProperties: false
     CareRequestTooLarge:
       description: Request exceeds 64 KiB
       content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

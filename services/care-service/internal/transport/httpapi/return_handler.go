@@ -9,10 +9,50 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/care-service/internal/domain"
+	"github.com/omamx/care-service/internal/media"
 	careReturns "github.com/omamx/care-service/internal/returns"
 )
 
-type ReturnHandler struct{ service *careReturns.Service }
+type ReturnHandler struct {
+	service *careReturns.Service
+	media   *media.Service
+}
+
+func (h *ReturnHandler) WithMedia(service *media.Service) *ReturnHandler { h.media = service; return h }
+
+func (h *ReturnHandler) EvidenceAccess(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, ok := AuthenticatedActor(r.Context())
+	if !ok {
+		writeDomainError(w, r, domain.ErrForbidden)
+		return
+	}
+	if !hasPermission(actor, "RETURN_CASE_VIEW") || !hasPermission(actor, "RETURN_EVIDENCE_VIEW") {
+		writeDomainError(w, r, domain.ErrForbidden)
+		return
+	}
+	caseID, e1 := uuid.Parse(chi.URLParam(r, "caseID"))
+	fileID, e2 := uuid.Parse(chi.URLParam(r, "fileID"))
+	if e1 != nil || e2 != nil {
+		writeDomainError(w, r, domain.ErrNotFound)
+		return
+	}
+	if h.media == nil {
+		writeDomainError(w, r, domain.ErrDependencyUnavailable)
+		return
+	}
+	owner, err := h.service.EvidenceOwner(r.Context(), actor.ID, caseID, fileID, RequestID(r.Context()))
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	url, expiry, err := h.media.AccessReturnEvidence(r.Context(), owner, fileID)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, 200, map[string]any{"data": map[string]any{"file_id": fileID, "access_url": url, "access_url_expires_at": expiry}})
+}
 
 func NewReturnHandler(service *careReturns.Service) *ReturnHandler {
 	return &ReturnHandler{service: service}

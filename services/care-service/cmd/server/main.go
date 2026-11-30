@@ -153,7 +153,7 @@ func main() {
 		MediaHandler:       httpapi.NewMediaHandler(mediaService),
 		TicketHandler:      httpapi.NewTicketHandler(ticketService),
 		StaffTicketHandler: httpapi.NewStaffTicketHandler(staffTicketService).WithMedia(mediaService),
-		ReturnHandler:      httpapi.NewReturnHandler(returnService),
+		ReturnHandler:      httpapi.NewReturnHandler(returnService).WithMedia(mediaService),
 	})
 	server := &http.Server{
 		Addr:              fmt.Sprintf(":%s", cfg.HTTPPort),

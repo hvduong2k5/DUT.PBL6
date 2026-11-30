@@ -7,6 +7,37 @@
 
 ## 1. How to use this document
 
+### Case-bound employee Return evidence checkpoint - 2026-11-30
+
+Implemented native Care, Identity and Web GET evidence-access routes and employee
+workspace controls. Requires RETURN_CASE_VIEW plus separate RETURN_EVIDENCE_VIEW,
+with exact GLOBAL enforcement in Identity/Care. Care verifies return_evidence,
+RETURN_CASE media reference, customer ownership, purpose, ATTACHED and CLEAN state
+under row locks, commits metadata-only authorization audit, then rechecks media
+before signing. Audit failure never reaches the object storage signer. Initial and
+supplemental evidence use the same immutable association. No Care schema migration.
+
+Additive Identity V31 seeds scoped evidence permission to active ADMIN bundles;
+V30 and earlier migrations are unchanged. PermissionSync/session refresh is needed.
+Existing default-off parent/staff/Web Return gates remain unchanged. No direct
+customer impersonation, arbitrary owner/object-key/URL API or finance action.
+
+Web requests on click only, retains signed links only in component memory, verifies
+file/URL/expiry, expires links and opens with no-referrer/noopener/noreferrer.
+Private URL capability persists until storage expiry after issuance; revocation
+only prevents new links. Real browser/private storage/scanner acceptance remains
+open; no deployment, real signing credentials or live database writes were used.
+
+Verification: full Care PostgreSQL suite/vet/build PASS, including initial and
+supplemental evidence, same-owner cross-case denial, missing reference, wrong
+owner/purpose/attachment/scan, audit failure before signing and provider-error
+redaction. Full Identity suite PASS (141 tests, one external integration skip),
+including repeatable V31 seed and exact GLOBAL evidence relay. Full Web suite
+PASS (76 files / 318 tests), typecheck and targeted lint PASS, including safe URL
+handling and on-demand initial rendering. All four shared contracts and native
+Care spec lint PASS (40 existing warnings across shared contracts). Real signed
+storage downloads and authenticated browser E2E were not exercised.
+
 ### Employee Return Web workspace checkpoint - 2026-11-30
 
 Added separate `/admin/care/returns` list/detail/review/decision workspace and

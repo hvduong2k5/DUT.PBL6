@@ -13,7 +13,7 @@ describe("staff Care Return workspace", () => {
   });
   it("keeps view-only staff read-only", () => {
     permissions.clear(); permissions.add("RETURN_CASE_VIEW");
-    const html = render(); expect(html).not.toContain("Ghi quyết định"); expect(html).not.toContain("Yêu cầu khách bổ sung"); expect(html).toContain("Mở tệp riêng tư cho nhân viên chưa được triển khai");
+    const html = render(); expect(html).not.toContain("Ghi quyết định"); expect(html).not.toContain("Yêu cầu khách bổ sung"); expect(html).toContain("Cần quyền RETURN_EVIDENCE_VIEW");
   });
   it("shows review and decision controls independently", () => {
     permissions.clear(); permissions.add("RETURN_CASE_REVIEW"); expect(render()).toContain("Yêu cầu khách bổ sung"); expect(render()).not.toContain("Ghi quyết định"); expect(render("REQUESTED")).toContain("Bắt đầu duyệt");

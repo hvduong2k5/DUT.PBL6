@@ -73,6 +73,10 @@ class CareTicketPermissionMigrationTest {
                     statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled,archived_at) VALUES ('" + active + "','ADMIN','Active',true,NULL),('" + UUID.randomUUID() + "','ADMIN','Archived',false,now()),('" + UUID.randomUUID() + "','OTHER','Other',true,NULL)");
                 }
                 execute(connection, "V30__seed_care_return_permissions.sql"); execute(connection, "V30__seed_care_return_permissions.sql");
+                execute(connection, "V31__seed_care_return_evidence_permission.sql"); execute(connection, "V31__seed_care_return_evidence_permission.sql");
+                try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code='RETURN_EVIDENCE_VIEW'")) {
+                    assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(1); assertThat(rows.getInt(2)).isEqualTo(1);
+                }
                 try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code LIKE 'RETURN_CASE_%'")) {
                     assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(3); assertThat(rows.getInt(2)).isEqualTo(3);
                 }
@@ -84,5 +88,11 @@ class CareTicketPermissionMigrationTest {
                 }
             } finally { connection.rollback(); }
         }
+    }
+
+    @Test void returnEvidenceSeedIsAdditiveAndScoped() throws Exception {
+        String seed = sql("V31__seed_care_return_evidence_permission.sql");
+        assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL", "PermissionSync", "'HIGH',true");
+        assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
     }
 }

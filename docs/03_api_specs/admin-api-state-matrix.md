@@ -372,8 +372,8 @@ known non-employee/inactive/mismatched principal or insufficient scope is 403.
 Cookie writes require the configured frontend Origin through Identity's existing
 BFF filter. No role bypass; no browser identity headers, cookies or internal
 credentials are forwarded to Care. Responses are no-store and upstream error
-messages are redacted. Private file viewing, Return creation, inspection, refunds
-and the staff Web workspace remain separate tasks.
+messages are redacted. Case-bound private file viewing and the staff Web workspace
+are described below; Return creation, inspection and refunds remain separate tasks.
 
 Approval requiring returned goods may persist before reverse-shipment creation
 fails. A 503 does not prove rollback: replay the original key/body to recover the
@@ -381,6 +381,31 @@ same shipment, then refresh the case. Never replace this recovery with a new
 decision, direct database edit or manual refund.
 
 ### Employee Return Web workspace (2026-11-30)
+
+#### Case-bound private evidence (2026-11-30)
+
+Private Return evidence access is now implemented at GET
+`/api/admin/care-returns/cases/{case_id}/evidence/{file_id}/access`, through the
+corresponding Identity prefix and native Care endpoint. Both VIEW and
+EVIDENCE_VIEW are required; Identity/Care enforce exact GLOBAL grants. This
+supersedes the earlier checkpoint's unavailable-private-viewing notes below.
+
+| State | Required behavior |
+|---|---|
+| View-only without evidence permission | Show file count and missing permission; no link request/button |
+| Loading | Explicit per-file request only; disable its button; never auto-fetch private objects or inline images |
+| Success | 200 verified file ID + safe URL + future expiry; explicit open link with noopener/noreferrer/no-referrer; clear on expiry/case unmount |
+| Empty | No evidence files; no URL request |
+| 401 / 403 | Expired session or separate permission failure; no fallback to customer media or role ADMIN |
+| 404 | File not bound to case, mismatched owner/reference/purpose, unclean or not attached; do not reveal which guard failed |
+| 429 / 500 / 502 / 503 | Safe retryable failure; never display a previously cached link; failed audit must never reach presigning |
+
+All signed-link responses are no-store. Audit records authorization metadata only,
+not content, object key, signed URL or actual download success. An old upload
+expiry does not invalidate a legitimately ATTACHED/CLEAN case file. Attachment
+and scan state are rechecked before signing. Once issued, a presigned URL remains
+a bearer capability until its configured expiry; permission revocation prevents
+new issuance but does not revoke an existing storage URL.
 
 Native `/admin/care/returns` and `/api/admin/care-returns/cases*` are separate from
 legacy `/admin/returns` and `/api/admin/returns`. Server-side
@@ -393,7 +418,7 @@ required. No mock fallback, new login method or financial execution endpoint.
 | Loading | Queue/detail pending status; prevent repeated submissions and disable queue navigation while a mutation is unresolved; abort obsolete read requests |
 | Empty | 200 empty queue shows no matching cases, not a network or permission failure; bounded page controls use server total |
 | Success | Display native status/revision, requested lines, Order ceilings, customer text/supplements and recorded decision; refresh queue after action; never equate approval with refund execution |
-| View only | No review/decision controls; permission bundles do not imply other permissions; private file links remain unavailable |
+| View only | No review/decision controls; permission bundles do not imply other permissions; private file links require the separate EVIDENCE_VIEW grant |
 | Review | REVIEW affordance permits START_REVIEW from REQUESTED and REQUEST_INFORMATION from REVIEWING with a nonblank note |
 | Decision | DECIDE affordance from REVIEWING; all lines start at zero, validate quantities/money/ceilings and require explicit confirmation; full rejection needs no waiver; positive waiver requires separate permission |
 | 401 / 403 | Reauthenticate or explain insufficient permission; Identity/Care still enforce exact GLOBAL scope even if flat UI affordance is visible |

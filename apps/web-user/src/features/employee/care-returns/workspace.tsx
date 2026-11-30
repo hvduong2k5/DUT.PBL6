@@ -5,6 +5,7 @@ import { useEmployeeSession } from "@/components/auth/employee-session-provider"
 import { statusLabels } from "@/features/care-returns/model";
 import { buildAction, prepareAction, returnStatuses, type DecisionDraftLine, type PendingAction, type ReturnAction, type StaffReturnCase } from "./model";
 import styles from "./workspace.module.css";
+import { ReturnEvidence } from "./evidence";
 
 const api = "/api/admin/care-returns/cases";
 function message(status: number) {
@@ -125,7 +126,7 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
     <h2>{detail.case_number} · {statusLabels[detail.status] ?? detail.status}</h2>
     <p>Đơn {detail.order_number || detail.order_id} · Phiên bản {detail.revision}</p>
     <p>Lý do khách: {detail.reason_code} — {detail.customer_note || "Không có ghi chú."}</p>
-    <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Mở tệp riêng tư cho nhân viên chưa được triển khai; không dùng URL do khách cung cấp.</p>
+    {hasPermission("RETURN_EVIDENCE_VIEW") ? <ReturnEvidence caseId={detail.case_id} fileIds={detail.evidence_file_ids ?? []} /> : <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Cần quyền RETURN_EVIDENCE_VIEW để mở; không dùng URL do khách cung cấp.</p>}
     {detail.supplements.map(item => <blockquote key={item.messageId}><p>{item.message}</p><small>{item.occurredAt} · {item.fileIds.length} tệp bổ sung</small></blockquote>)}
     <div className={styles.scroll}><table><thead><tr><th>Sản phẩm</th><th>Yêu cầu</th><th>Hạn mức / đơn vị</th><th>Hạn mức dòng</th></tr></thead><tbody>{detail.lines.map(line => <tr key={line.case_line_id}><td>{line.product_name}<br />{line.sku}</td><td>{line.requested_quantity} / đã mua {line.purchased_quantity}</td><td>{money(line.refundable_unit_ceiling_minor, line.currency)}</td><td>{money(line.refundable_ceiling_minor, line.currency)}</td></tr>)}</tbody></table></div>
     {detail.decision && <aside><h3>Quyết định đã ghi</h3><p>{statusLabels[detail.decision.outcome] ?? detail.decision.outcome} — {detail.decision.reason}</p><p>Hạn mức được duyệt: {money(detail.decision.approved_total_minor, detail.decision.currency)}. {detail.decision.return_required ? "Yêu cầu trả hàng." : "Không yêu cầu trả hàng."}</p><p>Chuyến lấy hàng hoàn: {detail.reverse_shipment_id || "Chưa có mã liên kết."}</p><strong>Không đồng nghĩa với đã nhận hàng hoặc đã hoàn tiền.</strong></aside>}

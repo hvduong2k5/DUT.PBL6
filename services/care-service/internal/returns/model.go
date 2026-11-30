@@ -197,6 +197,7 @@ type SupplementRecord struct {
 }
 
 type Repository interface {
+	EvidenceOwner(context.Context, uuid.UUID, uuid.UUID, uuid.UUID, string) (uuid.UUID, error)
 	Supplement(context.Context, SupplementRecord) (Supplement, bool, error)
 	ReplayCreate(context.Context, uuid.UUID, string, string) (Case, bool, error)
 	Create(context.Context, CreateRecord) (Case, bool, error)

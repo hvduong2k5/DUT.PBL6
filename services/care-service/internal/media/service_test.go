@@ -2,6 +2,7 @@ package media
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -42,7 +43,8 @@ func (f *fakeMediaRepository) DeleteUnattached(context.Context, uuid.UUID, uuid.
 }
 
 type fakeStorage struct {
-	object domain.StoredObject
+	object        domain.StoredObject
+	downloadError error
 }
 
 func (f *fakeStorage) EnsureBucket(context.Context) error { return nil }
@@ -54,11 +56,41 @@ func (f *fakeStorage) Stat(context.Context, string) (domain.StoredObject, error)
 	return f.object, nil
 }
 func (f *fakeStorage) PresignDownload(context.Context, string, time.Duration) (string, error) {
-	return "https://download.invalid", nil
+	return "https://download.invalid", f.downloadError
 }
 func (f *fakeStorage) Remove(context.Context, string) error { return nil }
 
 type fakeScanner struct{}
+
+func TestReturnEvidenceAccessRechecksPurposeOwnerScanAndAttachment(t *testing.T) {
+	owner, fileID := uuid.New(), uuid.New()
+	repository := &fakeMediaRepository{file: domain.MediaFile{ID: fileID, OwnerID: owner, Purpose: domain.MediaPurposeReturnEvidence, Status: domain.MediaStatusAttached, ScanStatus: domain.ScanStatusClean}}
+	service := NewService(repository, &fakeStorage{}, nil, Config{AccessTTL: time.Minute})
+	url, expiry, err := service.AccessReturnEvidence(context.Background(), owner, fileID)
+	require.NoError(t, err)
+	require.Equal(t, "https://download.invalid", url)
+	require.True(t, expiry.After(time.Now()))
+	_, _, err = service.AccessReturnEvidence(context.Background(), uuid.New(), fileID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	for _, status := range []domain.ScanStatus{domain.ScanStatusPending, domain.ScanStatusInfected, domain.ScanStatusFailed} {
+		repository.file.ScanStatus = status
+		_, _, err = service.AccessReturnEvidence(context.Background(), owner, fileID)
+		require.ErrorIs(t, err, domain.ErrNotFound)
+	}
+	repository.file.ScanStatus = domain.ScanStatusClean
+	repository.file.Status = domain.MediaStatusReady
+	_, _, err = service.AccessReturnEvidence(context.Background(), owner, fileID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	repository.file.Status = domain.MediaStatusAttached
+	repository.file.Purpose = domain.MediaPurposeTicketAttachment
+	_, _, err = service.AccessReturnEvidence(context.Background(), owner, fileID)
+	require.ErrorIs(t, err, domain.ErrNotFound)
+	repository.file.Purpose = domain.MediaPurposeReturnEvidence
+	service = NewService(repository, &fakeStorage{downloadError: errors.New("https://private.test/object?signature=secret")}, nil, Config{AccessTTL: time.Minute})
+	_, _, err = service.AccessReturnEvidence(context.Background(), owner, fileID)
+	require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+	require.NotContains(t, err.Error(), "signature")
+}
 
 func (fakeScanner) Scan(context.Context, string) error { return nil }
 
