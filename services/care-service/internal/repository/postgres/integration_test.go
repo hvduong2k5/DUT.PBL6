@@ -58,6 +58,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	runMigration(t, ctx, pool, "000003_return_foundation.up.sql")
 	runMigration(t, ctx, pool, "000004_correlation_ids.up.sql")
 	runMigration(t, ctx, pool, "000005_return_supplements.up.sql")
+	runMigration(t, ctx, pool, "000007_return_hold_revisions.up.sql")
 
 	returnRepository := NewReturnRepository(pool)
 	returnNow := time.Now().UTC().Truncate(time.Microsecond)
@@ -179,11 +180,11 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	assertRowCount(t, ctx, pool, "ticket_messages", 1)
 	assertRowCount(t, ctx, pool, "ticket_status_history", 1)
 	assertRowCount(t, ctx, pool, "ticket_sla_milestones", 2)
-	assertRowCount(t, ctx, pool, "outbox_events", 1)
+	assertRowCount(t, ctx, pool, "outbox_events", 5)
 	// Ticket replay adds no record beyond its first create; Return has its own records.
 	assertRowCount(t, ctx, pool, "idempotency_records", idempotencyBeforeTicket+1)
 	var correlationID string
-	err = pool.QueryRow(ctx, `SELECT correlation_id FROM outbox_events LIMIT 1`).Scan(&correlationID)
+	err = pool.QueryRow(ctx, `SELECT correlation_id FROM outbox_events WHERE aggregate_type='SUPPORT_TICKET' LIMIT 1`).Scan(&correlationID)
 	require.NoError(t, err)
 	require.Equal(t, "correlation-integration", correlationID)
 
@@ -349,6 +350,10 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, returnTable)
 
+	// Only this disposable schema: discard test proof history before guarded rollback.
+	_, err = pool.Exec(ctx, `TRUNCATE return_hold_revisions`)
+	require.NoError(t, err)
+	runMigration(t, ctx, pool, "000007_return_hold_revisions.down.sql")
 	runMigration(t, ctx, pool, "000005_return_supplements.down.sql")
 	runMigration(t, ctx, pool, "000004_correlation_ids.down.sql")
 	runMigration(t, ctx, pool, "000003_return_foundation.down.sql")
@@ -401,6 +406,7 @@ func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table
 		"media_references":        true,
 		"audit_logs":              true,
 		"return_cases":            true,
+		"return_hold_revisions":   true,
 		"return_decisions":        true,
 		"return_decision_lines":   true,
 		"support_tickets":         true,

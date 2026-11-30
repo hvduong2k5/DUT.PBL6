@@ -41,6 +41,39 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /api/v1/internal/returns/{caseId}/hold-revisions/{revision}:
+    servers: [{url: 'https://care.internal'}]
+    get:
+      tags: [After-sales]
+      operationId: readCareReturnHoldRevision
+      summary: Verify an immutable case-scoped Order hold revision (internal only)
+      x-lifecycle: draft
+      security: [{careOrderHoldReaderToken: []}]
+      description: >-
+        Default off via CARE_RETURN_HOLD_REVISIONS_ENABLED. Dedicated >=32-byte
+        CARE_ORDER_HOLD_READER_TOKEN, never customer/staff JWT or gateway token.
+        Returns an exact immutable care-return-hold.v1 revision persisted in the
+        same transaction as case mutation and its outbox event. It never creates,
+        closes, approves or refunds a case. ACTIVE includes rejected cases while
+        they await explicit closure/appeal. Only COMPLETED/CLOSED release the hold.
+        Current close/completion command workflows remain separate gated work.
+        No PII, evidence URLs, notes or money fields are returned. No-store.
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+      responses:
+        '200':
+          description: Exact case revision; no synthetic historical baseline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnHoldRevision'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/internal/orders/{orderId}/care-return-context:
     servers: [{url: 'https://order.internal'}]
     get:
@@ -1542,6 +1575,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    careOrderHoldReaderToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private Care hold proof reader credential; no browser or employee authorization.
     orderCareReturnToken:
       type: apiKey
       in: header
@@ -1678,6 +1716,17 @@ components:
       properties:
         history_use: {type: "boolean"}
       additionalProperties: false
+    CareReturnHoldRevision:
+      type: object
+      additionalProperties: false
+      required: [contract_version, case_id, order_id, revision, active, occurred_at]
+      properties:
+        contract_version: {type: string, const: care-return-hold.v1}
+        case_id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1, maximum: 2147483647}
+        active: {type: boolean}
+        occurred_at: {type: string, format: date-time}
     OrderCareReturnAddress:
       type: object
       required: [name, phone, street, ward, province, country_code]

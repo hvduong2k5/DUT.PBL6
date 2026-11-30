@@ -172,6 +172,9 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 	if err := completeIdempotency(ctx, tx, record.Case.CustomerID, "return.create", record.IdempotencyKey, record.Case.ID.String(), 201); err != nil {
 		return careReturns.Case{}, false, err
 	}
+	if err := recordReturnHold(ctx, tx, record.Case.ID); err != nil {
+		return careReturns.Case{}, false, err
+	}
 	value, err := getReturnCase(ctx, tx, record.Case.ID, &record.Case.CustomerID)
 	if err != nil {
 		return careReturns.Case{}, false, err
@@ -391,6 +394,9 @@ func (r *ReturnRepository) action(ctx context.Context, record careReturns.Action
 	if err := completeIdempotency(ctx, tx, record.ActorID, operation, record.IdempotencyKey, record.CaseID.String(), 200); err != nil {
 		return careReturns.Case{}, false, err
 	}
+	if err := recordReturnHold(ctx, tx, record.CaseID); err != nil {
+		return careReturns.Case{}, false, err
+	}
 	value, err := getReturnCase(ctx, tx, record.CaseID, nil)
 	if err != nil {
 		return careReturns.Case{}, false, err
@@ -466,6 +472,9 @@ func (r *ReturnRepository) attachReverseShipment(ctx context.Context, caseID, de
 		return careReturns.Case{}, err
 	}
 	if err := writeReturnAudit(ctx, tx, uuid.Nil, "RETURN_REVERSE_SHIPMENT_CREATED", caseID, "Reverse shipment created", map[string]any{"status": current}, map[string]any{"status": "IN_FULFILLMENT", "reverse_shipment_id": shipmentID}, ""); err != nil {
+		return careReturns.Case{}, err
+	}
+	if err := recordReturnHold(ctx, tx, caseID); err != nil {
 		return careReturns.Case{}, err
 	}
 	value, err := getReturnCase(ctx, tx, caseID, nil)

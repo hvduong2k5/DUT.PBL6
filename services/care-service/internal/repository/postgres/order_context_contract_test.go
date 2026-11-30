@@ -1,14 +1,20 @@
 package postgres
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/omamx/care-service/internal/domain"
 	careReturns "github.com/omamx/care-service/internal/returns"
+	"github.com/omamx/care-service/internal/transport/httpapi"
 	"github.com/stretchr/testify/require"
 )
 
@@ -53,4 +59,39 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	_, _, err = service.Create(ctx, input)
 	require.ErrorIs(t, err, domain.ErrNotFound)
 	assertRowCount(t, ctx, pool, "return_cases", 1)
+	proofServer := httptest.NewServer(httpapi.NewRouter(httpapi.RouterConfig{ReturnHoldEnabled: true, ReturnHoldToken: strings.Repeat("h", 32), ReturnHoldReader: repository}))
+	defer proofServer.Close()
+	deliver := func(revision int) {
+		t.Helper()
+		var eventID, kind, subject string
+		var occurred time.Time
+		var payload json.RawMessage
+		require.NoError(t, pool.QueryRow(ctx, `SELECT id::text,event_type,aggregate_type||':'||aggregate_id::text,created_at,payload FROM outbox_events
+			WHERE aggregate_id=$1 AND (payload->>'revision')::int=$2`, created.ID, revision).Scan(&eventID, &kind, &subject, &occurred, &payload))
+		envelope, err := json.Marshal(map[string]any{"specversion": "1.0", "id": eventID, "type": kind, "source": "https://omama.vn/services/care-service", "subject": subject, "time": occurred, "datacontenttype": "application/json", "data": payload})
+		require.NoError(t, err)
+		request, err := http.NewRequestWithContext(ctx, "POST", origin+"/contract-tests/care-holds", bytes.NewReader(envelope))
+		require.NoError(t, err)
+		request.Header.Set("X-Care-Contract-Origin", proofServer.URL)
+		response, err := (&http.Client{Timeout: 5 * time.Second}).Do(request)
+		require.NoError(t, err)
+		response.Body.Close()
+		require.Equal(t, 204, response.StatusCode)
+	}
+	deliver(1)
+	deliver(1)
+	_, err = provider.GetReturnContext(ctx, id)
+	require.ErrorIs(t, err, domain.ErrConflict)
+	// A synthetic terminal fixture exercises release only; this is NOT a new
+	// public close command or financial completion decision.
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, `UPDATE return_cases SET status='CLOSED',version=version+1,updated_at=clock_timestamp() WHERE id=$1`, created.ID)
+	require.NoError(t, err)
+	require.NoError(t, recordReturnHold(ctx, tx, created.ID))
+	require.NoError(t, tx.Commit(ctx))
+	deliver(2)
+	deliver(1)
+	_, err = provider.GetReturnContext(ctx, id)
+	require.NoError(t, err)
 }

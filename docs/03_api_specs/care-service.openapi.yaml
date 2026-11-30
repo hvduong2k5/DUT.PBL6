@@ -21,11 +21,56 @@ tags:
     description: Direct-to-object-storage sessions and authorized media access.
   - name: Tickets
     description: Registered-customer support ticket and public-message operations.
+  - name: Internal Return proofs
+    description: Private versioned Care return hold verification for Order.
   - name: Agent Tickets
     description: Permission-scoped staff queue and ticket context operations.
 security:
   - bearerAuth: []
 paths:
+  /internal/returns/{caseId}/hold-revisions/{revision}:
+    get:
+      tags: [Internal Return proofs]
+      operationId: readInternalCareReturnHoldRevision
+      summary: Read an exact immutable Return hold revision for Order
+      security: [{orderHoldToken: []}]
+      description: >-
+        Private service-to-service read, default off. Dedicated >=32-byte token;
+        no customer identity or employee grants are accepted. Case mutation,
+        revision and outbox are atomic. Rejected cases remain active until explicit
+        closure; only COMPLETED/CLOSED release. Does not expose evidence, notes,
+        addresses or money, and never closes a case. Historical baselines and
+        closure/completion commands are not created by this operation.
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+      responses:
+        '200':
+          description: No-store immutable revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, revision, active, occurred_at]
+                    properties:
+                      contract_version: {type: string, enum: [care-return-hold.v1]}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      revision: {type: integer, minimum: 1, maximum: 2147483647}
+                      active: {type: boolean}
+                      occurred_at: {type: string, format: date-time}
+        '401':
+          description: Missing or invalid dedicated service credential
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: Proof repository unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /admin/returns/cases/{caseID}/evidence/{fileId}/access:
     get:
       tags: [Media]
@@ -453,6 +498,10 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
+    orderHoldToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
     bearerAuth:
       type: http
       scheme: bearer

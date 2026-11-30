@@ -7,6 +7,53 @@
 
 ## 1. How to use this document
 
+### Case-scoped Order hold protocol checkpoint - 2026-11-30
+
+Care migration 000007 adds immutable `care-return-hold.v1` revisions. Create,
+review/decision, customer supplement and reverse-shipment association write the
+case mutation, exact revision and metadata-only outbox event atomically. The
+dedicated topic is `care.return-holds.v1`, keyed by order ID; event type is
+`vn.omama.care.return.hold-changed.v1`. Existing care.events.v1 is unchanged.
+Private proof reads require a distinct >=32-byte credential and are default off.
+No synthetic historical revisions are generated.
+
+Order migration 000014 adds a durable inbox and per-case versioned hold projection.
+The new default-off consumer reads back the exact immutable revision over private
+HTTP(S), rejects redirects/missing or null booleans/mismatched identities, and
+updates `has_active_case` under the Order lock using OR across all active cases.
+Duplicate events/revisions replay safely; lower revisions cannot resurrect a
+closed case. An unknown legacy barrier is never silently cleared. Operational
+holds, lifecycle state, payment/refund and Inventory are not changed. Legacy Care
+source fallback is disabled when this consumer is configured.
+
+After three failed attempts (1/2/4-second backoff), encrypted replay material and
+broker position are parked in SQL; no offset is acknowledged and this dedicated
+consumer stops processing pending operator reconciliation/restart. This is a
+durable failure obligation, not a claimed operational DLQ replay UI. Failure to
+park also stops without acknowledgement. Auto-completion must stay disabled;
+startup rejects this feature with ENABLE_AUTO_COMPLETE=true.
+
+Only CLOSED/COMPLETED revisions release a hold. REJECTED remains active during
+the explicit closure/appeal workflow. This task does NOT add a close/complete
+command, financial completion event or public UI action; synthetic terminal
+fixtures test the protocol, not proof that those business workflows exist.
+Next: implement authorized rejected-case closure and its UI, then ratify the
+synchronous admission/finalization handshake before public create is enabled.
+
+Remaining rollout gates: provision topic/ACLs, reconcile historical cases/legacy
+barriers, real broker transport and failure/restart acceptance, lag/parked-stream
+alerting, private TLS/configuration and full browser/E2E. Asynchronous holds alone
+do not close the create-versus-completion race; do not enable customer intake or
+auto-completion on the basis of these tests.
+
+Verification: full Care and Order Go suites with isolated PostgreSQL PASS;
+both services' vet/build PASS. A live HTTP
+interoperability test uses real Care proof reads, actual outbox payloads and both
+SQL repositories to verify open/replay/terminal release/stale replay. It bypasses
+Kafka and uses a synthetic terminal fixture, not an implemented close/refund API.
+Event JSON Schema valid/invalid fixtures and five OpenAPI lints PASS (40 existing
+warnings). No broker/production/browser acceptance or deployment is claimed.
+
 ### Order return-context backend MVP checkpoint - 2026-11-30
 
 Added the real internal Order provider behind default-off

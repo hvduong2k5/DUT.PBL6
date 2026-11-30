@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -34,6 +35,11 @@ func main() {
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal().Err(err).Msg("invalid configuration")
+	}
+	holdReadEnabled := os.Getenv("CARE_RETURN_HOLD_REVISIONS_ENABLED") == "true"
+	holdReadToken := strings.TrimSpace(os.Getenv("CARE_ORDER_HOLD_READER_TOKEN"))
+	if holdReadEnabled && (len(holdReadToken) < 32 || holdReadToken == cfg.InternalToken) {
+		log.Fatal().Msg("Care hold proof reader requires a separate credential of at least 32 bytes")
 	}
 	if level, parseErr := zerolog.ParseLevel(cfg.LogLevel); parseErr == nil {
 		log.Logger = log.Logger.Level(level)
@@ -146,6 +152,9 @@ func main() {
 	businessMetrics.Start(rootCtx)
 
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
+		ReturnHoldReader:   postgresrepo.NewReturnRepository(pool),
+		ReturnHoldEnabled:  holdReadEnabled,
+		ReturnHoldToken:    holdReadToken,
 		InternalToken:      cfg.InternalToken,
 		StaffAuthenticator: staffAuthenticator,
 		RateLimitPerSecond: cfg.RateLimitPerSecond, RateLimitBurst: cfg.RateLimitBurst,

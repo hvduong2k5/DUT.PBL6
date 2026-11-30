@@ -172,6 +172,12 @@ The separate Care Return surface is documented below; it does not change Ticket 
 
 ## Native Care Return customer relay (default off)
 
+Private Order hold proof read: `GET /api/v1/internal/returns/{caseId}/hold-revisions/{revision}`
+is not a Web route. Default off, dedicated service credential, 200/no-store exact
+revision, 401 invalid credential, 404 disabled/unknown revision, 503 dependency
+failure. No customer/staff token fallback. This adds no public close/complete UI.
+Rejected Return cases retain their barrier while explicit closure/appeal is pending.
+
 Internal Order dependency (not a customer route):
 `GET /api/v1/internal/orders/{orderId}/care-return-context` is default off and
 requires a dedicated service credential. 200 is a no-store backend snapshot;

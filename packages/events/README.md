@@ -15,6 +15,7 @@ Thư mục này chứa toàn bộ các bản hợp đồng sự kiện bất đ�
 
 | Topic Kafka | Partition Key | Publisher (Bên Bắn) | Danh Sách Consumers Cam Kết (Đầy Đủ 18 Services) | Rationale (Lý Do Kỹ Thuật) |
 | :--- | :---: | :--- | :--- | :--- |
+| **`care.return-holds.v1`** | `order_id` | Care transactional outbox | Order dedicated verified hold adapter (default off) | `vn.omama.care.return.hold-changed.v1`; exact immutable revision readback; case-scoped monotonic state, OR across active cases. Not a refund/restock event. Topic provisioning, historical reconciliation and broker acceptance are required before rollout. |
 | **`order.events.v1`** | `order_id` | Order legacy cohort | Legacy deduction/packing consumers only | Giữ riêng cho Orders cũ; không phát cho cohort Order 3.2. |
 | **`order.events.v2`** | `order_id` | Order sandbox 3.1 | Sandbox consumers | Schema đóng băng; không thêm required proof của target. |
 | **`order.events.v3`** | `order_id` | Order target 3.2 (proposed) | Fulfillment ready → permit/accept barrier; Finance accounting; Care/Notification/Analytics facts | Paid không trừ kho/consume voucher. Consumer v3 triển khai trước producer; mỗi Order một cohort/authority. |

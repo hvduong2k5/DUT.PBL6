@@ -2,6 +2,15 @@
 
 ## Gated Care return-context MVP
 
+Case-scoped hold integration adds migration 000014 and the default-off
+ORDER_CARE_RETURN_HOLDS_ENABLED consumer for care.return-holds.v1. It verifies
+immutable Care revisions using a separate private credential, preserves replay
+identity and computes has_active_case across ALL active cases. Unknown legacy
+barriers require reconciliation. Three failures park encrypted replay material
+without acknowledging the offset. ENABLE_AUTO_COMPLETE=true is rejected for this
+feature until admission/finalization acceptance. This is not a refund authority,
+public close action, complete DLQ operations workflow or full Return release.
+
 `GET /api/v1/internal/orders/{orderId}/care-return-context` is private and default
 off (`ORDER_CARE_RETURN_CONTEXT_ENABLED=false`). Use a dedicated >=32-byte
 `ORDER_CARE_RETURN_TOKEN` matching Care `CARE_ORDER_INTERNAL_TOKEN`, never a JWT or

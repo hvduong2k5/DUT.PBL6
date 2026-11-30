@@ -15,6 +15,13 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Case-scoped Order hold event foundation: migration 000007, immutable private
+  revision reads and transactional outbox to care.return-holds.v1. Order's gated
+  reader/consumer verifies exact revisions and combines active cases with OR.
+  Rejected cases retain holds until explicit closure. This does not implement
+  close/completion commands, refunds or a safe public-intake admission handshake;
+  flags and auto-completion stay off pending acceptance. See the operations runbook.
+
 - Upload completion now registers a candidate in PostgreSQL before storage writes,
   derives size, sniffed MIME and SHA-256 from captured bytes, scans that exact
   server-only key, and atomically publishes the key/digest/readiness/scan result.

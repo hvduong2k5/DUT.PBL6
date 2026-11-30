@@ -102,6 +102,16 @@ These are policy defaults: `MEDIA_MAX_*` configuration. Storage-side policy and 
 
 ## 6. Review policy decisions
 
+`CARE-RETURN-017` — **IMPLEMENTED / RELEASE-GATED**: case-scoped hold revisions
+use immutable proof readback, transactional outbox and monotonic Order projection;
+Order's case barrier is OR across active cases, not last-event-wins. CLOSED and
+COMPLETED release; rejection alone retains the barrier pending explicit closure
+or appeal. This is a conservative implementation of the existing lifecycle, not
+ratification of refund/inspection completion or permission to enable public
+intake. Auto-completion remains forbidden with the new consumer until the
+admission/finalization race is resolved and accepted. Historical cutover, close
+command policy, broker operations and production acceptance remain explicit gates.
+
 Limited provider implementation decision (owner confirmed 2026-11-30):
 `CARE-RETURN-016` is **ACCEPTED** for the gated backend MVP only. Order supplies
 `care-return-context.v1` for authenticated core D2C CUSTOMER VIETQR orders with

@@ -9,16 +9,20 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/order-service/internal/app"
+	"github.com/omamx/order-service/internal/careprovider"
 	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/domain/core"
 	common "github.com/omamx/order-service/internal/gen/common/v1"
 	shipping "github.com/omamx/order-service/internal/gen/shipping/v2"
 	"github.com/omamx/order-service/internal/persistence"
 	"google.golang.org/protobuf/proto"
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	osexec "os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -114,6 +118,29 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	t.Setenv("ORDER_CARE_RETURN_WAREHOUSES_JSON", string(destinations))
 	router := chi.NewRouter()
 	registerCareOwnership(router, s)
+	// Test-only callback: a Care subprocess serves its real immutable proof
+	// endpoint and sends an actual outbox envelope here for verification/application.
+	router.Post("/contract-tests/care-holds", func(w http.ResponseWriter, r *http.Request) {
+		client, err := careprovider.NewHoldClient(r.Header.Get("X-Care-Contract-Origin"), strings.Repeat("h", 32), false)
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		raw, err := io.ReadAll(io.LimitReader(r.Body, (1<<20)+1))
+		if err != nil {
+			w.WriteHeader(400)
+			return
+		}
+		id, proof, err := client.Verify(r.Context(), raw)
+		if err == nil {
+			err = s.Payment.Store.ApplyCareReturnHold(r.Context(), id, proof)
+		}
+		if err != nil {
+			w.WriteHeader(503)
+			return
+		}
+		w.WriteHeader(204)
+	})
 	call := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", "/api/v1/internal/orders/"+input.OrderID+"/care-return-context", nil)
 		req.Header.Set("X-Internal-Token", token)
@@ -168,4 +195,103 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	if out = call(); out.Code != 409 {
 		t.Fatal("active case accepted", out.Code)
 	}
+	// Hold projection uses the same authenticated delivered root. Unknown legacy
+	// barriers cannot be cleared by a new consumer's first message.
+	store := s.Payment.Store
+	caseA, caseB := uuid.NewString(), uuid.NewString()
+	proof := persistence.CareReturnHold{ContractVersion: "care-return-hold.v1", CaseID: caseA, OrderID: input.OrderID, Revision: 1, Active: true, OccurredAt: now}
+	eventID := uuid.NewString()
+	if err := store.ApplyCareReturnHold(ctx, eventID, proof); err == nil {
+		t.Fatal("untracked legacy barrier overwritten")
+	}
+	exec(`UPDATE orders SET has_active_case=false WHERE id=$1`, input.OrderID)
+	apply := func(id string, p persistence.CareReturnHold) {
+		t.Helper()
+		if err := store.ApplyCareReturnHold(ctx, id, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	held := func(want bool) {
+		t.Helper()
+		var active bool
+		if err := s.DB.QueryRow(ctx, `SELECT has_active_case FROM orders WHERE id=$1`, input.OrderID).Scan(&active); err != nil || active != want {
+			t.Fatalf("hold=%v want=%v err=%v", active, want, err)
+		}
+	}
+	apply(eventID, proof)
+	apply(eventID, proof)
+	held(true)
+	second := proof
+	second.CaseID = caseB
+	apply(uuid.NewString(), second)
+	closed := proof
+	closed.Revision = 3
+	closed.Active = false
+	apply(uuid.NewString(), closed)
+	held(true)
+	stale := proof
+	stale.Revision = 2
+	apply(uuid.NewString(), stale)
+	held(true)
+	second.Revision = 2
+	second.Active = false
+	apply(uuid.NewString(), second)
+	held(false)
+	// Same event or exact revision cannot be reinterpreted with different state.
+	if err := store.ApplyCareReturnHold(ctx, eventID, second); err == nil {
+		t.Fatal("event identity reused")
+	}
+	closed.Active = true
+	if err := store.ApplyCareReturnHold(ctx, uuid.NewString(), closed); err == nil {
+		t.Fatal("revision evidence changed")
+	}
+	held(false)
+	parked := []byte(`{"synthetic_private_event":"must not appear in plaintext storage"}`)
+	if err := store.ParkCareReturnHold(ctx, 0, 42, parked); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ParkCareReturnHold(ctx, 0, 42, parked); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ParkCareReturnHold(ctx, 0, 42, []byte("different")); err == nil {
+		t.Fatal("parked position reinterpreted")
+	}
+	var cipher []byte
+	if err := s.DB.QueryRow(ctx, `SELECT payload_cipher FROM core_care_return_hold_failures WHERE partition_id=0 AND offset_id=42`).Scan(&cipher); err != nil || bytes.Equal(cipher, parked) {
+		t.Fatal("failure not encrypted", err)
+	}
+	concurrent := func(a, b persistence.CareReturnHold) {
+		t.Helper()
+		var wait sync.WaitGroup
+		failures := make(chan error, 2)
+		for _, p := range []persistence.CareReturnHold{a, b} {
+			wait.Add(1)
+			go func(p persistence.CareReturnHold) {
+				defer wait.Done()
+				failures <- store.ApplyCareReturnHold(ctx, uuid.NewString(), p)
+			}(p)
+		}
+		wait.Wait()
+		close(failures)
+		for err := range failures {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	a, b := proof, second
+	a.Revision = 4
+	a.Active = true
+	b.Revision = 3
+	b.Active = true
+	concurrent(a, b)
+	held(true)
+	a.Revision++
+	b.Revision++
+	a.Active = false
+	b.Active = false
+	concurrent(a, b)
+	held(false)
+	apply(eventID, proof)
+	held(false)
 }

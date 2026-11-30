@@ -16,6 +16,10 @@ import (
 
 func (s *Service) Registry() *prometheus.Registry { return s.register }
 func (s *Service) Start(ctx context.Context) {
+	if s.CareHolds != nil {
+		s.stop.Add(1)
+		go s.consumeCareReturnHolds(ctx)
+	}
 	if s.Fulfillment != nil && s.CoreCheckout != nil {
 		for _, topic := range []string{"fulfillment.task.events.v1", "fulfillment.events.v2"} {
 			s.stop.Add(1)

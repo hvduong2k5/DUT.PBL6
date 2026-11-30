@@ -73,6 +73,53 @@ S3 behavior, not authenticated browser CORS or a real malware scanner.
 
 ## Return decision / reverse-pickup recovery
 
+### Case-scoped Order hold rollout (keep disabled)
+
+Apply Care migration 000007 and Order migration 000014 before this code. They
+are additive; downgrade refuses retained Care revision history, active Order holds
+or parked failure material. Do not drop/truncate live history to bypass the guards.
+
+Configure Care `CARE_RETURN_HOLD_REVISIONS_ENABLED=false` and a dedicated
+`CARE_ORDER_HOLD_READER_TOKEN` (>=32 bytes, different from CARE_INTERNAL_TOKEN).
+Order uses `ORDER_CARE_RETURN_HOLDS_ENABLED=false`, `ORDER_CARE_HOLD_ORIGIN`
+(origin only, preferably private HTTPS) and matching `ORDER_CARE_HOLD_TOKEN`.
+Private HTTP requires explicit ORDER_CARE_HOLD_ALLOW_INSECURE_HTTP=true except
+loopback tests. Browser/JWT/gateway credentials must never be used for proof reads.
+Do not expose this endpoint through public Kong.
+
+Provision `care.return-holds.v1` (order_id key, <=1 MiB records) and publisher/read
+ACLs before any Return mutation runs this release. Care records revisions/outbox
+on new mutations even while the reader/consumer flags are off; a missing topic
+can block outbox publication, including later Ticket events. No historical rows
+are fabricated by migration. Reconcile pre-existing cases and every existing
+has_active_case barrier before consumer cutover; the consumer refuses an untracked
+legacy barrier rather than guessing that it can clear it.
+
+Order uses a dedicated consumer group ending `-care-return-holds-v1`, from earliest
+offset for a new group. Each message must match its exact immutable Care revision.
+Only after verified SQL application and broker acknowledgement does it advance.
+One case closing cannot release another active case. Missing/invalid data is not
+a release signal. REJECTED remains held until explicit closure; closure/completion
+APIs are not supplied by this event work.
+
+The existing opt-in Order/Care HTTP contract test now also exercises actual Care
+hold revision reads, outbox payloads and Order SQL hold application/replay/release.
+It bypasses Kafka and uses a synthetic terminal projection; it does not authorize
+or implement business closure. Run broker transport/failure/restart acceptance
+separately before enabling the flags. Ensure service clocks are synchronized.
+
+After three failures/backoff 1/2/4s, the encrypted record and partition/offset are
+retained in core_care_return_hold_failures. The stream parks without committing
+the offset (also if SQL parking fails). Inspect safe logs, preserve Kafka retention
+and encryption keys, correct the source/schema/DB/configuration, reconcile state
+and restart to replay the SAME offset. Never advance offsets past an unresolved
+hold or decrypt/log event bodies casually. No operator replay/DLQ UI is provided.
+
+ENABLE_AUTO_COMPLETE must remain false; Order refuses this feature otherwise.
+Async delivery cannot make Care create and Order completion one transaction.
+Public intake stays off until synchronous admission/finalization, authorized
+closure, broker failure/restart tests, alerts and browser/E2E acceptance are ready.
+
 ### Gated Order return-context MVP dependency
 
 Order implements the backend read behind `ORDER_CARE_RETURN_CONTEXT_ENABLED=false`.

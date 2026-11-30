@@ -14,6 +14,9 @@ import (
 )
 
 type RouterConfig struct {
+	ReturnHoldEnabled  bool
+	ReturnHoldToken    string
+	ReturnHoldReader   domain.ReturnHoldReader
 	InternalToken      string
 	StaffAuthenticator StaffAuthenticator
 	RateLimitPerSecond int
@@ -43,6 +46,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	})
 	router.Get("/health/ready", readiness(cfg.Pool, cfg.Storage))
 	router.Handle("/metrics", promhttp.Handler())
+	router.Get("/api/v1/internal/returns/{caseID}/hold-revisions/{revision}", returnHoldRevision(cfg))
 
 	router.Route("/api/v1", func(api chi.Router) {
 		api.Group(func(customer chi.Router) {

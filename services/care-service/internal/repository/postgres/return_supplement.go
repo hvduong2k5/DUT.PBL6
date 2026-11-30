@@ -95,6 +95,9 @@ func (r *ReturnRepository) supplement(ctx context.Context, record careReturns.Su
 	if err := completeIdempotency(ctx, tx, record.ActorID, operation, record.IdempotencyKey, record.ID.String(), 201); err != nil {
 		return careReturns.Supplement{}, false, err
 	}
+	if err := recordReturnHold(ctx, tx, record.CaseID); err != nil {
+		return careReturns.Supplement{}, false, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return careReturns.Supplement{}, false, fmt.Errorf("commit return supplement: %w", err)
 	}
