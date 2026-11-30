@@ -1,4 +1,13 @@
 openapi: 3.1.0
+x-shipping-address-canonicalization:
+  model: Post-2025 two-tier national province and ward codes
+  source: Order embedded administrative dataset, consistency-tested against Profile
+  policy: >-
+    New connected checkout snapshots and Shipping fee requests resolve names from
+    the validated province/ward pair. Caller display names cannot override canonical
+    names; unknown or cross-province pairs fail with INVALID_ADMINISTRATIVE_UNIT (422).
+    GHN receives names, not national codes. Historical immutable snapshots are not
+    rewritten; code-as-name records require reconciliation before live fulfillment.
 info:
   title: Customer Web API - Stable
   version: 1.2.2

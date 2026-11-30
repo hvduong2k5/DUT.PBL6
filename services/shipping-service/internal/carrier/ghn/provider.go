@@ -25,6 +25,7 @@ const (
 func (c *Client) Code() string { return Code }
 
 type orderRequest struct {
+	IsNewToAddress  bool        `json:"is_new_to_address"`
 	PaymentTypeID   int         `json:"payment_type_id"`
 	RequiredNote    string      `json:"required_note"`
 	ClientOrderCode string      `json:"client_order_code,omitempty"`
@@ -301,7 +302,10 @@ func createResult(orderCode string, fee int64, estimatedDelivery time.Time) carr
 
 func newOrderRequest(recipient domain.Recipient, parcel domain.Parcel, serviceType int, clientOrderCode string, cod int64, note string) orderRequest {
 	return orderRequest{
-		PaymentTypeID: 1, RequiredNote: requiredNote, ClientOrderCode: clientOrderCode,
+		// Order uses the post-2025 province/ward model. Preserve legacy
+		// three-tier callers only when they explicitly supply a district.
+		IsNewToAddress: strings.TrimSpace(recipient.District) == "",
+		PaymentTypeID:  1, RequiredNote: requiredNote, ClientOrderCode: clientOrderCode,
 		ToName: strings.TrimSpace(recipient.Name), ToPhone: strings.TrimSpace(recipient.Phone),
 		ToAddress: fullAddress(recipient), ToWardName: strings.TrimSpace(recipient.Ward),
 		ToDistrictName: strings.TrimSpace(recipient.District), ToProvinceName: strings.TrimSpace(recipient.Province),

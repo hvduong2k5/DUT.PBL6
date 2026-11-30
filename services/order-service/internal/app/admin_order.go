@@ -246,6 +246,15 @@ func (s *Service) adminOrderRecipient(ctx context.Context, o domain.Order) (map[
 	}, nil
 }
 
+// Display-only compatibility for historical orders. Never use code fallbacks
+// when constructing new checkout snapshots or carrier requests.
+func addressNameOrCode(name, code string) string {
+	if name != "" {
+		return name
+	}
+	return code
+}
+
 func formatAdminAddress(street, wardName, wardCode, provinceName, provinceCode string) string {
 	wardName = addressNameOrCode(wardName, wardCode)
 	provinceName = addressNameOrCode(provinceName, provinceCode)

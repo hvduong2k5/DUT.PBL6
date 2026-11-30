@@ -127,4 +127,16 @@ func TestCatalogTermsUsesGRPCClientWithoutHTTP(t *testing.T) {
 	if terms.Money.Subtotal != 4000 || terms.Money.FinalAmount != 34000 || len(terms.Items) != 1 || terms.Items[0].Name != "gRPC Catalog Name" {
 		t.Fatalf("unexpected gRPC catalog terms: %+v", terms)
 	}
+	if terms.Address.ProvinceName != "Thành phố Huế" || terms.Address.WardName != "Phường Phú Xuân" {
+		t.Fatalf("snapshot contains codes instead of canonical names: %+v", terms.Address)
+	}
+	quote.Address.ProvinceName, quote.Address.WardName = "46", "19753"
+	terms, err = s.catalogTerms(context.Background(), quote)
+	if err != nil || terms.Address.ProvinceName != "Thành phố Huế" || terms.Address.WardName != "Phường Phú Xuân" {
+		t.Fatalf("untrusted profile/display names reached snapshot: %+v, %v", terms.Address, err)
+	}
+	quote.Address.Province = "48"
+	if _, err = s.catalogTerms(context.Background(), quote); err == nil {
+		t.Fatal("snapshot accepted a ward from a different province")
+	}
 }

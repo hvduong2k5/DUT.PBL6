@@ -120,8 +120,8 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("packing v2 requires an Order gRPC endpoint, CA file and server name")
 	}
 	if cfg.GHNEnabled {
-		if cfg.GHNToken == "" || cfg.GHNShopID <= 0 || cfg.GHNFromDistrictID <= 0 || cfg.GHNFromWardCode == "" {
-			return Config{}, fmt.Errorf("SHIPPING_GHN_TOKEN, SHIPPING_GHN_SHOP_ID, SHIPPING_GHN_FROM_DISTRICT_ID and SHIPPING_GHN_FROM_WARD_CODE are required when GHN is enabled")
+		if cfg.GHNToken == "" || cfg.GHNShopID <= 0 {
+			return Config{}, fmt.Errorf("SHIPPING_GHN_TOKEN and SHIPPING_GHN_SHOP_ID are required when GHN is enabled")
 		}
 		if cfg.GHNWebhookSecret == "" {
 			return Config{}, fmt.Errorf("SHIPPING_GHN_WEBHOOK_SECRET is required when GHN is enabled")

@@ -76,7 +76,6 @@ func main() {
 	if cfg.GHNEnabled {
 		ghnProvider, providerErr := ghncarrier.New(ghncarrier.Config{
 			BaseURL: cfg.GHNBaseURL, Token: cfg.GHNToken, ShopID: cfg.GHNShopID,
-			FromDistrictID: cfg.GHNFromDistrictID, FromWardCode: cfg.GHNFromWardCode,
 			Timeout: cfg.GHNRequestTimeout, ReconcileTimeout: cfg.GHNRecoveryTimeout, QuoteTTL: cfg.GHNQuoteTTL,
 		})
 		if providerErr != nil {

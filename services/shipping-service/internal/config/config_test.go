@@ -89,14 +89,14 @@ func TestLoadRequiresCompleteGHNCredentialsWhenEnabled(t *testing.T) {
 
 	t.Setenv("SHIPPING_GHN_TOKEN", "staging-token")
 	t.Setenv("SHIPPING_GHN_SHOP_ID", "92837")
-	t.Setenv("SHIPPING_GHN_FROM_DISTRICT_ID", "1452")
-	t.Setenv("SHIPPING_GHN_FROM_WARD_CODE", "21007")
+	t.Setenv("SHIPPING_GHN_FROM_DISTRICT_ID", "")
+	t.Setenv("SHIPPING_GHN_FROM_WARD_CODE", "")
 	t.Setenv("SHIPPING_GHN_WEBHOOK_SECRET", "random-webhook-secret")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !cfg.GHNEnabled || cfg.GHNShopID != 92837 || cfg.GHNFromDistrictID != 1452 {
+	if !cfg.GHNEnabled || cfg.GHNShopID != 92837 {
 		t.Fatalf("unexpected GHN configuration: %+v", cfg)
 	}
 }

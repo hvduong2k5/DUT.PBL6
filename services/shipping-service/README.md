@@ -222,8 +222,6 @@ $env:SHIPPING_GHN_ENABLED = "true"
 $env:SHIPPING_GHN_BASE_URL = "https://dev-online-gateway.ghn.vn"
 $env:SHIPPING_GHN_TOKEN = "<staging-token>"
 $env:SHIPPING_GHN_SHOP_ID = "<shop-id>"
-$env:SHIPPING_GHN_FROM_DISTRICT_ID = "<pickup-district-id>"
-$env:SHIPPING_GHN_FROM_WARD_CODE = "<pickup-ward-code>"
 $env:SHIPPING_GHN_WEBHOOK_SECRET = "<random-secret>"
 ```
 
@@ -231,6 +229,22 @@ Quote requests use GHN's non-mutating order preview endpoint so the internal add
 can remain provider-neutral. Shipment creation uses the immutable internal `shipment_id` as
 GHN `client_order_code`. The returned print label is stored as the stable reference
 `GHN:<tracking_code>`; an expiring print URL must be generated only when requested.
+
+Pickup uses the registered address of `SHIPPING_GHN_SHOP_ID`. The legacy
+`SHIPPING_GHN_FROM_DISTRICT_ID` / `SHIPPING_GHN_FROM_WARD_CODE` values are ignored
+and no longer required; do not invent dummy pickup IDs. Update the shop in GHN if
+the pickup location changes. Preview and create explicitly send
+`is_new_to_address=true` for two-tier recipients (no district), or `false` for
+legacy three-tier recipients with an explicit district. Order resolves canonical
+province/ward names from its shared administrative dataset before calculating
+fees and committing snapshots; codes remain separate, never used as names.
+Existing immutable snapshots are not rewritten by this fix: historical
+code-as-name orders require reconciliation/re-quotation before live shipment.
+
+Before enabling GHN, compare the national province/ward names against GHN's v3
+catalogue using real credentials. Matching a national code does not establish
+the GHN ID or guarantee identical names. Keep GHN and internal delivery disabled
+until their respective acceptance checks pass. See the release checkpoint below.
 If creation times out or returns a retryable provider error, Shipping performs one bounded
 lookup through GHN `detail-by-client-code`. A matching order is recovered instead of creating
 another carrier order; a definitive provider `4xx` is never retried or reconciled. Because the
@@ -427,3 +441,39 @@ go test ./...
 go vet ./...
 go build ./cmd/server
 ```
+
+### Review and release checkpoint (2026-11-30)
+
+- Dev was merged from `origin/dev` at `0504700093198aa95fa00c633cf8632d3d3daf1c`.
+  The authoritative [Dev Gate run](https://github.com/hvduong2k5/DUT.PBL6/actions/runs/46149028624)
+  failed in `Web identity + fixture (guest checkout) / web-identity`, step
+  `Real Web, Identity, Order, Inventory, Fulfillment video and Shipping`.
+  Public log download returned 403. Do not claim the gate is repaired without
+  the failure log, a fix and a green run at the intended candidate SHA. Do not
+  bypass `cd-deploy-v2.yml` or confuse local tests with deployment authorization.
+- Preview/create address flags and Order canonical snapshot/quote names have
+  regression coverage. Unit tests do not establish real GHN catalogue parity.
+  [GHN create documentation](https://developer.ghn.vn/en/docs/order/create) defines
+  the explicit address-model flag and shop-default pickup address.
+- Read-only catalogue comparison from the repository root, with real credentials
+  supplied through environment variables (never command-line tokens):
+
+  ```powershell
+  python scripts/check-ghn-addresses.py --province-code 46
+  # Omit --province-code to audit every national province/ward.
+  python scripts/test-ghn-addresses.py
+  ```
+
+  The audit reads only the official GHN v3 province/ward catalogues and never
+  creates a waybill. Exit 0 means exact names for the selected scope only;
+  exit 1 means missing/ambiguous/alias-only names need reconciliation; exit 2
+  means configuration/provider failure. Alias matching remains REVIEW_REQUIRED,
+  not evidence that preview accepts that national name. GHN IDs and national
+  codes are distinct; ward matching is always inside the matched province.
+  Obtain actual preview/create acceptance before enabling GHN, even after a
+  successful metadata audit. This checkpoint has no live-token audit result.
+- Live rollout still requires realm issuer/JWKS, service TLS and internal token,
+  explicit Shipping v2 flag, Identity relay origin/enablement, ordered IAM seeds
+  and PermissionSync, live Kong routes, F-41 smoke and company-driver acceptance.
+  Internal delivery and GHN remain opt-in; no deployment or real orders were made
+  for this review fix.
