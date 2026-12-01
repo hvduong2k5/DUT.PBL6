@@ -159,7 +159,7 @@ class ShippingIntegrationTests(unittest.TestCase):
         self.assertIn("recipient", spec["components"]["schemas"]["ShippingDriverDetail"]["allOf"][1]["properties"])
 
     def test_internal_delivery_seed_is_additive_scoped_and_idempotent(self):
-        sql = (ROOT / "services/identity-service/src/main/resources/db/migration/V24__seed_internal_shipping_permissions.sql").read_text()
+        sql = (ROOT / "services/identity-service/src/main/resources/db/migration/V30__seed_internal_shipping_permissions.sql").read_text()
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.executescript("""
@@ -205,7 +205,7 @@ class ShippingIntegrationTests(unittest.TestCase):
         self.assertTrue(spec["x-shipping-provider-integration"]["company-delivery"]["dispatcher-web-implemented"])
 
     def test_seed_is_idempotent_and_only_grants_active_admin(self):
-        sql = (ROOT / "services/identity-service/src/main/resources/db/migration/V23__seed_shipping_permissions.sql").read_text()
+        sql = (ROOT / "services/identity-service/src/main/resources/db/migration/V29__seed_shipping_permissions.sql").read_text()
         # Portable SQL regression, not PostgreSQL/Flyway runtime acceptance.
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
@@ -230,8 +230,8 @@ class ShippingIntegrationTests(unittest.TestCase):
             versions[version] = path
         expected = {
             22: "V22__seed_finance_payment_case_and_refund_permissions.sql",
-            23: "V23__seed_shipping_permissions.sql",
-            24: "V24__seed_internal_shipping_permissions.sql",
+            29: "V29__seed_shipping_permissions.sql",
+            30: "V30__seed_internal_shipping_permissions.sql",
             25: "V25__seed_payment_case_decide_permission.sql",
             26: "V26__seed_payment_refund_permissions.sql",
         }
@@ -240,7 +240,7 @@ class ShippingIntegrationTests(unittest.TestCase):
         finance = versions[22].read_text(encoding="utf-8")
         for grant in ("PAYMENT_CASE_DECIDE", "PAYMENT_REFUND_APPROVE", "PAYMENT_REFUND_EXECUTE", "PAYMENT_REFUND_VERIFY"):
             self.assertIn(grant, finance)
-        shipping = versions[23].read_text(encoding="utf-8")
+        shipping = versions[29].read_text(encoding="utf-8")
         self.assertIn("PR #163", shipping)
         self.assertNotIn("reserved by the Promotion", shipping)
 
