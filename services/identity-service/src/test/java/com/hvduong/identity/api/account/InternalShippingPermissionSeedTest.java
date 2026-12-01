@@ -17,7 +17,7 @@ class InternalShippingPermissionSeedTest {
     void seedIsIdempotentAndDoesNotGrantDisabledArchivedOrOtherRoles() throws Exception {
         String schema = "identity_shipping_seed_" + UUID.randomUUID().toString().replace("-", "");
         String sql;
-        try (var source = Objects.requireNonNull(getClass().getResourceAsStream("/db/migration/V24__seed_internal_shipping_permissions.sql"))) {
+        try (var source = Objects.requireNonNull(getClass().getResourceAsStream("/db/migration/V30__seed_internal_shipping_permissions.sql"))) {
             sql = new String(source.readAllBytes(), StandardCharsets.UTF_8);
         }
         try (var connection = DriverManager.getConnection(System.getenv("IDENTITY_TEST_JDBC_URL"), System.getenv("IDENTITY_TEST_DB_USER"), System.getenv("IDENTITY_TEST_DB_PASSWORD"))) {

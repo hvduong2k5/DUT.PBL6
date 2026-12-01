@@ -77,7 +77,7 @@ func TestPostgresOrderWireAndCareReturnIntegration(t *testing.T) {
 		INSERT INTO iam_roles VALUES ('active','ADMIN',true,NULL),('disabled','ADMIN',false,NULL),('archived','ADMIN',true,now()),('other','FINANCE',true,NULL)`); err != nil {
 		t.Fatal(err)
 	}
-	seed, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "identity-service", "src", "main", "resources", "db", "migration", "V23__seed_shipping_permissions.sql"))
+	seed, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "identity-service", "src", "main", "resources", "db", "migration", "V29__seed_shipping_permissions.sql"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,7 @@ openapi: 3.1.0
 x-shipping-provider-integration:
   employee-grant: SHIPMENT_VIEW#GLOBAL
   jwt-audience: omama-api
-  identity-seed: services/identity-service/src/main/resources/db/migration/V23__seed_shipping_permissions.sql
+  identity-seed: services/identity-service/src/main/resources/db/migration/V29__seed_shipping_permissions.sql
   kong-admin-methods: [GET, OPTIONS]
   kong-admin-prefix: /api/v2/admin/shipping
   kong-ghn-callback: POST /api/v1/webhooks/logistics/ghn
@@ -25,7 +25,7 @@ x-shipping-provider-integration:
     driver-web-feature-flag: SHIPPING_COMPANY_BFF_ENABLED
     identity-session-relay-implemented: true
     identity-session-relay-feature-flag: IDENTITY_SHIPPING_API_ENABLED
-    internal-delivery-permission-seed: services/identity-service/src/main/resources/db/migration/V24__seed_internal_shipping_permissions.sql
+    internal-delivery-permission-seed: services/identity-service/src/main/resources/db/migration/V30__seed_internal_shipping_permissions.sql
     cod-supported: false
     label-supported: false
     description: >-
