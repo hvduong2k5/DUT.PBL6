@@ -10,4 +10,3 @@ CREATE TABLE promotion_consumed_events (
     payload_hash TEXT NOT NULL,
     consumed_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
-

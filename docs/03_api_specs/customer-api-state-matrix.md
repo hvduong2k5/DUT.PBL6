@@ -1,5 +1,9 @@
 # Customer API State Matrix
 
+Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
+
+Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
+
 Updated: 2026-11-14
 
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
@@ -17,7 +21,8 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 
 ## Promotion checkout integration (2026-11-14)
 
-- Web sends voucher_code only to the authoritative Order quote; it never submits a discount or total.
+- Web shows and sends voucher_code only for a signed-in customer using VietQR. The authoritative
+  Order quote calculates the discount and total.
 - Promotion DB/gRPC outages return 503 for quote requests. Accepted checkout revalidation retries within the
   existing budget/deadline, rather than treating an infrastructure error as changed voucher eligibility.
 - Quote success displays merchandise/shipping discounts and the resulting final amount. A pending or rejected
@@ -31,7 +36,7 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
   mode-dependent commerce upstream. Neither path uses browser-supplied identity headers.
 - Acceptance keeps the existing quote/cart/payment input and Idempotency-Key. Replay recovers the same operation,
   hold and finalization; cancellation/timeout remains pending until authoritative resource release is confirmed.
-- See customer-stable.openapi.yaml and mvp-customer.openapi.yaml for the quote and operation schemas.
+- See customer-stable.openapi.yaml for the quote and operation schemas.
 - The sandbox Quote and Order.snapshot contract also accepts merchandise_discount and shipping_discount,
   including zero for undiscounted checkouts. Historical quotes may omit them; unexpected fields remain rejected.
 
@@ -72,6 +77,7 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `POST /api/v1/payments/vietqr/callback` | EPIC_07 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
 | `GET /api/v1/products` | EPIC_03, EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
 | `GET /api/v1/products/{id_or_slug}` | EPIC_03, EPIC_04 | stable | 200 | N/A | —/— | — | — | 404 | — | — | 500/503 |
+| `GET /api/v1/products/variants/{sku}` | EPIC_04 | stable | 200 | N/A | 400/— | — | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/products/search` | EPIC_03, EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
 | `GET /api/v1/profile` | EPIC_02 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `PUT /api/v1/profile` | EPIC_02 | stable | 200 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
@@ -153,7 +159,7 @@ Guest cart mutations require `GUEST_CART_MUTATION_ENABLED` plus the storefront g
 
 Guest COD quote/accept requires `GUEST_COD_CHECKOUT_ENABLED`, uses an inline address and does not fetch Profile. Loading disables duplicate submission, empty cart stays 200, stale revision is 409, invalid/unserviceable address is 422, and dependency failure is 503. A transaction serializes admission on the session and limits unpaid pending orders plus in-flight checkout to 3; the fourth returns 429 `GUEST_PENDING_ORDER_LIMIT` without creating an operation. Idempotent replay remains available at quota. Guest checkout shows the authoritative order code and phone-OTP tracking guidance. Cross-session order reads return 404; account history and cancellation remain customer-only for session guests.
 
-The current simulator province 75 / ward HUE-01 seam is unchanged. Real Catalog COD retains the `dev` default collection policy `cod-collection-1.0`; `ORDER_COD_POLICY_REFERENCE` optionally overrides it, and malformed values return 422 `COD_NOT_AVAILABLE`. Guest COD still requires its independent feature flag. The server snapshots the final collect amount. `CONFIRMED_COD` remains `UNPAID`, with no payment deadline or bank receiver; Finance settlement remains required for completion. `PROOF-COD-01` remains a live post-audit acceptance requirement.
+The simulator validates province/ward pairs against the canonical administrative dataset shared with profile-service; there is no hardcoded pair. Real Catalog COD retains the `dev` default collection policy `cod-collection-1.0`; `ORDER_COD_POLICY_REFERENCE` optionally overrides it, and malformed values return 422 `COD_NOT_AVAILABLE`. Guest COD still requires its independent feature flag. The server snapshots the final collect amount. `CONFIRMED_COD` remains `UNPAID`, with no payment deadline or bank receiver; Finance settlement remains required for completion. `PROOF-COD-01` remains a live post-audit acceptance requirement.
 
 
 ## F-53 guest VietQR (B-G2)
@@ -170,6 +176,13 @@ SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute
 
 
 ## F-53 cart merge after login/registration (B-G3)
+
+Catalog adapter compatibility: legacy `SKU_NOT_AVAILABLE` and gRPC
+`CATALOG_ITEM_UNAVAILABLE` business errors (422) trigger bounded individual SKU
+checks. Only unavailable lines are dropped, using stable reason
+`SKU_NOT_AVAILABLE`; valid lines retain fresh prices. Provider outages, malformed
+responses, input/price errors abort the merge, preserve the source session/cart,
+and permit an idempotent retry. They must never become dropped-SKU outcomes.
 
 | Operation | Success/loading/empty | Errors/auth |
 | --- | --- | --- |

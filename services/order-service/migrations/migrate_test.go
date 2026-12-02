@@ -11,34 +11,13 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-func TestPromotionVersionFollowsF42AndGuestCartMerge(t *testing.T) {
+func TestPromotionVersionFollowsSkuPricesProjection(t *testing.T) {
 	plan, err := migrationPlan(migrationFiles)
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, step := range plan {
-		if step.name == "000013_promotion_checkout.up.sql" && step.version == 13 {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatal("Promotion must follow guest cart merge at version 13")
-	}
-	// A later merge introduces these filenames. Discovery must include them
-	// without changing the persistent identity of the Promotion migration.
-	merged := fstest.MapFS{}
-	for _, step := range plan {
-		merged[step.name] = &fstest.MapFile{Data: []byte(step.ddl)}
-	}
-	for _, name := range []string{"000009_case_decisions.up.sql", "000010_refund_authority.up.sql", "000011_evidence_vault.up.sql"} {
-		if _, exists := merged[name]; !exists {
-			merged[name] = &fstest.MapFile{Data: []byte("SELECT 1;")}
-		}
-	}
-	plan, err = migrationPlan(merged)
-	if err != nil || len(plan) < 13 {
-		t.Fatal("F-42 merge lost migration entries", err)
+	if len(plan) < 14 || plan[12].name != "000013_sku_prices_projection.up.sql" || plan[13].name != "000014_promotion_checkout.up.sql" {
+		t.Fatal("Promotion must follow the existing SKU prices projection at version 14")
 	}
 	for index, step := range plan {
 		if step.version != index+1 {
@@ -57,19 +36,19 @@ func TestMigrationPlanRejectsDuplicateVersion(t *testing.T) {
 	}
 }
 
-func TestMigrationPlanRejectsGuestCartPromotionVersionCollision(t *testing.T) {
+func TestMigrationPlanRejectsSkuPricesPromotionVersionCollision(t *testing.T) {
 	_, err := migrationPlan(fstest.MapFS{
-		"000012_guest_cart_merge.up.sql":   {Data: []byte("SELECT 1;")},
-		"000012_promotion_checkout.up.sql": {Data: []byte("SELECT 2;")},
+		"000013_sku_prices_projection.up.sql": {Data: []byte("SELECT 1;")},
+		"000013_promotion_checkout.up.sql":    {Data: []byte("SELECT 2;")},
 	})
 	if err == nil {
-		t.Fatal("guest cart merge and Promotion must never share version 12")
+		t.Fatal("SKU prices and Promotion must never share version 13")
 	}
 }
 
-func TestApplyRunsPromotionAfterPreviouslyAppliedGuestCartMerge(t *testing.T) {
+func TestApplyRunsPromotionAfterPreviouslyAppliedSkuPricesProjection(t *testing.T) {
 	tx := &migrationTestTx{versions: map[int]bool{}}
-	for version := 1; version <= 12; version++ {
+	for version := 1; version <= 13; version++ {
 		tx.versions[version] = true
 	}
 	if err := Apply(context.Background(), migrationTestDB{tx}); err != nil {
@@ -77,15 +56,15 @@ func TestApplyRunsPromotionAfterPreviouslyAppliedGuestCartMerge(t *testing.T) {
 	}
 	count := 0
 	for _, sql := range tx.executed {
-		if sql == GuestCartMerge {
-			t.Fatal("already applied guest-cart DDL was replayed")
+		if sql == GuestCartMerge || sql == SkuPricesProjection {
+			t.Fatal("already applied Order DDL was replayed")
 		}
 		if sql == PromotionCheckout {
 			count++
 		}
 	}
-	if count != 1 || !tx.versions[13] || tx.commits != 1 {
-		t.Fatal("guest-cart history must not skip Promotion DDL", count, tx.versions)
+	if count != 1 || !tx.versions[14] || tx.commits != 1 {
+		t.Fatal("SKU projection history must not skip Promotion DDL", count, tx.versions)
 	}
 }
 
@@ -135,7 +114,7 @@ func TestApplyRunsPromotionAfterPreviouslyAppliedF42Versions(t *testing.T) {
 			count++
 		}
 	}
-	if count != 1 || !tx.versions[12] || !tx.versions[13] || tx.commits != 1 {
+	if count != 1 || !tx.versions[12] || !tx.versions[13] || !tx.versions[14] || tx.commits != 1 {
 		t.Fatal("version 9-11 history incorrectly skipped Promotion DDL", count, tx.versions)
 	}
 	tx.executed = nil
@@ -144,7 +123,7 @@ func TestApplyRunsPromotionAfterPreviouslyAppliedF42Versions(t *testing.T) {
 	}
 	for _, sql := range tx.executed {
 		if sql == PromotionCheckout {
-			t.Fatal("already applied version 13 ran twice")
+			t.Fatal("already applied version 14 ran twice")
 		}
 	}
 }
@@ -157,7 +136,7 @@ func TestApplyDoesNotRecordFailedPromotionDDL(t *testing.T) {
 	if err := Apply(context.Background(), migrationTestDB{tx}); err == nil {
 		t.Fatal("DDL failure was swallowed")
 	}
-	if tx.versions[13] || tx.commits != 0 {
+	if tx.versions[14] || tx.commits != 0 {
 		t.Fatal("failed DDL was marked applied")
 	}
 }

@@ -186,7 +186,7 @@ func httpCoreOrder(t *testing.T, h *harness, method string) (domain.Quote, domai
 	}
 	var q domain.Quote
 	var preview map[string]json.RawMessage
-	if code := h.request(h.API.URL, "POST", "/api/v1/checkout/quote", h.Token, domain.QuoteInput{Revision: cart.Revision, Method: method, Address: &domain.Address{Name: "Synthetic customer", Phone: "+84905123456", Street: "Test only", Ward: "HUE-01", Province: "75"}}, &preview); code != 200 {
+	if code := h.request(h.API.URL, "POST", "/api/v1/checkout/quote", h.Token, domain.QuoteInput{Revision: cart.Revision, Method: method, Address: &domain.Address{Name: "Synthetic customer", Phone: "+84905123456", Street: "Test only", Ward: "19753", Province: "46"}}, &preview); code != 200 {
 		t.Fatal("quote", code, preview)
 	}
 	raw, _ := json.Marshal(preview)
@@ -350,6 +350,18 @@ func checkShippingSnapshot(t *testing.T, h *harness, order *domain.Order, task s
 		t.Fatalf("snapshot does not match the packed order: %v %v", out, err)
 	}
 	request.PackageId = uuid.NewString()
+	var scope string
+	if err := h.S.DB.QueryRow(h.ctx, "SELECT scope FROM orders WHERE id=$1", order.ID).Scan(&scope); err != nil {
+		t.Fatal(err)
+	}
+	aggregate, err := h.S.CoreCheckout.Store.LoadOrder(h.ctx, order.ID, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := aggregate.Snapshot().Data().Address
+	if out.Recipient == nil || out.Recipient.Ward != address.WardName || out.Recipient.Province != address.ProvinceName || out.Recipient.Ward == address.WardCode || out.Recipient.Province == address.ProvinceCode {
+		t.Fatalf("shipping-owned handoff leaked codes instead of snapshot names: %+v", out.Recipient)
+	}
 	if _, err = rpc.GetShippingSnapshot(ctx, request); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("snapshot was not bound to the verified package: %v", err)
 	}

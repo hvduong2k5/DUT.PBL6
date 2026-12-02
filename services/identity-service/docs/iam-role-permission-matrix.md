@@ -1,5 +1,18 @@
 # Ma trận phân quyền IAM — Identity Service
 
+## Shipping company delivery extension (V24)
+
+| Permission | Required scope | Enforcement |
+|---|---|---|
+| SHIPMENT_VIEW | GLOBAL | Management shipment reads (V23) |
+| SHIPMENT_ASSIGN | GLOBAL | Assign/reassign and assignment/history reads; POST also requires existing USER_VIEW#GLOBAL |
+| SHIPMENT_EXECUTE | GLOBAL | Driver list/detail/accept/progress; Shipping additionally requires current assignment ownership and acceptance/version checks |
+
+V24 maps only enabled/non-archived ADMIN bundles; no new role, principal or role assignment.
+ADMIN is an assignment bundle, never a runtime permission bypass. Existing assignment scope
+is preserved; warehouse grants do not become GLOBAL. Sync affected principals through
+PermissionSyncService and refresh JWTs after migration. Seed SQL alone does not update tokens.
+
 **Mục đích:** Định nghĩa rõ ràng danh sách role, permission, scope và quy tắc gán thu hồi trong hệ thống.
 
 **File liên quan:** `services/identity-service/src/main/resources/db/migration/V2__create_iam_role_permission_model.sql`
@@ -21,6 +34,27 @@
 
 ## 2. Danh sách Permission
 
+### Procurement (V31)
+
+| Permission Code | Resource | Action | Risk | Enforced scope in Procurement |
+|---|---|---|---|---|
+| `PROCUREMENT_VIEW` | PROCUREMENT | VIEW | LOW | GLOBAL |
+| `PROCUREMENT_MANAGE` | PROCUREMENT | MANAGE | HIGH | GLOBAL; includes contract reads |
+| `PROCUREMENT_APPROVE` | PROCUREMENT | APPROVE | HIGH | GLOBAL; maker-checker still applies |
+| `PROCUREMENT_RECEIVE` | PROCUREMENT | RECEIVE | HIGH | Matching WAREHOUSE or GLOBAL |
+| `PROCUREMENT_VARIANCE_RESOLVE` | PROCUREMENT | VARIANCE_RESOLVE | HIGH | Matching WAREHOUSE or GLOBAL |
+
+All five have `scope_required=true`. V31 only adds grants to enabled,
+non-archived ADMIN roles; it creates no roles, principals or assignments.
+The role is an assignment bundle, not an authorization bypass. Other employee
+roles require explicit IAM assignment; warehouse grants do not imply GLOBAL.
+V31 follows the deployed Shipping seeds V29 and V30.
+Run PermissionSync for affected employees (`forceRelogin=false` for additions),
+then refresh/login; existing signed tokens are not rewritten. This seed does
+not enable Procurement gateway/BFF routes or Web UI.
+
+### Catalog
+
 | Permission Code | Resource | Action | Risk Level | Scope Required | Mô tả |
 |-----------------|----------|--------|------------|----------------|-------|
 | `CATALOG_VIEW` | CATALOG | VIEW | LOW | FALSE | Xem danh mục và chi tiết sản phẩm trong hệ thống quản trị |
@@ -29,10 +63,9 @@
 | `PROMOTION_VIEW` | PROMOTION | VIEW | LOW | TRUE | Đọc quản trị coupon; Promotion yêu cầu grant GLOBAL |
 | `PROMOTION_MANAGE` | PROMOTION | MANAGE | HIGH | TRUE | Tạo/sửa/phát hành/tạm dừng coupon; Promotion yêu cầu grant GLOBAL |
 
-Promotion được seed bởi `V27__seed_promotion_permissions.sql`, gán quyền cho role ADMIN đang bật và chưa archive. V22 thuộc FINANCE, V23/V24 dành cho Shipping, V25/V26 đã thuộc payment; không chèn seed mới xuống các số đã dùng.
-Nếu Shipping giữ V23/V24, cần merge/deploy hai seed đó trước V27. Nhánh Promotion không tự cung cấp seed Shipping; kiểm tra lịch sử Flyway thật trước rollout, không bật out-of-order để che migration còn thiếu.
-Migration không tạo phân công nhân viên, không đổi scope và không cho phép bypass theo tên role. Sau khi deploy,
-sync các nhân viên bị ảnh hưởng bằng PermissionSyncService (forceRelogin=false) rồi refresh JWT để nhận grant mới.
+Promotion được seed bởi `V32__seed_promotion_permissions.sql`, sau V31 của Procurement.
+Migration gán hai quyền cho role ADMIN đang bật và chưa archive. Đồng bộ gán quyền và refresh
+token cho nhân viên bị ảnh hưởng sau khi deploy.
 
 > **Quy tắc:** Danh sách permission trên được seed trong migration `V7__seed_identity_roles_and_permissions.sql` và `V8__seed_catalog_permissions.sql` của `identity-service`.
 >
@@ -90,6 +123,10 @@ sync các nhân viên bị ảnh hưởng bằng PermissionSyncService (forceRel
 ---
 
 ## 7. Quy tắc JWT claims (chốt trước PR #71 / #73)
+
+Migration ordering: Promotion V32 follows Shipping V29/V30 and Procurement V31. Verify the target Flyway history before rollout.
+
+Shipping rollout (V23): `SHIPMENT_VIEW` is seeded and assigned to enabled, non-archived ADMIN roles. Direct Shipping reads require `SHIPMENT_VIEW#GLOBAL` in a JWT for `omama-api`; warehouse/department-only assignments do not grant global access. After deploying this additive migration, sync affected principals through `PermissionSyncService` with `forceRelogin=false`, then refresh JWTs. V22 is the prerequisite FINANCE seed from PR #163. The seed does not create principals, widen assignment scope or bypass permission checks with an ADMIN role.
 
 - **Thêm claim `principal_type` vào JWT.** Giá trị: `CUSTOMER` hoặc `EMPLOYEE`. Nguồn: `identity_principals.principal_type`. Được ghi vào Keycloak user attribute `principal_type`, rồi protocol mapper đưa vào claim `principal_type` của access token.
 - **Stale data tối đa 15 phút:** Access token chỉ sống 15 phút (`accessTokenLifespan = 900s`). Nếu `principal_type` thay đổi (rất hiếm), token cũ vẫn có giá trị đến khi hết hạn, sau đó phải refresh để nhận claim mới.

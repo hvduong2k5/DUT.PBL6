@@ -39,7 +39,7 @@ func readSQLCart(ctx context.Context, q cartReader, scope string) (cart domain.C
 func (s *Service) cartAtMerge(ctx context.Context, tx pgx.Tx, p domain.Principal) (domain.Cart, error) {
 	cart, _, e := readSQLCart(ctx, tx, p.Scope())
 	if errors.Is(e, pgx.ErrNoRows) {
-		return s.redisCart(ctx, p)
+		return s.redisCartWith(ctx, tx, p)
 	}
 	return cart, e
 }
@@ -67,7 +67,7 @@ func (s *Service) mutateStorefrontCart(ctx context.Context, p domain.Principal, 
 	if errors.Is(e, pgx.ErrNoRows) {
 		// Hold the same SQL scope fence while changing an unconverted Redis cart.
 		// A merge can then import exactly one stable Redis revision.
-		return s.mutateRedisCart(ctx, p, sku, qty, revision, add)
+		return s.mutateRedisCartWith(ctx, tx, p, sku, qty, revision, add)
 	}
 	if e != nil {
 		return cart, e
@@ -147,6 +147,19 @@ type mergeCatalogCheck struct {
 	err  error
 }
 
+// isSKUUnavailable reports whether err carries the catalog provider's
+// "this SKU cannot be sold" signal. The sandbox catalog answers
+// SKU_NOT_AVAILABLE while the real catalog adapter answers
+// CATALOG_ITEM_UNAVAILABLE; a guest-cart merge must treat both as
+// "drop this line" instead of failing the whole merge.
+func isSKUUnavailable(err error) bool {
+	var unavailable *domain.Error
+	if !errors.As(err, &unavailable) {
+		return false
+	}
+	return unavailable.Code == "SKU_NOT_AVAILABLE" || unavailable.Code == "CATALOG_ITEM_UNAVAILABLE"
+}
+
 func (s *Service) mergeCatalogChecks(ctx context.Context, codes []string) (map[string]mergeCatalogCheck, error) {
 	result := map[string]mergeCatalogCheck{}
 	for start := 0; start < len(codes); start += 100 {
@@ -175,8 +188,7 @@ func (s *Service) mergeCatalogChecks(ctx context.Context, codes []string) (map[s
 			}
 			continue
 		}
-		var unavailable *domain.Error
-		if !errors.As(err, &unavailable) || unavailable.Code != "SKU_NOT_AVAILABLE" {
+		if !isSKUUnavailable(err) {
 			return nil, err
 		}
 		// Only an unavailable batch needs individual checks to retain valid SKUs.
@@ -254,8 +266,7 @@ func (s *Service) MergeGuestCart(ctx context.Context, customer domain.Principal,
 			outcome := domain.CartMergeItem{SKU: code, Requested: count, Quantity: count, Status: "merged"}
 			check := bySKU[code]
 			if check.err != nil {
-				var unavailable *domain.Error
-				if !errors.As(check.err, &unavailable) || unavailable.Code != "SKU_NOT_AVAILABLE" {
+				if !isSKUUnavailable(check.err) {
 					return result, check.err
 				}
 				outcome.Status = "dropped"

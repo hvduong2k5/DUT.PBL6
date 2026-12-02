@@ -1,6 +1,73 @@
 # Internal Employee API State Matrix
 
-Updated: 2026-11-07
+### Procurement validation corrections (contract 3.0.0)
+
+Valid employee JWTs may contain GLOBAL, WAREHOUSE, BRANCH and CHANNEL grants
+issued by Identity. Unrelated valid grants do not cause 401; Procurement operations
+still require their own exact GLOBAL or applicable WAREHOUSE permission. A known
+employee with only unrelated/wrong-scope grants gets 403. Malformed grants remain 401.
+
+Material create/edit reject normalized codes over 50 UTF-8 bytes and units outside
+KG/G/GRAM/UNIT/PIECE with 400 before persistence. Web limits the code and offers only
+supported units, showing validation errors without a success notification. This
+tightens the previous 80-character/free-unit contract (major version 3.0.0).
+New POs reject incompatible legacy material snapshots, and receipt creation rejects
+unsupported units/codes or quantities not exactly representable by Inventory v1
+before 201. Existing records are not rewritten; reconcile incompatible legacy
+records explicitly, deactivate their material and provision a replacement with
+verified Inventory mapping. Never truncate codes, assume L-to-KG or mutate old events.
+Success/loading/empty/auth/retry states otherwise remain unchanged.
+
+INTERNAL handover prerequisite: assigning a driver is insufficient. The current
+driver must accept the current assignment version before the internal handover
+operation can succeed; otherwise it returns 409 CONFLICT without
+advancing shipment revision or emitting a handover event. Reassignment invalidates
+old acceptance. Handover, assignment and acceptance serialize on the shipment row.
+Exact handover retries remain idempotent; GHN/FAKE handover behavior is unchanged.
+
+### Company dispatcher Web UI (opt-in)
+
+- `/admin/shipping/dispatch` requires SHIPMENT_ASSIGN for navigation and uses BFF GET/POST `/api/admin/shipping/company/shipments/{shipmentId}/assignment` plus GET `.../assignment/history`. Same SHIPPING_COMPANY_BFF_ENABLED flag, OIDC bearer or identity-bff session relay; no mock 4030 fallback. Existing management page is preserved and links to this screen when enabled.
+- Input is explicit shipment UUID and Identity driver principalId (not Keycloak sub); no fabricated employee names or directory autocomplete. Backend verifies active employee and GLOBAL grants. POST also requires USER_VIEW#GLOBAL. UI does not assign IAM roles or bypass the provider's before-handover restriction.
+- Success: current assignment/reassignment snapshot and immutable ordered audit. Empty: successful history with items []/total 0 and missing current assignment means initial expected_version 0. A current 404 alone never authorizes version 0 for an unknown shipment. Loading disables editing/submission. Selected UUID must match loaded state; changing it requires reload.
+- Retry: identical payload retains key after network error; 409 invalidates loaded state and requires refresh. Missing input/UUID/reason is blocked; reason <=500 characters without controls. POST actor is always from authenticated backend principal, never UI body. Errors: 400 malformed/override, 401 sign-in, 403 permission/directory access, 404 missing/non-INTERNAL/unassigned, 409 version/lifecycle/key conflict, 413/415 payload/media, 422 ineligible target/no-op/validation, 502/503 invalid/unavailable upstream. No falsely successful UI state when save fails.
+- No browser/live account acceptance yet; live dispatch E2E remains pending. Dispatcher UI does not confirm warehouse handover, delivery, COD or refunds.
+
+### Opt-in company delivery Web adapter
+
+- `/api/admin/shipping/company/shipments` GET, `/{shipmentId}` GET, `/{shipmentId}/accept` POST and `/{shipmentId}/progress` POST map only to the corresponding Shipping v2 provider. `SHIPPING_COMPANY_BFF_ENABLED=false` by default. OIDC bearer-cookie mode sends server JWT direct; identity-bff forwards only OMAMA_SESSION to Identity `/api/v1/admin/shipping-api/**`, whose existing session filter refreshes/resolves the JWT. No mock fallback or session-as-JWT substitution.
+- Workbench `/admin/work/delivery` switches to company UI when enabled. SHIPMENT_EXECUTE is a UI navigation gate; signed JWT grants and resource ownership remain enforced by Shipping. Lists, detail, recipient, acceptance and progress come from real provider APIs. Existing legacy UI remains unchanged when disabled.
+- Success/empty: provider data, no fabricated assignee. Loading disables actions and selection; reason required for progress. Warehouse handover cannot be triggered by driver. Retry retains key for unchanged payload; refresh after 409. Errors: 400 input, 401 sign-in/expired or revoked session, 403 grant/ownership/origin, 404 missing/disabled relay, 409 conflict, 413 >4 KiB, 415 media type, 422 validation, 502 malformed/redirect upstream, 503 unavailable or missing relay configuration. Errors are safe, requestId-bearing and no-store. No JWT/internal token reaches browser responses.
+- Mutations require explicit same-origin Origin; BFF forwards only server cookie or bearer according to auth mode, trusted Origin and idempotency key. No actor/role/internal-token headers or arbitrary upstream selection. No verified photo, COD settlement or refund claim. Live Identity/JWT and browser E2E acceptance remain pending; do not enable until relay/provider configuration and IAM resync are accepted.
+
+### Identity Shipping session relay
+
+- Kong forwards GET, POST and OPTIONS under `/api/v1/admin/shipping-api/` to Identity with the path intact. Allowlisted operations cover management reads (SHIPMENT_VIEW#GLOBAL), assignment/history (SHIPMENT_ASSIGN#GLOBAL, plus USER_VIEW#GLOBAL for assignment POST), and owned workbench/accept/progress (SHIPMENT_EXECUTE#GLOBAL). Identity rejects unknown paths and query parameters, resolves or refreshes the session JWT, and validates ACTIVE EMPLOYEE and exact grants. Shipping repeats its resource ownership checks.
+- `IDENTITY_SHIPPING_API_ENABLED=false`; configure origin-only `IDENTITY_SHIPPING_API_URL`, HTTPS preferred. Private HTTP requires explicit `IDENTITY_SHIPPING_API_ALLOW_INSECURE_HTTP=true` in a trusted network. Cookie mutations must match FRONTEND_BASE_URL Origin. Response <=1 MiB, action JSON <=4 KiB, no redirects/Set-Cookie/provider auth relay back. Success mirrors provider, errors use safe Error envelope; no silent 200 fallback.
+- V24 seeds SHIPMENT_ASSIGN/SHIPMENT_EXECUTE and maps only enabled/non-archived ADMIN role bundles. It creates no principal/role assignment/scope. Sync affected holders via existing IAM sync-permissions endpoint with forceRelogin=false, then refresh JWT/session; SQL alone cannot update issued JWTs or Keycloak attributes. Dispatcher also needs existing USER_VIEW#GLOBAL. Do not auto-assign a GLOBAL role to a driver.
+
+### Assigned company-driver reads (opt-in v2 provider API)
+
+- GET `/api/v2/admin/shipping/workbench/shipments` and `.../{shipmentId}` require signed `SHIPMENT_EXECUTE#GLOBAL` plus live ACTIVE EMPLOYEE. The backend always filters by JWT user_id and current assignment; GLOBAL is not a cross-driver read grant. Legacy v1 workbench/UI remains separate.
+- List success: 200 summaries without recipient PII, current assignment version/accepted flag and shipment revision. Empty: `items: [], total: 0`; offset beyond total returns empty items with actual total. Limit 1..100 (default 50), offset 0..10000. Detail success: 200 current assigned recipient/parcel and versions; no empty success.
+- Loading: skeleton and disable actions until detail loaded; after reassign/409 refresh list/detail. 401 invalid JWT; 403 missing permission/inactive employee; 400 malformed UUID/pagination or unknown/duplicate queries; 404 disabled, unknown/unowned/non-INTERNAL detail (same response); 503 Identity unavailable; 500 storage failure. No client-supplied actor/driver override. List/total and detail ownership/data use repeatable snapshots. No internal tracking notes or broad management fallback.
+- Default `SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED=false`; Kong/BFF/UI connection still pending. No frontend-only ownership filtering is accepted as the security boundary.
+
+### Internal driver progress (opt-in provider API)
+
+- `POST /api/v2/admin/shipping/shipments/{shipmentId}/progress`: signed `SHIPMENT_EXECUTE#GLOBAL`, live ACTIVE EMPLOYEE, current assigned driver and accepted assignment required. GLOBAL never bypasses resource ownership. Default flag is off; no Kong/UI connection yet.
+- Success: 200 committed receipt, or immutable original receipt on exact retry. No empty success state. Loading: prevent double submit; preserve the key/payload for network retries. Refresh assignment/revision on 409 before starting a new action.
+- 401 invalid JWT; 403 permission/employee/ownership denied; 404 missing shipment/assignment or disabled; 409 stale assignment/revision, missing acceptance, invalid lifecycle or key conflict; 422 invalid values/non-INTERNAL; 400 malformed/missing input; 413 body limit; 415 media type; 503 Identity outage; 500 storage/outbox failure (transaction rolls back).
+- Driver starts only after warehouse handover, then IN_TRANSIT → OUT_FOR_DELIVERY → DELIVERED or DELIVERY_FAILED. Failed delivery can retry OUT_FOR_DELIVERY or RETURNING → RETURNED. No skips/same-state actions/terminal rewrites. Reason is a private employee attestation, not verified image evidence. Shipment/tracking/audit/proof/outbox are atomic; Kafka consumer acceptance requires separate E2E. No COD settlement or automatic refund is asserted.
+
+### Internal driver acceptance (opt-in provider API)
+
+- `POST /api/v2/admin/shipping/shipments/{shipmentId}/accept`: signed `SHIPMENT_EXECUTE#GLOBAL`, live ACTIVE EMPLOYEE and locked assignment ownership required; no role/internal-token bypass or USER_VIEW requirement. Identity grant provisioning is pending.
+- Success: 200 receipt; exact idempotent replay returns original receipt. No empty success state. Loading: disable submit while in flight; retry with the same key and payload.
+- Auth: 401 invalid/missing JWT; 403 missing permission, inactive employee or different assigned driver. 404 missing shipment/assignment or disabled feature; 409 stale version, lifecycle conflict or reused key; 422 invalid version/non-INTERNAL shipment; 400 malformed/missing input; 413 oversized body; 415 wrong media type; 503 Identity unavailable; 500 persistence failure.
+- Uses `SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED` (default false); no Kong/UI connection yet. Acceptance is not pickup/handover and emits no delivery event. Actor overrides are rejected. Reassignment requires fresh acceptance; delivery progress is the separate opt-in operation above.
+
+Updated: 2026-11-30
 
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
 
@@ -12,10 +79,68 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 - **Forbidden:** `403` when identity is known but capability, permission, ownership or scope is insufficient.
 - **Error:** `4xx` is actionable client/business failure; `5xx` is server/dependency failure. All errors use the shared `Error` schema.
 - **Success:** only documented `2xx` codes are compatible. Mutations requiring asynchronous processing use `202`.
+- Shipping admin reads require the employee grant `SHIPMENT_VIEW#GLOBAL` at the Shipping service. Warehouse/department-scoped shipment reads are not yet supported by the current Shipping read model.
+- Company fleet `INTERNAL` and its assignment API are separate opt-in flags, both disabled by default. Assignment provider operations are `GET/POST /api/v2/admin/shipping/shipments/{shipmentId}/assignment` and `GET .../assignment/history`; driver accept/progress operations are opt-in as documented above, while legacy UI workbench remains unconnected. Existing private quote/create/cancel flows reuse shipment persistence/idempotency; COD and print labels are unsupported. Public callback injection is not supported.
+- Assignment authorization: signed `SHIPMENT_ASSIGN#GLOBAL` plus live Identity ACTIVE EMPLOYEE validation for every read/write. POST additionally requires `USER_VIEW#GLOBAL` and forwards the employee bearer to existing Identity `GET /api/v1/admin/users/{driverId}` to verify an ACTIVE EMPLOYEE target. Actor comes only from JWT `user_id`/`sub`; no shared-token or ADMIN-role bypass. Identity grant provisioning is a rollout prerequisite, not completed by this Shipping task. Assignment operations remain absent from Kong.
+- Assignment states: disabled route 404; success/replay 200 with original snapshot; loading is client-side pending state; unassigned detail 404; empty history 200 with `items: []`, `total: 0`; 400 malformed request/missing version/idempotency key; 401 invalid JWT or rejected credential; 403 missing GLOBAL grant/directory authorization/inactive actor; 404 unknown shipment; 409 stale assignment version, invalid lifecycle, or key reuse; 413 body over 1 MiB; 415 wrong content type; 422 non-INTERNAL shipment, invalid fields, missing/inactive/customer driver, or no-op reassignment; 503 `IDENTITY_UNAVAILABLE` on timeout, redirect, malformed/mismatched Identity data or upstream failure. No write on denied/failed checks; no success fallback to UUID-only eligibility. Existing assignment reads remain available after handover; new assignments do not.
+- Shipping accepts the shared Identity permission-code syntax (`[A-Za-z][A-Za-z0-9_.:-]{0,159}`), including unrelated lowercase Traceability grants in an ADMIN JWT. A valid employee token with these grants and exact `SHIPMENT_VIEW#GLOBAL` proceeds to the normal read states; without that exact grant it returns 403, not 401. Malformed grants remain 401; permission matching is case-sensitive.
+- Shipping provider v2: `GET /api/v2/admin/shipping/shipments[/{shipmentId}]` is the explicit snake_case backend read model. Kong preserves the full v2 path; Shipping serves aliases with the same JWT middleware and provider handlers as v1. No regex look-around or URI rewrite is required. The existing camelCase UI v1 operations are unchanged and still require their BFF adapter. List supports page/pageSize/status/carrier/orderId; detail includes shipment/tracking_events. States: 200 non-empty/empty arrays, loading, 400 invalid parameters, 401 invalid JWT, 403 missing GLOBAL grant, 404 missing shipment, 500 backend error, 502/503 upstream unavailable. These routes do not expose company-driver workbench or internal commands.
+- Shipping provider rollout: Kong exposes only GET shipment list/detail and POST GHN callback; no internal token injection. Identity migration V23 seeds `SHIPMENT_VIEW` for enabled, non-archived ADMIN roles. Sync affected principals (`forceRelogin=false`) and refresh JWTs after deployment. Missing/invalid JWT returns 401; insufficient GLOBAL grant returns 403; empty list returns 200 with `items: []`; unavailable upstream returns 502/503. Existing Web BFF on port 4030 and camelCase UI projections are not yet wired to the snake_case Shipping backend. Workbench remains unimplemented and is not registered at Kong.
 
 Employee APIs require authentication, effective permission and server-side data-scope enforcement. A hidden menu is not authorization.
 
+Procurement receiving handoff (contracted gateway, authenticated BFF and inspection form): receipt inspection
+returns 400 INVALID_ARGUMENT for unsupported/inexact physical quantities (minimum 0.01, exact KG-to-gram
+or integral G/GRAM/UNIT/PIECE, int32 bound). The transaction must leave receipt/PO/outbox unchanged on
+failure. UI must preserve the entered inspection and show the validation error, not report success.
+On success, Procurement inspection is recorded, but Inventory stock remains QUARANTINE pending its
+own QC/disposition acceptance. Procurement acceptance does not imply sellable stock or finance settlement.
+
 The Order principal-kind gate retains Employee access to direct admin detail and cancellation-request routes; permission and warehouse checks remain mandatory. Guest, payment-grant and Customer principals cannot access the admin detail projection.
+
+## Procurement Web integration — 2026-11-28
+
+Contract version 2.11.0 adds explicit Web `/api/admin/procurement/*` and Identity
+`/api/v1/admin/procurement-api/*` facades for the same 37 approved upstream operations.
+Both are disabled by default. Web supports OIDC HttpOnly cookies and existing Identity
+BFF sessions, not legacy/mock authentication. Browser bearer/role/internal-token headers
+are ignored; Identity binds the verified token to an active employee in its DB and relays
+that JWT, never a shared internal token. Procurement remains responsible for signed
+permission-and-scope checks, receipt warehouse ownership and no-self-approval.
+
+| UI surface | Success / empty | Loading | Error / auth |
+| --- | --- | --- | --- |
+| `/admin/procurement` supplier/material/PO tabs | Real 20-row offset page; detail on explicit selection. Empty page shows no-data state, not an invented global total. | Pending list/detail states; stale requests aborted when selection changes. | 401 asks for sign-in, 403 shows missing permission/scope, other failures offer reload with requestId. No mock fallback. |
+| Receipt lookup | Explicit receipt UUID; no fabricated receipt-list endpoint. | Pending lookup; a newer lookup cancels the old one. | Warehouse access denied remains 403; 404 is not empty success. |
+| Supplier/material/offer forms | Create/edit/status/preference and offer-version/toggle forms use real API results. Immutable supplier/material code and base unit are read-only. | Submission disables controls/double-submit. | Client field errors preserve values; backend 400/401/403 remain actionable; 409 requires closing/reloading current data, never automatically overwrites a version. |
+| Contract forms | Create a new metadata revision, activate DRAFT or terminate ACTIVE with a reason; MANAGE GLOBAL even for reads. No file URL/upload/signature. | Related contract pagination/detail and command pending states. | Exact updated_at retained; overlap/stale 409 preserves input. No silent activation or changing issued terms. |
+| PO workflow forms | Create/draft edit, submit, independent approve/reject, record send/supplier response, new revision, cancellation and close-remainder. Archived revisions are read-only. | Submission pending, no automatic retries; GET current PO after success before showing subsequent controls. | Creator cannot approve/reject own PO. Changing issued terms uses revision. Preserve version/reason; stale/invalid-state 409 needs reload. Send action records an operator action, not an automated email. |
+| Receiving/variance forms | Explicit PO-line quantities and optional verified lot dates; inspection requires exact accepted+rejected sum, notes for rejection/over-receipt. Resolve only OPEN variances with the receipt version and note. | Submission locks inputs; inspection does not assume full acceptance. | Signed warehouse scope checked upstream. Procurement acceptance does not release Inventory QUARANTINE or imply financial settlement. |
+| Mutation retry and failure | Original upstream result/status, unchanged Idempotency-Key/JSON. Only synchronous 200/201 with a resource UUID completes the client command. | No automatic retry; uncertain attempts retain key+hash in employee/method/path-scoped session storage, not payload or token. | Same-origin checks; absent key 400, non-JSON 415, >64 KiB 413. Unknown outcome/5xx/malformed success keeps the old key; changed payload is blocked until the original command is reconciled. Storage failure is fail-closed before sending. |
+| Disabled / unavailable integration | No fabricated empty dataset. | Not applicable when disabled. | Authenticated disabled route 404; absent configuration/timeout 503; invalid/oversized (>1 MiB)/redirect response 502. |
+
+Menu visibility uses the existing employee permission projection only as a UI hint; it
+does not replace the signed token snapshot. Backend denials always win. Contract reads
+still require PROCUREMENT_MANAGE#GLOBAL, not ordinary VIEW. Receiving-only employees
+can look up receipts without being granted supplier or PO list access.
+
+Forecast/replenishment planning is excluded: no Web/Identity/Kong supply-plan route
+was added. Legacy private code is not a newly supported product surface. Supplier
+contract files remain deferred until a verified immutable-file storage flow is agreed;
+no binary upload, arbitrary document URL or unsigned download was introduced.
+These tests are not browser/service E2E, deployment approval, Inventory QC release or
+finance settlement evidence. All 25 existing write operations now have business forms;
+there are no new REST shapes or added business permissions in this UI change.
+
+Forms use exact decimal text (not binary floating point), safe-integer money/version
+inputs and at most 100 lines within the 64 KiB facade cap. The browser retry journal
+stores only a key/hash, not enough to reconstruct form contents. Keep an uncertain
+form open. After reload, re-enter exactly the original inputs/version to retry; if
+unavailable, seek operator reconciliation instead of clearing storage or creating again.
+Different tabs/devices are not a global dedupe journal. Late responses cannot erase
+another command's retry evidence. GET/refetch failure after a committed write disables
+subsequent actions and must not prompt a new create. These constraints do not replace
+the owning service's durable idempotency or authorization checks.
 
 Analytics MVP scoped mode: Dashboard and metric series require `ANALYTICS_DASHBOARD_VIEW#GLOBAL`; all Supply reads require `ANALYTICS_SUPPLY_VIEW#GLOBAL`. Bearer JWT takes the grant from `permission_grants`; Identity session takes structured `permissionGrants`. Flat `permissions`, role `ADMIN`, and WAREHOUSE/DEPARTMENT grants do not authorize these routes. Missing token/session → 401; authenticated actor without matching grant or ACTIVE EMPLOYEE state → 403. Pilot UUID allowlist mode remains dev-only.
 
@@ -29,7 +154,7 @@ Issuer tasks 1–2 are pending; see [handoff](../06_operations/profile-order-jwt
 
 Promotion's service-backend coupon routes (`/api/v1/admin/coupons`) now verify the signed
 employee JWT (`principal_type=EMPLOYEE`, `omama-api` audience) and require `PROMOTION_VIEW#GLOBAL`
-for listing or `PROMOTION_MANAGE#GLOBAL` for mutations. Identity migration V27 now seeds both
+for listing or `PROMOTION_MANAGE#GLOBAL` for mutations. Identity migration V32 now seeds both
 permissions and grants them to the enabled, unarchived ADMIN role, without creating employee
 assignments or widening scope. Deploy the migration, sync each affected employee through the IAM
 sync-permissions endpoint (forceRelogin=false for additive grants), then refresh tokens before
@@ -55,6 +180,143 @@ JWT permissions. Missing task 2 lifecycle/projection fields are an unavailable
 capability, never invented dates, revision, impact or status. Existing CRUD APIs
 are not silently aliased to the new projections. Role mutations remain owned by
 task 2. Common BFF errors include code, safe message, requestId and errors.
+
+## Procurement service authorization, PO actions and receiving gateway (2.10.0)
+
+Identity migration `V31__seed_procurement_permissions.sql` adds the five permissions
+below to existing enabled, non-archived ADMIN roles. It creates no account, role or
+scope assignment. V31 follows the deployed Shipping seeds V29 and V30. Check the
+deployed Flyway history before applying new Identity seeds. After migration, run
+PermissionSync for affected employees (`forceRelogin=false`) and refresh/login:
+an existing token is unchanged.
+During rollout an employee with a stale token still receives 403, not a role-based
+bypass. This seed alone does not deploy a gateway route, BFF relay or Web screen.
+
+Kong configuration now allowlists thirty-seven operations in `admin-stable.openapi.yaml`:
+six supplier/material/offer GETs, PO create/detail, receipt create/detail and inspection.
+PO submit/approve/reject/send/supplier-response/cancel/close are also exposed.
+Revision create/history are exposed too. OPTIONS is preflight only.
+PO list/draft editing and receipt variance resolution are exposed too. Other
+supply-plan paths, health probes and arbitrary suffixes are
+not exposed by these routes. Authorization is Bearer
+JWT only; the contract's global cookie alternative does not apply to these operations.
+Web session relay/UI is not implemented by this change.
+
+| Read flow | Success / empty | Loading | Authentication / scope | Error |
+|---|---|---|---|---|
+| GET supplier contracts/detail | 200 contract/page, every revision/status; known supplier with none gives items []; limit/offset without total; legacy file reference is unverified metadata, no download capability | Detail/history skeleton; preserve pagination; no cross-page snapshot guarantee | EMPLOYEE with MANAGE GLOBAL even for reads of commercial terms; VIEW-only/warehouse grants and roles insufficient | 400 malformed UUID/page; 401 invalid JWT; 403 missing MANAGE GLOBAL; 404 absent supplier/contract; 500 safe dependency error, never fabricated empty page |
+| POST supplier contracts | 201 frozen DRAFT revision; fresh key deliberately creates next revision for same supplier/number; metadata only, document_file_id omitted/empty | Retain key/normalized terms on retry; GET current state after replay | Same MANAGE GLOBAL gate; creator from signed identity, no client actor override | 400 invalid fields/dates/key or unsupported file/link; 401/403 auth; 404 missing supplier; 409 inactive supplier or changed actor/key command; 500 rolls back revision/history/result |
+| POST contract activate | 200 frozen ACTIVE result; terms preserved; future start allowed, ACTIVE does not imply effective now; no new maker-checker policy | Retain key/exact contract expected_updated_at; refresh controls after replay | Same MANAGE GLOBAL gate, rechecked on replay | 400 invalid JSON/key/timestamp; 401/403; 404 missing contract; 409 stale state/timestamp, inactive supplier, expired end, overlapping ACTIVE supplier/scope interval across any numbers, or changed command; 500 atomic status/history/result rollback |
+| POST contract terminate | 200 frozen TERMINATED result; trimmed reason and actor audited; terms/effective range preserved; no PO/finance/stock effect | Retain key/timestamp/reason; terminal contract cannot reactivate, new terms need new revision | Same MANAGE GLOBAL gate | 400 missing/invalid reason/key/timestamp; 401/403; 404 missing contract; 409 non-ACTIVE/stale/reused key; 500 atomic rollback, safe retry |
+| PUT supplier/material detail | 200 frozen committed full edit; preserve status, creation and preference; omitted optional fields clear; codes/base_unit immutable | Retain key/body/exact expected_updated_at including fractions; disable duplicate save; GET current state after replay | EMPLOYEE with MANAGE GLOBAL; current auth required on replay, no role bypass | 400 invalid key/timestamp/body; 401/403 auth; 404 missing record; 409 stale timestamp, immutable field or changed actor/key command, duplicate supplier legal ID; 500 atomic rollback, safe retry |
+| PATCH supplier/material status | 200 frozen result; suspension clears all supplier preferences, material inactivity clears its preference; reactivation never restores; affected material timestamps advance | Same retry policy; reload affected materials after cleanup, no optimistic success before response | Same MANAGE GLOBAL gate | 400 invalid state/timestamp/key/JSON; 401/403 auth; 404 absent; 409 stale/reused key; 500 rolls back status, preference cleanup and result |
+| PUT material preferred-supplier | 200 frozen material; required supplier_id is nonzero UUID to select or empty string to clear; clearing inactive material allowed | Retain selection/key/material timestamp; refresh current material after replay | Same MANAGE GLOBAL gate | 400 missing/null/invalid supplier_id or timestamp/key; 401/403; 404 missing material/supplier; 409 stale/reused key, inactive parent or no active effective matching-unit price; 500 no partial selection |
+| PATCH supplier offer status | 200 frozen offer; price terms/version unchanged; deactivating last eligible price clears matching preference; active does not imply currently effective | Use offer timestamp, not price version or parent timestamp; refresh current versions/material after completion | Same MANAGE GLOBAL gate | 400 missing active/key/timestamp; 401/403; 404 absent parent/offer; 409 stale/reused key, inactive parent/unit mismatch or overlap when enabling; 500 rolls back toggle/cleanup/result |
+| POST suppliers/materials | 201 original committed resource, initially ACTIVE; matching retry returns frozen result even after later changes; GET current detail | Retain entered fields and same key on retry; disable duplicate submit | Signed EMPLOYEE with MANAGE GLOBAL; VIEW/warehouse grants and role alone do not authorize; auth rechecked on replay | 400 missing/invalid key, JSON or fields; 401 invalid JWT; 403 missing grant; 409 duplicate code/legal identifier or actor/key reused for another kind/payload; 500 dependency failure, no partial resource or consumed key |
+| POST suppliers/{id}/offers | 201 immutable create result with version/effective range; closes earlier open-ended active version atomically; existing PO snapshots unchanged | Retain key and explicit start date; reload versions after replay | Same MANAGE GLOBAL gate | 400 invalid UUID/key/body/date/price/quantity; 401/403 auth; 404 missing parent; 409 inactive parent, unit mismatch, overlapping active range or changed key payload; 500 rollback includes previous window closing |
+| GET suppliers/materials | 200 page with items, limit, offset; empty items array, never null; no global total is claimed | Retain filters; disable duplicate pagination requests | 401 invalid/missing JWT; 403 known non-employee or missing PROCUREMENT_VIEW#GLOBAL, including warehouse-only grants | 400 invalid limit/offset; 500 safe dependency error, not a fabricated empty result |
+| GET supplier/material detail | 200 domain record; omitted optional fields remain absent | Detail skeleton | Same JWT/GLOBAL gate; ADMIN role alone is insufficient | 400 malformed UUID; 404 unknown record; 500 dependency failure |
+| GET supplier/material offers | 200 items array; known parent without offers returns []; all price versions included, no pagination/effective filter | Price comparison pending | Same JWT/GLOBAL gate | 400 malformed UUID; 404 unknown parent; 500 dependency failure |
+| POST purchase-orders | 201 new DRAFT or existing current PO on same creator/key/payload; no automatic approval/send | Disable duplicate submit; retain Idempotency-Key across retry | MANAGE GLOBAL; signed employee supplies creator | 400 invalid JSON/key/fields; 404 missing references; 409 changed payload or lifecycle/offer conflict; 500 dependency failure |
+| GET purchase-orders/{id} | 200 current lifecycle and price snapshots for the current revision | Detail pending | VIEW GLOBAL | 400 invalid UUID; 404 missing PO; 500 dependency failure |
+| GET purchase-orders | 200 items/limit/offset; empty array for no matches or unknown supplier; created_at DESC then UUID ASC; no global total | Retain supplier/status filters and pagination; no cross-page frozen snapshot | VIEW GLOBAL, not warehouse-only VIEW | 400 invalid/nonzero supplier UUID, status, limit or offset; 401/403 auth; 500 dependency failure, never fabricated empty data |
+| PUT purchase-orders/{id} | 200 edited DRAFT or frozen committed edit; preserves revision/creator/plan linkage; no archive or approval | Retain Idempotency-Key/expected_version/full replacement body; GET current detail after replay | MANAGE GLOBAL; original creator retained, creator-only maker-checker unchanged | 400 invalid key/version/body/offer quantity; 401/403 auth; 404 missing PO/reference; 409 non-draft, stale version or key conflict; 500 failure rolls back PO/lines/history/result |
+| POST purchase-orders/{id}/submit | 200 PENDING_APPROVAL or original committed action snapshot on matching replay | Retain key and expected_version; disable duplicate action | MANAGE GLOBAL | 400 invalid key/body/version; 401 invalid JWT; 403 missing grant; 404 missing PO; 409 stale version/state or reused key with changed command; 500 dependency failure |
+| POST purchase-orders/{id}/approve | 200 APPROVED or original committed action snapshot | Retain key/version; refresh current PO after completion | APPROVE GLOBAL; creator cannot approve | Same errors as submit; self-approval is 409 |
+| POST purchase-orders/{id}/reject | 200 REJECTED or original committed action snapshot | Retain key/version and reason | APPROVE GLOBAL; creator cannot reject | Same errors as submit; blank reason is 400; self-rejection is 409 |
+| POST purchase-orders/{id}/send | 200 SENT or original committed action snapshot; no email/supplier transport is invoked | Retain key/version; do not create a new key on network retry | MANAGE GLOBAL | Same errors as submit; fresh key on already SENT PO is 409 |
+| POST purchase-orders/{id}/supplier-response | 200 ACKNOWLEDGED, CHANGE_REQUESTED or SUPPLIER_DECLINED; matching retry returns frozen command result | Retain key, version, response and note; GET current state after replay | MANAGE GLOBAL; employee records supplier evidence, not supplier authentication | 400 missing key/version, invalid response or missing required note; 401/403 auth; 404 missing PO; 409 stale state/version or changed command; 500 dependency failure |
+| POST purchase-orders/{id}/cancel | 200 CANCELLED with audited reason; frozen on replay | Retain key/version/reason | MANAGE GLOBAL | 400 invalid body/key/reason; 401/403 auth; 404 missing PO; 409 sent/terminal state, stale version or key conflict; 500 dependency failure |
+| POST purchase-orders/{id}/close | 200 CLOSED with received and accepted quantities preserved; no refund or Inventory reversal | Retain key/version/reason; resolve open variances before retrying | MANAGE GLOBAL | Same errors as cancel; open receipt variance is 409; new receipts/inspections after closure fail |
+| GET purchase-orders/{id}/revisions | 200 archived revisions descending, with limit/offset; empty items array for known PO without archives; live revision excluded | History skeleton; retain pagination; no fabricated total | VIEW GLOBAL; warehouse-only VIEW is insufficient | 400 invalid UUID/limit/offset; 401 invalid JWT; 403 insufficient grant; 404 unknown PO; 500 dependency failure, never fabricated empty history |
+| POST purchase-orders/{id}/revisions | 200 new DRAFT or frozen committed revision result; old issued terms remain archived | Retain key/version/reason/lines; refresh current detail after replay; require approval again | MANAGE GLOBAL; signed reviser becomes creator and cannot approve/reject own new draft | 400 invalid key/version/body/reason or changed supplier; 401/403 auth; 404 missing PO/reference; 409 stale state/version, any receipt, or changed command; 500 DB/dependency failure with no partial archive or consumed key |
+| POST goods-receipts | 201 draft/current receipt for same receiver/key/payload; draft has no Inventory effect | Retain key and user-entered data on retry | RECEIVE GLOBAL or matching request warehouse | 400 invalid JSON/key/fields; 403 foreign warehouse; 404 missing PO; 409 changed payload/state conflict; 500 dependency failure |
+| GET goods-receipts/{id} | 200 snapshot, including inspection/variance evidence | Detail pending | VIEW GLOBAL or RECEIVE GLOBAL/matching stored warehouse; warehouse VIEW never bypasses | 400 invalid UUID; 403 foreign receipt; 404 unknown receipt; 500 dependency failure |
+| POST goods-receipts/{id}/inspect | 200 inspection/current receipt; identical retry does not update PO/history/outbox again; physical stock remains Inventory QUARANTINE | Retain same key/payload; disable duplicate action | RECEIVE GLOBAL or matching stored warehouse; signed employee is inspector | 400 invalid key/JSON/quantity; 403 wrong warehouse; 404 missing receipt; 409 changed key/actor/payload or historical inspection without evidence; 500 dependency failure, safe retry with unchanged key |
+| POST goods-receipts/{id}/variances/{varianceID}/resolve | 200 frozen committed receipt result; records decision only, no quantity/Inventory/finance effect | Retain key, receipt expected_version, decision and note; GET current detail after replay | VARIANCE_RESOLVE GLOBAL or matching stored receipt warehouse, rechecked for replay; separately needs existing VIEW/RECEIVE grant to load receipt detail | 400 invalid key/version/body/decision/note or uninspected receipt; 401 invalid JWT; 403 wrong permission/warehouse; 404 receipt/variance absent; 409 stale version, already resolved without matching evidence, changed command or terminal PO; 500 dependency failure with atomic rollback |
+
+Receipt inspection requires schema migration 000014 before deploying the new binary.
+Idempotency evidence is stored in the same PostgreSQL transaction as receipt, PO,
+history and outbox. Normalization trims inspection strings and sorts lines by ID;
+decimal text remains significant. Evidence has no cache TTL. Replays return current
+resource state, not an immutable historical HTTP response. No key is consumed by
+validation failures or rolled-back transactions. Private inspection callers must
+also supply the newly required header.
+
+The four PO actions require migration 000015, Idempotency-Key and expected_version.
+Reject additionally requires a nonblank reason; other actions do not accept reason.
+Unlike create/inspect replay, PO action replay returns a frozen committed snapshot,
+not current PO state; GET the PO before displaying current workflow controls.
+Signed actor/key is shared across all nine PO action endpoints and binds resource, action,
+expected version and trimmed reason. Changed command returns 409. Evidence and
+PO/history commit atomically, with no TTL; failures do not consume the key.
+Current JWT and operation permissions are required even for replay. Existing
+private HTTP clients must adopt the new header/body requirements.
+
+Supplier-response/cancel/close additionally require migration 000016, preserving
+all 000015 evidence. Response body uses expected_version, response and optional
+note (nonblank for CHANGE_REQUESTED/DECLINED); cancel/close use expected_version
+and nonblank reason. Trimmed note and the exact response are bound to the key.
+Closure rechecks open variances in the PO transaction; prior quantities are never
+zeroed. These operations do not communicate with the supplier or reverse payments.
+Revision create/history additionally require migration 000017 after 000015/000016.
+Revision fingerprint includes supplier/date/trimmed notes/reason and ordered
+lines; quantity text and line order remain significant. Replay reads the original
+committed DRAFT before consulting current offers, even after later revisions.
+Archive, PO/lines, history and command result commit together; failed commands
+consume no revision number/key. Any receipt blocks revision, even a draft receipt.
+Archived snapshots are protected against ordinary UPDATE/DELETE/TRUNCATE; database
+owners can still deliberately disable those guards. Rollback refuses to discard
+completed revision evidence. The read page contains only prior archived revisions,
+newest-first, limit 1..100 and nonnegative offset; it is not the live current PO.
+
+Draft PUT requires migration 000018 and uses EDIT_DRAFT in the same journal. Same
+request replays before consulting offers even after submit; it cannot create a
+new revision or silently overwrite a competing edit. Supplier/lines/notes/date
+are full replacements; omitted optional values clear them. Revision and original
+creator/supply-plan linkage are preserved. No new editor-exclusion approval policy
+is introduced. Existing private PUT callers must add key/version. Previously lost
+revision numbering is not reconstructed; no live data repair is performed.
+
+Variance resolution requires migration 000019, mandatory key/receipt version,
+normalized decision and note. Its signed actor/key namespace is separate from PO,
+receipt creation and inspection. Matching replay returns the original frozen
+receipt snapshot even after later decisions/closure; permissions remain mandatory.
+Receipt/PO/history/result commit atomically and evidence has no TTL. Receipt -> PO
+locking serializes decisions across receipts so the last resolution sees all
+others. PO completion derives from accepted quantities without changing any
+quantity or emitting another receipt event. No Inventory QC release or refund is
+performed. No fresh resolution may reopen a closed PO. Rollback cannot discard
+completed decisions; historical items without evidence return 409 rather than
+fabricating replay results. Physical disposition remains separate.
+
+All Procurement HTTP errors, including private operations, now use the shared flat
+`Error` envelope (`code`, safe `message`, `requestId`), replacing the unpublished
+legacy `{error:{code,message}}` shape. Internal consumers must migrate. Admin
+responses are `Cache-Control: no-store`. A bounded safe `X-Request-Id` is preserved
+for gateway correlation; otherwise a new UUID is generated. It never grants access.
+
+Procurement's `/api/v1/admin/procurement/*` endpoints accept an Identity-issued
+RS256 bearer JWT and require `principal_type=EMPLOYEE`, `user_id`, and the signed
+`permission_grants` claim. Procurement no longer treats internal-token or user
+role headers as user authentication. Its BFF/Gateway must forward the bearer
+token and keep direct upstream access private. The service audience
+is configurable; align it with Identity (currently expected to be `omama-api`).
+
+| Procurement route family | Required grant | Scope/result |
+|---|---|---|
+| Supplier, material, offer, PO, and supply-plan reads; supply-plan preview | `PROCUREMENT_VIEW` | `GLOBAL` |
+| Supplier, material, offer, contract reads and changes; PO and supply-plan changes excluding approvals | `PROCUREMENT_MANAGE` | `GLOBAL` |
+| PO and supply-plan approve/reject actions | `PROCUREMENT_APPROVE` | `GLOBAL`; creator cannot approve their own submission |
+| Goods receipt create/inspect; receipt read for warehouse staff | `PROCUREMENT_RECEIVE` | Matching `WAREHOUSE#<warehouseCode>`; operational admins may receive `GLOBAL` |
+| Goods receipt variance resolution | `PROCUREMENT_VARIANCE_RESOLVE` | Matching `WAREHOUSE#<warehouseCode>`; operational admins may receive `GLOBAL` |
+
+Missing/invalid credentials produce 401. A valid employee token missing the
+required permission or matching warehouse scope produces 403. These operations
+other than the thirty-seven operations above remain absent from frontend OpenAPI paths
+and the Procurement Kong allowlist. The policy summary for those private operations
+is retained in the draft OpenAPI metadata. A gateway read route does not create a
+Web session adapter or make private mutations a stable frontend contract.
 ## Permission sync semantics
 
 - The IAM database is the source of truth; Keycloak user attributes are a projection used to mint tokens.
@@ -101,20 +363,30 @@ task 2. Common BFF errors include code, safe message, requestId and errors.
 | `POST /api/v1/admin/b2b/quote-requests/{requestId}/actions` | EPIC_18 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/admin/b2b/quote-requests/{requestId}/files` | EPIC_18 | stable | 200 | 200 (collection empty) | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/admin/b2b/quote-requests/{requestId}/versions` | EPIC_18 | stable | 200 | 200 (collection empty) | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/admin/catalog/categories` | EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500 |
 | `POST /api/v1/admin/catalog/categories` | EPIC_04 | stable | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `GET /api/v1/admin/catalog/categories/{categoryId}` | EPIC_04 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500 |
+| `PUT /api/v1/admin/catalog/categories/{categoryId}` | EPIC_04 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `PATCH /api/v1/admin/catalog/categories/{categoryId}` | EPIC_04 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `DELETE /api/v1/admin/catalog/categories/{categoryId}` | EPIC_04 | stable | 200 | N/A | —/— | 401 | 403 | 404 | 409 | — | 500 |
 | `GET /api/v1/admin/catalog/products` | EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/catalog/products/{productId}` | EPIC_04 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
-| `POST /api/v1/admin/catalog/products` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/admin/catalog/products` | EPIC_04 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `PATCH /api/v1/admin/catalog/products/{productId}` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `PUT /api/v1/admin/catalog/products/{productId}` | EPIC_04 | stable (legacy) | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/catalog/products/{productId}/transition` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
-| `POST /api/v1/admin/catalog/products/{productId}/skus` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/catalog/products/{productId}/skus` | EPIC_04 | stable | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `GET /api/v1/admin/catalog/products/{productId}/skus/{skuId}` | EPIC_04 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `PATCH /api/v1/admin/catalog/products/{productId}/skus/{skuId}` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices` | EPIC_04 | stable | 200 | 200 (empty list) | 400/— | 401 | 403 | 404 | — | — | 500/503 |
 | `PUT /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
-| `POST /api/v1/admin/catalog/products/{productId}/images` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices` | EPIC_04 | stable | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `DELETE /api/v1/admin/catalog/products/{productId}/skus/{skuId}/prices/{priceId}` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/catalog/products/{productId}/images` | EPIC_04 | stable | 201 | N/A | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
 | `PATCH /api/v1/admin/catalog/products/{productId}/images/{imageId}` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/catalog/products/{productId}/images/{imageId}/review` | EPIC_04 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `DELETE /api/v1/admin/catalog/products/{productId}/images/{imageId}` | EPIC_04 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/admin/catalog/stock-projections` | EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/inventory/skus` | EPIC_09 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/inventory/skus/{skuId}` | EPIC_09 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/admin/inventory/workbench` | EPIC_09 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
@@ -236,21 +508,30 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 - `skuCode` bất biến, không đổi qua PATCH.
 - PATCH SKU không đổi giá; giá dùng endpoint `/prices`.
 
-### Giá theo kênh
+### Giá theo kênh (Temporal Pricing - Database V11)
 
-- `GET .../skus/{skuId}/prices` trả mọi bản ghi giá (ACTIVE, SUPERSEDED, EXPIRED) của SKU.
-- `PUT .../skus/{skuId}/prices` supersede giá ACTIVE cùng kênh rồi tạo bản ghi mới với `effectiveFrom = now`.
+- `GET .../skus/{skuId}/prices`: Trả mọi bản ghi giá (ACTIVE, SUPERSEDED, EXPIRED) của SKU.
+- `PUT .../skus/{skuId}/prices`: Cập nhật bảng giá áp dụng ngay (tự động supersede giá ACTIVE hiện hành tại `now` và tạo bản ghi mới từ `now -> infinity`). Hỗ trợ `expectedVariantVersion` để chống conflict đồng thời.
+- `POST .../skus/{skuId}/prices`: Lên lịch hoặc tạo một slot giá mới theo khoảng `[effectiveFrom, effectiveTo)`. Bắt buộc `effectiveTo > effectiveFrom`. Chống chồng lấn khoảng hiệu lực bằng PostgreSQL Exclusion Constraint (`tstzrange` + `&&`); vi phạm trả về `409 Conflict`.
+- `DELETE .../skus/{skuId}/prices/{priceId}`: Hủy slot giá đã lên lịch trong tương lai (`effectiveFrom > now`). Cấm xóa cứng bản ghi giá đã hoặc đang có hiệu lực.
 - Kênh: `D2C_WEB`, `MOBILE_APP`, `B2B_WHOLESALE`, `POS_QUAY`, `SHOPEE`, `TIKTOK`.
-- VND dùng `amountUnits`, `amountNanos = 0`; chống chồng lấn khoảng hiệu lực bằng `tstzrange` + `&&`.
+- VND dùng `amountUnits`, `amountNanos = 0`.
+- Outbox event: Chỉ phát sự kiện `vn.omama.catalog.product.price.changed.v1` và tăng `price_revision` khi giá thay đổi có hiệu lực ngay (`effectiveFrom <= now`). Giá tương lai không phát event thay đổi giá giỏ hàng.
 
 ### Ảnh sản phẩm
 
 - Lưu `objectKey` (MinIO/S3); response trả thêm `url = https://cdn.omama.vn/ + objectKey` (giữ nguyên nếu objectKey là URL tuyệt đối).
 - `role`: `COVER` | `GALLERY` | `THUMBNAIL` (mặc định `GALLERY`).
-- `mediaStatus`: `PENDING_SCAN` | `APPROVED` | `REJECTED` (mặc định `PENDING_SCAN`).
-- Bất biến: tối đa một ảnh `COVER` + `APPROVED`. Khi thêm/sửa thành cover APPROVED, cover cũ tự hạ xuống `GALLERY`.
+- Phân tách hai lớp trạng thái:
+  - `scanStatus`: `PENDING` | `CLEAN` | `INFECTED` | `FAILED` (do Media Service kiểm tra an toàn mã độc cập nhật).
+  - `mediaStatus`: `PENDING_SCAN` → `PENDING_REVIEW` → `APPROVED` | `REJECTED` (do Content Moderator duyệt).
+- Ảnh chỉ được hiển thị công khai khi đồng thời: `scanStatus == CLEAN` VÀ `mediaStatus == APPROVED`.
+- Đăng ký ảnh mới (`POST /images`): server tự gán `mediaStatus = PENDING_SCAN`, `scanStatus = PENDING`, `uploadedBy = actorId`.
+- Sửa metadata (`PATCH /images/{imageId}`): chỉ sửa `altText`, `position`, `role`. Cấm sửa `mediaStatus` hoặc `scanStatus`. Không cho phép chuyển ảnh đã `APPROVED` thành `COVER` qua PATCH.
+- Duyệt ảnh (`POST /images/{imageId}/review`): yêu cầu quyền `CATALOG_APPROVE`. Chỉ duyệt khi `scanStatus == CLEAN` và `mediaStatus == PENDING_REVIEW`. Tuân thủ Separation of Duties (người upload không được tự duyệt).
+- Bất biến: tối đa một ảnh `COVER` + `APPROVED` + `CLEAN`. Khi duyệt một ảnh COVER thành APPROVED, cover cũ tự hạ xuống `GALLERY` trong cùng transaction khóa dòng Product.
 - `DELETE` chỉ xóa metadata; object trên storage do job dọn dẹp riêng xử lý.
-- PATCH ảnh yêu cầu `expectedVersion` của ảnh.
+- Optimistic locking: PATCH và review ảnh đều yêu cầu `expectedVersion`.
 
 ### Vòng đời
 
@@ -303,3 +584,30 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 Inventory receipts require `INVENTORY_RECEIPT_CREATE` globally or for the SKU warehouse. The API checks the expected revision and replays the stored result for matching idempotent retries.
 
 Fulfillment staff routes validate the `omama-api` audience by default. Missing or invalid credentials return 401. Valid credentials without an eligible staff identity or the required grant return 403.
+
+## Private Inventory operations (contract consolidation — 2026-11-21)
+
+These operations are documented in admin-stable.openapi.yaml with per-operation
+private servers. They are not Employee Web routes and are not published by Kong.
+The employee authentication rule above continues to apply to business APIs;
+these monitoring endpoints use network isolation on INVENTORY_METRICS_ADDR,
+without staff JWT/session authentication. Do not expose them via the public gateway.
+No Customer/Employee UI state or business authorization policy changes here.
+
+| Operation | Success | Failure | Loading / empty | Authentication |
+|---|---|---|---|---|
+| GET /readyz | 200 text/plain: consumer disabled or healthy | 503 shared Error: enabled consumer starting/blocked/stopped | N/A: operations probe, no UI or collection | No JWT on private listener; 401/403 N/A |
+| GET /metrics | 200 Prometheus text: process counters and group lag | Listener/network failure is transport-level; no application error response declared | N/A: operations scrape, no UI or collection | No JWT on private listener; 401/403 N/A |
+
+Readiness failures include stable code PROCUREMENT_CONSUMER_UNHEALTHY, safe
+message, requestId and X-Request-Id. Lag -1 means unavailable/uninitialized.
+Operation-level servers and security override the document's production gateway
+and employee authentication defaults. The independent Inventory operations spec
+was consolidated here; runtime URLs and response bodies are unchanged.
+
+## Order Media Evidence (Media Service integration)
+
+| Operation | Success / empty | Loading | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/api/v1/admin/media/{file_id}/download-url` | 200 `{ download_url, expires_at }` (15m presigned GET URL); empty N/A | Pending presigned URL fetch | 401 missing/invalid token; 403 insufficient payment/evidence staff permission | 503 `MEDIA_SERVICE_UNAVAILABLE` when Media gRPC is unreachable |
+| `/api/v1/admin/payments/reconciliation-cases*`, `/api/v1/admin/payments/refunds*`, `/api/v1/admin/payments/evidence*` | 200/201/202 per operation; empty lists return `200` with empty `items` | Pending request / mutation in progress | 401 missing/invalid staff bearer; 403 missing `payment.*` permission or scope | 400/409 validation or idempotency/version conflict; 429 rate limited; 503 upstream unavailable |

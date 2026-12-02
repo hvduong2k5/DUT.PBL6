@@ -2,6 +2,14 @@ server:
   port: 8016
 
 app:
+  procurement-api:
+    enabled: ${IDENTITY_PROCUREMENT_API_ENABLED:false}
+    url: ${IDENTITY_PROCUREMENT_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROCUREMENT_API_ALLOW_INSECURE_HTTP:false}
+  shipping-api:
+    enabled: ${IDENTITY_SHIPPING_API_ENABLED:false}
+    url: ${IDENTITY_SHIPPING_API_URL:}
+    allow-insecure-http: ${IDENTITY_SHIPPING_API_ALLOW_INSECURE_HTTP:false}
   auth:
     jwt-clock-skew: 30s
   customer-api:
@@ -63,3 +71,9 @@ keycloak:
   public-client-id: ${KEYCLOAK_PUBLIC_CLIENT_ID:frontend-web}
   redirect-uri: ${AUTH_REDIRECT_URI:http://localhost:8016/api/v1/public/auth/callback}
   scope: ${KEYCLOAK_SCOPE:openid}
+
+identity:
+  media:
+    grpc-enabled: ${MEDIA_GRPC_ENABLED:false}
+    grpc-target: ${MEDIA_GRPC_TARGET:localhost:9007}
+    cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:9000/om-catalog/}

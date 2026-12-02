@@ -47,7 +47,10 @@ var EvidenceVault string
 //go:embed 000012_guest_cart_merge.up.sql
 var GuestCartMerge string
 
-//go:embed 000013_promotion_checkout.up.sql
+//go:embed 000013_sku_prices_projection.up.sql
+var SkuPricesProjection string
+
+//go:embed 000014_promotion_checkout.up.sql
 var PromotionCheckout string
 
 // Discover by filename so merges cannot silently renumber or skip Promotion.

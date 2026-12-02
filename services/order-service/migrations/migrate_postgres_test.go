@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestPromotionMigrationPostgresAfterF42History(t *testing.T) {
+func TestPromotionMigrationPostgresAfterSkuPricesProjection(t *testing.T) {
 	dsn := os.Getenv("ORDER_CORE_TEST_DATABASE")
 	if dsn == "" {
 		t.Skip("ORDER_CORE_TEST_DATABASE is required for PostgreSQL migration coverage")
@@ -46,26 +46,26 @@ func TestPromotionMigrationPostgresAfterF42History(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, ddl := range []string{Schema, Observability, ProviderCursor, CoreFoundation, SepayPayment, ConnectedRuntime, CustomerProjection, FulfillmentIntegration, CaseDecisions, RefundAuthority, EvidenceVault, GuestCartMerge} {
+	for _, ddl := range []string{Schema, Observability, ProviderCursor, CoreFoundation, SepayPayment, ConnectedRuntime, CustomerProjection, FulfillmentIntegration, CaseDecisions, RefundAuthority, EvidenceVault, GuestCartMerge, SkuPricesProjection} {
 		if _, err := db.Exec(ctx, ddl); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Reproduce the updated dev database, including real F-42 and guest-cart DDL.
-	if _, err := db.Exec(ctx, "CREATE TABLE order_migrations(version integer PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT clock_timestamp()); INSERT INTO order_migrations(version) SELECT generate_series(1,12)"); err != nil {
+	// Reproduce current dev with the SKU price projection already applied.
+	if _, err := db.Exec(ctx, "CREATE TABLE order_migrations(version integer PRIMARY KEY,applied_at timestamptz NOT NULL DEFAULT clock_timestamp()); INSERT INTO order_migrations(version) SELECT generate_series(1,13)"); err != nil {
 		t.Fatal(err)
 	}
-	for _, oldPromotionApplied := range []bool{false, true} {
-		if oldPromotionApplied {
-			if _, err := db.Exec(ctx, "DELETE FROM order_migrations WHERE version=13"); err != nil {
+	for _, retryExistingPromotionDDL := range []bool{false, true} {
+		if retryExistingPromotionDDL {
+			if _, err := db.Exec(ctx, "DELETE FROM order_migrations WHERE version=14"); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if err := Apply(ctx, db); err != nil {
 			t.Fatal(err)
 		}
-		var exists, recorded bool
-		if err := db.QueryRow(ctx, "SELECT to_regclass('order_voucher_finalizations') IS NOT NULL, EXISTS(SELECT 1 FROM order_migrations WHERE version=13)").Scan(&exists, &recorded); err != nil || !exists || !recorded {
+		var exists, pricesExist, recorded bool
+		if err := db.QueryRow(ctx, "SELECT to_regclass('order_voucher_finalizations') IS NOT NULL, to_regclass('sku_prices_projection') IS NOT NULL, EXISTS(SELECT 1 FROM order_migrations WHERE version=14)").Scan(&exists, &pricesExist, &recorded); err != nil || !exists || !pricesExist || !recorded {
 			t.Fatal("Promotion DDL was silently skipped", err)
 		}
 		if err := Apply(ctx, db); err != nil {

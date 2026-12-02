@@ -25,17 +25,18 @@ class PromotionCheckoutContracts(unittest.TestCase):
                     keys.add(key)
                 return super().construct_mapping(node, deep=deep)
 
-        for name in ("customer-stable.openapi.yaml", "admin-stable.openapi.yaml",
-                     "order-service.openapi.yaml", "mvp-customer.openapi.yaml"):
+        for name in ("docs/03_api_specs/customer-stable.openapi.yaml",
+                     "docs/03_api_specs/admin-stable.openapi.yaml",
+                     "services/order-service/docs/contracts/order-service.openapi.yaml"):
             with self.subTest(contract=name):
-                yaml.load((ROOT / "docs/03_api_specs" / name).read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
+                yaml.load((ROOT / name).read_text(encoding="utf-8"), Loader=UniqueKeyLoader)
 
     def test_identity_seed_grants_promotion_without_role_or_scope_bypass(self):
-        seed = ROOT / "services/identity-service/src/main/resources/db/migration/V27__seed_promotion_permissions.sql"
+        seed = ROOT / "services/identity-service/src/main/resources/db/migration/V32__seed_promotion_permissions.sql"
         versions = [int(p.name.split("__", 1)[0][1:]) for p in seed.parent.glob("V*__*.sql")]
         self.assertEqual(len(versions), len(set(versions)), "Duplicate Identity migration version")
         self.assertTrue((seed.parent / "V22__seed_finance_payment_case_and_refund_permissions.sql").is_file())
-        self.assertTrue((seed.parent / "V26__seed_payment_refund_permissions.sql").is_file())
+        self.assertTrue((seed.parent / "V31__seed_procurement_permissions.sql").is_file())
         # This seed uses portable INSERT/SELECT/ON CONFLICT only. Run it twice
         # against a memory database; the Java JDBC test separately covers PostgreSQL.
         with sqlite3.connect(":memory:") as db:
@@ -62,7 +63,7 @@ class PromotionCheckoutContracts(unittest.TestCase):
         self.assertEqual(ROOT / auth["identity-seed"], seed)
 
     def test_sandbox_order_snapshot_preserves_discount_fields_and_strict_shape(self):
-        spec = yaml.safe_load((ROOT / "docs/03_api_specs/order-service.sandbox-3.1.openapi.yaml").read_text(encoding="utf-8"))
+        spec = yaml.safe_load((ROOT / "services/order-service/docs/contracts/order-service.sandbox-3.1.openapi.yaml").read_text(encoding="utf-8"))
 
         def expand(value):
             if isinstance(value, list):
@@ -96,7 +97,7 @@ class PromotionCheckoutContracts(unittest.TestCase):
                 self.assertFalse(validator.is_valid({**quote, "unexpected_discount": 1}))
 
     def test_snapshot_versions_and_voucher_shape(self):
-        base = ROOT / "docs/03_api_specs"
+        base = ROOT / "services/order-service/testdata"
         schema = json.loads((base / "order-snapshot.v1.schema.json").read_text(encoding="utf-8"))
         Draft202012Validator.check_schema(schema)
         validator = Draft202012Validator(schema, format_checker=FormatChecker())
@@ -109,9 +110,9 @@ class PromotionCheckoutContracts(unittest.TestCase):
         voucher["money"]["merchandise_discount"] = 1000
         voucher["money"]["final_amount"] -= 1000
         voucher["voucher"] = dict(code="WELCOME", discount_type="FIXED_AMOUNT", discount_amount=1000,
-                                  policy_version="promotion-voucher-1", valid_until=voucher["catalog"]["valid_until"],
+                                  policy_version="promotion-voucher-1", valid_until=voucher["shipping"]["valid_until"],
                                   hold_id="10000000-0000-4000-8000-000000000001",
-                                  hold_expires_at=voucher["catalog"]["valid_until"])
+                                  hold_expires_at=voucher["shipping"]["valid_until"])
         validator.validate(voucher)
         voucher["snapshot_schema_version"] = "1.0"
         self.assertTrue(list(validator.iter_errors(voucher)), "v1.0 must keep its original no-discount semantics")
@@ -133,14 +134,16 @@ class PromotionCheckoutContracts(unittest.TestCase):
         base = ROOT / "docs/03_api_specs"
         stable = yaml.safe_load((base / "customer-stable.openapi.yaml").read_text(encoding="utf-8"))
         self.assertEqual(stable["info"]["version"], "2.0.0")
-        public = yaml.safe_load((base / "mvp-customer.openapi.yaml").read_text(encoding="utf-8"))
-        for path in ["/api/v1/checkout/quote", "/api/v1/checkout", "/api/v1/checkout-operations/{id}"]:
-            method = "post" if path != "/api/v1/checkout-operations/{id}" else "get"
-            actual, expected = stable["paths"][path][method], public["paths"][path][method]
-            self.assertEqual(actual["operationId"], expected["operationId"])
-            self.assertEqual(actual["security"], [{"bearerAuth": []}, {"customerSession": []}, {"guestSession": []}])
-            # F-53 adds guest quota errors to the same credential-owned quote route.
-            self.assertEqual(set(actual["responses"]) - {"429"}, set(expected["responses"]) - {"429"})
+        for path, method, success_statuses in (
+            ("/api/v1/checkout/quote", "post", {"200"}),
+            ("/api/v1/checkout", "post", {"201", "202"}),
+            ("/api/v1/checkout-operations/{id}", "get", {"200"}),
+        ):
+            operation = stable["paths"][path][method]
+            self.assertEqual(operation["security"], [{"bearerAuth": []}, {"customerSession": []}, {"guestSession": []}])
+            self.assertEqual({status for status in operation["responses"] if status.startswith("2")}, success_statuses)
+        quote_request = stable["paths"]["/api/v1/checkout/quote"]["post"]["requestBody"]
+        self.assertIn("voucher_code", quote_request["content"]["application/json"]["schema"]["properties"])
         quote = stable["components"]["schemas"]["MvpOrderQuote"]["properties"]
         self.assertIn("merchandise_discount", quote)
         self.assertIn("shipping_discount", quote)

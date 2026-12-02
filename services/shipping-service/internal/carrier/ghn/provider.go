@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,11 +21,14 @@ const (
 	lightServiceType = 2
 	heavyServiceType = 5
 	requiredNote     = "KHONGCHOXEMHANG"
+	previewOrderPath = "/shiip/public-api/v2/shipping-order/preview"
+	createOrderPath  = "/shiip/public-api/v2/shipping-order/create"
 )
 
 func (c *Client) Code() string { return Code }
 
 type orderRequest struct {
+	IsNewToAddress  bool        `json:"is_new_to_address"`
 	PaymentTypeID   int         `json:"payment_type_id"`
 	RequiredNote    string      `json:"required_note"`
 	ClientOrderCode string      `json:"client_order_code,omitempty"`
@@ -102,7 +106,7 @@ func (c *Client) Quote(ctx context.Context, request carrier.QuoteRequest) (carri
 	}
 	payload := newOrderRequest(request.Destination, request.Parcel, serviceType, "", 0, "")
 	var result orderResponse
-	if err := c.do(ctx, http.MethodPost, "/shiip/public-api/v2/shipping-order/preview", payload, &result); err != nil {
+	if err := c.postOrder(ctx, previewOrderPath, payload, request.Destination, &result); err != nil {
 		return carrier.Quote{}, err
 	}
 	if result.TotalFee < 0 || result.ExpectedDeliveryTime.IsZero() {
@@ -138,7 +142,7 @@ func (c *Client) CreateShipment(ctx context.Context, request carrier.CreateReque
 		request.ShipmentID, request.CODAmountVND, request.ShippingNotes,
 	)
 	var result orderResponse
-	if createErr := c.do(ctx, http.MethodPost, "/shiip/public-api/v2/shipping-order/create", payload, &result); createErr != nil {
+	if createErr := c.postOrder(ctx, createOrderPath, payload, request.Recipient, &result); createErr != nil {
 		if !isAmbiguousMutationError(createErr) {
 			return carrier.CreateResult{}, createErr
 		}
@@ -154,7 +158,7 @@ func (c *Client) CreateShipment(ctx context.Context, request carrier.CreateReque
 		recoveredFee := request.CheckoutFeeVND
 		delivery := detail.Leadtime
 		var preview orderResponse
-		if previewErr := c.do(reconcileCtx, http.MethodPost, "/shiip/public-api/v2/shipping-order/preview", payload, &preview); previewErr == nil && preview.TotalFee > 0 {
+		if previewErr := c.postOrder(reconcileCtx, previewOrderPath, payload, request.Recipient, &preview); previewErr == nil && preview.TotalFee > 0 {
 			recoveredFee = preview.TotalFee
 			if delivery.IsZero() {
 				delivery = preview.ExpectedDeliveryTime
@@ -169,6 +173,27 @@ func (c *Client) CreateShipment(ctx context.Context, request carrier.CreateReque
 		return carrier.CreateResult{}, fmt.Errorf("GHN create order returned an empty order code")
 	}
 	return createResult(result.OrderCode, result.TotalFee, result.ExpectedDeliveryTime), nil
+}
+
+func (c *Client) postOrder(ctx context.Context, path string, payload orderRequest, recipient domain.Recipient, result *orderResponse) error {
+	err := c.do(ctx, http.MethodPost, path, payload, result)
+	var apiErr *APIError
+	if !payload.IsNewToAddress || !errors.As(err, &apiErr) || apiErr.HTTPStatus != http.StatusBadRequest || apiErr.CodeMessage != "RECEIVE_WARD_IS_INVALID" {
+		return err
+	}
+
+	// GHN staging rejected "1 Đường Trần Phú" but resolved "1 Trần Phú"
+	// in the same ward. Retry only after a definitive validation rejection.
+	parts := strings.Fields(recipient.Street)
+	if len(parts) < 3 || !strings.EqualFold(parts[1], "Đường") {
+		return err
+	}
+	if _, parseErr := strconv.ParseUint(parts[0], 10, 64); parseErr != nil {
+		return err
+	}
+	recipient.Street = parts[0] + " " + strings.Join(parts[2:], " ")
+	payload.ToAddress = fullAddress(recipient)
+	return c.do(ctx, http.MethodPost, path, payload, result)
 }
 
 func (c *Client) getOrderByClientCode(ctx context.Context, clientOrderCode string) (orderDetailResponse, error) {
@@ -301,7 +326,10 @@ func createResult(orderCode string, fee int64, estimatedDelivery time.Time) carr
 
 func newOrderRequest(recipient domain.Recipient, parcel domain.Parcel, serviceType int, clientOrderCode string, cod int64, note string) orderRequest {
 	return orderRequest{
-		PaymentTypeID: 1, RequiredNote: requiredNote, ClientOrderCode: clientOrderCode,
+		// Order uses the post-2025 province/ward model. Preserve legacy
+		// three-tier callers only when they explicitly supply a district.
+		IsNewToAddress: strings.TrimSpace(recipient.District) == "",
+		PaymentTypeID:  1, RequiredNote: requiredNote, ClientOrderCode: clientOrderCode,
 		ToName: strings.TrimSpace(recipient.Name), ToPhone: strings.TrimSpace(recipient.Phone),
 		ToAddress: fullAddress(recipient), ToWardName: strings.TrimSpace(recipient.Ward),
 		ToDistrictName: strings.TrimSpace(recipient.District), ToProvinceName: strings.TrimSpace(recipient.Province),
