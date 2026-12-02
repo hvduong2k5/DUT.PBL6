@@ -60,6 +60,12 @@ not enable Procurement gateway/BFF routes or Web UI.
 | `CATALOG_VIEW` | CATALOG | VIEW | LOW | FALSE | Xem danh mục và chi tiết sản phẩm trong hệ thống quản trị |
 | `CATALOG_MANAGE` | CATALOG | MANAGE | HIGH | TRUE | Tạo/cập nhật/xóa sản phẩm, biến thể, bảng giá, ảnh |
 | `CATALOG_APPROVE` | CATALOG | APPROVE | HIGH | TRUE | Phê duyệt/từ chối sản phẩm (chuyển trạng thái vòng đời) |
+| `PROMOTION_VIEW` | PROMOTION | VIEW | LOW | TRUE | Đọc quản trị coupon; Promotion yêu cầu grant GLOBAL |
+| `PROMOTION_MANAGE` | PROMOTION | MANAGE | HIGH | TRUE | Tạo/sửa/phát hành/tạm dừng coupon; Promotion yêu cầu grant GLOBAL |
+
+Promotion được seed bởi `V32__seed_promotion_permissions.sql`, sau V31 của Procurement.
+Migration gán hai quyền cho role ADMIN đang bật và chưa archive. Đồng bộ gán quyền và refresh
+token cho nhân viên bị ảnh hưởng sau khi deploy.
 
 > **Quy tắc:** Danh sách permission trên được seed trong migration `V7__seed_identity_roles_and_permissions.sql` và `V8__seed_catalog_permissions.sql` của `identity-service`.
 >
@@ -118,7 +124,7 @@ not enable Procurement gateway/BFF routes or Web UI.
 
 ## 7. Quy tắc JWT claims (chốt trước PR #71 / #73)
 
-Migration ordering: V22 (FINANCE, PR #163) must precede V23/V24 (Shipping) in the shared release stream. Dev also occupies V25/V26 with payment seeds; Promotion must coordinate a fresh version rather than assume V25 is free. Inspect the target Flyway history before rollout. Do not rewrite applied migration history or silently rely on out-of-order execution.
+Migration ordering: Promotion V32 follows Shipping V29/V30 and Procurement V31. Verify the target Flyway history before rollout.
 
 Shipping rollout (V23): `SHIPMENT_VIEW` is seeded and assigned to enabled, non-archived ADMIN roles. Direct Shipping reads require `SHIPMENT_VIEW#GLOBAL` in a JWT for `omama-api`; warehouse/department-only assignments do not grant global access. After deploying this additive migration, sync affected principals through `PermissionSyncService` with `forceRelogin=false`, then refresh JWTs. V22 is the prerequisite FINANCE seed from PR #163. The seed does not create principals, widen assignment scope or bypass permission checks with an ADMIN role.
 
