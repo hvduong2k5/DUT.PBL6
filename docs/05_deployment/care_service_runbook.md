@@ -1,5 +1,24 @@
 # Care Service Operations Runbook
 
+## Care CI and Dev Gate (2026-12-02)
+
+The reusable Care workflow runs on relevant PR/dev paths and through the unfiltered
+authoritative Dev Gate. It provisions isolated PostgreSQL 16 and uses only synthetic
+test credentials. Full Care tests, vet/build and the actual Order HTTP/Care
+persistence/proof subprocess contract run with job-wide GOFLAGS=-race -p=2 and
+CGO_ENABLED=1. The host compiler's Windows race limitation is not a reason to skip
+this Linux check. Workflow-shape tests guard the invocation and race/DB settings.
+
+A successful local/container run does not mean GitHub CI or the full Dev Gate has
+passed. After push, inspect the Care job and all other Dev Gate jobs on the same
+commit. Do not disable tests/DB configuration or enable a rollout flag to make the
+gate green. On failure distinguish compile/dependency setup, real PostgreSQL test,
+race report and cross-service contract failures; fix the cause and rerun.
+
+This workflow does not exercise a live broker/browser, scanner/provider acceptance,
+or any production database. It does not deploy, sync permissions, expose Return
+creation or authorize admission cancellation. Existing deployment gates still apply.
+
 ## Read-only Return intake status (2026-12-02)
 
 From services/care-service, use the source tool or build its binary separately:

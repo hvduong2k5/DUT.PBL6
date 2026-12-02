@@ -1,0 +1,70 @@
+name: Care service gates
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'services/care-service/**'
+      - 'services/order-service/**'
+      - 'packages/events/**'
+      - 'docs/03_api_specs/**'
+      - '.github/workflows/care-service.yml'
+      - '.github/workflows/dev-gate.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'services/care-service/**'
+      - 'services/order-service/**'
+      - 'packages/events/**'
+      - 'docs/03_api_specs/**'
+      - '.github/workflows/care-service.yml'
+      - '.github/workflows/dev-gate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  care:
+    name: Care PostgreSQL and Order admission contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: care_test
+          POSTGRES_PASSWORD: isolated-ci-only
+          POSTGRES_DB: care_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U care_test -d care_test"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      CARE_TEST_DATABASE_URL: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      ORDER_CORE_TEST_DATABASE: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      CGO_ENABLED: '1'
+      GOFLAGS: '-race -p=2'
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            services/care-service/go.sum
+            services/order-service/go.sum
+      - name: Care unit, PostgreSQL and operator CLI regressions with race detector
+        working-directory: services/care-service
+        run: |
+          go test -count=1 -timeout=180s ./...
+          go vet ./...
+          go build ./...
+      - name: Actual Order HTTP admission and Care persistence/proof handshake
+        working-directory: services/order-service
+        env:
+          ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
+        run: >-
+          go test ./internal/transport
+          -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$'
+          -count=1 -v -timeout=180s

@@ -272,6 +272,15 @@ mutates schema, and the runner never executes destructive down migrations.
 
 ## Development commands
 
+`.github/workflows/care-service.yml` runs Linux/Go 1.27.3, PostgreSQL 16,
+the complete Care suite, vet/build and the actual Order HTTP -> Care admission /
+case / immutable-proof contract. `GOFLAGS=-race -p=2` and `CGO_ENABLED=1` are job-wide
+so the operator CLI and Care subprocess inherit race instrumentation. The workflow
+is reusable, runs on relevant PR/dev changes, and is called by the authoritative
+Dev Gate. No rollout flags, production credentials or deployment commands are used.
+Workflow-shape tests live in `deploy/ci`. A local result is not a GitHub check run;
+push/PR execution is still required to confirm the hosted gate.
+
 When Go is installed:
 
 ```powershell
@@ -288,11 +297,11 @@ the run. With the local Compose database running:
 
 ```powershell
 $env:CARE_TEST_DATABASE_URL = "postgres://care_user:care_password@localhost:5438/care_db?sslmode=disable"
-go test -count=1 -run '^TestIntegration' ./migrations ./internal/repository/postgres
+go test -count=1 ./...
 Remove-Item Env:CARE_TEST_DATABASE_URL
 ```
 
-The integration suite applies all four migrations, verifies the transactional ticket,
-idempotency, SLA, and outbox writes, then applies the rollback migrations. Normal
+The integration suite applies ordered schema migrations, verifies transactional
+Ticket/Return, idempotency, evidence, SLA, hold/outbox and guarded rollback behavior. Normal
 `go test ./...` runs skip these database tests unless `CARE_TEST_DATABASE_URL` is set.
 

@@ -7,6 +7,28 @@
 
 ## 1. How to use this document
 
+### Care CI / Dev Gate coverage - 2026-12-02
+
+Add reusable .github/workflows/care-service.yml and invoke it from Dev Gate. It
+runs the complete Care suite on PostgreSQL 16 with Linux race instrumentation,
+vet/build, and the opt-in actual Order admission -> Care persistence/outbox ->
+verified hold proof contract. Go 1.27.3 follows the existing repository CI pin;
+both modules are cached. Job-wide GOFLAGS/CGO settings cover subprocesses too.
+Workflow-shape regressions assert the Dev Gate call, real DB configuration,
+full-suite execution and inherited race checks. No live credentials or deployment
+actions are added, and production/Return gates remain unchanged.
+
+Local verification PASS: Go 1.27.3 Linux container, PostgreSQL 16, complete Care
+suite with race instrumentation, vet/build and the actual Order/Care HTTP contract
+including the Care subprocess. Workflow-shape checks also PASS on the Windows host.
+Source was mounted read-only; only isolated test schemas/containers were used.
+
+This is automated verification, not a new business operation or orphan release
+policy. GitHub execution after push/PR must still be observed; local/container
+results alone do not establish a green hosted Dev Gate, deployment or browser/
+broker acceptance. Next business gates remain explicit orphan recovery/cancellation
+policy, Inventory inspection/refund contracts and real scanner/private storage.
+
 ### Read-only intake reconciliation - 2026-12-02
 
 CARE-RETURN-021 adds cmd/return-intake-status for an internal database operator.
