@@ -7,6 +7,29 @@
 
 ## 1. How to use this document
 
+### Opt-in ClamAV scanner - 2026-12-02
+
+CARE-MEDIA-016 adds actual-byte INSTREAM scanning, conditional candidate ETag reads,
+size/SHA-256 binding, exact clean-reply validation, bounded resources and startup
+capability probes. Mode defaults noop and remains forbidden in production; explicit
+clamav selection requires configuration and a successful daemon probe. The server
+does not silently downgrade. No new REST shape, migration or business rollout flag.
+Existing 503/fail-closed behavior and completed-file replay are preserved.
+
+Protocol fault tests, publication-failure guards and a real ClamAV daemon smoke
+with harmless custom definitions cover the implementation. Care CI explicitly
+runs the real-daemon test with a digest-pinned non-root isolated container. This
+does not establish official definition freshness, production scanner policy, private
+storage or browser acceptance. Financial, inspection and orphan-cancellation gates
+remain unchanged.
+
+Verification for this scanner checkpoint: complete Care suite on isolated
+PostgreSQL with the real daemon smoke enabled, vet/build and five OpenAPI lints
+PASS (40 existing warnings). Linux race tests for scanner, conditional storage
+reader, media publication guards, configuration and workflow shape PASS, including
+the actual daemon's clean/custom-signature result. No production definitions,
+real bucket/browser or deployment acceptance is claimed.
+
 ### Care CI / Dev Gate coverage - 2026-12-02
 
 Add reusable .github/workflows/care-service.yml and invoke it from Dev Gate. It

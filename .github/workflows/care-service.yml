@@ -68,3 +68,28 @@ jobs:
           go test ./internal/transport
           -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$'
           -count=1 -v -timeout=180s
+      - name: Start isolated ClamAV with harmless test definitions only
+        run: |
+          docker run -d --name care-ci-clamd --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --mount "type=bind,source=$PWD/services/care-service/internal/infrastructure/scanner/testdata,target=/care-test-db,readonly" \
+            -p 127.0.0.1:3310:3310 --entrypoint clamd \
+            clamav/clamav:1.5_base@sha256:548d1393f9623108e24867107d0efe13ff29b9bff6a2a52efe7d9541f8d10a2b \
+            --config-file=/care-test-db/clamd.conf
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec care-ci-clamd clamdscan --config-file=/care-test-db/clamd.conf --ping 1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Actual ClamAV clean and custom-signature detection
+        working-directory: services/care-service
+        env:
+          CARE_CLAMAV_TEST_ADDRESS: '127.0.0.1:3310'
+        run: go test ./internal/infrastructure/scanner -run '^TestClamAVRealDaemon$' -count=1 -v -timeout=30s
+      - name: Remove isolated ClamAV test container
+        if: always()
+        run: docker rm --force --volumes care-ci-clamd || true

@@ -6,6 +6,25 @@
 
 ## 1. Status meanings
 
+### CARE-MEDIA-016 - Exact-candidate ClamAV scanning (implemented, acceptance-gated)
+
+Allow explicit SCANNER_MODE=clamav without weakening the production noop rejection.
+Stream only the pre-registered verified candidate, never a user path/URL. Bind the
+S3 GET to its recorded ETag and compare actual byte count/SHA-256 with SnapshotTo's
+result. Require one exact complete clean response before PublishFinalization;
+detection, malformed/oversized/multiple replies, source mismatch and daemon failure
+all fail closed with the existing safe 503. No raw daemon findings are exposed.
+This slice does not persist an INFECTED state, change already-completed files or
+extend the upload window. Unpublished candidates retain existing cleanup ownership.
+
+Use bounded time, four in-flight scans per process, cancellation and bounded reply
+size. Prefer Unix sockets. Native clamd TCP is unauthenticated/unencrypted: explicit
+opt-in and a trusted private network are mandatory. PING/VERSIONCOMMANDS startup
+checks prove reachability/capability only. Official definition freshness, scan and
+decompression limits, engine updates, private storage and deployment acceptance
+remain operational gates. A harmless custom-signature daemon test is not equivalent
+to testing official malware definitions or authorizing production rollout.
+
 ### CARE-RETURN-021 - Read-only intake reconciliation (implemented)
 
 Provide an internal DB-operator CLI, not a staff API/session, to inspect retained

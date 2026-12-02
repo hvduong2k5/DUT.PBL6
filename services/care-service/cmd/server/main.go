@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/care-service/internal/config"
+	"github.com/omamx/care-service/internal/domain"
 	carekafka "github.com/omamx/care-service/internal/infrastructure/kafka"
 	"github.com/omamx/care-service/internal/infrastructure/scanner"
 	"github.com/omamx/care-service/internal/infrastructure/storage"
@@ -95,7 +96,21 @@ func main() {
 
 	mediaRepository := postgresrepo.NewMediaRepository(pool)
 	ticketRepository := postgresrepo.NewTicketRepository(pool, cfg.KafkaCareTopic, cfg.TicketReopenWindow)
-	mediaService := media.NewService(mediaRepository, objectStorage, scanner.Noop{}, media.Config{
+	var malwareScanner domain.MalwareScanner = scanner.Noop{}
+	if cfg.ScannerMode == "clamav" {
+		client, err := scanner.NewClamAV(cfg.ClamAV, objectStorage)
+		if err != nil {
+			log.Fatal().Msg("invalid ClamAV configuration")
+		}
+		probeCtx, cancel := context.WithTimeout(rootCtx, 10*time.Second)
+		err = client.Health(probeCtx)
+		cancel()
+		if err != nil {
+			log.Fatal().Msg("ClamAV startup protocol probe failed")
+		}
+		malwareScanner = client
+	}
+	mediaService := media.NewService(mediaRepository, objectStorage, malwareScanner, media.Config{
 		Bucket: cfg.S3Bucket, UploadTTL: cfg.MediaUploadURLTTL,
 		AccessTTL: cfg.MediaAccessURLTTL, OrphanTTL: cfg.MediaOrphanTTL,
 	})

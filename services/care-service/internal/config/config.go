@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"github.com/omamx/care-service/internal/infrastructure/scanner"
 	"os"
 	"strconv"
 	"strings"
@@ -56,6 +57,7 @@ type Config struct {
 	MediaAccessURLTTL  time.Duration
 	MediaOrphanTTL     time.Duration
 	ScannerMode        string
+	ClamAV             scanner.ClamAVConfig
 	TicketReopenWindow time.Duration
 
 	OTLPEndpoint    string
@@ -111,6 +113,7 @@ func Load() (Config, error) {
 		MediaAccessURLTTL:  getDuration("MEDIA_ACCESS_URL_TTL", 10*time.Minute),
 		MediaOrphanTTL:     getDuration("MEDIA_ORPHAN_TTL", 24*time.Hour),
 		ScannerMode:        strings.ToLower(getString("SCANNER_MODE", "noop")),
+		ClamAV:             scanner.ClamAVConfig{Network: getString("CLAMAV_NETWORK", "unix"), Address: strings.TrimSpace(os.Getenv("CLAMAV_ADDRESS")), AllowInsecureTCP: getBool("CLAMAV_ALLOW_INSECURE_TCP", false), Timeout: getDuration("CLAMAV_TIMEOUT", 45*time.Second)},
 		TicketReopenWindow: getDuration("TICKET_REOPEN_WINDOW", 168*time.Hour),
 
 		OTLPEndpoint:    os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT"),
@@ -171,8 +174,11 @@ func (c Config) Validate() error {
 	if c.TicketReopenWindow <= 0 {
 		validationErrors = append(validationErrors, errors.New("TICKET_REOPEN_WINDOW must be positive"))
 	}
-	if c.ScannerMode != "noop" {
+	if c.ScannerMode != "noop" && c.ScannerMode != "clamav" {
 		validationErrors = append(validationErrors, fmt.Errorf("unsupported SCANNER_MODE %q", c.ScannerMode))
+	}
+	if c.ScannerMode == "clamav" {
+		validationErrors = append(validationErrors, c.ClamAV.Validate())
 	}
 	if strings.EqualFold(c.Environment, "production") && c.ScannerMode == "noop" {
 		validationErrors = append(validationErrors, errors.New("SCANNER_MODE=noop is forbidden in production"))

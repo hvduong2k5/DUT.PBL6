@@ -15,6 +15,14 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Opt-in ClamAV adapter: stream exact verified-candidate bytes using conditional
+  ETag reads and compare size/SHA-256 before accepting a clean daemon reply. Startup
+  probes PING/INSTREAM support; failures never fall back to noop. Production still
+  rejects noop. Prefer a private Unix socket; TCP needs explicit opt-in and network
+  isolation. Protocol regressions and a real-daemon harmless custom-signature
+  smoke test are available; official signature freshness, daemon scan limits,
+  private storage and production acceptance are not established by that smoke test.
+
 - Read-only intake reconciliation: `go run ./cmd/return-intake-status --limit 50`
   reports bounded, cursor-paged case/Order metadata, pending evidence readiness,
   local proof gaps and unpublished/retried hold counts. Use a restricted database
@@ -50,7 +58,7 @@ Architecture and delivery references:
   Existing READY/ATTACHED files are preserved, not automatically reverified or
   upgraded; reconcile them explicitly before production acceptance. MIME sniffing
   is not deep format validation. `noop` is still development-only and production
-  remains blocked until a real scanner and acceptance checks are implemented.
+  remains gated on scanner, legacy-evidence and private-storage acceptance checks.
 
 - The gated Order return-context MVP adapter clones injected HTTP clients, strips
   inherited cookie jars, never follows redirects and limits the complete request
@@ -258,7 +266,10 @@ Current staff read endpoints:
 3. Call `POST /api/v1/media/upload-sessions/{file_id}/complete`.
 4. Use the ready `file_id` in a ticket request.
 
-`SCANNER_MODE=noop` is accepted only outside production. Production configuration fails validation until a real scanner mode is implemented.
+`SCANNER_MODE=noop` is accepted only outside production. `SCANNER_MODE=clamav`
+requires valid CLAMAV_NETWORK/ADDRESS/TIMEOUT configuration and a successful startup
+protocol probe. There is no fallback on scan failure. See the runbook before enabling
+the adapter: startup connectivity is not production security acceptance.
 
 The service uses `S3_ENDPOINT` for server-side storage operations and `S3_PUBLIC_ENDPOINT` when signing URLs returned to clients. In local Compose these are `care-object-storage:9000` and `localhost:9010`, respectively; production must set the public endpoint to the externally reachable object-storage host.
 

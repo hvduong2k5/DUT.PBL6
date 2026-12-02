@@ -85,7 +85,7 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 		require.Equal(t, pg.Env["POSTGRES_PASSWORD"], password)
 		require.Equal(t, "/"+pg.Env["POSTGRES_DB"], target.Path)
 	}
-	var suite, bridge, setup bool
+	var suite, bridge, setup, realScanner bool
 	for _, step := range job.Steps {
 		require.NotContains(t, step.Env, "GOFLAGS", "steps must inherit the race setting")
 		require.NotContains(t, step.Env, "CGO_ENABLED", "steps must inherit the CGO setting")
@@ -95,11 +95,16 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 			require.Contains(t, step.With["cache-dependency-path"], "services/care-service/go.sum")
 			require.Contains(t, step.With["cache-dependency-path"], "services/order-service/go.sum")
 		}
-		if step.Directory == "services/care-service" {
+		if step.Directory == "services/care-service" && step.Env["CARE_CLAMAV_TEST_ADDRESS"] == "" {
 			suite = true
 			require.Contains(t, step.Run, "go test -count=1 -timeout=180s ./...")
 			require.Contains(t, step.Run, "go vet ./...")
 			require.Contains(t, step.Run, "go build ./...")
+		}
+		if step.Env["CARE_CLAMAV_TEST_ADDRESS"] != "" {
+			realScanner = true
+			require.Equal(t, "127.0.0.1:3310", step.Env["CARE_CLAMAV_TEST_ADDRESS"])
+			require.Contains(t, step.Run, "TestClamAVRealDaemon")
 		}
 		if step.Directory == "services/order-service" {
 			bridge = true
@@ -111,4 +116,5 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 	require.True(t, setup)
 	require.True(t, suite)
 	require.True(t, bridge)
+	require.True(t, realScanner)
 }

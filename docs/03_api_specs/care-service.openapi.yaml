@@ -160,6 +160,12 @@ paths:
         Upload URLs cannot overwrite the published candidate. Legacy completed
         records are preserved without automatic re-verification. The development
         noop scanner is not malware verification and is prohibited in production.
+        Opt-in clamav mode streams the conditional-ETag candidate read through
+        INSTREAM and independently matches its actual size and SHA-256. Only an
+        exact clean reply may publish READY; detection, timeout, unavailable engine,
+        malformed reply or candidate mismatch never publishes new readiness.
+        Scanner failures remain the existing safe 503; no signature/object details
+        are exposed and no INFECTED status transition is claimed by this slice.
       parameters:
         - $ref: '#/components/parameters/FileId'
       responses:

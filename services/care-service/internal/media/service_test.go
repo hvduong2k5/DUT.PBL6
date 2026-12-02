@@ -85,6 +85,31 @@ func (f *fakeStorage) Remove(context.Context, string) error { return nil }
 
 type fakeScanner struct{}
 
+type scannerFunc func(context.Context, string, domain.StoredObject) error
+
+func (f scannerFunc) Scan(ctx context.Context, key string, object domain.StoredObject) error {
+	return f(ctx, key, object)
+}
+
+func TestCompleteBindsScannerToSnapshotAndNeverPublishesFailure(t *testing.T) {
+	now := time.Now().UTC()
+	repo := &fakeMediaRepository{file: domain.MediaFile{ID: uuid.New(), OwnerID: uuid.New(), ObjectKey: "source", DeclaredSize: 10, DeclaredMIMEType: "image/png", Status: domain.MediaStatusPendingUpload, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}}
+	storage := &fakeStorage{object: domain.StoredObject{Size: 10, ContentType: "image/png", ETag: "candidate-etag", ChecksumSHA256: "verified-sha"}}
+	called := false
+	scan := scannerFunc(func(_ context.Context, key string, object domain.StoredObject) error {
+		called = true
+		require.Equal(t, repo.candidate, key)
+		require.Equal(t, storage.object, object)
+		return errors.New("private scanner signature or object key")
+	})
+	service := NewService(repo, storage, scan, Config{UploadTTL: time.Minute})
+	_, err := service.Complete(context.Background(), repo.file.OwnerID, repo.file.ID)
+	require.True(t, called)
+	require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+	require.Equal(t, domain.MediaStatusPendingUpload, repo.file.Status)
+	require.NotContains(t, err.Error(), "private")
+}
+
 type unavailableSnapshotStorage struct{ domain.ObjectStorage }
 
 func TestCompleteFailsClosedBeforeUnregisteredStorageWrites(t *testing.T) {
@@ -133,7 +158,7 @@ func TestReturnEvidenceAccessRechecksPurposeOwnerScanAndAttachment(t *testing.T)
 	require.NotContains(t, err.Error(), "signature")
 }
 
-func (fakeScanner) Scan(context.Context, string) error { return nil }
+func (fakeScanner) Scan(context.Context, string, domain.StoredObject) error { return nil }
 
 func TestCreateAndCompleteUpload(t *testing.T) {
 	now := time.Date(2026, 10, 10, 10, 0, 0, 0, time.UTC)

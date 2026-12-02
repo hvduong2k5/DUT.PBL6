@@ -26,7 +26,7 @@ type ObjectStorage interface {
 }
 
 type MalwareScanner interface {
-	Scan(context.Context, string) error
+	Scan(context.Context, string, StoredObject) error
 }
 
 // SnapshotStorage only writes a pre-registered server-only candidate key.

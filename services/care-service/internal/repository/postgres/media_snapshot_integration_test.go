@@ -28,7 +28,9 @@ type inspectingScanner struct {
 	inspect func(context.Context, string) error
 }
 
-func (s inspectingScanner) Scan(ctx context.Context, key string) error { return s.inspect(ctx, key) }
+func (s inspectingScanner) Scan(ctx context.Context, key string, _ domain.StoredObject) error {
+	return s.inspect(ctx, key)
+}
 
 func TestIntegrationCompletePublishesExactScannedSnapshot(t *testing.T) {
 	endpoint := os.Getenv("CARE_S3_VERIFY_TEST_ENDPOINT")

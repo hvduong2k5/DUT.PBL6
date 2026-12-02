@@ -1,5 +1,13 @@
 # Customer API State Matrix
 
+Care media scanning: optional SCANNER_MODE=clamav verifies actual bytes of the
+server-only candidate against its recorded size/SHA-256 and conditional ETag.
+Only an exact clean response can permit a new READY record. Detection, timeout,
+candidate mismatch and daemon failure leave readiness unpublished and return the
+existing safe 503 without provider details. Existing completed records replay
+unchanged. No new UI status, INFECTED transition or upload-session extension;
+production signature freshness/private-network/storage acceptance remains gated.
+
 Private Order Care admission foundation: default-off POST
 `/api/v1/internal/orders/{orderId}/care-return-admissions` requires a distinct
 server credential and stable Idempotency-Key. 200 returns a stable receipt, not a

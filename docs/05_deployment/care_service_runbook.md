@@ -1,5 +1,51 @@
 # Care Service Operations Runbook
 
+## ClamAV adapter and acceptance boundary (2026-12-02)
+
+Default remains SCANNER_MODE=noop for development, and production still rejects
+noop. To select the implemented adapter explicitly, configure SCANNER_MODE=clamav,
+CLAMAV_NETWORK=unix, CLAMAV_ADDRESS to a mounted absolute daemon socket path and
+CLAMAV_TIMEOUT (default 45s, allowed 1s..90s). The server startup probes PING and
+VERSIONCOMMANDS/INSTREAM support with a ten-second outer deadline. No fallback is
+performed when configuration or probe fails. Runtime scan failure blocks upload
+completion; the entire Ticket API's readiness is not an antivirus-freshness probe.
+
+If using TCP, set CLAMAV_NETWORK=tcp, CLAMAV_ADDRESS=trusted-private-host:3310 and
+CLAMAV_ALLOW_INSECURE_TCP=true explicitly. Native clamd TCP has no authentication
+or encryption; never expose it publicly or to arbitrary workloads. Prefer the
+Unix socket, restrict its permissions and validate service/daemon network policy.
+The adapter does not provide TLS or attest that a configured hostname is private.
+Protocol reference: https://docs.clamav.net/manual/Usage/ClamdProtocol.html.
+
+The scanner reads only the server-owned verified candidate via conditional ETag
+GET, sends actual bytes (not an object URL/key) and checks exact size/SHA-256 before
+accepting one complete clean reply. It permits four concurrent scans per replica,
+caps input at 100 MiB and response at 4096 bytes, and respects cancellation and a
+bounded deadline. Detection, daemon limit errors, unknown/multiple/truncated
+replies, storage mismatch or timeout never publish new READY state. They return
+the existing generic 503 without raw findings. They do not yet persist INFECTED or
+provide a quarantine UI. Keep the original upload deadline and existing durable
+candidate cleanup; do not manually mark the record clean to bypass scanning.
+Previously completed READY/ATTACHED records are not automatically reverified.
+
+Before production acceptance, owners must verify the real engine/signature update
+policy and freshness, private bucket/socket/network access and safe failure alerts.
+Configure StreamMaxLength/MaxFileSize to cover the accepted upload ceiling and
+enforce decompression/scan limits with AlertExceedsMax so limit-skipped content
+cannot be mistaken for a full clean scan. Exercise representative allowed formats,
+limit/error cases and a recognized safe antivirus test with the approved official
+definitions. PING/capability success alone proves none of these policies.
+
+The opt-in test TestClamAVRealDaemon requires CARE_CLAMAV_TEST_ADDRESS=127.0.0.1:PORT
+for an ISOLATED daemon loaded with scanner/testdata/isolated.hdb. That definition
+detects only the harmless ASCII fixture care-clamav-isolated-smoke, not real malware.
+The test checks clean content and detection through the real engine. CI starts a
+digest-pinned base image with only this fixture database, no FreshClam download,
+non-root UID, read-only root and private loopback port. Never mount this test DB
+into production; its PASS is protocol/engine integration evidence, not official
+signature coverage or production acceptance. Official image reference:
+https://docs.clamav.net/manual/Installing/Docker.html.
+
 ## Care CI and Dev Gate (2026-12-02)
 
 The reusable Care workflow runs on relevant PR/dev paths and through the unfiltered
@@ -154,9 +200,9 @@ variables or migration; default-off rollout and all previous acceptance gates ap
 > Scope: implemented Media and Ticket capabilities only
 
 This runbook covers failure diagnosis and recovery for the currently implemented
-Care Service. Return/refund, external notification delivery, inbox consumers, DLQ,
-and production malware scanning are not implemented yet; procedures for those
-capabilities must be added with their code and contracts.
+Care Service. Older sections describe earlier checkpoints; the new sections above
+supersede their scanner/intake limitations. Integrated refund execution, external
+notification delivery and production malware-scanning acceptance remain incomplete.
 
 ## 1. Safety rules
 
@@ -181,7 +227,7 @@ Existing READY/ATTACHED evidence is preserved without a new verification claim.
 Inventory old evidence and ratify a re-verification/quarantine plan separately;
 do not blindly reset its status or alter case attachments. Rollback migration 000006
 refuses while any publication exists; reconcile references/storage before downgrade.
-The real malware scanner and browser/production acceptance gates remain open.
+Production malware-scanner policy and browser/production acceptance remain open.
 
 To repeat the isolated provider test, run pinned SeaweedFS 4.48 with the checked-in
 development-only S3 identity configuration, on a random 127.0.0.1 port and disposable
@@ -675,8 +721,8 @@ production permissions, real browser sessions and provider acceptance are separa
 - Refund reconciliation: refund workflow and ownership contract are not implemented.
 - Attached-media deletion/export/redaction: retention and legal-hold policy is not
   ratified.
-- Production malware recovery: scanner adapter and quarantine operations are not
-  implemented.
+- Production malware recovery: the adapter is implemented, but official signature
+  acceptance and controlled quarantine operations remain open.
 - Notification delivery reconciliation: Notification Service contract is not
   ratified.
 

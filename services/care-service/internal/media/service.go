@@ -172,7 +172,7 @@ func (s *Service) Complete(ctx context.Context, ownerID, fileID uuid.UUID) (doma
 	if err != nil {
 		return domain.MediaFile{}, err
 	}
-	if err := s.scanner.Scan(operationCtx, key); err != nil {
+	if err := s.scanner.Scan(operationCtx, key, object); err != nil {
 		return domain.MediaFile{}, domain.ErrDependencyUnavailable
 	}
 	return repository.PublishFinalization(operationCtx, file.ID, ownerID, key, object)
