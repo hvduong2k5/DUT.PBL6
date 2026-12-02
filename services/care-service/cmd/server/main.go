@@ -126,6 +126,13 @@ func main() {
 		}
 	}
 	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool), orderContextProvider, shippingClient)
+	if cfg.ReturnAdmissionsEnabled {
+		admissionClient, err := careReturns.NewHTTPOrderAdmissionClient(cfg.OrderServiceBaseURL, cfg.OrderAdmissionToken, nil)
+		if err != nil {
+			log.Fatal().Err(err).Msg("invalid Order admission client configuration")
+		}
+		returnService.WithAdmission(admissionClient)
+	}
 	var staffAuthenticator httpapi.StaffAuthenticator
 	if cfg.OIDCIssuer != "" {
 		staffAuthenticator, err = httpapi.NewJWTStaffAuthenticator(cfg.OIDCIssuer, cfg.OIDCAudience, cfg.OIDCJWKSURL)

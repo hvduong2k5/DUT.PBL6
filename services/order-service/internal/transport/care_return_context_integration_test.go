@@ -175,6 +175,8 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	// Optional cross-module contract check: the actual Care HTTP adapter and
 	// intake validator consume this live Order handler, not a copied response.
 	if os.Getenv("ORDER_CARE_CONSUMER_CONTRACT_TEST") == "true" {
+		t.Setenv("ORDER_CARE_RETURN_ADMISSIONS_ENABLED", "true")
+		t.Setenv("ORDER_CARE_RETURN_ADMISSION_TOKEN", strings.Repeat("w", 32))
 		server := httptest.NewServer(router)
 		defer server.Close()
 		childCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -184,6 +186,10 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 		command.Env = append(os.Environ(), "CARE_TEST_DATABASE_URL="+os.Getenv("ORDER_CORE_TEST_DATABASE"), "CARE_ORDER_CONTRACT_TEST_ORIGIN="+server.URL, "CARE_ORDER_CONTRACT_TEST_ORDER="+input.OrderID, "CARE_ORDER_CONTRACT_TEST_OWNER="+principal)
 		if output, err := command.CombinedOutput(); err != nil {
 			t.Fatalf("Care consumer contract: %v\n%s", err, output)
+		}
+		var confirmed, pending int
+		if err := s.DB.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='CONFIRMED'),count(*) FILTER(WHERE state='PENDING') FROM core_care_return_admissions WHERE order_id=$1`, input.OrderID).Scan(&confirmed, &pending); err != nil || confirmed != 1 || pending != 0 {
+			t.Fatalf("Care admission/proof handshake confirmed=%d pending=%d err=%v", confirmed, pending, err)
 		}
 	}
 	exec(`UPDATE fulfillment_shipping_handoffs SET request_hash='tampered' WHERE order_id=$1`, input.OrderID)

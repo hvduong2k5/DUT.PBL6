@@ -109,7 +109,7 @@ func exerciseCareAdmissions(t *testing.T, s *app.Service, router http.Handler, o
 	}
 	expect(call(in, key), 503)
 	var count int
-	if err = s.DB.QueryRow(ctx, `SELECT count(*) FROM core_care_return_admissions`).Scan(&count); err != nil || count != 0 {
+	if err = s.DB.QueryRow(ctx, `SELECT count(*) FROM core_care_return_admissions WHERE case_id=$1`, in.CaseID).Scan(&count); err != nil || count != 0 {
 		t.Fatal("failed admission persisted", err, count)
 	}
 	_, err = s.DB.Exec(ctx, `DROP TRIGGER fail_test_admission ON orders; DROP FUNCTION fail_test_admission()`)

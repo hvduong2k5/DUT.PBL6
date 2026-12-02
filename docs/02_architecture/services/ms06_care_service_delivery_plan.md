@@ -7,6 +7,32 @@
 
 ## 1. How to use this document
 
+### Care-side admission integration - 2026-12-02
+
+CARE-RETURN-020 wires the private intake path behind
+CARE_RETURN_ADMISSIONS_ENABLED=false. Migration 000008 retains the frozen validated
+create record and case identity before the remote write. Separate writer token,
+bounded non-redirecting HTTP and exact receipt validation are implemented. Retries
+resume the intent without fresh Order context; concurrent commits share one case,
+and existing cases replay after key expiry or terminal closure. Unknown responses
+do not release the barrier; turning the flag off blocks pending intents.
+
+Next: ratify and implement orphan reconciliation/operator recovery (including
+evidence expiry/competing attachment and quantity conflicts), historical baseline
+and version-cutover/drain. Then validate real broker retries/parking/alerts and
+browser E2E before exposing customer creation. Auto-completion, all public Return
+rollout flags and production scanner/storage gates remain unchanged. Financial
+refund execution and Inventory inspection/restocking are still separate work.
+
+Verification: full Care PostgreSQL suite and vet/build PASS; all Order transport
+regressions and the opt-in actual Care subprocess -> Order HTTP admission -> Care
+case/outbox -> verified Order proof contract PASS. Intent recovery/concurrency,
+real outbox SQL rollback, evidence preflight/attachment, retained-key replay,
+terminal closure replay and guarded rollback tests PASS in three repeated runs.
+Five OpenAPI files lint PASS with 40 pre-existing warnings. This is not deployment,
+live Kafka, scanner/storage or browser acceptance. The Order-only section below is
+a historical checkpoint, superseded for Care wiring by CARE-RETURN-020.
+
 ### Order-side Return admission foundation - 2026-12-02
 
 Order migration 000015 adds a retained, non-expiring PENDING admission journal,

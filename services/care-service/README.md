@@ -15,11 +15,20 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Release-gated durable Return intake: apply migration **000008**; retain validated
+  create intents before calling Order admission with a dedicated writer token.
+  CARE_RETURN_ADMISSIONS_ENABLED defaults false. Unknown responses resume the same
+  case/key/body without a fresh context read; concurrent commits share one case,
+  and closed cases replay without reopening after ordinary idempotency expiry.
+  Case/evidence/audit/hold/outbox remain atomic. No automatic intent expiry or Order
+  barrier release. Orphan recovery, historical cutover and real browser/broker
+  acceptance remain blockers to public creation and auto-completion.
+
 - Case-scoped Order hold event foundation: migration 000007, immutable private
   revision reads and transactional outbox to care.return-holds.v1. Order's gated
   reader/consumer verifies exact revisions and combines active cases with OR.
   Rejected cases retain holds until explicit closure. This does not implement
-  close/completion commands, refunds or a safe public-intake admission handshake;
+  approved-return completion or refunds; public-intake acceptance remains gated;
   flags and auto-completion stay off pending acceptance. See the operations runbook.
 
 - Upload completion now registers a candidate in PostgreSQL before storage writes,

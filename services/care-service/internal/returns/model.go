@@ -144,6 +144,7 @@ type ActionInput struct {
 }
 
 type CreateRecord struct {
+	AdmissionKeyHash  string `json:"-"`
 	Case              Case
 	OrderContext      OrderContext
 	IdempotencyKey    string

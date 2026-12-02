@@ -17,6 +17,7 @@ import (
 )
 
 type Service struct {
+	admissions AdmissionProvider
 	repository Repository
 	orders     OrderContextProvider
 	shipping   *shipping.Client
@@ -37,6 +38,8 @@ func (s *Service) EvidenceOwner(ctx context.Context, actorID, caseID, fileID uui
 }
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, error) {
+	// Do not mutate a caller-owned slice shared by concurrent retries.
+	input.Lines = append([]RequestedLine(nil), input.Lines...)
 	input.OrderID = strings.TrimSpace(input.OrderID)
 	input.Resolution = strings.TrimSpace(input.Resolution)
 	input.ReasonCode = strings.TrimSpace(input.ReasonCode)
@@ -60,12 +63,27 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 	if len(input.Lines) == 0 || len(input.Lines) > 50 || len(input.EvidenceFileIDs) > 6 {
 		return Case{}, false, fmt.Errorf("%w: return must contain 1-50 lines and at most 6 evidence files", domain.ErrInvalidArgument)
 	}
+	seenEvidence := make(map[uuid.UUID]bool, len(input.EvidenceFileIDs))
 	for _, fileID := range input.EvidenceFileIDs {
-		if fileID == uuid.Nil {
+		if fileID == uuid.Nil || seenEvidence[fileID] {
 			return Case{}, false, fmt.Errorf("%w: evidence file ID must be a UUID", domain.ErrInvalidArgument)
 		}
+		seenEvidence[fileID] = true
 	}
 	requestHash := createRequestDigest(input)
+	intents, hasIntents := s.repository.(CreateIntentRepository)
+	if s.admissions != nil && !hasIntents {
+		return Case{}, false, domain.ErrDependencyUnavailable
+	}
+	if hasIntents {
+		record, found, err := intents.LoadCreateIntent(ctx, input.ActorID, input.IdempotencyKey, requestHash)
+		if err != nil {
+			return Case{}, false, err
+		}
+		if found {
+			return s.resumeIntent(ctx, record)
+		}
+	}
 	if replay, found, err := s.repository.ReplayCreate(ctx, input.ActorID, input.IdempotencyKey, requestHash); err != nil {
 		return Case{}, false, err
 	} else if found {
@@ -76,6 +94,17 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 	}
 	order, err := s.orders.GetReturnContext(ctx, input.OrderID)
 	if err != nil {
+		// Another identical request may have persisted and admitted its intent
+		// between our initial lookup and this context read.
+		if hasIntents {
+			record, found, lookupErr := intents.LoadCreateIntent(ctx, input.ActorID, input.IdempotencyKey, requestHash)
+			if lookupErr != nil {
+				return Case{}, false, lookupErr
+			}
+			if found {
+				return s.resumeIntent(ctx, record)
+			}
+		}
 		return Case{}, false, err
 	}
 	now := s.now().UTC()
@@ -147,10 +176,18 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 		EvidenceFileIDs: append([]uuid.UUID(nil), input.EvidenceFileIDs...), OrderContext: order,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	return s.repository.Create(ctx, CreateRecord{
+	record := CreateRecord{
 		Case: caseValue, OrderContext: order, IdempotencyKey: input.IdempotencyKey,
 		RequestHash: requestHash, IdempotencyExpiry: now.Add(24 * time.Hour), RequestID: input.RequestID,
-	})
+	}
+	if s.admissions != nil {
+		record, err = intents.PrepareCreateIntent(ctx, record)
+		if err != nil {
+			return Case{}, false, err
+		}
+		return s.resumeIntent(ctx, record)
+	}
+	return s.repository.Create(ctx, record)
 }
 
 func (s *Service) GetOwned(ctx context.Context, customerID, caseID uuid.UUID) (Case, error) {

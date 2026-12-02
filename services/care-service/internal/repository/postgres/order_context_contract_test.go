@@ -38,8 +38,16 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	require.NotEmpty(t, order.Lines)
 	repository := NewReturnRepository(pool)
 	service := careReturns.NewService(repository, provider, nil)
+	admission, err := careReturns.NewHTTPOrderAdmissionClient(origin, strings.Repeat("w", 32), nil)
+	require.NoError(t, err)
+	service.WithAdmission(admission)
 	input := careReturns.CreateInput{ActorID: owner, OrderID: id, Resolution: "RETURN_AND_REFUND", ReasonCode: "DAMAGED",
 		Lines: []careReturns.RequestedLine{{OrderLineID: order.Lines[0].OrderLineID, Quantity: order.Lines[0].PurchasedQuantity}}, IdempotencyKey: "live-context-persistence-01"}
+	foreign := input
+	foreign.ActorID = uuid.New()
+	foreign.IdempotencyKey = "live-context-foreign-owner"
+	_, _, err = service.Create(ctx, foreign)
+	require.ErrorIs(t, err, domain.ErrNotFound)
 	created, applied, err := service.Create(ctx, input)
 	require.NoError(t, err)
 	require.True(t, applied)
@@ -54,10 +62,6 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	input.IdempotencyKey = "live-context-persistence-02"
 	_, _, err = service.Create(ctx, input)
 	require.ErrorIs(t, err, domain.ErrConflict)
-	input.ActorID = uuid.New()
-	input.IdempotencyKey = "live-context-foreign-owner"
-	_, _, err = service.Create(ctx, input)
-	require.ErrorIs(t, err, domain.ErrNotFound)
 	assertRowCount(t, ctx, pool, "return_cases", 1)
 	proofServer := httptest.NewServer(httpapi.NewRouter(httpapi.RouterConfig{ReturnHoldEnabled: true, ReturnHoldToken: strings.Repeat("h", 32), ReturnHoldReader: repository}))
 	defer proofServer.Close()

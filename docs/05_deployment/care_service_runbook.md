@@ -1,6 +1,37 @@
 # Care Service Operations Runbook
 
-## Order admission foundation (2026-12-02, not wired to Care intake)
+## Care intake admission integration (2026-12-02, release-gated)
+
+Apply Care migration 000008 after 000007; existing SQL checksums are unchanged.
+Keep CARE_RETURN_ADMISSIONS_ENABLED=false and public Return create relays off.
+For isolated acceptance only, configure CARE_ORDER_ADMISSION_TOKEN with the exact
+dedicated >=32-byte ORDER_CARE_RETURN_ADMISSION_TOKEN, distinct from gateway,
+context/ownership and hold-reader secrets. Retain the existing private origin and
+read token. Both Order and Care admission flags must be explicitly enabled for the
+handshake; this does not enable any Web button or auto-completion.
+
+On timeout/503, retry the EXACT customer/key/body. Care's immutable intent pins the
+case, line IDs and validated snapshot before the first Order write. A retry loads
+that intent even when own admission prevents fresh context reads. If the case
+already committed, return it without another admission call; even CLOSED stays
+closed after ordinary idempotency retention expires. No background retry worker or
+operator listing endpoint is included. Pending intents block when the flag is off.
+
+Intent JSON contains private address/order/note/evidence metadata: restrict DB and
+backup access like existing Return snapshots; never log/dump the payload. Its raw
+client key is omitted, but normal existing idempotency storage is unchanged.
+Do not prune, truncate or update intents. The down migration refuses retained rows.
+Historical cases are not backfilled. Drain legacy intake writers before gated
+cutover; do not run mixed legacy/gated creation on different replicas.
+
+Evidence is checked before admission and again at commit, not reserved by preflight.
+If it expires, is cleaned/attached elsewhere, or a quantity conflict prevents the
+Care commit, preserve the pending intent and Order barrier. Do NOT regenerate IDs,
+clear flags, infer absence means cancellation, or change payload/key to repair it.
+Escalate for the still-required ratified orphan recovery policy. This is a blocker
+to public/production enablement, not an instruction to alter the live database.
+
+## Order admission foundation (2026-12-02)
 
 Order migration 000015 must follow 000014. Keep
 `ORDER_CARE_RETURN_ADMISSIONS_ENABLED=false`. Its dedicated
@@ -18,9 +49,8 @@ Do not clear has_active_case or repair journal rows manually to unstick an orpha
 Preserve evidence and coordinate a ratified recovery policy. There is currently no
 safe cancellation/release API. Downgrade refuses any retained admission evidence.
 
-Care Create is NOT wired to this API in this checkpoint. Finish stable Care intent,
-admission recovery and actual create/proof integration before customer UI creation
-or production use. Tests here do not establish broker/browser/live acceptance.
+Care Create is wired through the separate gate described above. Orphan recovery,
+historical cutover, broker/browser and production acceptance are still required.
 
 ## Dev merge migration numbering (2026-12-02)
 

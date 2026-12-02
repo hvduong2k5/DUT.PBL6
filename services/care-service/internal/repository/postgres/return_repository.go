@@ -54,6 +54,27 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 		return careReturns.Case{}, false, err
 	}
 	defer tx.Rollback(ctx)
+	if record.AdmissionKeyHash != "" {
+		var caseID uuid.UUID
+		var hash string
+		if err := tx.QueryRow(ctx, `SELECT case_id,request_hash FROM return_create_intents WHERE customer_id=$1 AND key_hash=$2 FOR UPDATE`, record.Case.CustomerID, record.AdmissionKeyHash).Scan(&caseID, &hash); err != nil {
+			return careReturns.Case{}, false, err
+		}
+		if caseID != record.Case.ID || hash != record.RequestHash {
+			return careReturns.Case{}, false, domain.ErrIdempotencyConflict
+		}
+		var exists bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM return_cases WHERE id=$1)`, caseID).Scan(&exists); err != nil {
+			return careReturns.Case{}, false, err
+		}
+		if exists {
+			value, err := getReturnCase(ctx, tx, caseID, &record.Case.CustomerID)
+			if err != nil {
+				return careReturns.Case{}, false, err
+			}
+			return value, false, tx.Commit(ctx)
+		}
+	}
 	resourceID, created, err := claimIdempotency(ctx, tx, record.Case.CustomerID, "return.create", record.IdempotencyKey, record.RequestHash, record.IdempotencyExpiry)
 	if err != nil {
 		return careReturns.Case{}, false, err
@@ -62,6 +83,9 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 		id, parseErr := uuid.Parse(resourceID)
 		if parseErr != nil {
 			return careReturns.Case{}, false, parseErr
+		}
+		if record.AdmissionKeyHash != "" && id != record.Case.ID {
+			return careReturns.Case{}, false, domain.ErrConflict
 		}
 		value, getErr := getReturnCase(ctx, tx, id, &record.Case.CustomerID)
 		if getErr != nil {
@@ -149,7 +173,7 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 	}
 	for _, fileID := range record.Case.EvidenceFileIDs {
 		command, err := tx.Exec(ctx, `UPDATE media_files SET status='ATTACHED', attached_at=COALESCE(attached_at,$3), updated_at=$3, version=version+1
-			WHERE id=$1 AND owner_id=$2 AND purpose='RETURN_EVIDENCE' AND status='READY' AND scan_status='CLEAN' AND expires_at>$3`, fileID, record.Case.CustomerID, record.Case.CreatedAt)
+			WHERE id=$1 AND owner_id=$2 AND purpose='RETURN_EVIDENCE' AND status='READY' AND scan_status='CLEAN' AND expires_at>$3 AND expires_at>NOW()`, fileID, record.Case.CustomerID, record.Case.CreatedAt)
 		if err != nil {
 			return careReturns.Case{}, false, fmt.Errorf("attach return evidence: %w", err)
 		}

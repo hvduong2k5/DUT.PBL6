@@ -59,6 +59,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	runMigration(t, ctx, pool, "000004_correlation_ids.up.sql")
 	runMigration(t, ctx, pool, "000005_return_supplements.up.sql")
 	runMigration(t, ctx, pool, "000007_return_hold_revisions.up.sql")
+	runMigration(t, ctx, pool, "000008_return_create_intents.up.sql")
 
 	returnRepository := NewReturnRepository(pool)
 	returnNow := time.Now().UTC().Truncate(time.Microsecond)
@@ -354,6 +355,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	_, err = pool.Exec(ctx, `TRUNCATE return_hold_revisions`)
 	require.NoError(t, err)
 	runMigration(t, ctx, pool, "000007_return_hold_revisions.down.sql")
+	runMigration(t, ctx, pool, "000008_return_create_intents.down.sql")
 	runMigration(t, ctx, pool, "000005_return_supplements.down.sql")
 	runMigration(t, ctx, pool, "000004_correlation_ids.down.sql")
 	runMigration(t, ctx, pool, "000003_return_foundation.down.sql")
@@ -398,6 +400,7 @@ func (ticketAccessStorage) Remove(context.Context, string) error { return fmt.Er
 func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table string, expected int) {
 	t.Helper()
 	allowed := map[string]bool{
+		"return_create_intents":   true,
 		"return_case_lines":       true,
 		"return_evidence":         true,
 		"returned_goods_tracking": true,

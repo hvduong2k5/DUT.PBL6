@@ -6,8 +6,15 @@ server credential and stable Idempotency-Key. 200 returns a stable receipt, not 
 created Care case; 400 invalid input, 401 invalid credential, 404 disabled/unknown
 or wrong owner, 409 conflicting retry/ineligible Order, 503 unavailable/config error.
 Unknown outcomes retain the exact payload/key for retry. PENDING never expires or
-silently releases. No public UI state changes; Care-side integration and orphan
-reconciliation remain gated, as do auto-completion and browser creation.
+silently releases. Care-side integration is now implemented behind the separate
+default-off CARE_RETURN_ADMISSIONS_ENABLED gate. Native Care POST /api/v1/returns
+retains a frozen validated intent before admission; 201 is a committed new case,
+200 replays the same owned case, 409 covers changed body/eligibility/quantity/media
+conflicts, and 503 covers unavailable or uncertain admission responses. Retry the
+identical key/body, including after a lost response. Completed create intents replay
+after ordinary idempotency expiry; closure never reopens a case. Pending intents
+fail closed if the gate is disabled. No public UI state or create allowlist changes;
+orphan reconciliation, auto-completion and browser creation remain gated.
 
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 

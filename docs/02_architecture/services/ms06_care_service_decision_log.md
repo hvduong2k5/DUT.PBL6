@@ -6,6 +6,31 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-020 - Durable Care intake identity (implemented, release-gated)
+
+Care migration 000008 retains immutable create intents, keyed by customer and
+SHA-256 of the client retry key. Freeze the validated Order context, case/line UUIDs,
+request digest and original timestamps BEFORE the first Order admission write.
+Retain the existing digest semantics for legacy idempotency compatibility. The raw
+retry key is omitted from the intent JSON. The payload contains private snapshots
+and must receive the same DB access/backup protection as existing Return records.
+
+When CARE_RETURN_ADMISSIONS_ENABLED is true, use a dedicated writer credential and
+require a matching versioned admission receipt before creating the case. Replay
+the original identity on uncertain responses; do not re-read context that the own
+admission now blocks. First admission still revalidates eligibility inside Order's
+transaction. A committed case wins even after ordinary key expiry or closure.
+The intent lock serializes Care commits; case/evidence/audit/hold/outbox are atomic.
+Turning off the gate never bypasses an existing pending intent into legacy create.
+
+No TTL, cancel, silent retry-key replacement or automatic absence-based release.
+Preflight evidence readiness is not a reservation: expiry, cleanup, competing file
+attachment or quantity conflicts can still prevent the local commit and leave a
+retained pending Order barrier. Operator cancellation/reconciliation remains an
+explicit unresolved release gate. No public create relay/UI or auto-completion is
+enabled. Historical cases, rolling-version intake drain, broker cutover, real
+scanner/private storage and browser/E2E acceptance remain mandatory.
+
 ### CARE-RETURN-019 - Order admission foundation (implemented, release-gated)
 
 Reserve completion exclusion durably in Order before a future Care intake commit,
