@@ -132,8 +132,9 @@ def main():
     }
 
     def run(command, cwd=ROOT, **kwargs):
+        kwargs.setdefault("env", env)
         return subprocess.run(
-            [str(x) for x in command], cwd=cwd, env=env, check=True, **kwargs
+            [str(x) for x in command], cwd=cwd, check=True, **kwargs
         )
 
     def start(command, name, cwd=ROOT):
@@ -643,6 +644,12 @@ def main():
                 )
                 + ["--no-daemon", "test", "bootJar"],
                 ROOT / "services/identity-service",
+                env={
+                    **env,
+                    "IDENTITY_TEST_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{ports['db']}/{db_name}",
+                    "IDENTITY_TEST_DB_USER": "peer",
+                    "IDENTITY_TEST_DB_PASSWORD": password,
+                },
                 stdout=log,
                 stderr=log,
             )
