@@ -1,5 +1,23 @@
 # Internal Employee API State Matrix
 
+### Procurement validation corrections (contract 3.0.0)
+
+Valid employee JWTs may contain GLOBAL, WAREHOUSE, BRANCH and CHANNEL grants
+issued by Identity. Unrelated valid grants do not cause 401; Procurement operations
+still require their own exact GLOBAL or applicable WAREHOUSE permission. A known
+employee with only unrelated/wrong-scope grants gets 403. Malformed grants remain 401.
+
+Material create/edit reject normalized codes over 50 UTF-8 bytes and units outside
+KG/G/GRAM/UNIT/PIECE with 400 before persistence. Web limits the code and offers only
+supported units, showing validation errors without a success notification. This
+tightens the previous 80-character/free-unit contract (major version 3.0.0).
+New POs reject incompatible legacy material snapshots, and receipt creation rejects
+unsupported units/codes or quantities not exactly representable by Inventory v1
+before 201. Existing records are not rewritten; reconcile incompatible legacy
+records explicitly, deactivate their material and provision a replacement with
+verified Inventory mapping. Never truncate codes, assume L-to-KG or mutate old events.
+Success/loading/empty/auth/retry states otherwise remain unchanged.
+
 INTERNAL handover prerequisite: assigning a driver is insufficient. The current
 driver must accept the current assignment version before the internal handover
 operation can succeed; otherwise it returns 409 CONFLICT without

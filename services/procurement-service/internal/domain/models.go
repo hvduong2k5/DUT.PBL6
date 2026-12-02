@@ -95,13 +95,28 @@ func NewRawMaterial(code, name, baseUnit, description string) (RawMaterial, erro
 	code = strings.ToUpper(strings.TrimSpace(code))
 	name = strings.TrimSpace(name)
 	baseUnit = strings.ToUpper(strings.TrimSpace(baseUnit))
-	if code == "" || name == "" || baseUnit == "" {
+	if !InventoryMaterialCompatible(code, baseUnit) || name == "" {
 		return RawMaterial{}, ErrInvalidArgument
 	}
 	return RawMaterial{
 		ID: uuid.New(), Code: code, Name: name, BaseUnit: baseUnit,
 		Description: strings.TrimSpace(description), Status: MaterialActive,
 	}, nil
+}
+
+// InventoryMaterialCompatible is the v1 receiving boundary, shared by master
+// data, receipt admission and event production. It does not provision SKU mappings.
+func InventoryMaterialCompatible(code, unit string) bool {
+	code = strings.TrimSpace(code)
+	if code == "" || len(code) > 50 {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(unit)) {
+	case "KG", "G", "GRAM", "UNIT", "PIECE":
+		return true
+	default:
+		return false
+	}
 }
 
 type SupplierMaterialOffer struct {

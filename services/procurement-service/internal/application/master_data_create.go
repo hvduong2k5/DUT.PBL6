@@ -49,7 +49,7 @@ func (s *Service) CreateMasterDataWithIdempotency(ctx context.Context, cmd domai
 		if err != nil {
 			return nil, err
 		}
-		if exceeds(normalized.Code, 80) || exceeds(normalized.Name, 240) || exceeds(normalized.BaseUnit, 24) {
+		if exceeds(normalized.Name, 240) {
 			return nil, domain.ErrInvalidArgument
 		}
 		cmd.Material = &normalized

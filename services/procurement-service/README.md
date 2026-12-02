@@ -86,7 +86,25 @@ The compact authorization vocabulary is:
 - `PROCUREMENT_RECEIVE#WAREHOUSE#<warehouseCode>`: create and inspect receipts, and read receipts for that warehouse. A GLOBAL grant is accepted for operational admins.
 - `PROCUREMENT_VARIANCE_RESOLVE#WAREHOUSE#<warehouseCode>`: resolve receipt variances for that warehouse. A GLOBAL grant is accepted for operational admins.
 
-Grant format follows Identity's signed snapshot convention: `PERMISSION#GLOBAL` or `PERMISSION#WAREHOUSE#<scopeId>`. Realm roles are not used as authorization bypasses. Missing/invalid JWT returns 401; a valid employee token without the required permission or warehouse scope returns 403.
+Grant syntax accepts all Identity scope types: `PERMISSION#GLOBAL` or `PERMISSION#WAREHOUSE|BRANCH|CHANNEL#<scopeId>`. Procurement authorization still uses only the exact operation's GLOBAL or applicable WAREHOUSE grant; unrelated valid grants never invalidate the token or confer Procurement access. Realm roles are not authorization bypasses. Missing/invalid JWT returns 401; a valid employee without the required permission/scope returns 403.
+
+Material codes are trim/uppercase normalized and limited to 50 UTF-8 bytes; units
+are KG/G/GRAM/UNIT/PIECE only. These immutable identifiers must be receivable by
+Inventory v1. No L-to-KG conversion, truncation or implicit SKU mapping is performed.
+New POs reject incompatible legacy material snapshots; receipt admission checks
+the code/unit and exact Inventory quantity conversion before creating a draft.
+Existing incompatible materials, POs and receipts are NOT auto-rewritten. Reconcile
+them explicitly, deactivate invalid master data and provision verified replacements.
+The stricter create/edit contract is versioned as admin contract 3.0.0.
+
+Review regression verification (2026-12-02): mixed-scope signed JWTs, rejected
+51/80-byte codes and unsupported units, and the 50-byte boundary for all five
+supported receiving units are covered by HTTP/domain tests. Full Procurement Go
+tests, vet/build, shared OpenAPI lint, Web form validation and the real isolated
+PostgreSQL/Kafka/Inventory receiving harness PASS. The HTTP contract verifier checks
+37 operations, 495 runtime responses and all 25 Web mutation payloads. Integration
+evidence: `.tmp/receiving-e2e-4b4b32fc7659448a9f02d129a41b919b` (local only).
+No live database, Identity realm, deployment or historical record was changed.
 
 ### Identity permission rollout
 

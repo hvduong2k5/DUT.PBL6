@@ -45,7 +45,7 @@ func (s *Service) MutateMasterData(ctx context.Context, cmd domain.MasterDataMut
 		if err != nil {
 			return nil, err
 		}
-		if exceeds(v.Code, 80) || exceeds(v.Name, 240) || exceeds(v.BaseUnit, 24) {
+		if exceeds(v.Name, 240) {
 			return nil, domain.ErrInvalidArgument
 		}
 		v.ID = uuid.Nil

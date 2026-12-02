@@ -163,7 +163,7 @@ func (v *jwtVerifier) authenticate(ctx context.Context, header string) (employee
 			if len(parts) != 2 {
 				return unauthorized, http.StatusUnauthorized
 			}
-		case "WAREHOUSE":
+		case "WAREHOUSE", "BRANCH", "CHANNEL":
 			if len(parts) != 3 || strings.TrimSpace(parts[2]) == "" || strings.TrimSpace(parts[2]) != parts[2] {
 				return unauthorized, http.StatusUnauthorized
 			}

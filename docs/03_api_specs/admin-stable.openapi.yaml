@@ -48,7 +48,7 @@ x-shipping-provider-integration:
     No company-driver workbench, internal command, order tracking or fake webhook is exposed.
 info:
   title: Internal Employee Web API - Stable
-  version: 2.11.0
+  version: 3.0.0
   description: Implementation-ready contract for employee sessions, permission-scoped
     management views, and approved workbench operations. Authorization MUST use effective
     permissions and data scopes; role names alone are insufficient. The provisional
@@ -19222,9 +19222,9 @@ components:
       additionalProperties: false
       required: [code, name, base_unit, expected_updated_at]
       properties:
-        code: {type: string, minLength: 1, maxLength: 80}
+        code: {type: string, minLength: 1, maxLength: 50, description: 'Immutable; uppercase/trim normalized value must fit 50 UTF-8 bytes. No truncation.'}
         name: {type: string, minLength: 1, maxLength: 240}
-        base_unit: {type: string, minLength: 1, maxLength: 24}
+        base_unit: {type: string, pattern: '^(?:[Kk][Gg]|[Gg]|[Gg][Rr][Aa][Mm]|[Uu][Nn][Ii][Tt]|[Pp][Ii][Ee][Cc][Ee])$', description: 'Immutable receiving unit; normalized uppercase. L and implicit volume/mass conversion are unsupported.'}
         description: {type: string}
         expected_updated_at: {type: string, format: date-time, description: Exact updated_at from current resource; preserve fractional seconds.}
     ProcurementSupplierStatusRequest:
@@ -19278,9 +19278,9 @@ components:
       additionalProperties: false
       required: [code, name, base_unit]
       properties:
-        code: {type: string, minLength: 1, maxLength: 80}
+        code: {type: string, minLength: 1, maxLength: 50, description: 'Uppercase/trim normalized code must fit 50 UTF-8 bytes, matching Inventory receiving. No truncation.'}
         name: {type: string, minLength: 1, maxLength: 240}
-        base_unit: {type: string, minLength: 1, maxLength: 24, description: Procurement base unit; does not provision an Inventory conversion.}
+        base_unit: {type: string, pattern: '^(?:[Kk][Gg]|[Gg]|[Gg][Rr][Aa][Mm]|[Uu][Nn][Ii][Tt]|[Pp][Ii][Ee][Cc][Ee])$', description: 'KG/G/GRAM/UNIT/PIECE only; uppercase/trim normalized. Inventory still needs compatible per-SKU mapping. L is unsupported; no implicit volume/mass conversion.'}
         description: {type: string}
     ProcurementOfferCreate:
       type: object

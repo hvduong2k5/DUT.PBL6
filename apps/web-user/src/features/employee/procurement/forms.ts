@@ -15,7 +15,7 @@ const notes = f("notes", "Ghi chú", { type: "textarea", maxLength: 4000 });
 const deliveryDate = f("expected_delivery_date", "Ngày dự kiến nhận", { type: "date" });
 const poLines = [id("material_id", "ID nguyên liệu"), f("quantity", "Số lượng đặt", { type: "quantity", required: true, positive: true })];
 const supplierFields = [f("code", "Mã nhà cung cấp", { required: true, maxLength: 80 }), f("name", "Tên nhà cung cấp", { required: true, maxLength: 240 }), f("supplier_type", "Loại nhà cung cấp", { required: true, options: ["FARMER", "COOPERATIVE", "OCOP_BUSINESS", "COMPANY"] }), f("contact_name", "Người liên hệ", { maxLength: 160 }), f("phone", "Số điện thoại", { maxLength: 40 }), f("email", "Email", { type: "email", maxLength: 254 }), f("address", "Địa chỉ", { type: "textarea", maxLength: 4000 }), f("legal_identifier", "Mã số pháp lý / mã số thuế", { maxLength: 120 })];
-const materialFields = [f("code", "Mã nguyên liệu", { required: true, maxLength: 80 }), f("name", "Tên nguyên liệu", { required: true, maxLength: 240 }), f("base_unit", "Đơn vị cơ sở", { required: true, maxLength: 24, hint: "Đơn vị này không tự tạo cấu hình quy đổi trong Inventory." }), f("description", "Mô tả", { type: "textarea", maxLength: 4000 })];
+const materialFields = [f("code", "Mã nguyên liệu", { required: true, maxLength: 50, hint: "Tối đa 50 byte UTF-8 sau chuẩn hóa chữ hoa; không tự cắt mã." }), f("name", "Tên nguyên liệu", { required: true, maxLength: 240 }), f("base_unit", "Đơn vị cơ sở", { required: true, options: ["KG", "G", "GRAM", "UNIT", "PIECE"], hint: "Chỉ hỗ trợ khối lượng hoặc số lượng; Inventory vẫn cần mapping SKU tương thích. Không hỗ trợ L." }), f("description", "Mô tả", { type: "textarea", maxLength: 4000 })];
 
 /** Shapes intentionally follow the existing 25 write operations, not a JSON console. */
 export function formSpec(action: string, source: RecordData = {}): FormSpec {
@@ -99,6 +99,7 @@ export function buildPayload(spec: FormSpec, draft: Draft): RecordData {
     const value = scalar(field, field.locked ? spec.initial[field.name] : draft.values[field.name]);
     if (value !== undefined) result[field.name] = value;
   }
+  if (["material-create", "material-edit"].includes(spec.action) && new TextEncoder().encode(rowText(result.code).toUpperCase()).length > 50) throw new Error("Mã nguyên liệu: tối đa 50 byte UTF-8 sau chuẩn hóa chữ hoa.");
   if (spec.lineFields) {
     if (!draft.lines.length || draft.lines.length > 100 || spec.fixedLines && draft.lines.length !== spec.initialLines.length) throw new Error("Cần từ 1 đến 100 dòng, giữ đủ các dòng khi kiểm nhận.");
     result.lines = draft.lines.map((line, index) => {

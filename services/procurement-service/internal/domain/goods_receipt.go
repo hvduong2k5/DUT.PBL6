@@ -140,7 +140,8 @@ func NewGoodsReceipt(number string, purchaseOrder PurchaseOrder, warehouseCode, 
 		seen[input.PurchaseOrderLineID] = struct{}{}
 		quantityText := strings.TrimSpace(input.QuantityReceived)
 		quantity, ok := new(big.Rat).SetString(quantityText)
-		if !ok || !purchaseQuantityPattern.MatchString(quantityText) || quantity.Sign() <= 0 {
+		if !ok || !purchaseQuantityPattern.MatchString(quantityText) || quantity.Sign() <= 0 ||
+			!InventoryMaterialCompatible(poLine.MaterialCode, poLine.Unit) || !inventoryReceiptQuantity(quantity, strings.ToUpper(strings.TrimSpace(poLine.Unit))) {
 			return GoodsReceipt{}, ErrInvalidArgument
 		}
 		manufacturedOn, expiresOn, err := validateLotDates(input.ManufacturedOn, input.ExpiresOn)

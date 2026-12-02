@@ -83,7 +83,7 @@ func BuildGoodsReceivedEvents(receipt GoodsReceipt) ([]GoodsReceivedEvent, error
 			return nil, ErrInvalidArgument
 		}
 		unit := strings.ToUpper(strings.TrimSpace(line.Unit))
-		if !inventoryReceiptQuantity(received, unit) || len(strings.TrimSpace(line.MaterialCode)) > 50 ||
+		if !inventoryReceiptQuantity(received, unit) || !InventoryMaterialCompatible(line.MaterialCode, unit) ||
 			strings.TrimSpace(receipt.PurchaseOrderNumber) == "" || len(receipt.PurchaseOrderNumber) > 256 ||
 			len(receipt.WarehouseCode) > 256 || len(receipt.SupplierName) > 2000 ||
 			receipt.CreatedAt.IsZero() || receipt.InspectedAt.IsZero() {

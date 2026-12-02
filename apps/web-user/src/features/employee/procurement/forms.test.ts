@@ -12,6 +12,21 @@ export function fixtureDraft(action: string): Draft {
   return { values: Object.fromEntries(spec.fields.map((field) => [field.name, field.locked ? spec.initial[field.name] : values[field.name] ?? ""])), lines: spec.lineFields ? [Object.fromEntries(spec.lineFields.map((field) => [field.name, values[field.name] ?? ""]))] : [] };
 }
 describe("Procurement business form payloads", () => {
+  it("rejects material identifiers that Inventory cannot receive before submission", () => {
+    const spec = formSpec("material-create", fixtureSource);
+    for (const code of ["A".repeat(51), "B".repeat(80), "Ế".repeat(17)]) {
+      const draft = fixtureDraft("material-create"); draft.values.code = code;
+      expect(() => buildPayload(spec, draft)).toThrow();
+    }
+    for (const baseUnit of ["L", "BOX", "ML"]) {
+      const draft = fixtureDraft("material-create"); draft.values.base_unit = baseUnit;
+      expect(() => buildPayload(spec, draft)).toThrow();
+    }
+    for (const baseUnit of ["KG", "G", "GRAM", "UNIT", "PIECE"]) {
+      const draft = fixtureDraft("material-create"); draft.values.code = "A".repeat(50); draft.values.base_unit = baseUnit;
+      expect(buildPayload(spec, draft)).toMatchObject({code: "A".repeat(50), base_unit: baseUnit});
+    }
+  });
   it("covers every write route without exposing planning or attachment fields", () => {
     const operations = new Set<string>();
     for (const action of writeActions) {

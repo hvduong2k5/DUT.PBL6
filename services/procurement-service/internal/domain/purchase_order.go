@@ -156,7 +156,7 @@ func newPurchaseOrderLine(lineNumber int, input PurchaseOrderLineInput) (Purchas
 	unit := strings.ToUpper(strings.TrimSpace(input.Unit))
 	quantity, ok := new(big.Rat).SetString(quantityText)
 	if input.MaterialID == uuid.Nil || strings.TrimSpace(input.MaterialCode) == "" || strings.TrimSpace(input.MaterialName) == "" ||
-		!purchaseQuantityPattern.MatchString(quantityText) || !ok || quantity.Sign() <= 0 || unit == "" || input.UnitPriceMinor <= 0 {
+		!purchaseQuantityPattern.MatchString(quantityText) || !ok || quantity.Sign() <= 0 || !InventoryMaterialCompatible(input.MaterialCode, unit) || input.UnitPriceMinor <= 0 {
 		return PurchaseOrderLine{}, ErrInvalidArgument
 	}
 	lineAmount, ok := multiplyAndRoundHalfUp(input.UnitPriceMinor, quantity)

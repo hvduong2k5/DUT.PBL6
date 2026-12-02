@@ -413,6 +413,10 @@ func employeeToken(user, role string) string {
 	case "VARIANCE_FOREIGN":
 		grants = []string{"PROCUREMENT_VARIANCE_RESOLVE#WAREHOUSE#WH-02"}
 	}
+	return employeeTokenWithGrants(user, grants)
+}
+
+func employeeTokenWithGrants(user string, grants []string) string {
 	principalID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(user)).String()
 	claims := map[string]any{
 		"iss": "https://identity.test/realms/omama", "sub": "subject-" + user, "aud": []string{"omama-api", "procurement-api"},
