@@ -1,5 +1,27 @@
 # Care Service Operations Runbook
 
+## Order admission foundation (2026-12-02, not wired to Care intake)
+
+Order migration 000015 must follow 000014. Keep
+`ORDER_CARE_RETURN_ADMISSIONS_ENABLED=false`. Its dedicated
+`ORDER_CARE_RETURN_ADMISSION_TOKEN` must contain at least 32 characters and differ
+from Order ownership/context reader tokens. Never route the private POST through
+Kong or a browser. Auto-completion remains disabled, even if the admission flag is
+enabled in an isolated test. Existing warehouse/context configuration is required.
+
+An acknowledged admission proves a durable completion barrier, NOT a Care case.
+Unknown outcomes must replay identical customer/case/order/hash/key. The receipt
+is stable across retries; raw keys are not stored. PENDING has no TTL and cannot be
+deleted or truncated. An unrelated closed case cannot release it. Exact verified
+Care proof moves PENDING to CONFIRMED; other active/pending cases still block.
+Do not clear has_active_case or repair journal rows manually to unstick an orphan.
+Preserve evidence and coordinate a ratified recovery policy. There is currently no
+safe cancellation/release API. Downgrade refuses any retained admission evidence.
+
+Care Create is NOT wired to this API in this checkpoint. Finish stable Care intent,
+admission recovery and actual create/proof integration before customer UI creation
+or production use. Tests here do not establish broker/browser/live acceptance.
+
 ## Dev merge migration numbering (2026-12-02)
 
 Dev now owns Shipping V29/V30. The unmerged Care seed filenames were moved from

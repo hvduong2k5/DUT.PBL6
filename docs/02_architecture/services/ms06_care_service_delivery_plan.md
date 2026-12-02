@@ -7,6 +7,36 @@
 
 ## 1. How to use this document
 
+### Order-side Return admission foundation - 2026-12-02
+
+Order migration 000015 adds a retained, non-expiring PENDING admission journal,
+pinning the case/order/customer and canonical Care request hash to a hashed retry
+key. A dedicated private default-off POST revalidates the existing authenticated
+core Order, payment allocation, packing and 48-hour eligibility under the SAME
+Order row lock used by completion. Journal insert and derived barrier are atomic;
+same request replay returns its original receipt even after proof confirmation.
+
+Verified hold application confirms only the exact case/Order admission. Pending
+admissions OR active cases retain the barrier; completion checks the pending
+journal both when selecting candidates and after reacquiring the Order lock.
+Admission identity/hash/time cannot be updated, deleted or truncated. No TTL,
+cancel or unsafe automatic absence-based release is introduced.
+
+This is ORDER-SIDE FOUNDATION ONLY: Care Create does not call it yet and the old
+intake gap is NOT claimed closed. Next: persist a stable proposed case identity
+and request digest in Care, wire admission after validated context/lines, recover
+unknown commits without a new key/case, then ratify orphan reconciliation and
+verify the actual Create-to-proof handoff. Existing public intake, auto-completion,
+scanner/storage, broker and browser/E2E rollout gates remain unchanged.
+
+Verification: full Order and Care Go suites on isolated PostgreSQL PASS; Order
+vet/build PASS. Admission/completion race in both orderings, journal rollback,
+stable concurrent replay, wrong-owner and malformed/duplicate payload checks,
+unrelated-case closure and exact proof confirmation PASS. The PostgreSQL admission
+regressions passed three repeated runs; the existing opt-in real Care HTTP proof
+contract also PASS. Five OpenAPI files lint PASS (40 pre-existing warnings).
+No broker, browser, Care admission caller, live DB or deployment acceptance claimed.
+
 ### Dev integration checkpoint - 2026-12-02
 
 Merged current dev, retaining both Care and Shipping session/grant configuration

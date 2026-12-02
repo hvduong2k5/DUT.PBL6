@@ -1,5 +1,14 @@
 # Customer API State Matrix
 
+Private Order Care admission foundation: default-off POST
+`/api/v1/internal/orders/{orderId}/care-return-admissions` requires a distinct
+server credential and stable Idempotency-Key. 200 returns a stable receipt, not a
+created Care case; 400 invalid input, 401 invalid credential, 404 disabled/unknown
+or wrong owner, 409 conflicting retry/ineligible Order, 503 unavailable/config error.
+Unknown outcomes retain the exact payload/key for retry. PENDING never expires or
+silently releases. No public UI state changes; Care-side integration and orphan
+reconciliation remain gated, as do auto-completion and browser creation.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.

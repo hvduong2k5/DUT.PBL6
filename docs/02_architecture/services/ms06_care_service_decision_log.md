@@ -6,6 +6,17 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-019 - Order admission foundation (implemented, release-gated)
+
+Reserve completion exclusion durably in Order before a future Care intake commit,
+using a dedicated internal writer credential, expected customer, proposed case UUID,
+canonical request SHA-256 and customer-scoped hashed idempotency key. No reservation
+expiry or automatic release on timeout/404 is safe. Only exact verified Care hold
+proof can confirm the matching admission; all pending admissions remain blocking.
+Order completion and admission serialize on the same row. This decision implements
+the Order-side primitive only; it does not wire Care Create, enable auto-completion,
+ratify orphan cancellation, execute money or bypass production acceptance gates.
+
 ### CARE-RETURN-018 - Explicit rejection closure (implemented, release-gated)
 
 Staff holding VIEW and REVIEW at GLOBAL scope may explicitly close only a REJECTED

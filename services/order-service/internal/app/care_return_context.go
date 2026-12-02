@@ -86,10 +86,23 @@ func (s *Service) CareReturnContext(ctx context.Context, id, warehousesJSON stri
 		return CareReturnContext{}, unavailable
 	}
 	defer tx.Rollback(ctx)
+	out, err := s.careReturnContextTx(ctx, tx, id, destinations)
+	if err != nil {
+		return CareReturnContext{}, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return CareReturnContext{}, unavailable
+	}
+	return out, nil
+}
+
+// The caller may hold the Order row lock in a write transaction for admission.
+func (s *Service) careReturnContextTx(ctx context.Context, tx pgx.Tx, id string, destinations map[string]CareReturnAddress) (CareReturnContext, error) {
+	unavailable := domain.E("CARE_RETURN_CONTEXT_UNAVAILABLE", 503)
 	var scope, code string
 	var active, blocked bool
 	var now time.Time
-	err = tx.QueryRow(ctx, `SELECT scope,order_code,has_active_case,clock_timestamp(),
+	err := tx.QueryRow(ctx, `SELECT scope,order_code,has_active_case,clock_timestamp(),
         EXISTS(SELECT 1 FROM refunds f WHERE f.order_id=o.id OR f.receipt_id IN (SELECT receipt_id FROM allocations WHERE order_id=o.id))
         OR EXISTS(SELECT 1 FROM payment_order_projections WHERE order_id=o.id AND has_open_reconciliation)
         FROM orders o WHERE id=$1 AND cohort=$2`, id, persistence.Cohort).Scan(&scope, &code, &active, &now, &blocked)
@@ -143,9 +156,6 @@ func (s *Service) CareReturnContext(ctx context.Context, id, warehousesJSON stri
 	out, err := buildCareReturnContext(snapshot, record, code, now, destinations[snapshot.WarehouseID], request)
 	if err != nil {
 		return CareReturnContext{}, err
-	}
-	if err = tx.Commit(ctx); err != nil {
-		return CareReturnContext{}, unavailable
 	}
 	return out, nil
 }

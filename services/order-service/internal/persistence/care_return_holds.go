@@ -107,7 +107,7 @@ func (s *Store) ApplyCareReturnHold(ctx context.Context, eventID string, proof C
 		}
 		// Never silently clear an existing legacy/untracked case barrier.
 		var tracked bool
-		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_care_return_holds WHERE order_id=$1 AND active)`, proof.OrderID).Scan(&tracked); err != nil {
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_care_return_holds WHERE order_id=$1 AND active) OR EXISTS(SELECT 1 FROM core_care_return_admissions WHERE order_id=$1 AND state='PENDING')`, proof.OrderID).Scan(&tracked); err != nil {
 			return err
 		}
 		if priorActive != tracked {
@@ -125,7 +125,19 @@ func (s *Store) ApplyCareReturnHold(ctx context.Context, eventID string, proof C
 		if tag.RowsAffected() != 1 {
 			return ErrIntegrity
 		}
-		_, err = tx.Exec(ctx, `UPDATE orders SET has_active_case=EXISTS(SELECT 1 FROM core_care_return_holds WHERE order_id=$1 AND active) WHERE id=$1`, proof.OrderID)
+		// Bind a durable admission only to its exact verified case and Order.
+		var admissionOrder string
+		err = tx.QueryRow(ctx, `SELECT order_id::text FROM core_care_return_admissions WHERE case_id=$1`, proof.CaseID).Scan(&admissionOrder)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if err == nil && admissionOrder != proof.OrderID {
+			return ErrIntegrity
+		}
+		if _, err = tx.Exec(ctx, `UPDATE core_care_return_admissions SET state='CONFIRMED' WHERE case_id=$1 AND order_id=$2 AND state='PENDING'`, proof.CaseID, proof.OrderID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE orders SET has_active_case=EXISTS(SELECT 1 FROM core_care_return_holds WHERE order_id=$1 AND active) OR EXISTS(SELECT 1 FROM core_care_return_admissions WHERE order_id=$1 AND state='PENDING') WHERE id=$1`, proof.OrderID)
 		return err
 	})
 }

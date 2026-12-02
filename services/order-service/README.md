@@ -1,5 +1,21 @@
 # MS-04 Order Service (Go, connected TEST runtime)
 
+## Gated Care return admission foundation
+
+Migration 000015 and default-off private POST
+`/api/v1/internal/orders/{orderID}/care-return-admissions` reserve a durable
+completion barrier under the Order lock, using the same authenticated eligibility
+checks as the context reader. Configure a distinct >=32-character
+`ORDER_CARE_RETURN_ADMISSION_TOKEN`; leave `ORDER_CARE_RETURN_ADMISSIONS_ENABLED=false`
+and auto-completion disabled. Exact customer/case/order/hash/key retries return the
+same receipt. Pending admissions do not expire; verified Care proof confirms only
+the matching case, and active cases OR pending admissions retain the barrier.
+Only hashed retry keys and internal IDs/hashes are retained, not addresses or notes.
+
+**Order-side foundation only:** Care Create is not wired yet. No automatic orphan
+release, public creation UI, broker/browser acceptance or production readiness is
+claimed. See the Care runbook before rollout; never clear the barrier manually.
+
 ## Gated Care return-context MVP
 
 Case-scoped hold integration adds migration 000014 and the default-off

@@ -41,6 +41,70 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /api/v1/internal/orders/{orderId}/care-return-admissions:
+    servers: [{url: 'https://order.internal'}]
+    post:
+      tags: [Orders]
+      operationId: reserveOrderCareReturnAdmission
+      summary: Reserve a durable Order completion barrier for a future Care case
+      x-lifecycle: draft
+      security: [{orderCareAdmissionToken: []}]
+      description: >-
+        Order-side foundation only; Care intake does not call this operation yet.
+        Default off via ORDER_CARE_RETURN_ADMISSIONS_ENABLED. Dedicated >=32-byte
+        ORDER_CARE_RETURN_ADMISSION_TOKEN must differ from ownership/context credentials.
+        Internal private network only; never a customer or employee API or gateway route.
+        Revalidates the same authenticated Order/payment/packing/48-hour eligibility
+        under the Order row lock shared with completion. Customer must match the
+        Order principal. Case UUID and canonical Care create-request SHA-256 are pinned
+        to the customer and hashed retry key. Identical retries return the same receipt;
+        changed identity/hash conflicts. PENDING has NO automatic expiry, cancel or
+        release endpoint. Only the existing exact verified Care hold proof confirms
+        the matching case/Order; other pending admissions and active cases retain
+        the barrier. Unknown commits must retry the identical payload/key, never assume
+        failure. The journal stores internal IDs and hashes, not customer names,
+        addresses, notes, evidence, raw retry keys or money.
+        Auto-completion remains disabled. Orphan reconciliation, Care-side wiring,
+        browser/broker acceptance and production rollout are still required.
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [case_id, customer_id, request_hash]
+              properties:
+                case_id: {type: string, format: uuid}
+                customer_id: {type: string, format: uuid}
+                request_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+            example: {case_id: '10000000-0000-4000-8000-000000000001', customer_id: '20000000-0000-4000-8000-000000000001', request_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+      responses:
+        '200':
+          description: Stable admission receipt, including exact replay; no-store. This does not prove a Care case exists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, created_at]
+                    properties:
+                      contract_version: {type: string, const: care-return-admission.v1}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      created_at: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/internal/returns/{caseId}/hold-revisions/{revision}:
     servers: [{url: 'https://care.internal'}]
     get:
@@ -1575,6 +1639,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    orderCareAdmissionToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private Care-to-Order admission writer; separate from read-only ownership/context secrets.
     careOrderHoldReaderToken:
       type: apiKey
       in: header

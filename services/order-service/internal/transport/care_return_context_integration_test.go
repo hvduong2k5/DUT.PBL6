@@ -294,4 +294,5 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	held(false)
 	apply(eventID, proof)
 	held(false)
+	exerciseCareAdmissions(t, s, router, input.OrderID, principal)
 }

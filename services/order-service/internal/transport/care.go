@@ -12,6 +12,7 @@ import (
 )
 
 func registerCareOwnership(r chi.Router, s *app.Service) {
+	registerCareAdmissions(r, s)
 	r.Get("/api/v1/internal/orders/{orderID}/care-return-context", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if os.Getenv("ORDER_CARE_RETURN_CONTEXT_ENABLED") != "true" {
