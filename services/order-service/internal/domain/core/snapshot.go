@@ -66,6 +66,18 @@ type CatalogEvidence struct {
 	EvaluatedAt    time.Time `json:"evaluated_at"`
 	Channel        string    `json:"channel"`
 }
+
+type legacyCatalogEvidence struct {
+	SnapshotID string    `json:"snapshot_id"`
+	Version    string    `json:"version"`
+	ValidUntil time.Time `json:"valid_until"`
+}
+
+type legacySnapshotInput struct {
+	SnapshotInput
+	Catalog legacyCatalogEvidence `json:"catalog"`
+}
+
 type Packaging struct {
 	Description string `json:"description"`
 	UnitCode    string `json:"unit_code"`
@@ -152,11 +164,21 @@ type SnapshotInput struct {
 	Policies      Policies        `json:"policies"`
 }
 
+// ShippingCODAmount returns the amount to collect on the parcel. In a validated
+// COD snapshot the collect amount equals the immutable order total.
+func (s SnapshotInput) ShippingCODAmount() int64 {
+	if s.Payment.Method == "COD" {
+		return s.Money.FinalAmount
+	}
+	return 0
+}
+
 // Snapshot stores only immutable canonical bytes. Input slices/pointers and data
 // returned to callers cannot mutate the commercial document or its logical hash.
 type Snapshot struct {
-	canonical string
-	hash      PayloadHash
+	canonical            string
+	hash                 PayloadHash
+	legacyCatalogVersion string
 }
 
 func NewSnapshot(input SnapshotInput) (Snapshot, error) {
@@ -172,8 +194,11 @@ func NewSnapshot(input SnapshotInput) (Snapshot, error) {
 
 func DecodeSnapshot(data []byte) (Snapshot, error) {
 	v, err := parseJSON(data)
-	if err != nil || requireShape(v, reflect.TypeOf(SnapshotInput{})) != nil {
+	if err != nil {
 		return Snapshot{}, ErrSnapshot
+	}
+	if requireShape(v, reflect.TypeOf(SnapshotInput{})) != nil {
+		return decodeLegacySnapshot(data, v)
 	}
 	var input SnapshotInput
 	if json.Unmarshal(data, &input) != nil || validateSnapshot(input) != nil {
@@ -187,11 +212,52 @@ func DecodeSnapshot(data []byte) (Snapshot, error) {
 	return Snapshot{canonical: string(b), hash: PayloadHash(digest(b))}, nil
 }
 
+func decodeLegacySnapshot(data []byte, shape any) (Snapshot, error) {
+	root, ok := shape.(map[string]any)
+	if !ok || requireShape(root["catalog"], reflect.TypeOf(legacyCatalogEvidence{})) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	// Catalog is the only field that changed. Check the rest with the same
+	// shape validation as a current snapshot, including required nulls.
+	root["catalog"] = map[string]any{
+		"catalog_version": root["catalog"].(map[string]any)["version"],
+		"evaluated_at":    root["placed_at"],
+		"channel":         root["channel"],
+	}
+	if requireShape(root, reflect.TypeOf(SnapshotInput{})) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	var input legacySnapshotInput
+	if json.Unmarshal(data, &input) != nil || !text(input.Catalog.SnapshotID) ||
+		!text(input.Catalog.Version) || !input.PlacedAt.Before(input.Catalog.ValidUntil) {
+		return Snapshot{}, ErrSnapshot
+	}
+	input.SnapshotInput.Catalog = catalogAtPlacement(input.SnapshotInput, input.Catalog.Version)
+	if validateSnapshot(input.SnapshotInput) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	sort.Slice(input.Items, func(i, j int) bool { return input.Items[i].SKU < input.Items[j].SKU })
+	// Preserve the original catalog fields in the canonical bytes so the
+	// aggregate still matches the authenticated hash stored with the order.
+	b, err := canonicalJSON(input)
+	if err != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	return Snapshot{canonical: string(b), hash: PayloadHash(digest(b)), legacyCatalogVersion: input.Catalog.Version}, nil
+}
+
+func catalogAtPlacement(input SnapshotInput, version string) CatalogEvidence {
+	return CatalogEvidence{CatalogVersion: version, EvaluatedAt: input.PlacedAt, Channel: input.Channel}
+}
+
 func (s Snapshot) Bytes() []byte     { return []byte(s.canonical) }
 func (s Snapshot) Hash() PayloadHash { return s.hash }
 func (s Snapshot) Data() SnapshotInput {
 	var input SnapshotInput
 	_ = json.Unmarshal([]byte(s.canonical), &input) // Constructor owns these bytes.
+	if s.legacyCatalogVersion != "" {
+		input.Catalog = catalogAtPlacement(input, s.legacyCatalogVersion)
+	}
 	return input
 }
 

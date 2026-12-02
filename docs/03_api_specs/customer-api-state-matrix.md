@@ -1,5 +1,9 @@
 # Customer API State Matrix
 
+Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
+
+Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
+
 Updated: 2026-11-14
 
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
@@ -151,6 +155,13 @@ SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute
 
 
 ## F-53 cart merge after login/registration (B-G3)
+
+Catalog adapter compatibility: legacy `SKU_NOT_AVAILABLE` and gRPC
+`CATALOG_ITEM_UNAVAILABLE` business errors (422) trigger bounded individual SKU
+checks. Only unavailable lines are dropped, using stable reason
+`SKU_NOT_AVAILABLE`; valid lines retain fresh prices. Provider outages, malformed
+responses, input/price errors abort the merge, preserve the source session/cart,
+and permit an idempotent retry. They must never become dropped-SKU outcomes.
 
 | Operation | Success/loading/empty | Errors/auth |
 | --- | --- | --- |

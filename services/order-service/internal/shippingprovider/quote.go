@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/omamx/order-service/internal/administrative"
 	"github.com/omamx/order-service/internal/domain"
 	common "github.com/omamx/order-service/internal/gen/common/v1"
 	api "github.com/omamx/order-service/internal/gen/shipping/v2"
@@ -81,7 +82,11 @@ func (a *Adapter) Quote(ctx context.Context, address domain.Address, weight int6
 	if a == nil || weight < 1 {
 		return quote, domain.E("SHIPPING_QUOTE_UNAVAILABLE", 503)
 	}
-	request := &api.CalculateShippingFeeRequest{IdempotencyKey: key, ContractVersion: "order-3.2", DestinationAddress: &common.Address{RecipientName: address.Name, PhoneNumber: address.Phone, StreetAddress: address.Street, Ward: address.Ward, Province: address.Province, CountryCode: "VN"}, TotalWeight: &common.Weight{DecimalValue: strconv.FormatInt(weight, 10), Unit: common.WeightUnit_WEIGHT_UNIT_GRAM}, PreferredCarrier: &carrier, ServiceCode: &service, OriginWarehouseId: &warehouse}
+	address, err := administrative.CanonicalAddress(address)
+	if err != nil {
+		return quote, err
+	}
+	request := &api.CalculateShippingFeeRequest{IdempotencyKey: key, ContractVersion: "order-3.2", DestinationAddress: &common.Address{RecipientName: address.Name, PhoneNumber: address.Phone, StreetAddress: address.Street, Ward: address.WardName, Province: address.ProvinceName, CountryCode: "VN"}, TotalWeight: &common.Weight{DecimalValue: strconv.FormatInt(weight, 10), Unit: common.WeightUnit_WEIGHT_UNIT_GRAM}, PreferredCarrier: &carrier, ServiceCode: &service, OriginWarehouseId: &warehouse}
 	hash, err := quoteHash(request.ProtoReflect())
 	if err != nil {
 		return quote, err
