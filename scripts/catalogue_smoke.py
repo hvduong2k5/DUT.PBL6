@@ -70,7 +70,7 @@ def curl(base, jar, path, body=None, headers=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--base", default="https://pbl.npanhbao.dev")
-    ap.add_argument("--dataset", default="services/order-service/internal/simulator/administrative_units.json")
+    ap.add_argument("--dataset", default="services/order-service/internal/administrative/administrative_units.json")
     ap.add_argument("--sku", default="MX-500")
     ap.add_argument("--valid-pair", default="46,19753")
     ap.add_argument("--retired-pair", default="75,WARD-TH-001")

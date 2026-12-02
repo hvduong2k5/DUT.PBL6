@@ -22,8 +22,8 @@ type Config struct {
 	BaseURL          string
 	Token            string
 	ShopID           int64
-	FromDistrictID   int
-	FromWardCode     string
+	FromDistrictID   int    // Deprecated: ignored; pickup is the registered ShopID address.
+	FromWardCode     string // Deprecated: ignored; pickup is the registered ShopID address.
 	Timeout          time.Duration
 	ReconcileTimeout time.Duration
 	QuoteTTL         time.Duration
@@ -37,8 +37,6 @@ type Client struct {
 	baseURL          *url.URL
 	token            string
 	shopID           int64
-	fromDistrictID   int
-	fromWardCode     string
 	quoteTTL         time.Duration
 	reconcileTimeout time.Duration
 	httpClient       HTTPDoer
@@ -97,9 +95,6 @@ func newClient(cfg Config, httpClient HTTPDoer) (*Client, error) {
 	if cfg.ShopID <= 0 {
 		return nil, fmt.Errorf("positive GHN shop ID is required")
 	}
-	if cfg.FromDistrictID <= 0 || strings.TrimSpace(cfg.FromWardCode) == "" {
-		return nil, fmt.Errorf("GHN pickup district ID and ward code are required")
-	}
 	quoteTTL := cfg.QuoteTTL
 	if quoteTTL <= 0 {
 		quoteTTL = 15 * time.Minute
@@ -110,7 +105,6 @@ func newClient(cfg Config, httpClient HTTPDoer) (*Client, error) {
 	}
 	return &Client{
 		baseURL: baseURL, token: strings.TrimSpace(cfg.Token), shopID: cfg.ShopID,
-		fromDistrictID: cfg.FromDistrictID, fromWardCode: strings.TrimSpace(cfg.FromWardCode),
 		quoteTTL: quoteTTL, reconcileTimeout: reconcileTimeout, httpClient: httpClient, now: time.Now,
 	}, nil
 }

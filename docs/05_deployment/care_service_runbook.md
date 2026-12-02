@@ -1,5 +1,17 @@
 # Care Service Operations Runbook
 
+## Dev merge migration numbering (2026-12-02)
+
+Dev now owns Shipping V29/V30. The unmerged Care seed filenames were moved from
+V29/V30/V31 to V31/V32/V33 (Ticket/Return/Evidence); SQL contents are unchanged,
+including historical numbering comments inside those files. Shipping migrations
+are unchanged. Verify the complete release artifact has one file per version.
+Existing local databases with the old Care numbering must NOT run this new stack
+blindly: inspect flyway_schema_history and reconcile explicitly, or recreate only
+a confirmed disposable local database. No live history repair, out-of-order switch
+or automatic database rewrite is performed by this merge. PermissionSync and
+session refresh remain mandatory after new permission seeds.
+
 ## Rejected Return closure (2026-11-30, release-gated)
 
 Use the gated employee Return workbench with VIEW/REVIEW GLOBAL permissions. Inspect
@@ -453,11 +465,11 @@ without matching objects is not a complete Care recovery.
 ### Employee Return relay preparation (2026-11-30)
 
 Case-bound employee evidence access is now implemented through the same default-off
-staff/Web Return gates. Apply Identity V31 after V30, sync permissions for affected
+staff/Web Return gates. Apply Identity V33 after V32, sync permissions for affected
 ADMIN principals and refresh employee sessions before testing
 `RETURN_CASE_VIEW#GLOBAL` + `RETURN_EVIDENCE_VIEW#GLOBAL`. The old unavailable-file
 notes in earlier checkpoints are superseded by this implementation, not by production
-acceptance. There is no Care schema change and no waiver grant added by V31.
+acceptance. There is no Care schema change and no waiver grant added by V33.
 
 `MEDIA_ACCESS_URL_TTL` controls signed-link lifetime (default ten minutes). Treat the
 URL as a temporary bearer secret: no logs, tickets, persistent browser storage or
@@ -479,7 +491,7 @@ Web now has a separate `/admin/care/returns` workspace and
 alongside the default-off Identity staff flag until acceptance. Configure the
 existing `IDENTITY_UPSTREAM_URL` including `/api/v1` and trusted `WEB_PUBLIC_URL`;
 do not point this BFF directly at Care or change login mode just for Return.
-After V30/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
+After V32/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
 in the employee session as well as scoped JWT grants. The menu is flag + VIEW gated.
 Private evidence opening uses its case/file endpoint and separate evidence grant;
 no customer-media impersonation is used.
@@ -498,11 +510,11 @@ Keep `IDENTITY_CARE_STAFF_RETURNS_ENABLED=false` until dedicated acceptance.
 
 Preparation, not an instruction to enable production now:
 
-1. Apply Identity V29 then V30 in order. V30 is additive; verify the complete
-   deployment migration stack first (Shipping V23/V24, Promotion V27,
+1. Apply Identity V31 then V32 and V33 in order. Care seeds are additive; verify the complete
+   deployment migration stack first (Shipping V29/V30 is on dev; Promotion V27,
    Procurement V28 are allocated on peer branches). Do not renumber migrations
    already applied to any database or enable Flyway out-of-order as a shortcut.
-2. V30 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
+2. V32 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
    It seeds but deliberately does not grant REFUND_WITHOUT_RETURN. Any waiver
    assignment needs an approved IAM role policy; no role-name authorization bypass.
 3. Run PermissionSync for affected ADMIN principals, then refresh their sessions.

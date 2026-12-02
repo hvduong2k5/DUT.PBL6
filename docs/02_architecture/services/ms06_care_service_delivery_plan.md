@@ -1,11 +1,21 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-11-30
+> Updated: 2026-12-02
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
 ## 1. How to use this document
+
+### Dev integration checkpoint - 2026-12-02
+
+Merged current dev, retaining both Care and Shipping session/grant configuration
+and API security schemes. Dev Shipping owns Identity V29/V30, so the unmerged Care
+Ticket/Return/Evidence seed filenames now use V31/V32/V33. SQL bodies are unchanged;
+test and deployment references follow the new allocation. A classpath regression
+rejects duplicate Flyway versions. See the runbook before reusing any local DB
+that applied the old Care numbers; no live history repair or automatic enablement
+is included. Previous feature progress and remaining acceptance gates are retained.
 
 ### Explicit rejected-case closure checkpoint - 2026-11-30
 
@@ -241,8 +251,8 @@ under row locks, commits metadata-only authorization audit, then rechecks media
 before signing. Audit failure never reaches the object storage signer. Initial and
 supplemental evidence use the same immutable association. No Care schema migration.
 
-Additive Identity V31 seeds scoped evidence permission to active ADMIN bundles;
-V30 and earlier migrations are unchanged. PermissionSync/session refresh is needed.
+Additive Identity V33 seeds scoped evidence permission to active ADMIN bundles;
+V32 and earlier migrations are unchanged. PermissionSync/session refresh is needed.
 Existing default-off parent/staff/Web Return gates remain unchanged. No direct
 customer impersonation, arbitrary owner/object-key/URL API or finance action.
 
@@ -256,7 +266,7 @@ Verification: full Care PostgreSQL suite/vet/build PASS, including initial and
 supplemental evidence, same-owner cross-case denial, missing reference, wrong
 owner/purpose/attachment/scan, audit failure before signing and provider-error
 redaction. Full Identity suite PASS (141 tests, one external integration skip),
-including repeatable V31 seed and exact GLOBAL evidence relay. Full Web suite
+including repeatable V33 seed and exact GLOBAL evidence relay. Full Web suite
 PASS (76 files / 318 tests), typecheck and targeted lint PASS, including safe URL
 handling and on-demand initial rendering. All four shared contracts and native
 Care spec lint PASS (40 existing warnings across shared contracts). Real signed
@@ -303,8 +313,8 @@ No arbitrary paths, query/body fields, browser identity headers or private media
 access are forwarded. The validated employee bearer is used; Care retains its
 own JWT checks and transactional decision/idempotency/ceiling validation.
 
-Additive V30 seeds four permissions, grants VIEW/REVIEW/DECIDE only to active
-ADMIN bundles and leaves the waiver permission unassigned. V30 was checked
+Additive V32 seeds four permissions, grants VIEW/REVIEW/DECIDE only to active
+ADMIN bundles and leaves the waiver permission unassigned. V32 was checked
 against local Shipping/Promotion/Procurement migration allocations, not against
 unfetched remote branches. PermissionSync plus session refresh is required after
 seed. Existing Ticket/customer relay flags and legacy Order Return UI are unchanged.
@@ -417,7 +427,7 @@ checkpoint does not enable refunds, inspection, or live carrier operations.
 Implemented: registered customer live queue/create/detail/reply pages, direct
 upload/complete/file references, ticket-bound staff attachment access, employee
 queue/claim/note/reply/transition forms, Identity customer and employee relays,
-V29 permission seed and exact GLOBAL staff grants. Dedicated Order ownership proof
+V31 permission seed and exact GLOBAL staff grants. Dedicated Order ownership proof
 uses immutable Identity principal ID, not Profile customer ID. Customer reply
 activity, pause/resume/reopen SLA, revision, audit/history and outbox are atomic.
 

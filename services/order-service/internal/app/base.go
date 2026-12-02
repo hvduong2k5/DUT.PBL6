@@ -257,8 +257,11 @@ func (s *Service) Call(ctx context.Context, method, path string, in, out any) er
 	if (s.Catalog != nil || s.C.CatalogURL != "") && path == "/shipping/quote" && method == "POST" {
 		return s.catalogShippingValidation(ctx, in, out)
 	}
-	if (s.Catalog != nil || s.C.CatalogURL != "") && method == "POST" && path == "/catalog/validate" {
-		return s.catalogValidation(ctx, in, out)
+	if method == "POST" && path == "/catalog/validate" {
+		if s.Catalog != nil || s.C.CatalogURL != "" {
+			return normalizeCatalogValidationError(s.catalogValidation(ctx, in, out))
+		}
+		return normalizeCatalogValidationError(s.callURL(ctx, s.C.Dependencies, method, path, in, out))
 	}
 	return s.callURL(ctx, s.C.Dependencies, method, path, in, out)
 }

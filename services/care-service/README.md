@@ -142,9 +142,9 @@ existing Web login and relays the session's server-side bearer; OIDC also works.
 
 Before enabling:
 
-1. Coordinate Identity migration order: V29 adds Ticket grants; V23/V24, V27 and
-   V28 are allocated to Shipping, Promotion and Procurement peer branches. Do not
-   deploy V29 ahead of pending lower migrations without a coordinated release
+1. Coordinate Identity migration order: V31 adds Ticket grants; Shipping owns
+   V29/V30 on dev, while V27/V28 are allocated to Promotion/Procurement. Do not
+   deploy V31 ahead of pending lower migrations without a coordinated release
    plan; introducing those lower versions later can fail Flyway validation.
 2. Apply the seed, run PermissionSync for affected ADMIN principals and refresh
    sessions. No accounts, roles or assignments are created by the seed.
@@ -217,7 +217,7 @@ Direct staff JWT authorization accepts these global Identity grants:
 - `TICKET_REPLY#GLOBAL` for customer replies;
 - `TICKET_TRANSITION#GLOBAL` for ticket status transitions.
 
-Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. Ticket grants are seeded by Identity V29; the `omama-api` audience must match the deployed realm. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
+Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. Ticket grants are seeded by Identity V31; the `omama-api` audience must match the deployed realm. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
 
 Authenticated API calls are limited per actor and per Care Service replica by
 `RATE_LIMIT_PER_SECOND` (default `20`) with `RATE_LIMIT_BURST` (default `40`). This

@@ -491,6 +491,73 @@ func TestPlacementAtomicityHydrationAndIdempotence(t *testing.T) {
 	}
 }
 
+func TestLoadOrderWithLegacyCatalogEvidence(t *testing.T) {
+	h := database(t, false)
+	_, placement := prepared(t, h, 1)
+	order, err := h.store.Place(h.ctx, placement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := order.Snapshot().Data()
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(order.Snapshot().Bytes(), &document); err != nil {
+		t.Fatal(err)
+	}
+	legacyCatalog, err := json.Marshal(map[string]any{
+		"snapshot_id": "legacy-catalog-evidence",
+		"version":     current.Catalog.CatalogVersion,
+		"valid_until": current.PlacedAt.Add(time.Minute),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the other bytes from the canonical snapshot that Place persisted.
+	legacy := bytes.Replace(order.Snapshot().Bytes(), document["catalog"], legacyCatalog, 1)
+	if bytes.Equal(legacy, order.Snapshot().Bytes()) {
+		t.Fatal("legacy fixture did not replace the catalog evidence")
+	}
+	legacyHash := hash(legacy)
+	sealed, err := h.store.cipher.Seal("snapshot:"+order.ID(), legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Seed a historical row in this isolated test schema, then restore the
+	// production immutability triggers before exercising the reader.
+	tx, err := h.db.Begin(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(h.ctx)
+	if _, err = tx.Exec(h.ctx, `ALTER TABLE orders DISABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(h.ctx, `UPDATE orders SET snapshot_cipher=$1, snapshot_hash=$2 WHERE id=$3`, sealed, legacyHash, order.ID()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec(h.ctx, `ALTER TABLE orders ENABLE TRIGGER USER`); err != nil {
+		t.Fatal(err)
+	}
+	if err = tx.Commit(h.ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	loaded, err := h.store.LoadOrder(h.ctx, order.ID(), ownerScope(order.Owner()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(loaded.Snapshot().Hash()) != legacyHash || !bytes.Equal(loaded.Snapshot().Bytes(), legacy) {
+		t.Fatal("loading a legacy snapshot changed its canonical bytes or hash")
+	}
+	data := loaded.Snapshot().Data()
+	if loaded.State() != core.ConfirmedCOD || data.Catalog.CatalogVersion != current.Catalog.CatalogVersion ||
+		!data.Catalog.EvaluatedAt.Equal(current.PlacedAt) || data.Catalog.Channel != current.Channel {
+		t.Fatal("legacy snapshot did not restore the original order and normalized catalog evidence")
+	}
+	if _, err := h.store.Place(h.ctx, placement); err != nil {
+		t.Fatal("placement replay failed for a legacy order", err)
+	}
+}
+
 func TestPlacementRollbackAndACKRecovery(t *testing.T) {
 	for _, point := range []string{"payment_intents", "outbox_events"} {
 		t.Run(point, func(t *testing.T) {
