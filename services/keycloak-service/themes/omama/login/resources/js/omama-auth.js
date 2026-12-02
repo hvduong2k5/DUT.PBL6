@@ -1,5 +1,5 @@
 /**
- * omama-login.js — Progressive enhancement for the Keycloak login theme.
+ * omama-auth.js — Progressive enhancement for the Keycloak login theme.
  * Note: Keycloak's template.ftl loads scripts inside <head>, so we wait for
  * DOMContentLoaded before querying elements.
  */
@@ -108,16 +108,6 @@
 
     /* ── Login page ───────────────────────────────────────────────────────── */
     var loginForm = document.getElementById('kc-form-login');
-    var usernameInput = loginForm ? document.getElementById('username') : null;
-
-    if (usernameInput) {
-      if (!usernameInput.value) usernameInput.focus();
-
-      /* Phone number input: allow digits, +, spaces, dashes and parentheses only */
-      usernameInput.addEventListener('input', function () {
-        this.value = this.value.replace(/[^\d\s+\-().]/g, '');
-      });
-    }
 
     if (loginForm) {
       /* Disable submit button after first click to prevent double-submit */

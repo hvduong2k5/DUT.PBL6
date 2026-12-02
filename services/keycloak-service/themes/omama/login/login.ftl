@@ -95,19 +95,22 @@
 
         <form id="kc-form-login" class="${properties.kcFormClass!}" onsubmit="login.disabled = true; return true;" action="${url.loginAction}" method="post">
 
-            <#-- ── Phone / Username field ── -->
+            <#-- Keycloak receives the email in its username form field. -->
             <div class="omama-field-group">
                 <input
                     tabindex="1"
                     id="username"
                     name="username"
                     class="omama-input"
-                    type="text"
+                    type="email"
                     autocomplete="username"
-                    placeholder="${msg('usernameOrEmail')}"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    placeholder="${msg('loginEmailLabel')}"
                     value="${(login.username!'')}"
                     autofocus
-                    aria-label="${msg('usernameOrEmail')}"
+                    required
+                    aria-label="${msg('loginEmailLabel')}"
                     <#if messagesPerField.existsError('username','password')>aria-invalid="true"</#if>
                 />
             </div>
