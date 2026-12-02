@@ -7,6 +7,29 @@
 
 ## 1. How to use this document
 
+### Read-only intake reconciliation - 2026-12-02
+
+CARE-RETURN-021 adds cmd/return-intake-status for an internal database operator.
+It inspects only retained native Care intents: missing cases, unavailable evidence,
+latest local hold proof and pending/retried outbox counts. Single-case lookup and
+bounded UUID keyset pages are supported. The transaction is READ ONLY and reports
+omit private snapshots, customer/file IDs, hashes, raw errors and credentials.
+Order admission state remains explicitly NOT_QUERIED; published outbox events are
+not proof of consumer acceptance. No migration, REST route, permission or rollout
+flag change. The tool is source-buildable, not yet bundled in deployment images.
+
+Verification: full Care Go suite on isolated PostgreSQL, vet and build PASS.
+The actual CLI subprocess reads the isolated schema successfully. Regressions
+cover READ ONLY transactions/session, empty/single/cursor pages, evidence expiry,
+proof gaps, pending/retried/published outbox distinctions and metadata redaction.
+No live database, broker, browser or deployment acceptance is claimed.
+
+Next: agree the explicit operator cancellation/recovery contract with Order before
+implementing any barrier release; a missing Care row cannot authorize it. Evidence
+reservation/expiry and quantity conflicts, historical intake baseline/cutover,
+actual broker processing/alerts and browser acceptance remain gates. All existing
+public-create, admission and auto-completion deployment defaults stay unchanged.
+
 ### Care-side admission integration - 2026-12-02
 
 CARE-RETURN-020 wires the private intake path behind

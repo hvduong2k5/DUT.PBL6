@@ -1,5 +1,59 @@
 # Care Service Operations Runbook
 
+## Read-only Return intake status (2026-12-02)
+
+From services/care-service, use the source tool or build its binary separately:
+
+```powershell
+go run ./cmd/return-intake-status --limit 50
+go run ./cmd/return-intake-status --case-id 11111111-1111-4111-8111-111111111111
+go run ./cmd/return-intake-status --after-case-id 11111111-1111-4111-8111-111111111111 --limit 50
+```
+
+The UUID above is a placeholder. Supply DATABASE_URL securely using an authorized,
+restricted SELECT-only DB account; do not put secrets in command arguments or
+reports. Minimum readable columns in the correct private schema are:
+
+- return_create_intents: case_id, customer_id, payload, created_at;
+- return_cases: id, status, version;
+- media_files: id, owner_id, purpose, status, scan_status, expires_at;
+- return_hold_revisions: case_id, revision;
+- outbox_events: aggregate_id, aggregate_type, event_type, published_at, attempts.
+
+Reading payload at the DB level permits access to private snapshots; only trusted
+operators may receive this account. The CLI's fixed projection does not output the
+payload, customer/file IDs, addresses, notes, hashes or raw provider errors. Case
+and Order IDs in the report are still private operational metadata. Do not publish
+reports or expose this tool through a public HTTP handler. No application token,
+feature activation, S3/Kafka client or migrations are needed for this local read.
+Care migration 000008 must already exist. The tool is NOT bundled in the current
+container image; these are source/build instructions, not a deployment claim.
+
+The report contract is care-return-intake-status.v1. UUID ordering is deterministic;
+use next_after_case_id only when has_more is true. Each invocation is a separate
+snapshot, so concurrent inserts with an earlier UUID require a fresh scan. A case
+not found returns items: [], not proof that Order has no reservation.
+
+Review hints are diagnostic only:
+
+- CASE_MISSING / RETRY_IDENTICAL_REQUEST_ONLY: if retrying, retain the original
+  customer/key/body. The CLI does not recover an unavailable original key or replay
+  a request. It does not check Order eligibility or local quantity availability.
+- EVIDENCE_REVIEW_REQUIRED: at least one original file is no longer READY/CLEAN,
+  same-owner RETURN_EVIDENCE and unexpired. Do not rewrite the frozen intent or
+  attach replacement files under the original digest.
+- OUTBOX_REVIEW_REQUIRED: inspect the existing publisher/lag runbook. Counts are
+  unpublished events and unpublished events with previous attempts, not a DLQ count.
+- PROOF_INTEGRITY_REVIEW_REQUIRED: the committed case lacks its current immutable
+  revision. Preserve evidence and escalate; do not manufacture a proof in SQL.
+- VERIFY_ORDER_PROJECTION: local publication is not confirmation of Order handling.
+
+order_admission_state is always NOT_QUERIED. This read-only tool cannot distinguish
+an admission never attempted from an uncertain successful Order commit. It never
+clears has_active_case, cancels/releases an admission, retries outbox or moves money
+or stock. Mutating orphan recovery still requires an agreed cross-service policy.
+All public-create and auto-completion rollout gates remain in force.
+
 ## Care intake admission integration (2026-12-02, release-gated)
 
 Apply Care migration 000008 after 000007; existing SQL checksums are unchanged.

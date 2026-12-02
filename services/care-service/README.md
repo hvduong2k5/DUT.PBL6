@@ -15,6 +15,14 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Read-only intake reconciliation: `go run ./cmd/return-intake-status --limit 50`
+  reports bounded, cursor-paged case/Order metadata, pending evidence readiness,
+  local proof gaps and unpublished/retried hold counts. Use a restricted database
+  operator account. No snapshots, notes, addresses, customer/file IDs, hashes or
+  raw provider errors are printed. It never queries or releases Order admissions;
+  cancellation/recovery policy remains a separate gate. No migration, REST API or
+  feature activation; the command is not yet packaged in deployment images.
+
 - Release-gated durable Return intake: apply migration **000008**; retain validated
   create intents before calling Order admission with a dedicated writer token.
   CARE_RETURN_ADMISSIONS_ENABLED defaults false. Unknown responses resume the same

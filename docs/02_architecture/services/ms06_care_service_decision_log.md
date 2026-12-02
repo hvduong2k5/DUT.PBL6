@@ -1,10 +1,28 @@
 # MS-06 Care Service - Decision Log and Policy Defaults
 
 > Status: **Implementation decision register**  
-> Updated: 2026-11-30
+> Updated: 2026-12-02
 > Related design: [MS-06 Care Service Technical Design](./ms06_care_service_design.md)
 
 ## 1. Status meanings
+
+### CARE-RETURN-021 - Read-only intake reconciliation (implemented)
+
+Provide an internal DB-operator CLI, not a staff API/session, to inspect retained
+Care create intents without changing them. Run under a restricted SELECT-only
+database account. Each report uses a bounded repeatable-read READ ONLY transaction,
+at most 100 rows plus one cursor sentinel, and a fixed metadata projection. Do not
+print customer IDs, notes, addresses, file IDs, key/request hashes, payloads, raw
+provider errors or database credentials. Order/case IDs remain sensitive operational
+identifiers and the report is not public data.
+
+Distinguish missing local cases, evidence no longer ready, latest proof gaps and
+unpublished/retried hold events. Always label Order admission state NOT_QUERIED:
+neither a missing Care case nor successful publication proves Order absence,
+confirmation or release. Readiness is only a local observation, not a reservation,
+quantity/eligibility guarantee or authority to cancel. There is no retry worker,
+cancel/release command, new grant, permission seed, migration or REST endpoint.
+Operator cancellation policy and cross-service reconciliation remain unresolved.
 
 ### CARE-RETURN-020 - Durable Care intake identity (implemented, release-gated)
 
