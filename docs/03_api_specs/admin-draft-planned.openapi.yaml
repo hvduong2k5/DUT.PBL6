@@ -18,9 +18,9 @@ info:
     po-action-handoff: "Submit/send require MANAGE GLOBAL; approve/reject require APPROVE GLOBAL and reject creator self-decisions. All four require Idempotency-Key, expected_version and migration 000015; reject additionally requires reason. Actor/key binds PO/action/version/trimmed reason. Matching replay returns a frozen committed PO snapshot, not current state; changed commands conflict. Result evidence commits with PO/history and has no TTL. SEND records state only, not supplier transport. Existing private HTTP callers must adopt the new requirements."
     response-compatibility: "Procurement errors now use the shared flat Error envelope (code, message, requestId), including private operations; the legacy nested error object is removed. Internal callers must migrate. Empty supplier/material/offer collections return items: [], not null."
     identity-rollout:
-      migration: "V28__seed_procurement_permissions.sql"
+      migration: "V31__seed_procurement_permissions.sql"
       assignment: "Add the five permissions to existing enabled, non-archived ADMIN roles only; no principal, role or scope assignment is created."
-      ordering: "Coordinate Shipping V23/V24 and Promotion V27 before applying V28 to shared environments; do not enable Flyway out-of-order or repair to bypass missing seeds."
+      ordering: "Procurement V31 follows the deployed Shipping seeds V29 and V30. Verify the deployed Flyway history before adding Identity migrations."
       activation: "Run PermissionSync for affected employee principals with forceRelogin=false, then refresh/login to obtain a new token. Migration alone does not update Keycloak or existing JWTs."
       exposure: "Seed and gateway configuration availability do not imply a deployed route, Identity BFF relay or Web UI."
     receiving-handoff:

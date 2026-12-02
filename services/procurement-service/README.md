@@ -56,7 +56,7 @@ These checks do not establish browser/live-service or deployment acceptance.
   `IDENTITY_PROCUREMENT_API_ALLOW_INSECURE_HTTP=true` (Identity).
 - Set `WEB_PUBLIC_URL` and Identity `FRONTEND_BASE_URL` to the same actual Web origin
   for cookie mutation CSRF checks. Do not use browser-supplied roles to authorize.
-- Existing V28 seed and PermissionSync/refresh are still required for actual grants;
+- The V31 seed and PermissionSync/refresh are required for actual grants;
   no live IAM/Keycloak configuration was changed in this task.
 
 Mutations preserve required Idempotency-Key and JSON body, do not retry automatically,
@@ -108,17 +108,16 @@ No live database, Identity realm, deployment or historical record was changed.
 
 ### Identity permission rollout
 
-`services/identity-service/src/main/resources/db/migration/V28__seed_procurement_permissions.sql`
+`services/identity-service/src/main/resources/db/migration/V31__seed_procurement_permissions.sql`
 adds the five permissions above to existing enabled, non-archived ADMIN roles.
 It does not create principals, roles or GLOBAL assignments, or overwrite existing
 permission metadata. Non-admin staff need explicit role/permission assignments
 through the existing IAM workflow. Procurement still checks permissions and scope,
 not the ADMIN role name.
 
-1. Coordinate the complete Identity migration chain before shared deployment:
-   Shipping owns V23/V24, Promotion owns V27, Procurement owns V28. Check the
-   deployed Flyway history first; do not deploy V28 ahead of pending lower seeds,
-   edit applied migrations, or use repair/out-of-order as a shortcut.
+1. Check the deployed Identity Flyway history before shipping new migrations.
+   Procurement V31 follows the deployed Shipping seeds V29 and V30. Resolve
+   gaps without editing applied migrations or using repair/out-of-order.
 2. Apply migrations through the normal Identity deployment, then reconcile each
    affected employee using `POST /api/v1/admin/iam/principals/{principalId}/sync-permissions?forceRelogin=false`
    with an authorized IAM operator. Verify effective permissions; handle 502 sync
@@ -135,11 +134,11 @@ The seed alone does not activate deployed access. The gateway configuration
 below still needs deployment; Identity BFF relay and Web UI remain separate work.
 
 Seed regression coverage lives in Identity's `ProcurementPermissionMigrationTest`
-(actual PostgreSQL DDL and transactional rollback) and `PermissionSyncServiceTest`
-(scoped Keycloak projection). Set `IDENTITY_TEST_JDBC_URL` to an **isolated test**
-PostgreSQL JDBC URL, including test credentials, before running Identity's Gradle
-test suite. The two database migration cases are explicitly skipped when that
-variable is absent; a unit-only green result is not migration execution evidence.
+(actual PostgreSQL seed execution and the Flyway upgrade from V30) and
+`PermissionSyncServiceTest` (scoped Keycloak projection). The Web Identity CI
+fixture supplies an isolated PostgreSQL database. For local Gradle runs, set
+`IDENTITY_TEST_JDBC_URL` with test credentials via `IDENTITY_TEST_DB_USER` and
+`IDENTITY_TEST_DB_PASSWORD`. The database cases require the test JDBC URL.
 
 ### Kong integration: management reads, master creates, PO actions and receiving
 

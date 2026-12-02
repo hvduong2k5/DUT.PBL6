@@ -34,7 +34,7 @@ PermissionSyncService and refresh JWTs after migration. Seed SQL alone does not 
 
 ## 2. Danh sách Permission
 
-### Procurement (V28)
+### Procurement (V31)
 
 | Permission Code | Resource | Action | Risk | Enforced scope in Procurement |
 |---|---|---|---|---|
@@ -44,11 +44,11 @@ PermissionSyncService and refresh JWTs after migration. Seed SQL alone does not 
 | `PROCUREMENT_RECEIVE` | PROCUREMENT | RECEIVE | HIGH | Matching WAREHOUSE or GLOBAL |
 | `PROCUREMENT_VARIANCE_RESOLVE` | PROCUREMENT | VARIANCE_RESOLVE | HIGH | Matching WAREHOUSE or GLOBAL |
 
-All five have `scope_required=true`. V28 only adds grants to enabled,
+All five have `scope_required=true`. V31 only adds grants to enabled,
 non-archived ADMIN roles; it creates no roles, principals or assignments.
 The role is an assignment bundle, not an authorization bypass. Other employee
 roles require explicit IAM assignment; warehouse grants do not imply GLOBAL.
-Coordinate Shipping V23/V24 and Promotion V27 before shared deployment of V28.
+V31 follows the deployed Shipping seeds V29 and V30.
 Run PermissionSync for affected employees (`forceRelogin=false` for additions),
 then refresh/login; existing signed tokens are not rewritten. This seed does
 not enable Procurement gateway/BFF routes or Web UI.

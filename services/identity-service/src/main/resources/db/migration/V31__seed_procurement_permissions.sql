@@ -1,5 +1,4 @@
--- V23/V24 belong to Shipping; V27 belongs to Promotion. Coordinate the complete
--- migration chain before deployment: applying V28 first does not backfill them.
+-- Apply after the deployed Shipping permission seeds V29 and V30.
 -- Add permissions only; never create principals, roles or GLOBAL assignments.
 -- After migration, sync affected ADMIN principals through PermissionSyncService
 -- (forceRelogin=false), then refresh their tokens. SQL cannot update signed JWTs.

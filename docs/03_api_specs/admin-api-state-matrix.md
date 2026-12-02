@@ -172,12 +172,12 @@ task 2. Common BFF errors include code, safe message, requestId and errors.
 
 ## Procurement service authorization, PO actions and receiving gateway (2.10.0)
 
-Identity migration `V28__seed_procurement_permissions.sql` adds the five permissions
+Identity migration `V31__seed_procurement_permissions.sql` adds the five permissions
 below to existing enabled, non-archived ADMIN roles. It creates no account, role or
-scope assignment. Coordinate Shipping V23/V24 and Promotion V27 before applying
-V28 to a shared environment; missing earlier seeds must not be bypassed with
-Flyway out-of-order or repair. After migration, run PermissionSync for affected
-employees (`forceRelogin=false`) and refresh/login: an existing token is unchanged.
+scope assignment. V31 follows the deployed Shipping seeds V29 and V30. Check the
+deployed Flyway history before applying new Identity seeds. After migration, run
+PermissionSync for affected employees (`forceRelogin=false`) and refresh/login:
+an existing token is unchanged.
 During rollout an employee with a stale token still receives 403, not a role-based
 bypass. This seed alone does not deploy a gateway route, BFF relay or Web screen.
 

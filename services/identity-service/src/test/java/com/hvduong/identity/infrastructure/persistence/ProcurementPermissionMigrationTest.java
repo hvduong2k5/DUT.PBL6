@@ -9,11 +9,17 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.UUID;
 
+import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 
 class ProcurementPermissionMigrationTest {
-    private static final String MIGRATION = "db/migration/V28__seed_procurement_permissions.sql";
+    private static final String MIGRATION = "db/migration/V31__seed_procurement_permissions.sql";
+
+    private static Connection connect(String url) throws Exception {
+        return DriverManager.getConnection(url, System.getenv("IDENTITY_TEST_DB_USER"),
+                System.getenv("IDENTITY_TEST_DB_PASSWORD"));
+    }
 
     private static void executeScript(Connection connection, String resource) throws Exception {
         // PostgreSQL must parse PL/pgSQL dollar quotes; splitting on semicolons
@@ -34,10 +40,42 @@ class ProcurementPermissionMigrationTest {
     }
 
     @Test
+    void upgradesADeployedV30SchemaWithFlyway() throws Exception {
+        String url = System.getenv("IDENTITY_TEST_JDBC_URL");
+        assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for PostgreSQL migration coverage");
+        String schema = "procurement_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        var config = Flyway.configure()
+                .dataSource(url, System.getenv("IDENTITY_TEST_DB_USER"), System.getenv("IDENTITY_TEST_DB_PASSWORD"))
+                .schemas(schema)
+                .locations("classpath:db/migration");
+        String countPermissions = "SELECT count(*) FROM " + schema
+                + ".iam_permissions WHERE resource_code='PROCUREMENT' AND scope_required=true";
+        try (var connection = connect(url); var statement = connection.createStatement()) {
+            try {
+                var baseline = config.target("30").load().migrate();
+                assertThat(baseline.targetSchemaVersion).isEqualTo("30");
+                try (var rows = statement.executeQuery(countPermissions)) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isZero();
+                }
+
+                var upgrade = config.target("latest").load().migrate();
+                assertThat(upgrade.migrations).extracting(migration -> migration.version).contains("31");
+                try (var rows = statement.executeQuery(countPermissions)) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(5);
+                }
+            } finally {
+                statement.execute("DROP SCHEMA IF EXISTS " + schema + " CASCADE");
+            }
+        }
+    }
+
+    @Test
     void seedsOnlyActiveAdminsPreservesExistingDataAndCanRunTwice() throws Exception {
         String url = System.getenv("IDENTITY_TEST_JDBC_URL");
         assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for PostgreSQL migration coverage");
-        try (Connection connection = DriverManager.getConnection(url)) {
+        try (Connection connection = connect(url)) {
             connection.setAutoCommit(false);
             try (Statement statement = connection.createStatement()) {
                 String schema = "procurement_seed_" + UUID.randomUUID().toString().replace("-", "");
@@ -97,7 +135,7 @@ class ProcurementPermissionMigrationTest {
     void emptyRoleCatalogDoesNotBootstrapAnAdmin() throws Exception {
         String url = System.getenv("IDENTITY_TEST_JDBC_URL");
         assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for PostgreSQL migration coverage");
-        try (Connection connection = DriverManager.getConnection(url)) {
+        try (Connection connection = connect(url)) {
             connection.setAutoCommit(false);
             try (Statement statement = connection.createStatement()) {
                 String schema = "procurement_empty_" + UUID.randomUUID().toString().replace("-", "");
