@@ -164,6 +164,15 @@ type SnapshotInput struct {
 	Policies      Policies        `json:"policies"`
 }
 
+// ShippingCODAmount returns the amount to collect on the parcel. In a validated
+// COD snapshot the collect amount equals the immutable order total.
+func (s SnapshotInput) ShippingCODAmount() int64 {
+	if s.Payment.Method == "COD" {
+		return s.Money.FinalAmount
+	}
+	return 0
+}
+
 // Snapshot stores only immutable canonical bytes. Input slices/pointers and data
 // returned to callers cannot mutate the commercial document or its logical hash.
 type Snapshot struct {

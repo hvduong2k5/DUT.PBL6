@@ -121,7 +121,8 @@ token, presigned URL hay dữ liệu đăng nhập. Workflow Web chạy cùng c�
 kiểm payload theo contract. `go test` trực tiếp thiếu env có thể SKIP test
 database, nên không dùng riêng kết quả đó để kết luận E2E.
 
-SePay statement vẫn TEST, carrier vẫn FAKE. Chưa mở COD settlement/completion,
+SePay statement vẫn TEST, carrier vẫn FAKE. Handoff dùng số tiền thu hộ đã chốt
+trong snapshot COD. Với VietQR đã thanh toán, số tiền thu hộ là 0. Chưa mở COD settlement/completion,
 paid cancellation/reversal, nhiều kiện, reopen, giao việc cho staff khác hoặc
 Customer xem video. Không dùng boolean mặc định để tuyên bố các luồng này xong.
 
