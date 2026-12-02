@@ -13,11 +13,12 @@ import (
 
 // AcceptedCheckout is encrypted admission evidence, not a public request body.
 type AcceptedCheckout struct {
-	Terms        core.SnapshotInput `json:"terms"`
-	QuoteExpires time.Time          `json:"quote_expires_at"`
+	Terms                  core.SnapshotInput             `json:"terms"`
+	QuoteExpires           time.Time                      `json:"quote_expires_at"`
+	ShippingQuoteSelection *domain.ShippingQuoteSelection `json:"shipping_quote_selection,omitempty"`
 }
 type CheckoutSource interface {
-	Revalidate(context.Context, core.SnapshotInput) error
+	Revalidate(context.Context, core.SnapshotInput, *domain.ShippingQuoteSelection) error
 }
 
 var ErrTermsChanged = errors.New("CHECKOUT_TERMS_CHANGED")
@@ -264,7 +265,7 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 	}
 	switch w.Stage {
 	case "VALIDATE":
-		e = r.Source.Revalidate(ctx, terms)
+		e = r.Source.Revalidate(ctx, terms, accepted.ShippingQuoteSelection)
 		if e != nil {
 			if errors.Is(e, ErrTermsChanged) {
 				return true, r.fail(ctx, w, "TERMS_CHANGED")
