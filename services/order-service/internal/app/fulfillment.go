@@ -132,14 +132,13 @@ func (s *Service) queueFulfillmentShipment(ctx context.Context, p *packing.Packa
 	if e != nil {
 		return e
 	}
-	snapshot := aggregate.Snapshot().Data()
-	if string(snapshot.Provenance.ItemsDigest) != p.ItemsDigest || snapshot.WarehouseID != p.WarehouseId || snapshot.Payment.Method != "VIETQR" {
-		return domain.E("PACKING_ORDER_MISMATCH", 422)
-	}
 	if f := aggregate.Record().Fulfillment; f.TaskID != "" && (f.TaskID != p.TaskId || f.Generation != p.ReadyGeneration) {
 		return domain.E("PACKING_TASK_MISMATCH", 422)
 	}
-	request := fulfillmentShipmentRequest(snapshot, p)
+	request, e := fulfillmentShipmentRequest(aggregate.Snapshot().Data(), p)
+	if e != nil {
+		return e
+	}
 	bytes, e := proto.Marshal(request)
 	if e != nil {
 		return e
@@ -162,9 +161,23 @@ func (s *Service) queueFulfillmentShipment(ctx context.Context, p *packing.Packa
 	}
 	return nil
 }
-func fulfillmentShipmentRequest(snapshot core.SnapshotInput, p *packing.PackageRevision) *shipping.CreateShipmentRequest {
+func fulfillmentShipmentRequest(snapshot core.SnapshotInput, p *packing.PackageRevision) (*shipping.CreateShipmentRequest, error) {
+	if string(snapshot.Provenance.ItemsDigest) != p.ItemsDigest || snapshot.WarehouseID != p.WarehouseId {
+		return nil, domain.E("PACKING_ORDER_MISMATCH", 422)
+	}
 	a, parcel := snapshot.Address, p.Parcel
-	return &shipping.CreateShipmentRequest{IdempotencyKey: "fulfillment:shipment:" + p.PackageId, OrderId: p.OrderId, PackageId: p.PackageId, ReadyGeneration: p.ReadyGeneration, ItemsDigest: p.ItemsDigest, OrderSnapshotVersion: 1, SealCode: p.SealCode, DestinationAddress: &common.Address{RecipientName: a.RecipientName, PhoneNumber: a.PhoneE164, StreetAddress: a.Street, Ward: a.WardName, Province: a.ProvinceName, CountryCode: "VN"}, ParcelWeight: &common.Weight{DecimalValue: strconv.FormatInt(int64(parcel.WeightGrams), 10), Unit: common.WeightUnit_WEIGHT_UNIT_GRAM}, ParcelDimensions: &shipping.ParcelDimensions{LengthCm: parcel.LengthCm, WidthCm: parcel.WidthCm, HeightCm: parcel.HeightCm}, IsFragile: parcel.Fragile, Carrier: snapshot.Shipping.CarrierCode, ServiceCode: snapshot.Shipping.ServiceCode, CodAmount: &common.Money{CurrencyCode: "VND"}, CheckoutShippingFee: &common.Money{CurrencyCode: "VND", Units: snapshot.Money.ShippingFee}}
+	return &shipping.CreateShipmentRequest{
+		IdempotencyKey: "fulfillment:shipment:" + p.PackageId, OrderId: p.OrderId, PackageId: p.PackageId,
+		ReadyGeneration: p.ReadyGeneration, ItemsDigest: p.ItemsDigest, OrderSnapshotVersion: 1, SealCode: p.SealCode,
+		DestinationAddress:  &common.Address{RecipientName: a.RecipientName, PhoneNumber: a.PhoneE164, StreetAddress: a.Street, Ward: a.WardName, Province: a.ProvinceName, CountryCode: "VN"},
+		ParcelWeight:        &common.Weight{DecimalValue: strconv.FormatInt(int64(parcel.WeightGrams), 10), Unit: common.WeightUnit_WEIGHT_UNIT_GRAM},
+		ParcelDimensions:    &shipping.ParcelDimensions{LengthCm: parcel.LengthCm, WidthCm: parcel.WidthCm, HeightCm: parcel.HeightCm},
+		IsFragile:           parcel.Fragile,
+		Carrier:             snapshot.Shipping.CarrierCode,
+		ServiceCode:         snapshot.Shipping.ServiceCode,
+		CodAmount:           &common.Money{CurrencyCode: "VND", Units: snapshot.ShippingCODAmount()},
+		CheckoutShippingFee: &common.Money{CurrencyCode: "VND", Units: snapshot.Money.ShippingFee},
+	}, nil
 }
 
 func (s *Service) WorkFulfillmentShipment(ctx context.Context) error {
