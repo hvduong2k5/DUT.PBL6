@@ -52,3 +52,48 @@ func TestAddressSchemeIsExplicitOnPreviewAndCreate(t *testing.T) {
 		}
 	}
 }
+
+func TestTwoTierAddressRetriesGHNWardRejectionWithoutStreetPrefix(t *testing.T) {
+	for _, path := range []string{previewOrderPath, createOrderPath} {
+		t.Run(path, func(t *testing.T) {
+			recipient := testRecipient()
+			recipient.Street, recipient.Ward, recipient.District, recipient.Province = "1 Đường Trần Phú", "Phường Hải Châu", "", "Thành phố Đà Nẵng"
+			wantAddresses := []string{
+				"1 Đường Trần Phú, Phường Hải Châu, Thành phố Đà Nẵng",
+				"1 Trần Phú, Phường Hải Châu, Thành phố Đà Nẵng",
+			}
+			const shipmentID = "test-shipment"
+			wantClientCode := ""
+			if path == createOrderPath {
+				wantClientCode = shipmentID
+			}
+			calls := 0
+			client := testClientWithDoer(t, doerFunc(func(r *http.Request) (*http.Response, error) {
+				if r.URL.Path != path || calls >= len(wantAddresses) {
+					t.Fatalf("unexpected request %d to %s", calls+1, r.URL.Path)
+				}
+				var payload orderRequest
+				if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					t.Fatal(err)
+				}
+				if payload.ToAddress != wantAddresses[calls] || payload.ClientOrderCode != wantClientCode || !payload.IsNewToAddress || payload.ToDistrictName != "" || payload.ToWardName != recipient.Ward || payload.ToProvinceName != recipient.Province {
+					t.Fatalf("unexpected request %d: %+v", calls+1, payload)
+				}
+				calls++
+				if calls == 1 {
+					return rawResponse(http.StatusBadRequest, `{"code":400,"code_message":"RECEIVE_WARD_IS_INVALID","data":null}`), nil
+				}
+				return response(t, http.StatusOK, map[string]any{"order_code": "TEST", "total_fee": 20900, "expected_delivery_time": "2026-12-03T16:59:59+07:00"}), nil
+			}))
+			var err error
+			if path == createOrderPath {
+				_, err = client.CreateShipment(context.Background(), carrier.CreateRequest{IdempotencyKey: "test-create", ShipmentID: shipmentID, Recipient: recipient, Parcel: testParcel()})
+			} else {
+				_, err = client.Quote(context.Background(), carrier.QuoteRequest{Destination: recipient, Parcel: testParcel()})
+			}
+			if err != nil || calls != 2 {
+				t.Fatalf("expected success after one retry, got %d calls and %v", calls, err)
+			}
+		})
+	}
+}
