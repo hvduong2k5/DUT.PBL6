@@ -178,6 +178,12 @@ class ShippingIntegrationTests(unittest.TestCase):
         spec = yaml.safe_load((ROOT / "docs/03_api_specs/admin-stable.openapi.yaml").read_text(encoding="utf-8"))
         relay = {p: item for p, item in spec["paths"].items() if p.startswith("/api/v1/admin/shipping-api/")}
         self.assertEqual(len(relay), 8)
+        route = next(r for r in self.services["identity-service"]["routes"] if r["name"] == "identity-staff-shipping-api")
+        self.assertEqual(route["paths"], ["/api/v1/admin/shipping-api/"])
+        methods = {method.upper() for item in relay.values() for method in item if method in ("get", "post")}
+        self.assertEqual(set(route["methods"]), methods | {"OPTIONS"})
+        self.assertFalse(route["strip_path"])
+        self.assertNotIn("plugins", route)
         for item in relay.values():
             for method, op in item.items():
                 if method not in ("get", "post"):

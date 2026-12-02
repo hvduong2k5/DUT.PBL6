@@ -140,6 +140,10 @@ services:
         paths: [/api/v1/admin/order-api]
         strip_path: false
         methods: [GET]
+      - name: identity-staff-shipping-api
+        paths: [/api/v1/admin/shipping-api/]
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
 
   # ----------------------------------------------------------------------------
   # MS-15: PROFILE SERVICE (Profiles, Address Book, Staff)
