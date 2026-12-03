@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Native customer intake against actual Order - 2026-12-04
+
+CARE-RETURN-038 extends the existing opt-in two-process Order consumer contract
+to exercise the CARE-RETURN-035 native customer HTTP write, not legacy Create.
+Order context/admission handlers and both PostgreSQL repositories are real;
+an ephemeral trusted gateway identity and controlled acknowledgement/repository
+faults are synthetic. Existing CI invokes this through the same parent test.
+
+Coverage: disabled route/untrusted token/foreign owner with no intake side effect;
+lost acknowledgement after Order admission; interruption before Care commit;
+failure to load a receipt after a successful Care commit; local pending/committed
+history without claiming remote state; original-key restart and parallel replay;
+changed-command/new-key rejection; ordinary idempotency pruning with retained
+intent recovery; one case/creation audit/hold revision/outbox row. The existing
+proof handshake confirms the admission and closes a reviewed rejection, then
+terminal replay must not reopen the case or reacquire an Order barrier.
+
+No REST shape, runtime implementation, migration, permission, event schema,
+feature flag default or deployment change. This is native HTTP/database contract
+evidence, not browser/Identity/media/scanner/broker or full-service acceptance.
+Remaining work includes those acceptance gates and ratified Inventory inspection,
+refund ownership and financial event contracts; all rollout flags remain off.
+
+Verification: complete Care `go test -count=1 -timeout=240s ./...`, `go vet ./...`
+and `go build -buildvcs=false ./...` passed on Linux Go 1.27.3 with inherited
+`GOFLAGS=-race -p=2` and disposable PostgreSQL 16. The actual Order-launched
+consumer/proof/cancellation contract also passed on the final test code, including
+native HTTP terminal replay after reviewed closure. The initial fixture used a
+nil evidence slice for a later direct-service replay; it now retains the explicit
+empty array required by the closed native JSON command. No runtime change was
+needed. Optional external scanner/storage/image fixtures were not enabled in this
+run; no Web or Identity suite was rerun for this test-only slice. Test-owned
+containers are removed after verification; live data/configuration is untouched.
+
 ### First-intake customer create form - 2026-12-04
 
 CARE-RETURN-037 adds independently default-off `/care/returns/create` and discovery

@@ -1,5 +1,37 @@
 # Care Service Operations Runbook
 
+## Native customer intake contract (CARE-RETURN-038)
+
+The existing isolated two-process command below now also drives native
+`POST /api/v1/returns/intakes`, local history and actual Order admission. No
+additional flag or runtime endpoint is introduced. Use only a disposable DB:
+
+```powershell
+# From services/order-service; DSN must point to a disposable test database.
+$env:ORDER_CORE_TEST_DATABASE='postgres://care_test:test_only@127.0.0.1:5432/care_test?sslmode=disable'
+$env:ORDER_CARE_CONSUMER_CONTRACT_TEST='true'
+go test -p 1 ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
+```
+
+With working CGO/compiler support, set GOFLAGS='-race -p=2' so the Care child
+inherits race instrumentation. Both services create separate random schemas and
+clean them up; the parent supplies only synthetic encrypted Order/payment roots.
+The test-only fault proxy corrupts one acknowledgement after real Order commit.
+Repository wrappers interrupt one pre-commit attempt and one post-commit receipt
+read without fabricating successful business facts. Original retries preserve
+the same hashed admission identity. Parallel HTTP replays and a fresh repository
+must return the same persisted receipt without new admission calls. Removing an
+ordinary idempotency row occurs only inside the disposable Care schema to prove
+retained-intent recovery; never copy that deletion into live operations.
+
+Checks also cover gate/auth/owner rejection, minimal no-store receipts, local
+pending/committed observations, changed-command/replacement-key conflicts and
+case/audit/hold/outbox dedupe. Existing real proof/hold tests confirm the admission,
+review/reject/close it, then verify terminal replay cannot reopen the barrier.
+This bypasses Identity using the native trusted-gateway test boundary. It does
+not verify login, browser behavior, uploads/scanning, Kafka delivery, Shipping,
+Inventory or financial execution. Keep all activation/acceptance gates separate.
+
 ## First-intake customer form (CARE-RETURN-037)
 
 Keep `CARE_RETURN_CREATE_FORM_ENABLED=false`. This independently gates page

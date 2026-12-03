@@ -54,15 +54,15 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 		assertRowCount(t, ctx, pool, table, 0)
 	}
 	input := careReturns.CreateInput{ActorID: owner, OrderID: id, Resolution: "RETURN_AND_REFUND", ReasonCode: "DAMAGED",
-		Lines: []careReturns.RequestedLine{{OrderLineID: order.Lines[0].OrderLineID, Quantity: order.Lines[0].PurchasedQuantity}}, IdempotencyKey: "live-context-persistence-01"}
+		CustomerNote:    "Synthetic private customer intake note",
+		EvidenceFileIDs: []uuid.UUID{},
+		Lines:           []careReturns.RequestedLine{{OrderLineID: order.Lines[0].OrderLineID, Quantity: order.Lines[0].PurchasedQuantity}}, IdempotencyKey: "live-context-persistence-01"}
 	foreign := input
 	foreign.ActorID = uuid.New()
 	foreign.IdempotencyKey = "live-context-foreign-owner"
 	_, _, err = service.Create(ctx, foreign)
 	require.ErrorIs(t, err, domain.ErrNotFound)
-	created, applied, err := service.Create(ctx, input)
-	require.NoError(t, err)
-	require.True(t, applied)
+	created, replayReceipt := exerciseCustomerIntakeHTTP(t, ctx, pool, repository, provider, origin, input)
 	require.Equal(t, order.Lines[0].RefundableUnitCeilingMinor*int64(order.Lines[0].PurchasedQuantity), created.Lines[0].RefundableCeiling)
 	actual, err := repository.GetOwned(ctx, owner, created.ID)
 	require.NoError(t, err)
@@ -113,6 +113,16 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	deliver(4)
 	deliver(3)
 	deliver(1)
+	_, err = provider.GetReturnContext(ctx, id)
+	require.NoError(t, err)
+	// Terminal exact replay returns the original local receipt without reopening
+	// the case or reserving another admission after Order's hold has been released.
+	receipt := replayReceipt()
+	require.Equal(t, created.ID, receipt.CaseID)
+	closed, err := repository.GetOwned(ctx, owner, created.ID)
+	require.NoError(t, err)
+	require.Equal(t, domain.ReturnCaseClosed, closed.Status)
+	assertRowCount(t, ctx, pool, "return_cases", 1)
 	_, err = provider.GetReturnContext(ctx, id)
 	require.NoError(t, err)
 }

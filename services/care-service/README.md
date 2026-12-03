@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Native intake contract (CARE-RETURN-038): the existing opt-in actual Order/Care
+two-process test now covers customer POST/history HTTP, lost admission response,
+pre-commit and post-commit receipt failures, restart/parallel original retries,
+retained-intent recovery after ordinary idempotency pruning and dedupe. Real
+proof/hold confirmation and reviewed closure remain covered; terminal replay
+cannot reopen a case. This is isolated native HTTP/PostgreSQL evidence, not
+Identity/browser/media/full-service acceptance. No runtime flag was enabled.
+
 First-intake form (CARE-RETURN-037): independently default-off
 `CARE_RETURN_CREATE_FORM_ENABLED` adds `/care/returns/create` with existing
 Return/options/history/write gates. Original command/key stay in RAM; browser
