@@ -2,6 +2,13 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-044): no schema/history/checksum change. Separately
+default-off custody service projection reads 000010/000011 with a read-only
+repeatable-read transaction. Only minimal receipt/count/location/time is disclosed;
+Care audits employee access before requesting it. Never fabricate an Inventory
+employee audit from the service credential. No native warehouse command or stock
+authority is granted to Care. See Care runbook for gates and acceptance limits.
+
 Addendum 2026-12-04 (CARE-RETURN-043): 000011 adds only immutable retail-return
 custody receipts/access audit, with FK to 000010 registrations. No stock receipt,
 batch/material conversion, movement, reservation or outbox writes. Server Verify

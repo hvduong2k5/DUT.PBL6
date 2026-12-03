@@ -7,6 +7,36 @@
 
 ## 1. How to use this document
 
+### Care-facing custody read projection - 2026-12-04
+
+CARE-RETURN-044 adds a separate minimal Inventory service projection plus native
+Care employee read, each independently default-off. Care binds the closed provider
+response to persisted approved decision/version, order, reverse shipment and
+canonical scope hash, and validates every received case-line count. Registration
+is unchanged; nullable custody means no retained observation at that snapshot,
+not physical absence proof. Received means RECEIVED_PENDING_INSPECTION, never QC
+pass, disposition, stock release or refund eligibility.
+
+Care commits employee metadata access audit before provider disclosure. Inventory
+reads a repeatable-read, read-only transaction and does not fabricate an employee
+audit entry for a service principal. Only minimal receipt/location/count/time is
+returned; receiving employee, private reason and command/key evidence stay private.
+No migrations, Identity grants, existing workflow ownership or state changes.
+
+Verification: full Care and Inventory Linux Go race suites on disposable
+PostgreSQL, vet/build and four shared OpenAPI lints pass (40 existing warnings).
+The actual two-module SQL/HTTP consumer test observes registration-only, then
+warehouse custody, with two committed Care audits and unchanged case/decision/
+refund/stock/outbox baselines. Warehouse receiving and employee auth in this
+contract are synthetic fixtures, not a real IdP/warehouse acceptance. Negative
+adapter/ingress tests reject foreign scope, excess/negative/duplicate quantities,
+private fields, null/duplicate/case-aliased JSON, oversized/non-JSON responses and
+redirects; explicit zero shortages with other positive counts remain readable.
+
+Next: Identity/Web read relay and Care display, warehouse workbench relay/UI,
+then separately scoped inspection/disposition results/events. Existing inspection
+result/stock/refund contracts are not repurposed. All feature flags remain off.
+
 ### Native warehouse custody receipt - 2026-12-04
 
 CARE-RETURN-043 adds Inventory's separate immutable physical receiving observation
@@ -26,7 +56,7 @@ No cumulative receiving, silent correction, sellable/physical stock update, batc
 mapping, Shipping delivery assertion, refund/Order/Care state or outbox event.
 Shortages/excess/unknown goods and corrections need separate reconciliation.
 
-Next: add a narrowly scoped Care-facing custody projection and warehouse workbench
+Next at that slice: add a narrowly scoped Care-facing custody projection and warehouse workbench
 relay/UI, then inspection/disposition commands/results/events. Registration 040
 and its UI still mean REQUESTED, not received goods. Existing inspection result,
 stock and payment flows must not be repurposed without separate consideration.

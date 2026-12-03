@@ -1,5 +1,31 @@
 # Care Service Operations Runbook
 
+## Read-only custody projection (CARE-RETURN-044)
+
+Leave CARE_RETURN_CUSTODY_READ_ENABLED=false and
+INVENTORY_RETURN_CUSTODY_READ_ENABLED=false until reviewed acceptance. Inventory's
+read gate requires INVENTORY_RETURN_INSPECTIONS_ENABLED and its private listener,
+not INVENTORY_RETURN_GOODS_ENABLED. Historical receipts remain readable with new
+warehouse commands off. Care read does not require its registration-write gate.
+Reuse CARE_INVENTORY_INSPECTION_ORIGIN/TOKEN/ALLOW_INSECURE_HTTP and the matching
+dedicated Inventory token; existing HTTPS/private-network opt-in rules apply.
+No new token, public Kong route, migration, role grant or live configuration change.
+
+Native Care read requires verified EMPLOYEE RETURN_CASE_VIEW#GLOBAL; the Identity
+session relay and Web display are not implemented in this slice. Care audits the
+employee/case/decision/request metadata before any provider call; audit failure
+must block disclosure. Inventory makes no fake employee audit for the service.
+Restrict the peer listener to Care; its service credential can still register
+requests on the existing endpoint but cannot execute native warehouse commands.
+
+Validate registered scope, pending receipt, actual receipt with partial/zero line
+counts, mismatch/denied/error and no-state-change cases on disposable stacks first.
+Do not interpret missing/disabled 404 as physical absence, or receipt null as QC
+fail/refund denial. RECEIVED_PENDING_INSPECTION is not inspection, put-away or stock
+movement. No automated local case/goods/refund/outbox update is performed. Reads
+exclude receiving employee identity and private reason. Full browser/IdP/physical
+warehouse, Shipping, inspection/disposition and financial acceptance remain pending.
+
 ## Native physical return receipt (CARE-RETURN-043)
 
 Apply Inventory 000011 and matching binary as one reviewed release; existing

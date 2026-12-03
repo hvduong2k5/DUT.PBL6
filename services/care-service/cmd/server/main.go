@@ -171,12 +171,13 @@ func main() {
 		}
 	}
 	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool), orderContextProvider, shippingClient)
-	if cfg.ReturnInspectionRequestsEnabled {
+	if cfg.ReturnInspectionRequestsEnabled || cfg.ReturnCustodyReadEnabled {
 		client, err := careInspection.NewClient(cfg.InventoryInspectionOrigin, cfg.InventoryInspectionToken, cfg.InventoryInspectionAllowHTTP, nil)
 		if err != nil {
 			log.Fatal().Msg("invalid Inventory inspection request configuration")
 		}
 		returnService.WithInspection(client)
+		returnService.WithCustody(client)
 	}
 	if cfg.ReturnAdmissionsEnabled {
 		admissionClient, err := careReturns.NewHTTPOrderAdmissionClient(cfg.OrderServiceBaseURL, cfg.OrderAdmissionToken, nil)
@@ -232,6 +233,7 @@ func main() {
 	}
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
 		ReturnInspectionRequestsEnabled: cfg.ReturnInspectionRequestsEnabled,
+		ReturnCustodyReadEnabled:        cfg.ReturnCustodyReadEnabled,
 		CustomerReturnCreateEnabled:     cfg.CustomerReturnCreateEnabled,
 		CustomerIntakeHistoryEnabled:    cfg.CustomerIntakeHistoryEnabled,
 		CustomerIntakeHistoryReader:     postgresrepo.NewReturnRepository(pool),

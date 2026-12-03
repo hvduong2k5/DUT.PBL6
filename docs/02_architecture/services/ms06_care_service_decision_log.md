@@ -6,6 +6,23 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-044 - Read custody without claiming inspection or financial effects
+
+Accept additive private service projection and native Care employee GET only.
+Reuse the dedicated Care/Inventory inspection peer client, not warehouse JWT
+authority. A read-only repeatable-read Inventory snapshot validates retained
+scope/command evidence and redacts actor/reason/key. Care's employee audit must
+commit before network disclosure; no synthetic employee is invented in Inventory.
+No new schema or existing receipt shape changes. Independent default-off gates.
+
+Bind provider output to persisted approved physical decision and linked shipment,
+validate exact closed JSON, timestamps, identity/hash and unique bounded quantities.
+Reject inconsistent/provider-private payloads rather than sanitize-and-trust.
+Registration REQUESTED remains immutable; receipt null is not final absence proof,
+and RECEIVED_PENDING_INSPECTION means only physical custody. Care case/goods/refund,
+Inventory stock/outbox and other services' workflows remain untouched. UI/relay,
+inspection judgment, shortages reconciliation and disposition are separate slices.
+
 ### CARE-RETURN-043 - Separate physical return custody from stock receipt
 
 Accepted additive warehouse receiving observation, not reuse of stock_receipts.

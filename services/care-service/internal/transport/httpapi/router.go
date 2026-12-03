@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	ReturnCustodyReadEnabled        bool
 	ReturnInspectionRequestsEnabled bool
 	CustomerReturnCreateEnabled     bool
 	CustomerIntakeHistoryEnabled    bool
@@ -118,6 +119,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			if cfg.ReturnInspectionRequestsEnabled {
 				staff.Get("/admin/returns/cases/{caseID}/inspection-request", cfg.ReturnHandler.InspectionRequest)
 				staff.Post("/admin/returns/cases/{caseID}/inspection-request", cfg.ReturnHandler.InspectionRequest)
+			}
+			if cfg.ReturnCustodyReadEnabled {
+				staff.Get("/admin/returns/cases/{caseID}/custody", cfg.ReturnHandler.Custody)
 			}
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}", cfg.ReturnHandler.GetAdmin)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}/reverse-shipment", cfg.ReturnHandler.ReverseShipment)

@@ -1,10 +1,16 @@
 # MS-06 Care Service
 
+Read-only custody (CARE-RETURN-044): a separately gated native employee GET now
+reads Inventory's minimal physical receiving observation, audits access and binds
+it to the persisted approval/shipment. No actor/reason/key disclosure, Identity
+session relay/UI, local case/goods/refund transition or stock effect. Both read
+flags default off; pending inspection is not QC pass. See runbook/delivery plan.
+
 Native physical receiving (CARE-RETURN-043): Inventory now records an immutable
 warehouse custody observation and metadata audit (000011), separately gated off.
 The deployment pins a verified receiving warehouse; dedicated scoped employee
 VIEW/RECEIVE grants are seeded in Identity V34 but not assigned automatically.
-No stock, inspection judgment, Care projection, refund or existing business flow
+No stock, inspection judgment, refund or existing business flow
 changes. Warehouse UI/relay and result handling remain next work; see runbook.
 
 Staff inspection workbench (CARE-RETURN-042): Web now has a separately gated

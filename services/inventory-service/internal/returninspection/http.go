@@ -20,7 +20,31 @@ type Repository interface {
 }
 
 func Handler(store Repository, token string) http.Handler {
+	return HandlerWithCustody(store, token, false)
+}
+
+// The peer has read-only custody access; warehouse writes remain on staff JWT routes.
+func HandlerWithCustody(store Repository, token string, custodyEnabled bool) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET "+Path+"/{caseID}/{decisionID}/custody", func(w http.ResponseWriter, r *http.Request) {
+		reader, ok := store.(interface {
+			ReadCustody(context.Context, string, string) (Custody, error)
+		})
+		if !ok {
+			failure(w, 503, "DEPENDENCY_UNAVAILABLE")
+			return
+		}
+		if r.ContentLength > 0 || len(r.TransferEncoding) > 0 {
+			failure(w, 400, "INVALID_ARGUMENT")
+			return
+		}
+		out, e := reader.ReadCustody(r.Context(), r.PathValue("caseID"), r.PathValue("decisionID"))
+		if e != nil {
+			handleError(w, e)
+			return
+		}
+		send(w, 200, out)
+	})
 	mux.HandleFunc("POST "+Path, func(w http.ResponseWriter, r *http.Request) {
 		fail := func(status int, code string) { failure(w, status, code) }
 		media, _, e := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -94,7 +118,8 @@ func Handler(store Repository, token string) http.Handler {
 			}
 		} else {
 			parts := strings.Split(strings.TrimPrefix(r.URL.Path, Path+"/"), "/")
-			if len(parts) != 2 || !UUID(parts[0]) || !UUID(parts[1]) {
+			custody := len(parts) == 3 && parts[2] == "custody"
+			if (len(parts) != 2 && !custody) || !UUID(parts[0]) || !UUID(parts[1]) || (custody && (!custodyEnabled || r.URL.EscapedPath() != r.URL.Path)) {
 				failure(w, 404, "NOT_FOUND")
 				return
 			}

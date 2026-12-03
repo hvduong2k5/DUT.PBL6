@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	ReturnCustodyReadEnabled        bool
 	ReturnInspectionRequestsEnabled bool
 	InventoryInspectionOrigin       string
 	InventoryInspectionToken        string
@@ -77,6 +78,7 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
+		ReturnCustodyReadEnabled:        os.Getenv("CARE_RETURN_CUSTODY_READ_ENABLED") == "true",
 		ReturnInspectionRequestsEnabled: os.Getenv("CARE_RETURN_INSPECTION_REQUESTS_ENABLED") == "true",
 		InventoryInspectionOrigin:       strings.TrimSpace(os.Getenv("CARE_INVENTORY_INSPECTION_ORIGIN")),
 		InventoryInspectionToken:        os.Getenv("CARE_INVENTORY_INSPECTION_TOKEN"),
@@ -145,17 +147,17 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
-	for _, name := range []string{"CARE_RETURN_INSPECTION_REQUESTS_ENABLED", "CARE_INVENTORY_INSPECTION_ALLOW_INSECURE_HTTP"} {
+	for _, name := range []string{"CARE_RETURN_CUSTODY_READ_ENABLED", "CARE_RETURN_INSPECTION_REQUESTS_ENABLED", "CARE_INVENTORY_INSPECTION_ALLOW_INSECURE_HTTP"} {
 		if v := os.Getenv(name); v != "" && v != "true" && v != "false" {
 			validationErrors = append(validationErrors, fmt.Errorf("%s must be true or false", name))
 		}
 	}
-	if c.ReturnInspectionRequestsEnabled || c.InventoryInspectionOrigin != "" || c.InventoryInspectionToken != "" {
+	if c.ReturnCustodyReadEnabled || c.ReturnInspectionRequestsEnabled || c.InventoryInspectionOrigin != "" || c.InventoryInspectionToken != "" {
 		if _, err := inspection.NewClient(c.InventoryInspectionOrigin, c.InventoryInspectionToken, c.InventoryInspectionAllowHTTP, nil); err != nil {
 			validationErrors = append(validationErrors, err)
 		}
 	}
-	if c.ReturnInspectionRequestsEnabled && (c.OIDCIssuer == "" || c.InventoryInspectionToken == c.InternalToken || c.InventoryInspectionToken == c.OrderInternalToken || c.InventoryInspectionToken == c.OrderAdmissionToken || c.InventoryInspectionToken == c.ShippingInternalToken) {
+	if (c.ReturnCustodyReadEnabled || c.ReturnInspectionRequestsEnabled) && (c.OIDCIssuer == "" || c.InventoryInspectionToken == c.InternalToken || c.InventoryInspectionToken == c.OrderInternalToken || c.InventoryInspectionToken == c.OrderAdmissionToken || c.InventoryInspectionToken == c.ShippingInternalToken) {
 		validationErrors = append(validationErrors, errors.New("inspection requests require employee OIDC and a separate Inventory credential"))
 	}
 	if flag := os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED"); flag != "" && flag != "true" && flag != "false" {

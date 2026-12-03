@@ -91,6 +91,64 @@ security:
 - bearerAuth: []
 - adminSession: []
 paths:
+  /api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody:
+    servers: [{url: 'http://inventory-service:8013'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: decisionID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnCustodyProjection
+      summary: Read a minimal physical custody observation for Care
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: >-
+        Private dedicated Care credential only. INVENTORY_RETURN_CUSTODY_READ_ENABLED
+        defaults false and requires the existing private inspection listener. Exact
+        canonical path; no query or GET body; no-store. Read-only repeatable-read
+        database snapshot, no fabricated employee audit or warehouse writes. Care
+        must audit its employee before requesting disclosure. Stored scope and
+        command hashes are verified. Missing registration or disabled capability is
+        404, not absence-of-goods proof. A retained registration with receipt null
+        means no custody observation at this read, not a final inspection result.
+        Excludes receiving employee identity, reason and command/key evidence.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/custody:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareReturnCustody
+      summary: Read audited and scope-bound warehouse custody from Care
+      tags: [After-sales]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native employee API, not an Identity session relay or Web route yet.
+        CARE_RETURN_CUSTODY_READ_ENABLED defaults false. Requires verified EMPLOYEE
+        and RETURN_CASE_VIEW#GLOBAL. Care derives the exact approved physical-return
+        scope and linked reverse shipment from its database and commits metadata
+        audit before network access. No caller decision, quantities or warehouse.
+        Only APPROVED/PARTIALLY_APPROVED/IN_FULFILLMENT cases with an approved physical
+        return decision qualify. Closed 16 KiB provider payload is checked against
+        case, decision/version, order, shipment, canonical scope hash and all approved
+        lines; actual counts must be explicit, unique, nonnegative and bounded, with
+        at least one positive count. No redirects, cookies, retry or case/goods/refund/
+        stock/outbox mutation. No query/body; no-store. Receipt null is an observation,
+        not release/refund permission. RECEIVED_PENDING_INSPECTION does not mean QC pass.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/internal/return-inspection-requests:
     servers: [{url: 'http://inventory-service:8013'}]
     post:
@@ -14850,6 +14908,32 @@ components:
           created_at: '2026-12-04T00:00:00Z'
         approved_lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', order_line_id: line-1, sku: OCOP-TEST, approved_quantity: 1}]
         receipt: null
+    ReturnCustodyProjectionV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, receipt]
+      properties:
+        contract_version: {type: string, const: inventory-return-custody.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        receipt:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/ReturnCustodyReceiptV1'}
+    ReturnCustodyReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [receipt_id, warehouse_id, status, revision, lines, received_at]
+      properties:
+        receipt_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        status: {type: string, const: RECEIVED_PENDING_INSPECTION}
+        revision: {type: integer, const: 1}
+        received_at: {type: string, format: date-time}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
     ReturnInspectionRequestV1:
       type: object
       additionalProperties: false
@@ -16353,6 +16437,58 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Error'}
+    ReturnCustodyProjection:
+      description: Minimal retained registration and nullable physical custody observation; never inspection or financial execution.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnCustodyProjectionV1'}
+          examples:
+            awaitingReceipt:
+              value:
+                data:
+                  contract_version: inventory-return-custody.v1
+                  registration:
+                    contract_version: inventory-return-inspection-receipt.v1
+                    request_id: '10000000-0000-0000-0000-000000000001'
+                    case_id: '10000000-0000-0000-0000-000000000002'
+                    decision_id: '10000000-0000-0000-0000-000000000003'
+                    decision_version: 1
+                    order_id: '10000000-0000-0000-0000-000000000004'
+                    reverse_shipment_id: '10000000-0000-0000-0000-000000000005'
+                    scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    status: REQUESTED
+                    revision: 1
+                    created_at: '2026-12-04T01:00:00Z'
+                  receipt: null
+            receivedPendingInspection:
+              value:
+                data:
+                  contract_version: inventory-return-custody.v1
+                  registration:
+                    contract_version: inventory-return-inspection-receipt.v1
+                    request_id: '10000000-0000-0000-0000-000000000001'
+                    case_id: '10000000-0000-0000-0000-000000000002'
+                    decision_id: '10000000-0000-0000-0000-000000000003'
+                    decision_version: 1
+                    order_id: '10000000-0000-0000-0000-000000000004'
+                    reverse_shipment_id: '10000000-0000-0000-0000-000000000005'
+                    scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    status: REQUESTED
+                    revision: 1
+                    created_at: '2026-12-04T01:00:00Z'
+                  receipt:
+                    receipt_id: '10000000-0000-0000-0000-000000000006'
+                    warehouse_id: '10000000-0000-0000-0000-000000000007'
+                    status: RECEIVED_PENDING_INSPECTION
+                    revision: 1
+                    lines:
+                      - {case_line_id: '10000000-0000-0000-0000-000000000008', received_quantity: 1}
+                    received_at: '2026-12-04T02:00:00Z'
     ReturnInspectionRegistered:
       description: Immutable registration only; never physical receipt, inspection result, stock or refund confirmation. Cache-Control no-store.
       content:

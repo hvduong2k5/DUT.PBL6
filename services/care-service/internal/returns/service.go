@@ -18,6 +18,7 @@ import (
 
 type Service struct {
 	inspections InspectionProvider
+	custody     CustodyProvider
 	admissions  AdmissionProvider
 	repository  Repository
 	orders      OrderContextProvider

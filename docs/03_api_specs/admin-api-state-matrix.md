@@ -1,6 +1,33 @@
 # Internal Employee API State Matrix
 
-CARE-RETURN-043 native warehouse custody (no Identity/Web relay or Care projection):
+CARE-RETURN-044 read-only custody projection:
+native Care GET `/api/v1/admin/returns/cases/{caseID}/custody` requires EMPLOYEE
+RETURN_CASE_VIEW#GLOBAL and CARE_RETURN_CUSTODY_READ_ENABLED (default false).
+Private Inventory GET `/api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody`
+uses the existing dedicated peer credential and separately default-off
+INVENTORY_RETURN_CUSTODY_READ_ENABLED, requiring the private inspection listener.
+No Identity/Web relay or warehouse command is added. Care commits metadata audit
+before reading the provider; failure to audit fails closed. It derives approved
+physical-return scope/linked shipment from persisted data, never browser input.
+
+- Success: 200 closed minimal projection; registration remains REQUESTED. A
+  nullable receipt means no custody record in that observation, not final absence
+  proof. Non-null is RECEIVED_PENDING_INSPECTION with explicit bounded line counts.
+- Loading: caller must not render a previous case's observation or infer receipt.
+  No automatic polling/retry is implemented in this backend-only slice.
+- Empty/unavailable: 404 can mean unknown registration or disabled Inventory read;
+  do not label it physically absent, QC failed, refundable or safe to replace keys.
+- Error: malformed query/body/path 400; ineligible Care scope 409; provider/audit
+  failure or mismatched/oversized/unsafe payload 503; rate limit 429. No effects
+  beyond Care metadata audit, no stale fallback or provider details in errors.
+- Auth: absent/invalid credential 401; known nonemployee or insufficient scoped
+  grant 403. Warehouse VIEW/RECEIVE grants are neither needed nor conferred.
+
+No receiving employee identity, private reason, original key or raw command is
+disclosed. Care/goods/refund/stock/outbox state remains unchanged. No UI/browser
+acceptance, real employee IdP, physical warehouse or financial E2E is asserted.
+
+CARE-RETURN-043 native warehouse custody (no Identity/Web relay in that slice):
 GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt`
 is independently default-off via INVENTORY_RETURN_GOODS_ENABLED. The existing
 private staff listener, RSA issuer/audience/key and an explicit single receiving

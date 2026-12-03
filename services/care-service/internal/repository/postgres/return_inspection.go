@@ -8,6 +8,18 @@ import (
 )
 
 func (r *ReturnRepository) AuditInspectionRequest(ctx context.Context, actor, caseID, decisionID uuid.UUID, register bool, requestID string) error {
+	action := "RETURN_INSPECTION_REQUEST_READ"
+	if register {
+		action = "RETURN_INSPECTION_REQUEST_ATTEMPT"
+	}
+	return r.auditInspectionAccess(ctx, actor, caseID, decisionID, action, requestID)
+}
+
+func (r *ReturnRepository) AuditReturnCustody(ctx context.Context, actor, caseID, decisionID uuid.UUID, requestID string) error {
+	return r.auditInspectionAccess(ctx, actor, caseID, decisionID, "RETURN_GOODS_CUSTODY_READ", requestID)
+}
+
+func (r *ReturnRepository) auditInspectionAccess(ctx context.Context, actor, caseID, decisionID uuid.UUID, action, requestID string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	tx, e := r.pool.Begin(ctx)
@@ -22,11 +34,11 @@ func (r *ReturnRepository) AuditInspectionRequest(ctx context.Context, actor, ca
 	if !valid {
 		return domain.ErrConflict
 	}
-	action := "RETURN_INSPECTION_REQUEST_READ"
-	if register {
-		action = "RETURN_INSPECTION_REQUEST_ATTEMPT"
+	note := "Inspection registration access"
+	if action == "RETURN_GOODS_CUSTODY_READ" {
+		note = "Inventory custody access"
 	}
-	if e = writeReturnAudit(ctx, tx, actor, action, caseID, "Inspection registration access", nil, map[string]any{"decision_id": decisionID}, requestID); e != nil {
+	if e = writeReturnAudit(ctx, tx, actor, action, caseID, note, nil, map[string]any{"decision_id": decisionID}, requestID); e != nil {
 		return e
 	}
 	return tx.Commit(ctx)

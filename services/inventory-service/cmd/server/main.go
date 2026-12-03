@@ -98,6 +98,10 @@ func main() {
 	if inspectionErr != nil {
 		log.Fatal(inspectionErr)
 	}
+	custodyFlag := os.Getenv("INVENTORY_RETURN_CUSTODY_READ_ENABLED")
+	if (custodyFlag != "" && custodyFlag != "true" && custodyFlag != "false") || (custodyFlag == "true" && !inspectionConfig.Enabled) {
+		log.Fatal("custody reads require a valid flag and the private inspection listener")
+	}
 	if inspectionConfig.Enabled {
 		for _, name := range []string{"INVENTORY_ORDER_TOKEN", "INVENTORY_CATALOG_TOKEN", "INVENTORY_TRACEABILITY_TOKEN"} {
 			if inspectionConfig.Token == os.Getenv(name) {
@@ -328,7 +332,7 @@ func main() {
 
 	var inspectionHTTP *http.Server
 	if inspectionConfig.Enabled {
-		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.Handler(returninspection.Store{DB: db}, inspectionConfig.Token), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.HandlerWithCustody(returninspection.Store{DB: db}, inspectionConfig.Token, custodyFlag == "true"), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
 		listener, err := net.Listen("tcp", inspectionConfig.Address)
 		if err != nil {
 			log.Fatal("start private inspection request listener failed")

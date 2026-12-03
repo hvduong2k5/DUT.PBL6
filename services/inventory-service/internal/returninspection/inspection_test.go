@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -185,7 +186,40 @@ func TestCareInspectionConsumerContract(t *testing.T) {
 	}
 	db := inspectionDB(t)
 	token := strings.Repeat("i", 32)
-	server := httptest.NewServer(Handler(Store{db}, token))
+	var custodyReads atomic.Int32
+	peer := HandlerWithCustody(Store{db}, token, true)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Test-only warehouse operation between two Care reads. No receiving route
+		// or employee identity is added to the production service credential API.
+		if strings.HasSuffix(r.URL.Path, "/custody") && custodyReads.Add(1) == 2 {
+			var raw []byte
+			var id string
+			e := db.QueryRow(`SELECT request_id::text,payload FROM inventory_return_inspection_requests`).Scan(&id, &raw)
+			if e != nil {
+				t.Error(e)
+				w.WriteHeader(500)
+				return
+			}
+			scope, e := Decode(raw)
+			if e != nil {
+				t.Error(e)
+				w.WriteHeader(500)
+				return
+			}
+			canonical, _ := scope.Canonical()
+			lines := make([]GoodsLine, len(scope.Lines))
+			for i, l := range scope.Lines {
+				lines[i] = GoodsLine{l.CaseLineID, l.Quantity}
+			}
+			_, _, e = (Store{db}).GoodsReceive(r.Context(), id, uuid.NewString(), uuid.NewString(), "test-warehouse-original-key", uuid.NewString(), GoodsCommand{Digest(canonical), lines, "Test-only physical count"})
+			if e != nil {
+				t.Error(e)
+				w.WriteHeader(500)
+				return
+			}
+		}
+		peer.ServeHTTP(w, r)
+	}))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
@@ -195,6 +229,10 @@ func TestCareInspectionConsumerContract(t *testing.T) {
 	output, e := command.CombinedOutput()
 	require.NoError(t, e, string(output))
 	t.Log(string(output))
+	require.EqualValues(t, 2, custodyReads.Load())
+	var receipts int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM inventory_return_goods_receipts`).Scan(&receipts))
+	require.Equal(t, 1, receipts)
 	var count int
 	require.NoError(t, db.QueryRow(`SELECT count(*) FROM inventory_return_inspection_requests`).Scan(&count))
 	require.Equal(t, 1, count)
