@@ -6,6 +6,29 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-033 - Native customer-owned local intake observations
+
+Add an independent default-off native read to support future uncertain-intake
+recovery without enabling create or deciding lost-key retry policy. Scope retained
+intent metadata to verified customer and canonical order in SQL. Use a bounded
+repeatable-read READ ONLY transaction and fixed 50-row pages with one sentinel/
+canonical cursor. Do not load private payloads into the application; check intent/
+case owner/order consistency before reflecting reserved IDs.
+
+Return only immutable intake ID/time and local state. An owned committed case may
+expose its existing case link. Local cancellation is not Order release; pending
+intake may have reached Order even when no Care case exists. Always report Order
+admission as NOT_QUERIED, with no provider calls or mutation. Empty and foreign/
+absent order results are indistinguishable and never prove absence of remote work.
+Legacy cases without retained intents remain outside this projection. A cursor
+does not promise atomic history across concurrent requests.
+
+No customer ID/key/hash/note/evidence/snapshot, money, cancellation reason, staff
+identity, proof/outbox diagnostics or provider error is customer data here. Read
+failures are safe dependency errors. This is not retry/cancel permission, refund
+confirmation or a replacement-key recommendation. No new migration/grant,
+Identity/Web relay, customer mutation, admission bypass or rollout activation.
+
 ### CARE-RETURN-032 - Owner-only preparation relay and customer view
 
 Extend the existing customer Care Return relay, not legacy Order Return creation.

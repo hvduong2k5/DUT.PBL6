@@ -20,6 +20,7 @@ type Config struct {
 	OrderInternalToken            string
 	ReturnAdmissionsEnabled       bool
 	ReturnIntakeOptionsEnabled    bool
+	CustomerIntakeHistoryEnabled  bool
 	ReturnPickupRecoveryEnabled   bool
 	ReturnPickupOperationsEnabled bool
 	OrderAdmissionToken           string
@@ -79,6 +80,7 @@ func Load() (Config, error) {
 		OrderInternalToken:            strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
 		ReturnAdmissionsEnabled:       os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
 		ReturnIntakeOptionsEnabled:    os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED") == "true",
+		CustomerIntakeHistoryEnabled:  os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED") == "true",
 		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
 		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
 		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
@@ -132,6 +134,9 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	if value := os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED"); value != "" && value != "true" && value != "false" {
+		validationErrors = append(validationErrors, errors.New("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED must be true or false"))
+	}
 	if value := os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED"); value != "" && value != "true" && value != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_RETURN_INTAKE_OPTIONS_ENABLED must be true or false"))
 	}

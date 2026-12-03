@@ -1,5 +1,12 @@
 # MS-06 Care Service
 
+Customer intake observations (CARE-RETURN-033): default-off
+`CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false` gates a native owner/order-scoped,
+bounded read of retained local intake metadata. It distinguishes pending local,
+committed owned case and local cancellation, but always labels Order admission
+NOT_QUERIED. Empty is not remote absence or safe new-key permission. No private
+payloads, writes, provider calls, relay/UI or browser create are added.
+
 Customer preparation relay/view (CARE-RETURN-032): existing Identity/Web customer
 login now supports an exact owner-only read and `/care/returns/prepare`. Independent
 `IDENTITY_CARE_RETURN_OPTIONS_ENABLED=false` / `CARE_RETURN_OPTIONS_ENABLED=false`

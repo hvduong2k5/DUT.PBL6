@@ -1,5 +1,31 @@
 # Care Service Operations Runbook
 
+## Native customer intake observations (CARE-RETURN-033)
+
+`CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false` independently gates private native GET
+`/api/v1/returns/orders/{orderID}/intakes`. Existing verified-customer ingress and
+Care internal token apply. Do not add a public Kong route or trust browser actor
+headers. No Order credential/writer or enabled admission is needed for this local
+read; it never calls Order or changes a record. No migration is introduced.
+
+Only optional `after_intake_id` (canonical nonzero UUID, one value) is accepted;
+no body or caller customer field. Pages contain at most 50 items, `has_more` and
+conditional cursor. Local observations are not atomic across pages. Missing/foreign
+order and no retained intake return the same empty collection. Legacy cases
+without intents still require the existing owned case list/detail.
+
+PENDING_LOCAL is uncertain, CASE_COMMITTED links an owned local case, and
+CANCELLED_LOCAL is only the local fence. Every response says Order admission is
+NOT_QUERIED. No status, empty result or case link permits automatic retry, new key,
+release, Order completion or refund confirmation. Keep the original command
+identity for controlled recovery and use authorized staff reconciliation when
+uncertain. Never expose keys, snapshots, contacts, notes, evidence, money, staff
+reason or operational proof/outbox diagnostics here.
+
+Use only after explicit integration acceptance; Identity/Web relay/UI and browser
+create remain separately closed. Observe dependency failures without logging
+customer payloads or relaxing owner/order integrity checks.
+
 ## Customer preparation relay/view (CARE-RETURN-032)
 
 Keep `IDENTITY_CARE_RETURN_OPTIONS_ENABLED=false` and

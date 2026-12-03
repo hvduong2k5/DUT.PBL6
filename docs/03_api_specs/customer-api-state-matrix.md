@@ -1,5 +1,27 @@
 # Customer API State Matrix
 
+## CARE-RETURN-033: native customer-owned local intake observations
+
+- Default-off native GET `/api/v1/returns/orders/{orderID}/intakes`, trusted private
+  customer ingress only, independent `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false`.
+  No Identity/Web allowlist, new Kong exposure or customer create is enabled.
+- Verified customer is scoped in SQL; canonical order UUID and optional single
+  canonical `after_intake_id` only; no body. Invalid trusted credential/identity is
+  401; malformed query/body/UUID is 400; gate-off 404; dependency/integrity failure
+  is a safe 503; actor rate limit is 429.
+- Owner success: at most 50 local observations with `has_more` and conditional
+  cursor. Missing/foreign order or no retained intake is 200 with `items: []` and
+  `has_more: false`; no existence or remote absence claim. Legacy cases without
+  retained intents remain outside this read and use existing owned-case reads.
+- `PENDING_LOCAL` needs careful recovery/operator review; `CASE_COMMITTED` includes
+  the verified local owned case ID; `CANCELLED_LOCAL` is not remote release.
+  `order_admission_state` is always `NOT_QUERIED`. No key/hash, snapshot, note,
+  evidence, contact, warehouse, monetary, provider or staff details are exposed.
+- Results are advisory snapshots, not atomic multi-page history, eligibility,
+  refund success, safe replacement-key authority or retry/cancel commands. No
+  writes, provider requests, automatic retry or release. Browser relay/UI,
+  original-envelope replay and lost-key recovery policy remain gated.
+
 ## CARE-RETURN-032: owner-only preparation relay and view
 
 - Native source is CARE-RETURN-031. Identity/Web add only exact GET

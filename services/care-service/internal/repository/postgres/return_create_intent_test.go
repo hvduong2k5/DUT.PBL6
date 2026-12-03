@@ -78,6 +78,15 @@ func TestReturnCreateIntentRecoversUncertainWrites(t *testing.T) {
 			_, _, err = service.Create(ctx, input)
 			require.Error(t, err)
 			assertRowCount(t, ctx, pool, "return_create_intents", 1)
+			observed, readErr := repo.CustomerIntakeHistory(ctx, input.ActorID, input.OrderID, uuid.Nil)
+			require.NoError(t, readErr)
+			require.Len(t, observed.Items, 1)
+			require.Equal(t, "NOT_QUERIED", observed.OrderAdmissionState)
+			if fault == "after" {
+				require.Equal(t, "CASE_COMMITTED", observed.Items[0].LocalState)
+			} else {
+				require.Equal(t, "PENDING_LOCAL", observed.Items[0].LocalState)
+			}
 			if fault != "after" {
 				assertRowCount(t, ctx, pool, "return_cases", 0)
 				assertRowCount(t, ctx, pool, "outbox_events", 0)

@@ -14,25 +14,27 @@ import (
 )
 
 type RouterConfig struct {
-	ReturnIntakeOptionsEnabled bool
-	ReturnPickupHandler        *ReturnPickupHandler
-	IntakeCancellationHandler  *IntakeCancellationHandler
-	ReturnCancellationEnabled  bool
-	ReturnCancellationToken    string
-	ReturnCancellationReader   domain.ReturnCancellationReader
-	ReturnHoldEnabled          bool
-	ReturnHoldToken            string
-	ReturnHoldReader           domain.ReturnHoldReader
-	InternalToken              string
-	StaffAuthenticator         StaffAuthenticator
-	RateLimitPerSecond         int
-	RateLimitBurst             int
-	Pool                       *pgxpool.Pool
-	Storage                    domain.ObjectStorage
-	MediaHandler               *MediaHandler
-	TicketHandler              *TicketHandler
-	StaffTicketHandler         *StaffTicketHandler
-	ReturnHandler              *ReturnHandler
+	CustomerIntakeHistoryEnabled bool
+	CustomerIntakeHistoryReader  domain.CustomerIntakeHistoryReader
+	ReturnIntakeOptionsEnabled   bool
+	ReturnPickupHandler          *ReturnPickupHandler
+	IntakeCancellationHandler    *IntakeCancellationHandler
+	ReturnCancellationEnabled    bool
+	ReturnCancellationToken      string
+	ReturnCancellationReader     domain.ReturnCancellationReader
+	ReturnHoldEnabled            bool
+	ReturnHoldToken              string
+	ReturnHoldReader             domain.ReturnHoldReader
+	InternalToken                string
+	StaffAuthenticator           StaffAuthenticator
+	RateLimitPerSecond           int
+	RateLimitBurst               int
+	Pool                         *pgxpool.Pool
+	Storage                      domain.ObjectStorage
+	MediaHandler                 *MediaHandler
+	TicketHandler                *TicketHandler
+	StaffTicketHandler           *StaffTicketHandler
+	ReturnHandler                *ReturnHandler
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -56,6 +58,14 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	router.Get("/api/v1/internal/returns/{caseID}/intake-cancellation", returnCancellation(cfg))
 
 	router.Route("/api/v1", func(api chi.Router) {
+		if cfg.CustomerIntakeHistoryEnabled {
+			api.With(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", "no-store")
+					next.ServeHTTP(w, r)
+				})
+			}, TrustedGatewayAuth(cfg.InternalToken), rateLimiter.Middleware).Get("/returns/orders/{orderID}/intakes", customerIntakeHistory(cfg))
+		}
 		api.Group(func(customer chi.Router) {
 			customer.Use(TrustedGatewayAuth(cfg.InternalToken), rateLimiter.Middleware)
 			customer.Route("/media", func(media chi.Router) {

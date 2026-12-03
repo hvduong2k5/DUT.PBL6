@@ -7,6 +7,34 @@
 
 ## 1. How to use this document
 
+### Native customer intake observations - 2026-12-03
+
+CARE-RETURN-033 adds independently default-off owner/order-scoped native
+`GET /api/v1/returns/orders/{orderID}/intakes` as a future recovery prerequisite.
+The safe projection separates PENDING_LOCAL, CASE_COMMITTED (owned case link)
+and CANCELLED_LOCAL while explicitly keeping Order admission NOT_QUERIED.
+Pagination is bounded to 50 plus one sentinel and SQL is repeatable-read READ ONLY.
+Empty/foreign/absent orders reveal no existence/remote absence information; legacy
+cases without retained intents are not claimed to be covered. Payload consistency
+checks fail closed rather than reflecting private IDs from corrupt evidence.
+
+`CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false` stays false. No migration, IAM/grant,
+Identity/Web route, create, retry/release, remote request, financial event or stock
+effect. Next customer scope is a separately gated read relay/view for observations;
+original-envelope replay and lost-key policy still require explicit review before
+opening browser create. This slice does not waive browser/full-stack acceptance.
+
+Verification: the complete Care suite passed against disposable PostgreSQL 16
+with the race detector, followed by vet/build. Final focused tests reran owner,
+privacy, empty/foreign, local pending/committed/cancelled, 50-row cursor, corrupted
+identity, config/auth/query/body and runtime-to-OpenAPI projection checks after
+the final snapshot-owner hardening. Existing uncertain-create regressions also
+passed for lost Order response, before/after Care commit and SQL rollback faults;
+observations matched the local outcomes without claiming remote admission state.
+Final focused vet/build passed. All five OpenAPI documents passed lint with 40
+existing warnings; git diff --check passed. No live DB, feature activation, browser
+interaction or full service deployment/E2E acceptance was performed.
+
 ### Customer Return preparation relay and view - 2026-12-03
 
 CARE-RETURN-032 adds owner-only preparation to the existing Identity/Web customer

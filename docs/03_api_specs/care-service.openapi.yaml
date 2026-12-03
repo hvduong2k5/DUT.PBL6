@@ -35,6 +35,65 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/returns/orders/{orderID}/intakes:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: readNativeCustomerReturnIntakeHistory
+      x-lifecycle: draft
+      summary: Observe the customer's retained local intake records without retrying
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Independently default off via CARE_CUSTOMER_INTAKE_HISTORY_ENABLED. Private
+        verified customer ingress only, not a public browser/Kong route. Identity
+        comes exclusively from the trusted ingress; no customer ID parameter.
+        SQL is owner/order-scoped, bounded and repeatable-read READ ONLY. No private
+        payload, key/hash, note, contact, evidence, provider detail, money or staff
+        reason is returned. Canonical nonzero UUIDs only, no body, and only optional
+        after_intake_id query. At most 50 observations with a cursor sentinel.
+        CASE_COMMITTED includes an owned case link; PENDING_LOCAL is an uncertain
+        local intake; CANCELLED_LOCAL is local cancellation only. Order admission
+        is always NOT_QUERIED, including cancelled and empty results. No observation
+        proves remote absence/release, financial completion, eligibility or safety
+        to use a replacement key. Missing/foreign orders and owners with no retained
+        intents all return identical empty collections. This does not cover legacy
+        cases without retained intents. Pages are local observations, not an atomic
+        multi-page history or authority to retry/cancel/create. No writes, provider
+        calls, automatic retries, mutations or feature activation. Browser relay/UI
+        and customer create/recovery policy remain separate release gates.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: after_intake_id
+          in: query
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Verified customer UUID supplied by trusted private ingress only
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Bounded local observations; an empty array proves no remote state
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CustomerReturnIntakeHistory'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: Local storage unavailable or retained identity inconsistent; no private details
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /api/v1/returns/orders/{orderID}/intake-options:
     get:
       servers: [{url: 'https://care.internal'}]
@@ -924,6 +983,29 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    CustomerReturnIntakeHistory:
+      type: object
+      additionalProperties: false
+      required: [contract_version, order_id, observed_at, order_admission_state, items, has_more]
+      properties:
+        contract_version: {type: string, enum: [care-customer-intakes.v1]}
+        order_id: {type: string, format: uuid}
+        observed_at: {type: string, format: date-time}
+        order_admission_state: {type: string, enum: [NOT_QUERIED]}
+        has_more: {type: boolean}
+        next_after_intake_id: {type: string, format: uuid, description: Present only when has_more is true; last returned intake ID}
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [intake_id, created_at, local_state]
+            properties:
+              intake_id: {type: string, format: uuid}
+              created_at: {type: string, format: date-time}
+              local_state: {type: string, enum: [PENDING_LOCAL, CASE_COMMITTED, CANCELLED_LOCAL]}
+              case_id: {type: string, format: uuid, description: Present only for CASE_COMMITTED; must match intake_id and verified local owner/order}
     ReturnIntakeOptions:
       type: object
       additionalProperties: false
