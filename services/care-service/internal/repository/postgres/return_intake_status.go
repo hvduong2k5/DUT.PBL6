@@ -66,7 +66,7 @@ func (r *ReturnRepository) InspectReturnIntake(ctx context.Context, query Intake
 	}
 	rows, err := tx.Query(ctx, `
  SELECT i.case_id,COALESCE(i.payload #>> '{Case,order_id}',''),i.created_at,
-        c.id IS NOT NULL,COALESCE(c.status,''),COALESCE(c.version,0),
+        c.id IS NOT NULL,x.case_id IS NOT NULL,COALESCE(c.status,''),COALESCE(c.version,0),
         CASE WHEN c.id IS NOT NULL THEN 0 ELSE (
           SELECT count(*) FROM jsonb_array_elements_text(COALESCE(i.payload #> '{Case,evidence_file_ids}','[]'::jsonb)) e(id)
           WHERE NOT EXISTS(SELECT 1 FROM media_files m WHERE m.id::text=e.id
@@ -79,6 +79,7 @@ func (r *ReturnRepository) InspectReturnIntake(ctx context.Context, query Intake
         (SELECT count(*) FROM outbox_events o WHERE o.aggregate_id=i.case_id::text
           AND o.aggregate_type='RETURN_CASE' AND o.event_type=$4 AND o.published_at IS NULL AND o.attempts>0)
  FROM return_create_intents i LEFT JOIN return_cases c ON c.id=i.case_id
+ LEFT JOIN return_intake_cancellations x ON x.case_id=i.case_id
  WHERE ($1::uuid='00000000-0000-0000-0000-000000000000' OR i.case_id=$1)
    AND ($2::uuid='00000000-0000-0000-0000-000000000000' OR i.case_id>$2)
  ORDER BY i.case_id LIMIT $3`, query.CaseID, query.AfterCaseID, query.Limit+1, ReturnHoldEventType)
@@ -88,7 +89,8 @@ func (r *ReturnRepository) InspectReturnIntake(ctx context.Context, query Intake
 	for rows.Next() {
 		var item IntakeStatus
 		var committed bool
-		if err = rows.Scan(&item.CaseID, &item.OrderID, &item.CreatedAt, &committed, &item.CaseStatus, &item.CaseRevision, &item.PendingEvidenceNotReady, &item.LatestProofPresent, &item.UnpublishedHoldEvents, &item.RetriedHoldEvents); err != nil {
+		var cancelled bool
+		if err = rows.Scan(&item.CaseID, &item.OrderID, &item.CreatedAt, &committed, &cancelled, &item.CaseStatus, &item.CaseRevision, &item.PendingEvidenceNotReady, &item.LatestProofPresent, &item.UnpublishedHoldEvents, &item.RetriedHoldEvents); err != nil {
 			rows.Close()
 			return IntakeStatusReport{}, err
 		}
@@ -98,7 +100,10 @@ func (r *ReturnRepository) InspectReturnIntake(ctx context.Context, query Intake
 			rows.Close()
 			return IntakeStatusReport{}, domain.ErrConflict
 		}
-		if !committed {
+		if cancelled {
+			item.LocalState = "CANCELLED_LOCAL"
+			item.ReviewHint = "VERIFY_ORDER_ADMISSION_NO_RELEASE_PROOF"
+		} else if !committed {
 			item.LocalState = "CASE_MISSING"
 			item.ReviewHint = "RETRY_IDENTICAL_REQUEST_ONLY"
 			if item.PendingEvidenceNotReady > 0 {

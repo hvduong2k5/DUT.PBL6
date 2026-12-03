@@ -1,10 +1,37 @@
 # MS-06 Care Service - Decision Log and Policy Defaults
 
 > Status: **Implementation decision register**  
-> Updated: 2026-12-02
+> Updated: 2026-12-03
 > Related design: [MS-06 Care Service Technical Design](./ms06_care_service_design.md)
 
 ## 1. Status meanings
+
+### CARE-RETURN-022 - Explicit intake cancellation policy and local fence
+
+Policy accepted by the project owner on 2026-12-03: resume only the original
+retained request/case/evidence identity. An authorized staff cancellation requires
+a reason and audit; timeout, expiry or an absent Care case never authorizes an
+automatic release. Order may release only the exact cancelled admission after
+verifying a durable Care cancellation and excluding concurrent case creation.
+Other pending admissions and active/legacy holds remain blocking.
+
+Implemented foundation: migration 000009 installs a terminal per-intent fence and
+an immutable cancellation journal. A real row update serializes cancellation with
+case insertion, including stale database snapshots and older insert paths. Case
+creation wins OR cancellation wins, never both. The repository primitive stores
+actor/reason/hashed retry key and audit atomically; identical replay is stable,
+changed replay conflicts, committed/legacy cases cannot be cancelled here. Frozen
+intent identity/payload is not replaced. No local TTL or automatic release exists.
+
+This is not yet a usable staff cancellation operation. No API/UI, permission seed,
+retry worker, Order write, cancellation proof endpoint/event or financial/stock
+effect is exposed. The persistence primitive does not authenticate an actor; a
+future entrypoint must authorize exact permission/scope and verified identity.
+The inspector reports CANCELLED_LOCAL and NOT_QUERIED, never Order release.
+Next implement authenticated exact proof, Order's retained cancelled-admission
+tombstone (rejecting late admission writes), safe OR-based barrier recalculation,
+then the authorized staff recovery operation and cross-service race tests. Do not
+enable public creation/auto-completion from this local foundation alone.
 
 ### CARE-MEDIA-016 - Exact-candidate ClamAV scanning (implemented, acceptance-gated)
 

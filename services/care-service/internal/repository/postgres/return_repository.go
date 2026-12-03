@@ -63,6 +63,13 @@ func (r *ReturnRepository) create(ctx context.Context, record careReturns.Create
 		if caseID != record.Case.ID || hash != record.RequestHash {
 			return careReturns.Case{}, false, domain.ErrIdempotencyConflict
 		}
+		var state string
+		if err := tx.QueryRow(ctx, `SELECT state FROM return_intake_fences WHERE case_id=$1`, caseID).Scan(&state); err != nil {
+			return careReturns.Case{}, false, err
+		}
+		if state == "CANCELLED" {
+			return careReturns.Case{}, false, domain.ErrConflict
+		}
 		var exists bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM return_cases WHERE id=$1)`, caseID).Scan(&exists); err != nil {
 			return careReturns.Case{}, false, err

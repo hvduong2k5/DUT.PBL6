@@ -524,7 +524,12 @@ paths:
         is disabled and have no automatic expiry/release. Timeouts are uncertain
         writes: keep identical key/body and retry, never substitute a new key.
         Invalidated evidence or local quantity conflicts can retain a blocking
-        Order admission and need the still-unratified operator recovery policy.
+        Order admission and need the authorized cross-service recovery workflow.
+        A retained local cancellation permanently rejects replay with 409 CONFLICT;
+        do not replace its key/body to bypass cancellation. The local fence is an
+        internal persistence primitive, not a public cancellation operation or
+        proof that Order has released its admission. Staff authorization and the
+        private Order release protocol remain unimplemented; public creation stays gated.
         This is not refund execution, inventory restocking or public acceptance.
       parameters:
         - {name: X-User-ID, in: header, required: true, schema: {type: string, format: uuid}, description: Trusted server identity only}

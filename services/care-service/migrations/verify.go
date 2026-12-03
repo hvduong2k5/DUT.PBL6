@@ -82,7 +82,17 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 		{"return_hold_revisions", "return_hold_revision_immutable", "immutable_return_hold_revision", "BEGIN RAISE EXCEPTION 'Return hold revisions are immutable'; END", 27},
 		{"return_create_intents", "return_create_intent_immutable", "immutable_return_create_intent", "BEGIN RAISE EXCEPTION 'Return create intents are retained and immutable'; END", 27},
 		{"return_create_intents", "return_create_intent_no_truncate", "immutable_return_create_intent", "BEGIN RAISE EXCEPTION 'Return create intents are retained and immutable'; END", 34},
+		{"return_intake_cancellations", "return_intake_cancellation_immutable", "immutable_return_intake_cancellation", "BEGIN RAISE EXCEPTION 'Return intake cancellations are retained and immutable'; END", 27},
+		{"return_intake_cancellations", "return_intake_cancellation_no_truncate", "immutable_return_intake_cancellation", "BEGIN RAISE EXCEPTION 'Return intake cancellations are retained and immutable'; END", 34},
+		{"return_intake_fences", "return_intake_fence_guard", "guard_return_intake_fence", intakeGuardBody("guard_return_intake_fence"), 27},
+		{"return_intake_fences", "return_intake_fence_no_truncate", "guard_return_intake_fence", intakeGuardBody("guard_return_intake_fence"), 34},
+		{"return_create_intents", "return_intake_fence_initialize", "initialize_return_intake_fence", intakeGuardBody("initialize_return_intake_fence"), 5},
+		{"return_cases", "return_case_intake_fence", "claim_return_intake_fence", intakeGuardBody("claim_return_intake_fence"), 7},
+		{"return_intake_cancellations", "return_cancel_intake_fence", "claim_return_intake_fence", intakeGuardBody("claim_return_intake_fence"), 7},
 	} {
+		if guard.body == "" {
+			return schemaError("embedded immutable history guard is invalid")
+		}
 		var valid bool
 		err = tx.QueryRow(ctx, `SELECT EXISTS (
  SELECT 1 FROM pg_catalog.pg_trigger t
@@ -92,7 +102,8 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
  JOIN pg_catalog.pg_namespace pn ON pn.oid=p.pronamespace
  JOIN pg_catalog.pg_language l ON l.oid=p.prolang
  WHERE n.nspname=$1 AND c.relname=$2 AND t.tgname=$3 AND NOT t.tgisinternal
- AND t.tgenabled IN ('O','A') AND t.tgtype=$4 AND pn.nspname=$1
+ AND t.tgenabled IN ('O','A') AND t.tgtype=$4 AND t.tgqual IS NULL
+ AND t.tgnargs=0 AND t.tgattr=''::int2vector AND pn.nspname=$1
  AND p.proname=$5 AND p.pronargs=0 AND p.prorettype='pg_catalog.trigger'::regtype
  AND l.lanname='plpgsql' AND NOT p.prosecdef AND p.proconfig IS NULL
  AND btrim(p.prosrc,E' \t\n\r')=$6)`, schema, guard.table, guard.trigger, guard.kind, guard.function, guard.body).Scan(&valid)
@@ -108,37 +119,54 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 
 func schemaError(reason string) error { return fmt.Errorf("%w: %s", ErrSchemaNotReady, reason) }
 
-// Presence inventory for migrations 000001-000008, including the runner ledger.
+// These three reviewed guards use the literal CREATE FUNCTION form in 000009.
+// Compare the catalog body to the embedded SQL rather than duplicating its logic.
+func intakeGuardBody(name string) string {
+	body, _ := files.ReadFile("000009_return_intake_fences.up.sql")
+	_, rest, found := strings.Cut(string(body), "CREATE FUNCTION "+name+"() RETURNS trigger LANGUAGE plpgsql AS $$")
+	if !found {
+		return ""
+	}
+	value, _, found := strings.Cut(rest, "$$;")
+	if !found {
+		return ""
+	}
+	return strings.TrimSpace(value)
+}
+
+// Presence inventory for migrations 000001-000009, including the runner ledger.
 // This is not a full DDL fingerprint: types, indexes, FK/check bodies and grants
 // still require reviewed migration/deployment controls.
 var requiredColumns = map[string]string{
-	"care_schema_migrations":  "version name checksum_sha256 applied_at",
-	"idempotency_records":     "id actor_id operation idempotency_key request_hash resource_id response_status response_body created_at expires_at",
-	"inbox_events":            "event_id consumer_name event_type payload received_at processed_at failed_at last_error",
-	"outbox_events":           "id aggregate_type aggregate_id event_type topic partition_key payload traceparent created_at next_attempt_at attempts last_error published_at correlation_id",
-	"audit_logs":              "id actor_id action resource_type resource_id reason before_state after_state request_id trace_id created_at correlation_id",
-	"media_files":             "id owner_id purpose provider bucket object_key original_filename declared_mime_type detected_mime_type declared_size_bytes actual_size_bytes checksum_sha256 storage_etag status scan_status version created_at updated_at uploaded_at attached_at expires_at deleted_at",
-	"media_scan_results":      "id media_id scanner scanner_version result details scanned_at",
-	"media_references":        "id media_id aggregate_type aggregate_id created_by created_at",
-	"media_finalizations":     "object_key media_id source_key state publish_before source_delete_after source_cleaned next_cleanup_at created_at",
-	"support_tickets":         "id code customer_id subject category priority status order_id assigned_staff_id assigned_queue first_response_due_at first_responded_at resolution_due_at resolved_at closed_at version created_at updated_at",
-	"ticket_messages":         "id ticket_id sender_id sender_type direction content delivery_status created_at",
-	"ticket_internal_notes":   "id ticket_id author_id content created_at updated_at",
-	"ticket_assignments":      "id ticket_id staff_id queue assigned_by reason assigned_at ended_at",
-	"ticket_status_history":   "id ticket_id from_status to_status actor_id reason created_at",
-	"ticket_sla_milestones":   "id ticket_id milestone_type due_at completed_at paused_at total_paused_seconds breached_at created_at updated_at near_breach_alerted_at breach_alerted_at",
-	"return_cases":            "id code customer_id order_id linked_ticket_id parent_case_id requested_resolution reason_code customer_note status order_snapshot source_contract_version source_captured_at return_eligible_at eligibility_expires_at version created_at updated_at closed_at",
-	"return_case_lines":       "id return_case_id order_line_id product_id sku product_name purchased_quantity previously_committed_return_quantity requested_quantity refundable_ceiling_minor refundable_unit_ceiling_minor currency source_snapshot source_captured_at created_at",
-	"return_evidence":         "id return_case_id return_case_line_id media_id submitted_by created_at",
-	"return_decisions":        "id return_case_id decision_version outcome decided_by reason_code reason return_required approved_total_minor authoritative_ceiling_minor currency source_snapshot source_captured_at decided_at",
-	"return_decision_lines":   "id return_case_id return_decision_id return_case_line_id outcome approved_quantity approved_amount_minor reason_code",
-	"return_status_history":   "id return_case_id from_status to_status actor_id reason created_at",
-	"returned_goods_tracking": "id return_case_id return_decision_id status reverse_shipment_id inspection_id disposition version created_at updated_at received_at inspected_at",
-	"refund_obligations":      "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at",
-	"refund_status_history":   "id refund_obligation_id from_status to_status event_id actor_id reason created_at",
-	"return_supplements":      "id return_case_id submitted_by message file_ids created_at",
-	"return_hold_revisions":   "case_id revision order_id active occurred_at",
-	"return_create_intents":   "customer_id key_hash request_hash case_id payload created_at",
+	"care_schema_migrations":      "version name checksum_sha256 applied_at",
+	"idempotency_records":         "id actor_id operation idempotency_key request_hash resource_id response_status response_body created_at expires_at",
+	"inbox_events":                "event_id consumer_name event_type payload received_at processed_at failed_at last_error",
+	"outbox_events":               "id aggregate_type aggregate_id event_type topic partition_key payload traceparent created_at next_attempt_at attempts last_error published_at correlation_id",
+	"audit_logs":                  "id actor_id action resource_type resource_id reason before_state after_state request_id trace_id created_at correlation_id",
+	"media_files":                 "id owner_id purpose provider bucket object_key original_filename declared_mime_type detected_mime_type declared_size_bytes actual_size_bytes checksum_sha256 storage_etag status scan_status version created_at updated_at uploaded_at attached_at expires_at deleted_at",
+	"media_scan_results":          "id media_id scanner scanner_version result details scanned_at",
+	"media_references":            "id media_id aggregate_type aggregate_id created_by created_at",
+	"media_finalizations":         "object_key media_id source_key state publish_before source_delete_after source_cleaned next_cleanup_at created_at",
+	"support_tickets":             "id code customer_id subject category priority status order_id assigned_staff_id assigned_queue first_response_due_at first_responded_at resolution_due_at resolved_at closed_at version created_at updated_at",
+	"ticket_messages":             "id ticket_id sender_id sender_type direction content delivery_status created_at",
+	"ticket_internal_notes":       "id ticket_id author_id content created_at updated_at",
+	"ticket_assignments":          "id ticket_id staff_id queue assigned_by reason assigned_at ended_at",
+	"ticket_status_history":       "id ticket_id from_status to_status actor_id reason created_at",
+	"ticket_sla_milestones":       "id ticket_id milestone_type due_at completed_at paused_at total_paused_seconds breached_at created_at updated_at near_breach_alerted_at breach_alerted_at",
+	"return_cases":                "id code customer_id order_id linked_ticket_id parent_case_id requested_resolution reason_code customer_note status order_snapshot source_contract_version source_captured_at return_eligible_at eligibility_expires_at version created_at updated_at closed_at",
+	"return_case_lines":           "id return_case_id order_line_id product_id sku product_name purchased_quantity previously_committed_return_quantity requested_quantity refundable_ceiling_minor refundable_unit_ceiling_minor currency source_snapshot source_captured_at created_at",
+	"return_evidence":             "id return_case_id return_case_line_id media_id submitted_by created_at",
+	"return_decisions":            "id return_case_id decision_version outcome decided_by reason_code reason return_required approved_total_minor authoritative_ceiling_minor currency source_snapshot source_captured_at decided_at",
+	"return_decision_lines":       "id return_case_id return_decision_id return_case_line_id outcome approved_quantity approved_amount_minor reason_code",
+	"return_status_history":       "id return_case_id from_status to_status actor_id reason created_at",
+	"returned_goods_tracking":     "id return_case_id return_decision_id status reverse_shipment_id inspection_id disposition version created_at updated_at received_at inspected_at",
+	"refund_obligations":          "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at",
+	"refund_status_history":       "id refund_obligation_id from_status to_status event_id actor_id reason created_at",
+	"return_supplements":          "id return_case_id submitted_by message file_ids created_at",
+	"return_hold_revisions":       "case_id revision order_id active occurred_at",
+	"return_create_intents":       "customer_id key_hash request_hash case_id payload created_at",
+	"return_intake_fences":        "case_id state",
+	"return_intake_cancellations": "case_id actor_id reason key_hash created_at",
 }
 
 func verifyColumns(ctx context.Context, tx pgx.Tx, schema string) error {

@@ -7,6 +7,35 @@
 
 ## 1. How to use this document
 
+### Local intake cancellation fence - 2026-12-03
+
+CARE-RETURN-022 records the owner's explicit retry/cancellation policy. Additive
+000009 backfills OPEN/CASE_COMMITTED fences and installs insertion/terminal guards.
+Local cancellation retains actor/reason/hashed retry identity with an immutable
+journal and atomic audit. Case insertion and cancellation update the same row;
+late/stale creators cannot commit after cancellation. No previous SQL is changed.
+Read-only status reports CANCELLED_LOCAL without implying Order barrier release;
+its restricted role now also needs SELECT(case_id) on return_intake_cancellations.
+Startup verification includes the new tables and exact trigger function bodies.
+
+This slice is a persistence primitive, not an authorized staff command. The next
+required slice is exact private cancellation proof plus Order's durable rejection
+of late admissions, retaining all unrelated/legacy holds. Then wire the staff
+operation with explicit permission/scope, stable replay and operator recovery.
+No REST shape, seed, Web mutation, Order release, refund/stock change or rollout
+flag is added. Browser/broker/deployment acceptance remains pending.
+
+Verification: new PostgreSQL cancellation regressions PASS in three repeated
+runs, including terminal replay, case/cancel races, both stale-snapshot orderings,
+immutable records, audit rollback and populated 000008-to-000009 backfill. Complete
+Care Go 1.27.3/Linux tests with inherited race instrumentation, PostgreSQL, vet and
+build PASS. Host targeted repository/migration tests PASS; the full Windows run
+encountered a local module-cache file resource error in kafka-go, not reported as
+a passing full host suite. Only disposable test databases were used.
+All four shared OpenAPI files lint PASS with 40 existing warnings. The native
+draft create description and customer state matrix document terminal 409 replay;
+there is still no public cancellation operation or customer creation allowlist.
+
 ### Read-only schema startup gate - 2026-12-03
 
 The server now calls migrations.Verify after bounded PostgreSQL connectivity and

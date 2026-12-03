@@ -32,6 +32,13 @@ func (r *ReturnRepository) LoadCreateIntent(ctx context.Context, actor uuid.UUID
 	if storedHash != hash {
 		return careReturns.CreateRecord{}, false, domain.ErrIdempotencyConflict
 	}
+	var cancelled bool
+	if err = r.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM return_intake_cancellations WHERE case_id=$1)`, caseID).Scan(&cancelled); err != nil {
+		return careReturns.CreateRecord{}, false, err
+	}
+	if cancelled {
+		return careReturns.CreateRecord{}, false, domain.ErrConflict
+	}
 	var record careReturns.CreateRecord
 	if json.Unmarshal(payload, &record) != nil || record.Case.ID != caseID || record.Case.CustomerID != actor || record.RequestHash != hash || record.OrderContext.OrderID != record.Case.OrderID {
 		return careReturns.CreateRecord{}, false, domain.ErrConflict

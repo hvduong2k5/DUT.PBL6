@@ -7,6 +7,14 @@ Architecture and delivery references:
 - [`ms06_care_service_design.md`](../../docs/02_architecture/services/ms06_care_service_design.md)
 - [`ms06_care_service_decision_log.md`](../../docs/02_architecture/services/ms06_care_service_decision_log.md)
 - [`ms06_care_service_delivery_plan.md`](../../docs/02_architecture/services/ms06_care_service_delivery_plan.md)
+
+Local intake cancellation foundation (2026-12-03): apply additive **000009**.
+Terminal fences serialize case creation against immutable, audited cancellation
+records. Late retry cannot recreate a cancelled intake. This is an internal
+persistence primitive, not a staff/API cancellation feature or Order hold release;
+private proof, Order tombstone and staff authorization wiring remain next steps.
+The read-only inspector distinguishes CANCELLED_LOCAL; its role also needs
+SELECT(case_id) on return_intake_cancellations. All rollout defaults stay off.
 - [`ms06_care_service_threat_model.md`](../../docs/02_architecture/services/ms06_care_service_threat_model.md)
 - [`care-service.openapi.yaml`](../../docs/03_api_specs/care-service.openapi.yaml)
 - [`care_service_runbook.md`](../../docs/05_deployment/care_service_runbook.md)

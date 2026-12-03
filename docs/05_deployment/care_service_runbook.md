@@ -123,6 +123,7 @@ restricted SELECT-only DB account; do not put secrets in command arguments or
 reports. Minimum readable columns in the correct private schema are:
 
 - return_create_intents: case_id, customer_id, payload, created_at;
+- return_intake_cancellations: case_id (000009 local cancellation status);
 - return_cases: id, status, version;
 - media_files: id, owner_id, purpose, status, scan_status, expires_at;
 - return_hold_revisions: case_id, revision;
@@ -134,7 +135,7 @@ payload, customer/file IDs, addresses, notes, hashes or raw provider errors. Cas
 and Order IDs in the report are still private operational metadata. Do not publish
 reports or expose this tool through a public HTTP handler. No application token,
 feature activation, S3/Kafka client or migrations are needed for this local read.
-Care migration 000008 must already exist. Both container recipes now bundle
+Care migrations through 000009 must already exist. Both container recipes now bundle
 `/app/care-return-intake-status`; select it with `--entrypoint`, pass only the
 restricted operator DATABASE_URL at runtime and use an authorized private network.
 Do not reuse the application or migration account. See the service README for
@@ -159,12 +160,34 @@ Review hints are diagnostic only:
 - PROOF_INTEGRITY_REVIEW_REQUIRED: the committed case lacks its current immutable
   revision. Preserve evidence and escalate; do not manufacture a proof in SQL.
 - VERIFY_ORDER_PROJECTION: local publication is not confirmation of Order handling.
+- CANCELLED_LOCAL / VERIFY_ORDER_ADMISSION_NO_RELEASE_PROOF: a terminal local
+  cancellation prevents case creation. Do not retry intake or treat this as an
+  Order release receipt. The private cross-service release protocol is not yet
+  implemented; retain the Order barrier and escalate to the service owners.
 
 order_admission_state is always NOT_QUERIED. This read-only tool cannot distinguish
 an admission never attempted from an uncertain successful Order commit. It never
 clears has_active_case, cancels/releases an admission, retries outbox or moves money
-or stock. Mutating orphan recovery still requires an agreed cross-service policy.
+or stock. Mutating orphan recovery still requires the authenticated cross-service
+implementation described below; accepting the policy alone does not release holds.
 All public-create and auto-completion rollout gates remain in force.
+
+### Local cancellation fence foundation (2026-12-03)
+
+Apply additive 000009 with the same approved image used by the app. It locks intent
+and case writes while backfilling existing intents; drain intake and schedule the
+migration rather than editing existing histories. Terminal cancellation journals
+block down migration. Old binaries are rejected by the exact-history startup gate;
+do not roll back binaries or disable triggers to evade this protection.
+
+FenceReturnIntakeCancellation is an internal repository primitive only, not a
+DB-operator CLI or a staff REST API. Never invoke it through ad-hoc SQL or publish
+it without verified staff permissions. It stores no raw retry key and does not
+release an Order admission, change case status, delete intent/evidence, publish
+closure proofs, send refunds or restock goods. No rollout flag changes. Order
+release requires a separately implemented authenticated proof/tombstone protocol.
+Grant the runtime role the new table rights required by the trusted repository
+and INVOKER triggers through the deployment owner, never grant clients direct SQL.
 
 ## Care intake admission integration (2026-12-02, release-gated)
 
