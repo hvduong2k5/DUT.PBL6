@@ -1046,6 +1046,7 @@ paths:
           type: string
       - name: error
         in: query
+        description: Provider error or the Keycloak theme's `omama_register` action for a pending storefront login.
         required: false
         schema:
           type: string
@@ -1056,7 +1057,7 @@ paths:
           type: string
       responses:
         '302':
-          description: Redirect to Frontend with OMAMA_SESSION HttpOnly cookie.
+          description: Redirect to the frontend. Successful login sets the OMAMA_SESSION HttpOnly cookie. A bound storefront registration callback clears the pending login and opens registration with its original return path.
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':

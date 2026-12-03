@@ -140,6 +140,14 @@ Theo kiến trúc chuẩn của hệ thống (Baseline 7-B), **Keycloak chỉ đ
 
 ## 5. Cập Nhật Realm Đang Chạy & Kịch Bản Khôi Phục (Disaster Recovery)
 
+### Đăng nhập trực tiếp từ Web
+
+`WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED` mặc định tắt để Web giữ link đăng ký trong
+lúc Keycloak deploy riêng. Sau khi deploy theme mới và backend xác thực
+tương ứng, kiểm tra luồng khách vào từ checkout thấy “Đăng ký ngay” trên
+Keycloak và luồng `/admin` không hiện link. Sau đó bật biến runtime này trên
+Web. Nút đăng ký đi qua callback đang dùng để giữ đường dẫn quay lại ban đầu.
+
 > [!CAUTION]
 > **TUYỆT ĐỐI KHÔNG XÓA DATABASE TRÊN PRODUCTION:**  
 > Cờ `--import-realm` chỉ nạp template khi realm `omama` chưa từng tồn tại trong CSDL. Xóa database trên production sẽ làm mất toàn bộ dữ liệu người dùng thật, token, và cấu hình đang hoạt động. Thao tác xóa DB chỉ áp dụng cho môi trường dev tạm thời.

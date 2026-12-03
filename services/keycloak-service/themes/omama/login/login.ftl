@@ -184,8 +184,8 @@
 
         <#-- ── Register link ── -->
         <#if realm.password && !registrationDisabled??>
-            <p id="omama-register-row" class="omama-register-row">
-                ${msg("noAccount")} <a id="omama-register-link" tabindex="6" href="${(realm.registrationAllowed?then(url.registrationUrl, '#'))}" class="omama-link omama-link--bold">${msg("doRegister")}</a>
+            <p id="omama-register-row" class="omama-register-row" hidden>
+                ${msg("noAccount")} <a id="omama-register-link" tabindex="6" class="omama-link omama-link--bold">${msg("doRegister")}</a>
             </p>
         </#if>
 

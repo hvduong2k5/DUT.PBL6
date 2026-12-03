@@ -1,5 +1,5 @@
 /**
- * omama-auth.js — Progressive enhancement for the Keycloak login theme.
+ * Progressive enhancement for the Keycloak login theme.
  * Note: Keycloak's template.ftl loads scripts inside <head>, so we wait for
  * DOMContentLoaded before querying elements.
  */
@@ -8,7 +8,6 @@
 
   var SENT_EMAIL_KEY = 'omama.reset.email';
   var GUEST_URL_KEY = 'omama.guest.returnUrl';
-  var WEB_ORIGIN_KEY = 'omama.web.origin';
 
   /**
    * Resolve where "Continue as guest" / Back should take the user:
@@ -83,36 +82,35 @@
     return null;
   }
 
-  function resolveWebOrigin(clientBaseHref) {
+  function resolveRegistrationUrl(form) {
     var params = new URLSearchParams(window.location.search);
-    var redirectUri = params.get('redirect_uri');
-
-    if (redirectUri && /^https?:\/\//i.test(redirectUri)) {
-      try {
-        var parsed = new URL(redirectUri);
-        if (!/\/public\/auth\/callback\/?$/i.test(parsed.pathname) && parsed.origin !== window.location.origin) {
-          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, parsed.origin); } catch (ignored) {}
-          return parsed.origin;
-        }
-      } catch (ignored) {}
-    }
-
-    if (clientBaseHref && /^https?:\/\//i.test(clientBaseHref)) {
-      try {
-        var baseParsed = new URL(clientBaseHref);
-        if (baseParsed.origin !== window.location.origin) {
-          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, baseParsed.origin); } catch (ignored) {}
-          return baseParsed.origin;
-        }
-      } catch (ignored) {}
-    }
-
+    var tabId = new URL(form.action).searchParams.get('tab_id');
+    var tabKey = tabId ? 'omama.registration.' + tabId : null;
+    var state = params.get('state');
+    var redirect = params.get('redirect_uri');
     try {
-      var cached = window.sessionStorage.getItem(WEB_ORIGIN_KEY);
-      if (cached) return cached;
+      if (!state && !redirect) return tabKey ? window.sessionStorage.getItem(tabKey) : null;
+      if (tabKey) window.sessionStorage.removeItem(tabKey);
     } catch (ignored) {}
 
-    return null;
+    // The application marks customer flows. The callback still validates the opaque state.
+    if (!redirect || !/^omama-register\.[A-Za-z0-9_-]+$/.test(state || '')) return null;
+    var callback;
+    try {
+      callback = new URL(redirect);
+    } catch (ignored) {
+      return null;
+    }
+    if ((callback.protocol !== 'https:' && callback.protocol !== 'http:') ||
+        !/\/(?:api\/auth\/oidc|public\/auth)\/callback\/?$/.test(callback.pathname)) return null;
+
+    callback.searchParams.set('error', 'omama_register');
+    callback.searchParams.set('state', state);
+    var href = callback.href;
+    if (tabKey) {
+      try { window.sessionStorage.setItem(tabKey, href); } catch (ignored) {}
+    }
+    return href;
   }
 
   function init() {
@@ -120,18 +118,14 @@
     var guestReturnUrl = resolveGuestReturnUrl();
     var guestLink = document.getElementById('omama-guest-link');
     var backLink = document.getElementById('omama-login-back');
-    var initialClientBase = guestLink ? guestLink.getAttribute('href') : null;
-
-    /* ── Wire "Register now" link to web-user /register ───────────────────── */
+    var loginForm = document.getElementById('kc-form-login');
     var registerRow = document.getElementById('omama-register-row');
     var registerLink = document.getElementById('omama-register-link');
-    if (registerRow && registerLink) {
-      var webOrigin = resolveWebOrigin(initialClientBase);
-
-      if (webOrigin) {
-        registerLink.setAttribute('href', webOrigin + '/register');
-      } else if (!registerLink.getAttribute('href') || registerLink.getAttribute('href') === '#') {
-        registerRow.style.display = 'none';
+    if (loginForm && registerRow && registerLink) {
+      var registrationUrl = resolveRegistrationUrl(loginForm);
+      if (registrationUrl) {
+        registerLink.setAttribute('href', registrationUrl);
+        registerRow.hidden = false;
       }
     }
 
@@ -154,8 +148,6 @@
     wireReturnLink(backLink);
 
     /* ── Login page ───────────────────────────────────────────────────────── */
-    var loginForm = document.getElementById('kc-form-login');
-
     if (loginForm) {
       /* Disable submit button after first click to prevent double-submit */
       loginForm.addEventListener('submit', function () {

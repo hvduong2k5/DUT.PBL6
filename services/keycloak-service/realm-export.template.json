@@ -24,7 +24,6 @@
     {
       "clientId": "frontend-web",
       "enabled": true,
-      "baseUrl": "https://omama.vn",
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
       "clientAuthenticatorType": "client-secret",
