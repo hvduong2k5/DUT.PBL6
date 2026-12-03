@@ -7,6 +7,41 @@
 
 ## 1. How to use this document
 
+### Read-only schema startup gate - 2026-12-03
+
+The server now calls migrations.Verify after bounded PostgreSQL connectivity and
+before telemetry, storage, workers or HTTP. The check reads exact embedded
+version/name/checksum history and a presence inventory of required permanent
+tables/columns. It also verifies the three immutable-history trigger event masks,
+enabled origin/always mode, schema-local function bindings and known PL/pgSQL
+bodies. A replica session, unknown newer history, incomplete schema or unavailable
+metadata blocks startup. No migration, baseline, repair, new flag or REST change.
+
+The verification transaction is READ ONLY / READ COMMITTED, uses the shared form
+of Apply's advisory lock and sees a migration committed while it was waiting.
+Statement and outer startup deadlines bound unavailable/contended dependencies.
+Application roles need SELECT on the migration ledger and catalog visibility, not
+migration rights or business-payload access for this gate. Use the same approved
+image for migration and application; older binary rollback against newer history
+requires explicit compatibility planning. Existing applied SQL is unchanged.
+
+Regression coverage includes absent/legacy history without automatic creation,
+missing/checksum/unknown-version history, missing columns/tables and unlogged/view
+replacements, changed/disabled/misbound guards, replica mode, read-only restricted
+roles, lock timeout and commit visibility. Actual server subprocess tests reject
+empty/corrupt schema before a controlled S3 probe; current schema reaches that
+probe. The presence inventory is compared with all embedded migration columns so
+future migrations must update it. This is not a complete fingerprint of types,
+indexes, FK/check constraints, arbitrary functions or grants, nor a continuous
+runtime integrity monitor. Production/broker/browser acceptance and existing
+orphan-recovery, Inventory inspection and refund ownership gates remain open.
+
+Verification PASS: full Care suite on isolated PostgreSQL, host vet/build, and the
+complete Go 1.27.3/Linux suite with inherited race instrumentation, vet/build and
+actual startup subprocesses. Restricted-role, drift and advisory-lock regressions
+also PASS. No live database/schema, deployment, permission seed or Return rollout
+flag was changed. Disposable verification databases/containers were removed.
+
 ### Container packaging checkpoint - 2026-12-03
 
 Care now follows the two-Dockerfile convention: Dockerfile packages prebuilt static

@@ -66,6 +66,13 @@ Use the same digest-pinned image replacement for both Deployment and Job. A chec
 mismatch for an already-applied migration fails closed; never edit an applied SQL
 file—add a new version instead. The runner never executes down migrations.
 
+Application startup now verifies exact ledger/history and required schema/immutable
+guards read-only, before workers or HTTP. Grant the application role SELECT on
+care_schema_migrations plus schema/catalog visibility; do not give it migration
+rights. A missing, mismatched or newer ledger fails startup. The shared migration
+lock has bounded waits, so finish the separate Job before rollout. This is not
+automatic baseline/repair or a full fingerprint of every constraint/index.
+
 An older database that already contains Care tables but has no
 `care_schema_migrations` ledger also fails closed. It must be inspected and baselined
 through an explicitly reviewed operational procedure; the runner never guesses that

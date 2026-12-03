@@ -15,6 +15,15 @@ Architecture and delivery references:
 
 ## Implemented scope
 
+- Mandatory read-only startup schema verification: before telemetry, storage,
+  workers or HTTP startup, the server checks the embedded migration inventory,
+  exact history/checksums, permanent tables/columns and enabled immutable-history
+  trigger/function bindings. It never migrates, baselines or repairs a database.
+  Application roles need SELECT on care_schema_migrations and catalog visibility,
+  not DDL or business-payload access for this check. Newer unknown history also
+  blocks an older binary; use a reviewed compatibility/roll-forward plan. Run the
+  matching image's migration job first. See the operations runbook for limits.
+
 - Opt-in ClamAV adapter: stream exact verified-candidate bytes using conditional
   ETag reads and compare size/SHA-256 before accepting a clean daemon reply. Startup
   probes PING/INSTREAM support; failures never fall back to noop. Production still

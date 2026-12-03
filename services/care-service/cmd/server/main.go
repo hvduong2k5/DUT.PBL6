@@ -25,6 +25,7 @@ import (
 	"github.com/omamx/care-service/internal/tickets"
 	"github.com/omamx/care-service/internal/transport/httpapi"
 	"github.com/omamx/care-service/internal/worker"
+	"github.com/omamx/care-service/migrations"
 	"github.com/rs/zerolog"
 	"github.com/rs/zerolog/log"
 )
@@ -48,6 +49,27 @@ func main() {
 	rootCtx, cancelRoot := context.WithCancel(context.Background())
 	defer cancelRoot()
 
+	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		log.Fatal().Err(err).Msg("parse database configuration")
+	}
+	poolConfig.MaxConns = cfg.DBMaxConns
+	poolConfig.MinConns = cfg.DBMinConns
+	poolConfig.MaxConnIdleTime = cfg.DBMaxConnIdle
+	pool, err := pgxpool.NewWithConfig(rootCtx, poolConfig)
+	if err != nil {
+		log.Fatal().Err(err).Msg("open PostgreSQL pool")
+	}
+	defer pool.Close()
+	startupCtx, cancelStartup := context.WithTimeout(rootCtx, 15*time.Second)
+	defer cancelStartup()
+	if err := pool.Ping(startupCtx); err != nil {
+		log.Fatal().Err(err).Msg("PostgreSQL is required at startup")
+	}
+	if err := migrations.Verify(startupCtx, pool); err != nil {
+		log.Fatal().Err(err).Msg("Care schema verification failed")
+	}
+	cancelStartup()
 	shutdownTelemetry, err := telemetry.Init(rootCtx, telemetry.Config{
 		Endpoint: cfg.OTLPEndpoint, Insecure: cfg.OTLPInsecure, ServiceName: cfg.OTelServiceName,
 	})
@@ -61,22 +83,6 @@ func main() {
 			log.Error().Err(err).Msg("shutdown telemetry")
 		}
 	}()
-
-	poolConfig, err := pgxpool.ParseConfig(cfg.DatabaseURL)
-	if err != nil {
-		log.Fatal().Err(err).Msg("parse database configuration")
-	}
-	poolConfig.MaxConns = cfg.DBMaxConns
-	poolConfig.MinConns = cfg.DBMinConns
-	poolConfig.MaxConnIdleTime = cfg.DBMaxConnIdle
-	pool, err := pgxpool.NewWithConfig(rootCtx, poolConfig)
-	if err != nil {
-		log.Fatal().Err(err).Msg("open PostgreSQL pool")
-	}
-	defer pool.Close()
-	if err := pool.Ping(rootCtx); err != nil {
-		log.Fatal().Err(err).Msg("PostgreSQL is required at startup")
-	}
 	if err := telemetry.RegisterPostgresPoolMetrics(pool); err != nil {
 		log.Fatal().Err(err).Msg("register PostgreSQL pool metrics")
 	}

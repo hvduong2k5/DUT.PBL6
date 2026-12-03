@@ -1,5 +1,48 @@
 # Care Service Operations Runbook
 
+## Mandatory startup schema gate (2026-12-03)
+
+The server now runs migrations.Verify after its bounded PostgreSQL connection
+check, before telemetry initialization, S3 probes, workers or HTTP binding. Missing
+history, missing permanent tables/columns, incomplete/mismatched names/checksums,
+unknown newer versions, replica replication mode or altered/disabled immutable
+history guards stop startup with a safe schema-verification error. No raw history
+value, SQL driver error, connection string or business snapshot is emitted by the
+verifier. Readiness is not available from a process that failed this startup gate.
+
+Verification uses a READ ONLY / READ COMMITTED transaction and the shared form of
+the migrator's advisory lock. A migration commit while waiting is visible to the
+subsequent reads; the lock serializes cooperating jobs only, not arbitrary manual
+DDL. Verification has a ten-second outer deadline and five-second statement
+timeout; PostgreSQL ping plus verification share a fifteen-second startup budget.
+Lock contention or unavailable metadata fails closed; finish/inspect the authorized
+job and retry startup rather than disabling the guard. It is not continuous schema
+monitoring and does not certify scanner freshness or downstream readiness.
+
+The application account requires schema USAGE, SELECT on the selected schema's
+care_schema_migrations ledger, and visibility of pg_catalog relation/column/trigger/
+function metadata. No superuser, migration DDL or business-payload SELECT is needed
+for Verify itself; the running application still needs its normal business grants.
+The first existing schema in search_path must be the intended Care schema; fallback
+tables/views in other schemas are not accepted. Never grant migration rights merely
+to bypass a verification failure.
+
+Use the same digest-pinned image for migration and application. A fresh database
+must be migrated explicitly; a legacy schema without history requires an approved
+baseline/reconciliation procedure, not synthetic ledger rows. For checksum/name
+mismatch, inspect the deployed image, exact embedded SQL bytes (including newline
+differences), history and authorized migration artifacts. Do not edit old SQL,
+rewrite checksums, remove newer history or automatically run down migrations.
+An older binary against newer history is deliberately rejected; rollback and
+breaking-DDL rollout require their own drain/compatibility plan.
+
+The guard checks required column presence, permanent-table kind and the three
+versioned immutable trigger bindings/events/enabled modes, including their known
+PL/pgSQL bodies. It is not a complete fingerprint of column types, indexes,
+FK/check constraints, arbitrary function definitions or role grants. Keep reviewed
+migration controls and deployment checks for those. Existing SQL files, REST
+contracts, Return gates and financial/inspection policies are unchanged.
+
 ## ClamAV adapter and acceptance boundary (2026-12-02)
 
 Default remains SCANNER_MODE=noop for development, and production still rejects
