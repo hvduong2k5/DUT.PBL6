@@ -224,7 +224,7 @@ export async function oidcLogout(request: NextRequest) {
 export function oidcLoggedOut(request: NextRequest) {
   const flow = unseal<{ state: string; at: number }>(request.cookies.get(FLOW_COOKIE)?.value, FLOW_COOKIE);
   if (!equal(request.nextUrl.searchParams.get("state") ?? "", flow.state) || Date.now() - flow.at > 300_000) throw new OidcError(401, "OIDC_CALLBACK_INVALID");
-  const response = NextResponse.redirect(new URL("/login", oidcConfig().origin));
+  const response = NextResponse.redirect(new URL("/", oidcConfig().origin));
   clearOidc(response);
   return response;
 }

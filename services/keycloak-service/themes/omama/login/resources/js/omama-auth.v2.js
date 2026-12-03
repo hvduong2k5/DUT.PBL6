@@ -112,16 +112,6 @@
       if (cached) return cached;
     } catch (ignored) {}
 
-    if (document.referrer) {
-      try {
-        var refUrl = new URL(document.referrer);
-        if (refUrl.origin !== window.location.origin) {
-          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, refUrl.origin); } catch (ignored) {}
-          return refUrl.origin;
-        }
-      } catch (ignored) {}
-    }
-
     return null;
   }
 
@@ -136,14 +126,9 @@
     var registerRow = document.getElementById('omama-register-row');
     var registerLink = document.getElementById('omama-register-link');
     if (registerRow && registerLink) {
-      var params = new URLSearchParams(window.location.search);
-      var redirectUri = params.get('redirect_uri') || '';
-      var isEmployeeFlow = /\/admin(?:\/|$|\?)/i.test(redirectUri);
       var webOrigin = resolveWebOrigin(initialClientBase);
 
-      if (isEmployeeFlow) {
-        registerRow.style.display = 'none';
-      } else if (webOrigin) {
+      if (webOrigin) {
         registerLink.setAttribute('href', webOrigin + '/register');
       } else if (!registerLink.getAttribute('href') || registerLink.getAttribute('href') === '#') {
         registerRow.style.display = 'none';
