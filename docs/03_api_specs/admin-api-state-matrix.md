@@ -1,5 +1,20 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-029 native pickup operations (no Identity/Web relay yet): GET
+`/api/v1/admin/returns/cases/{caseID}/pickup-recovery` requires EMPLOYEE and
+VIEW#GLOBAL; POST `.../retry` additionally requires DECIDE#GLOBAL. Independent
+CARE_RETURN_PICKUP_OPERATIONS_ENABLED=false gate requires configured OIDC and
+enabled background recovery. Gate off/no retained job: 404; absent/invalid auth:
+401; wrong identity/permission/scope: 403; malformed command/query/body/key: 400;
+wrong job revision/state or changed replay: 409; throttled: 429; persistence or
+audit failure: safe 500. Read is audited/no-store and exposes metadata only.
+Retry is reasoned/revision-bound and atomic with audit/idempotency, returning 202
+for durable acceptance. Exact replay projects current status (200 if already
+CONFIRMED); it never renews a pending/confirmed job's budget. CONFIRMED is a
+created shipment reference, not customer pickup, Inventory receipt or refund.
+Future UI must load/read before retry, retain exact command on uncertainty, refresh
+after receipt and distinguish acceptance/confirmation/review-required states.
+
 CARE-RETURN-028: a 503 from a physical-return approval can follow a committed
 decision and durable pickup job. Keep the decision/key/body unchanged, refresh
 the case before replay, and never create a replacement approval to recover.

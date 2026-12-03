@@ -33,6 +33,72 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: readNativeReturnPickupRecovery
+      x-lifecycle: draft
+      summary: Read the retained reverse pickup recovery job
+      security: [{bearerAuth: []}]
+      description: >-
+        Native-only, independently default-off CARE_RETURN_PICKUP_OPERATIONS_ENABLED;
+        requires OIDC and pickup recovery enabled. EMPLOYEE with exact
+        RETURN_CASE_VIEW#GLOBAL required; gateway identity headers alone are not
+        accepted. Audited metadata-only no-store projection, no lease token,
+        customer/address, raw key/reason or provider error details. No job is 404,
+        including historical approvals not enqueued. Queries and request bodies
+        are rejected. CONFIRMED means shipment reference attached, not collected,
+        inspected, restocked or refunded. No Identity/Web relay in this slice.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses: &PickupReadResponses
+        '200': {$ref: '#/components/responses/PickupRecoveryStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: retryNativeReturnPickupRecovery
+      x-lifecycle: draft
+      summary: Resume a reviewed pickup job without changing its decision or identity
+      security: [{bearerAuth: []}]
+      description: >-
+        Same default-off native gate, EMPLOYEE with RETURN_CASE_VIEW#GLOBAL and
+        RETURN_CASE_DECIDE#GLOBAL. Required reason (nonblank, up to 2000 Unicode
+        characters) confirms operator reconciliation, never client-supplied
+        shipping success. Only REVIEW_REQUIRED with expected job revision and
+        a still-approved physical-return case can resume. Reason, actor, audit,
+        hashed retry key and budget reset commit atomically. No remote call in
+        the command transaction. Reset renews eight automatic attempts using
+        the original immutable decision/package/address/Shipping key. A 202
+        means durable acceptance, not pickup confirmation. Exact actor/key/body
+        replay returns current state (200 if CONFIRMED, otherwise 202); changed
+        body is 409. After 24-hour key expiry a stale revision still prevents
+        reset. New commands cannot reopen PENDING or CONFIRMED jobs. Reject
+        queries, duplicate/unknown fields, trailing JSON, missing/multiple keys,
+        invalid JSON content type and bodies over 8 KiB. No historical enqueue,
+        money movement, disposition or direct public Kong exposure.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483646}
+      responses:
+        <<: *PickupReadResponses
+        '202': {$ref: '#/components/responses/PickupRecoveryStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /api/v1/admin/returns/intakes/{caseID}/cancellation:
     get:
       servers: [{url: 'https://care.internal'}]
@@ -735,6 +801,18 @@ components:
       required: true
       schema: { type: string, format: uuid }
   responses:
+    PickupRecoveryStatus:
+      description: Current no-store metadata-only recovery projection; not collection/refund proof
+      headers:
+        Cache-Control: {schema: {type: string, enum: [no-store]}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/PickupRecoveryStatus'}
     Unauthorized:
       description: Missing or invalid employee authentication
       content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
@@ -781,6 +859,19 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    PickupRecoveryStatus:
+      type: object
+      additionalProperties: false
+      required: [case_id, decision_id, status, revision, attempts, next_attempt_at]
+      properties:
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, CONFIRMED, REVIEW_REQUIRED]}
+        revision: {type: integer, minimum: 1}
+        attempts: {type: integer, minimum: 0, maximum: 8}
+        next_attempt_at: {type: string, format: date-time}
+        confirmed_at: {type: string, format: date-time}
+        failure_code: {type: string, enum: [SHIPPING_UNAVAILABLE, SHIPPING_CONFLICT, RETRY_EXHAUSTED]}
     IntakeReleaseStatus:
       type: object
       additionalProperties: false

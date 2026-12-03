@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Reviewed pickup operations (CARE-RETURN-029): native employee status/retry endpoints
+under `/api/v1/admin/returns/cases/{caseID}/pickup-recovery` are independently gated
+by `CARE_RETURN_PICKUP_OPERATIONS_ENABLED=false`, requiring OIDC and pickup
+recovery. VIEW#GLOBAL reads; VIEW+DECIDE#GLOBAL retries a reasoned REVIEW_REQUIRED
+job at its exact revision. Audited no-store projection and atomic idempotent budget
+reset never replace the immutable decision/Shipping key or reopen confirmation.
+No new migration, Identity/Web relay/UI, financial execution or activation is added.
+
 Reverse pickup recovery (CARE-RETURN-028): migration **000011** retains one job
 atomically with each new physical-return decision. Existing synchronous creation
 is unchanged; `CARE_RETURN_PICKUP_RECOVERY_ENABLED=false` independently gates the

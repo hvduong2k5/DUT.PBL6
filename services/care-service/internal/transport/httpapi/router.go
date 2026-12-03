@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	ReturnPickupHandler       *ReturnPickupHandler
 	IntakeCancellationHandler *IntakeCancellationHandler
 	ReturnCancellationEnabled bool
 	ReturnCancellationToken   string
@@ -73,6 +74,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		})
 		api.Group(func(staff chi.Router) {
 			staff.Use(GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware)
+			if cfg.ReturnPickupHandler != nil {
+				staff.Get("/admin/returns/cases/{caseID}/pickup-recovery", cfg.ReturnPickupHandler.Get)
+				staff.Post("/admin/returns/cases/{caseID}/pickup-recovery/retry", cfg.ReturnPickupHandler.Retry)
+			}
 			if cfg.IntakeCancellationHandler != nil {
 				staff.Get("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Get)
 				staff.Post("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Request)

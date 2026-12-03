@@ -1,5 +1,39 @@
 # Care Service Operations Runbook
 
+## Reviewed pickup recovery operations (CARE-RETURN-029)
+
+Native/private employee endpoints:
+
+- GET /api/v1/admin/returns/cases/{caseID}/pickup-recovery
+- POST /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry
+
+Keep CARE_RETURN_PICKUP_OPERATIONS_ENABLED=false. Enabling requires configured
+OIDC and CARE_RETURN_PICKUP_RECOVERY_ENABLED=true; use only after explicit
+acceptance/rollout approval. No migration beyond 000011 is added. No public Kong
+route or Identity/Web relay/UI is added here. Use an actual Identity employee JWT,
+not forwarded X-User-ID/X-Permissions headers or a browser-supplied actor. Read
+requires RETURN_CASE_VIEW#GLOBAL; retry also requires RETURN_CASE_DECIDE#GLOBAL.
+Do not log JWTs or put them in shell history, URLs or support screenshots.
+
+Before retry, reconcile the case's immutable approval and Shipping receipt by its
+original identity, fix any provider/configuration fault, then read the job. A
+missing job is 404 and does not authorize historical enqueue. Only REVIEW_REQUIRED
+and an exact job revision on a still-approved case may resume. Send JSON reason
+and expected_revision with one fresh printable 16-128-character Idempotency-Key.
+No address, decision, shipment ID, fee or success instruction is accepted. A 202
+only queues the existing request again; do not mark money or goods received.
+
+On lost response retain the same key/reason/revision, read status and retry only
+the identical reviewed command. Exact replay returns current status (200 when
+already CONFIRMED, otherwise 202). New commands cannot reset pending/confirmed
+jobs. A 409 requires re-read/reconciliation, not automatically changing the key or
+revision. After 24-hour idempotency expiry stale revision protection still holds.
+Audit failure returns safe 500 with no committed reset; do not infer rollback
+from arbitrary network failures. Reads are no-store and access-audited, so an
+audit outage does not leak the projection. No raw reason/key/customer/lease token
+is exposed in receipts. Native handlers have regression tests, not deployment or
+browser acceptance. Never disable retention guards or reset jobs with raw SQL.
+
 ## Durable reverse pickup recovery (CARE-RETURN-028)
 
 Apply additive Care migration 000011 after 000010 before starting the matching
@@ -37,9 +71,11 @@ ORDER BY next_attempt_at, case_id;
 SHIPPING_CONFLICT means a non-retryable command/configuration/business response;
 SHIPPING_UNAVAILABLE means a retryable or uncertain result; RETRY_EXHAUSTED ends
 automatic recovery. Check provider state before any approved manual recovery.
-Never reset a job, rotate its identity, create another decision, mark a pickup
+The native reviewed retry in CARE-RETURN-029 supersedes the earlier absence of a
+retry API; no historical enqueue is added. Never reset a job with raw SQL, rotate
+its identity, create another decision, mark a pickup
 confirmed by hand, or assume a 503 means no effect. There is no reset/enqueue API
-in this slice. Existing exact staff replay can reconcile a matching created
+in CARE-RETURN-028 itself. Existing exact staff replay can reconcile a matching created
 shipment under the existing permissions. A created reference is NOT received/
 inspected goods and NOT a confirmed refund. Keep Inventory and Finance gates.
 

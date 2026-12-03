@@ -218,7 +218,12 @@ func main() {
 		go func() { defer close(intakeDone); worker.RunIntakeReleases(rootCtx, repo, intakeReleaseClient) }()
 	}
 
+	var pickupHandler *httpapi.ReturnPickupHandler
+	if cfg.ReturnPickupOperationsEnabled {
+		pickupHandler = &httpapi.ReturnPickupHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
+		ReturnPickupHandler:       pickupHandler,
 		IntakeCancellationHandler: intakeHandler,
 		ReturnCancellationEnabled: cancellationEnabled,
 		ReturnCancellationToken:   cancellationToken,

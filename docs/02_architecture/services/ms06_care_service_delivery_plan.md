@@ -7,6 +7,42 @@
 
 ## 1. How to use this document
 
+### Native reviewed pickup recovery operations - 2026-12-03
+
+CARE-RETURN-029 adds native GET pickup-recovery and POST pickup-recovery/retry for
+existing case-bound jobs. Independently default-off operations require configured
+OIDC and enabled background recovery. Actual EMPLOYEE + VIEW#GLOBAL can read;
+retry additionally requires DECIDE#GLOBAL. No trusted-header/role-name bypass.
+Status reads are audited and no-store; projections exclude lease credentials,
+customer/address, reason/key and private upstream diagnostics.
+
+Reviewed retry requires reason and exact job revision in REVIEW_REQUIRED with a
+still-approved physical-return case. Case-before-job locks match attachment order.
+Audit/idempotency/budget reset commit together. Exact replay returns current state
+without another reset; stale versions stay rejected after key expiry. A concurrent
+confirmed shipment cannot be reopened. No remote call or new decision/Shipping key
+is introduced. Commands are strict bounded JSON, reject duplicate/unknown fields,
+queries and invalid/multiple keys. Read failure/audit outages fail closed safely.
+Native contract, shared draft references and employee state matrix are updated.
+
+No migration, new IAM grant, Identity/Web relay/UI, historical backfill, public
+Kong route, feature activation, financial event, refund or stock mutation is added.
+Next operator-facing slice: independently gated Identity/Web relay and workbench
+controls, followed by real browser/provider acceptance. Other Return inspection/
+refund/decision-event contracts remain separate owner-ratification gates.
+
+Verification: complete Care PostgreSQL 16 `go test -race ./...`, vet and build
+PASS on Linux Go 1.27.3. Final targeted pickup regressions also PASS after adding
+receipt required/allowed-field checks against the declared OpenAPI schema and
+expired-key rejection during a later REVIEW_REQUIRED cycle. Tests cover default-
+off routing, missing/invalid auth, gateway-header/customer/permission denial,
+strict JSON/content type/query/body/key validation, audited no-store projection,
+atomic failure rollback, duplicate/stale commands, concurrent retry/confirmation,
+terminal replay and no second decision/refund obligation. Auth uses a synthetic
+employee authenticator; this is not real Identity/deployment/browser acceptance.
+Five Care/shared OpenAPI contracts lint PASS with 40 existing warnings; whitespace
+check PASS. No commit, push, live DB/configuration change or deployment performed.
+
 ### Durable reverse pickup creation recovery - 2026-12-03
 
 CARE-RETURN-028 adds migration 000011 and a retained pickup job for new physical-

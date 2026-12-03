@@ -6,6 +6,33 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-029 - Native employee pickup reconciliation and reviewed retry
+
+Complete the operator-recovery gap from CARE-RETURN-028 without inventing shipment
+receipt, inspection or financial contracts. Provide a metadata-only audited status
+read and a reasoned, revision-bound retry for existing REVIEW_REQUIRED jobs.
+Require actual EMPLOYEE JWT and exact GLOBAL VIEW for read, plus GLOBAL DECIDE
+for retry, matching physical-return approval authority. Trusted gateway identity
+headers alone cannot satisfy the employee requirement. Do not add grants or a
+role-name bypass; no Keycloak/Identity migration is needed for these permissions.
+
+CARE_RETURN_PICKUP_OPERATIONS_ENABLED remains independently false and fails
+startup validation if enabled without configured OIDC and pickup recovery. Routes
+are native/private only; Identity/Web relay and operator UI are a separate task.
+Only the existing immutable decision/package/address/Shipping key may be retried.
+No historical enqueue or client-supplied replacement snapshot is authorized.
+
+Lock case then job in the same order as shipment attachment. Require the exact
+job revision, REVIEW_REQUIRED and an approved/partially-approved case. Atomically
+renew eight automatic attempts with actor/reason audit and a hashed 24-hour
+idempotency record. Exact replay projects current state, including terminal
+confirmation; it never resets again. After record expiry the old revision still
+cannot reset a job. Competing retry/confirmation cannot reopen a completed job.
+No remote effect occurs in this transaction. Reads fail closed when access audit
+cannot commit. Keep no-store projections free of lease tokens, customer/address,
+raw retry keys/reasons and private provider error strings. A 202 is acceptance,
+and CONFIRMED means reference attached, not collected/inspected/refunded goods.
+
 ### CARE-RETURN-028 - Durable recovery of reverse shipment creation
 
 Retain one pickup job atomically with each NEW immutable physical-return decision.

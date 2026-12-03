@@ -15,19 +15,20 @@ type Config struct {
 	HTTPPort    string
 	LogLevel    string
 
-	InternalToken               string
-	OrderServiceBaseURL         string
-	OrderInternalToken          string
-	ReturnAdmissionsEnabled     bool
-	ReturnPickupRecoveryEnabled bool
-	OrderAdmissionToken         string
-	ShippingServiceBaseURL      string
-	ShippingInternalToken       string
-	OIDCIssuer                  string
-	OIDCAudience                string
-	OIDCJWKSURL                 string
-	RateLimitPerSecond          int
-	RateLimitBurst              int
+	InternalToken                 string
+	OrderServiceBaseURL           string
+	OrderInternalToken            string
+	ReturnAdmissionsEnabled       bool
+	ReturnPickupRecoveryEnabled   bool
+	ReturnPickupOperationsEnabled bool
+	OrderAdmissionToken           string
+	ShippingServiceBaseURL        string
+	ShippingInternalToken         string
+	OIDCIssuer                    string
+	OIDCAudience                  string
+	OIDCJWKSURL                   string
+	RateLimitPerSecond            int
+	RateLimitBurst                int
 
 	DatabaseURL   string
 	DBMaxConns    int32
@@ -72,19 +73,20 @@ func Load() (Config, error) {
 		HTTPPort:    getString("HTTP_PORT", "8006"),
 		LogLevel:    getString("LOG_LEVEL", "info"),
 
-		InternalToken:               os.Getenv("CARE_INTERNAL_TOKEN"),
-		OrderServiceBaseURL:         strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
-		OrderInternalToken:          strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
-		ReturnAdmissionsEnabled:     os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
-		ReturnPickupRecoveryEnabled: os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
-		OrderAdmissionToken:         strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
-		ShippingServiceBaseURL:      strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
-		ShippingInternalToken:       strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
-		OIDCIssuer:                  strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
-		OIDCAudience:                getString("CARE_OIDC_AUDIENCE", "omama-api"),
-		OIDCJWKSURL:                 strings.TrimSpace(os.Getenv("CARE_OIDC_JWKS_URL")),
-		RateLimitPerSecond:          getInt("RATE_LIMIT_PER_SECOND", 20),
-		RateLimitBurst:              getInt("RATE_LIMIT_BURST", 40),
+		InternalToken:                 os.Getenv("CARE_INTERNAL_TOKEN"),
+		OrderServiceBaseURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
+		OrderInternalToken:            strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
+		ReturnAdmissionsEnabled:       os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
+		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
+		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
+		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
+		ShippingServiceBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
+		ShippingInternalToken:         strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
+		OIDCIssuer:                    strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
+		OIDCAudience:                  getString("CARE_OIDC_AUDIENCE", "omama-api"),
+		OIDCJWKSURL:                   strings.TrimSpace(os.Getenv("CARE_OIDC_JWKS_URL")),
+		RateLimitPerSecond:            getInt("RATE_LIMIT_PER_SECOND", 20),
+		RateLimitBurst:                getInt("RATE_LIMIT_BURST", 40),
 
 		DatabaseURL:   getString("DATABASE_URL", "postgres://care_user:care_password@localhost:5438/care_db?sslmode=disable"),
 		DBMaxConns:    int32(getInt("DB_MAX_CONNS", 20)),
@@ -128,6 +130,12 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	if value := os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED"); value != "" && value != "true" && value != "false" {
+		validationErrors = append(validationErrors, errors.New("CARE_RETURN_PICKUP_OPERATIONS_ENABLED must be true or false"))
+	}
+	if c.ReturnPickupOperationsEnabled && (!c.ReturnPickupRecoveryEnabled || c.OIDCIssuer == "") {
+		validationErrors = append(validationErrors, errors.New("Return pickup operations require OIDC and enabled pickup recovery"))
+	}
 	if value := os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED"); value != "" && value != "true" && value != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_RETURN_PICKUP_RECOVERY_ENABLED must be true or false"))
 	}
