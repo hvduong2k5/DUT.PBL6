@@ -62,6 +62,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	runMigration(t, ctx, pool, "000008_return_create_intents.up.sql")
 	runMigration(t, ctx, pool, "000009_return_intake_fences.up.sql")
 	runMigration(t, ctx, pool, "000010_return_intake_release_jobs.up.sql")
+	runMigration(t, ctx, pool, "000011_return_pickup_jobs.up.sql")
 
 	returnRepository := NewReturnRepository(pool)
 	returnNow := time.Now().UTC().Truncate(time.Microsecond)
@@ -354,9 +355,12 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NotNil(t, returnTable)
 
 	// Only this disposable schema: discard test proof history before guarded rollback.
+	_, err = pool.Exec(ctx, `ALTER TABLE return_pickup_jobs DISABLE TRIGGER return_pickup_job_no_truncate; TRUNCATE return_pickup_jobs; ALTER TABLE return_pickup_jobs ENABLE TRIGGER return_pickup_job_no_truncate`)
+	require.NoError(t, err)
 	_, err = pool.Exec(ctx, `TRUNCATE return_hold_revisions`)
 	require.NoError(t, err)
 	runMigration(t, ctx, pool, "000007_return_hold_revisions.down.sql")
+	runMigration(t, ctx, pool, "000011_return_pickup_jobs.down.sql")
 	runMigration(t, ctx, pool, "000010_return_intake_release_jobs.down.sql")
 	runMigration(t, ctx, pool, "000009_return_intake_fences.down.sql")
 	runMigration(t, ctx, pool, "000008_return_create_intents.down.sql")
@@ -404,6 +408,7 @@ func (ticketAccessStorage) Remove(context.Context, string) error { return fmt.Er
 func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table string, expected int) {
 	t.Helper()
 	allowed := map[string]bool{
+		"return_pickup_jobs": true,
 		"return_intake_cancellations": true,
 		"return_intake_fences":        true,
 		"return_create_intents":       true,

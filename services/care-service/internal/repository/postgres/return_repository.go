@@ -424,6 +424,11 @@ func (r *ReturnRepository) action(ctx context.Context, record careReturns.Action
 			return careReturns.Case{}, false, fmt.Errorf("create returned-goods projection: %w", err)
 		}
 		updated.Decision = decision
+		if decision.ReturnRequired {
+			if _, err := tx.Exec(ctx, `INSERT INTO return_pickup_jobs(case_id,decision_id) VALUES($1,$2)`, record.CaseID, decision.ID); err != nil {
+				return careReturns.Case{}, false, fmt.Errorf("enqueue return pickup: %w", err)
+			}
+		}
 	}
 	if err := writeReturnAudit(ctx, tx, record.ActorID, "RETURN_CASE_"+record.Action, record.CaseID, record.Note, map[string]any{"status": from, "version": record.ExpectedVersion}, map[string]any{"status": to, "version": updated.Version}, record.RequestID); err != nil {
 		return careReturns.Case{}, false, err
@@ -512,6 +517,9 @@ func (r *ReturnRepository) attachReverseShipment(ctx context.Context, caseID, de
 		return careReturns.Case{}, err
 	}
 	if err := recordReturnHold(ctx, tx, caseID); err != nil {
+		return careReturns.Case{}, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE return_pickup_jobs SET status='CONFIRMED',version=version+1,lease_id=NULL,lease_until=NULL,failure_code=NULL,confirmed_at=clock_timestamp(),updated_at=clock_timestamp() WHERE case_id=$1 AND decision_id=$2 AND status<>'CONFIRMED'`, caseID, decisionID); err != nil {
 		return careReturns.Case{}, err
 	}
 	value, err := getReturnCase(ctx, tx, caseID, nil)

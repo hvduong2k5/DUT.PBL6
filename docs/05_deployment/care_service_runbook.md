@@ -1,5 +1,48 @@
 # Care Service Operations Runbook
 
+## Durable reverse pickup recovery (CARE-RETURN-028)
+
+Apply additive Care migration 000011 after 000010 before starting the matching
+binary. Startup Verify checks both the new table inventory and retained-job guard
+bodies; it does not migrate or enqueue historical decisions. Rollback refuses
+nonempty jobs. Retain decision/receipt evidence; do not disable triggers or delete
+jobs to bypass rollback.
+
+Keep CARE_RETURN_PICKUP_RECOVERY_ENABLED=false until isolated/provider acceptance
+and an explicit rollout decision. Enabling requires the existing Shipping origin
+and credential (at least 32 bytes). This is a service-to-service worker, not a new
+staff session or refund executor. It uses the existing FAKE return carrier, zero
+COD and SHOP fee payer; it does not enable GHN return collection.
+
+New physical-return approvals enqueue even while the worker is off; ordinary
+synchronous creation confirms their job atomically with attachment. If that call
+fails, a pending job survives process restart. Before activation inspect pending
+cases and provider receipts, especially those created while the gate was off.
+The worker uses the persisted decision's exact package/key/snapshot, never a new
+approval, with up to eight automatic attempts and 2-256 second backoff. Crashed
+claims consume the budget and recover after a 30-second lease. Explicit staff
+replay still follows its original policy and is not part of the worker budget.
+
+Observe care_return_pickup_recovery_total and care_return_pickup_jobs by safe state;
+CareReturnPickupNeedsReview warns on a REVIEW_REQUIRED backlog. Read-only triage:
+
+```sql
+SELECT case_id, decision_id, status, version, attempts, failure_code,
+       next_attempt_at, lease_until, confirmed_at
+FROM return_pickup_jobs
+WHERE status <> 'CONFIRMED'
+ORDER BY next_attempt_at, case_id;
+```
+
+SHIPPING_CONFLICT means a non-retryable command/configuration/business response;
+SHIPPING_UNAVAILABLE means a retryable or uncertain result; RETRY_EXHAUSTED ends
+automatic recovery. Check provider state before any approved manual recovery.
+Never reset a job, rotate its identity, create another decision, mark a pickup
+confirmed by hand, or assume a 503 means no effect. There is no reset/enqueue API
+in this slice. Existing exact staff replay can reconcile a matching created
+shipment under the existing permissions. A created reference is NOT received/
+inspected goods and NOT a confirmed refund. Keep Inventory and Finance gates.
+
 ## Local Web/BFF HTTP regression (CARE-RETURN-027)
 
 From apps/web-user with the existing Node/npm dependencies installed:

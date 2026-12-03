@@ -6,6 +6,33 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-028 - Durable recovery of reverse shipment creation
+
+Retain one pickup job atomically with each NEW immutable physical-return decision.
+Do not backfill historical approvals or infer receipts from an outbox record.
+Preserve the synchronous command and its existing response contract; an opt-in
+background worker uses the same persisted decision, address snapshot, package
+identity and Shipping idempotency key. No decision re-evaluation or monetary/
+Inventory side effect is authorized. Shipping continues to own shipment truth.
+
+The worker is separately default-off (CARE_RETURN_PICKUP_RECOVERY_ENABLED=false).
+Claim one job with SKIP LOCKED and a 30-second token lease, bound remote work to
+10 seconds, and persist retry with exponential backoff (2-256 seconds). At most
+eight automatic attempts, including crashed claims, are permitted. Non-retryable
+upstream 4xx except 408/429 require review immediately. Keep only allowlisted safe
+failure codes, never upstream messages, addresses, keys or tokens in job errors.
+Lease-fenced failure cannot overwrite concurrent confirmation. Successful reference
+attachment, case/hold revision and terminal job confirmation commit together.
+
+Retain job identity/results, check guards in startup Verify, and refuse rollback
+with retained jobs. No job reset API, historical enqueue, scheduler activation or
+live acceptance is included. Existing staff replay remains available under its
+original authorization/idempotency rules; the eight-attempt bound applies to the
+automatic worker, not to explicit authorized commands. Review-required jobs need
+case/provider reconciliation before any separately approved operator recovery.
+Versioned financial decision events, inspection, refund execution, real browser
+and production acceptance gates remain unresolved and unchanged.
+
 ### CARE-RETURN-027 - Layered Web HTTP verification without browser claims
 
 Keep the real Next HTTP/BFF boundary testable independently of unavailable

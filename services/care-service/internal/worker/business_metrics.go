@@ -12,6 +12,9 @@ import (
 )
 
 var (
+	pickupJobsByState = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "care_return_pickup_jobs", Help: "Durable return pickup jobs by bounded state, including jobs needing operator review.",
+	}, []string{"status"})
 	ticketsByState = promauto.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "care_tickets", Help: "Current Care tickets by status, priority, and assignment state.",
 	}, []string{"status", "priority", "assignment"})
@@ -76,6 +79,13 @@ func (w *BusinessMetrics) run(ctx context.Context) {
 }
 
 func (w *BusinessMetrics) collect(ctx context.Context) error {
+	for _, status := range []string{"PENDING", "CONFIRMED", "REVIEW_REQUIRED"} {
+		var count int64
+		if err := w.pool.QueryRow(ctx, `SELECT count(*) FROM return_pickup_jobs WHERE status=$1`, status).Scan(&count); err != nil {
+			return err
+		}
+		pickupJobsByState.WithLabelValues(status).Set(float64(count))
+	}
 	statuses := []string{"NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER", "WAITING_INTERNAL", "RESOLVED", "CLOSED"}
 	priorities := []string{"LOW", "NORMAL", "HIGH", "URGENT"}
 	assignments := []string{"assigned", "unassigned"}

@@ -1,5 +1,16 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-028: a 503 from a physical-return approval can follow a committed
+decision and durable pickup job. Keep the decision/key/body unchanged, refresh
+the case before replay, and never create a replacement approval to recover.
+When the independent default-off pickup worker is enabled, the shipment reference
+can appear after background recovery without another browser command. Its eight
+automatic attempts stop for exhaustion or non-retryable upstream 4xx (except
+408/429), requiring operator reconciliation. There is no new browser job/retry
+API in this slice. A shipment reference means creation only, not collection,
+inspection, restocking or refund confirmation. Existing loading/error/auth and
+capability checks are unchanged.
+
 CARE-RETURN-027 verification boundary: actual Next HTTP routes now have an
 automated synthetic-upstream suite (`npm run test:care-intake-http`) for session/
 profile projection, expired auth, VIEW-only denial, Origin checks, spoofed-header

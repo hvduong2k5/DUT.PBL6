@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Reverse pickup recovery (CARE-RETURN-028): migration **000011** retains one job
+atomically with each new physical-return decision. Existing synchronous creation
+is unchanged; `CARE_RETURN_PICKUP_RECOVERY_ENABLED=false` independently gates the
+restart-safe worker. It reuses the immutable decision/Shipping key, lease-fences
+failures, retries at most eight automatic attempts, and stops for operator review.
+Shipment attachment and terminal job confirmation commit together. No historical
+backfill, job reset API, refund execution, stock mutation or feature activation is
+included. See the runbook for safe reconciliation and retained-history rollback.
+
 Web HTTP regression (CARE-RETURN-027): from apps/web-user run
 `npm run test:care-intake-http` for actual Next BFF routes with synthetic local
 session/fault providers. It checks auth/Origin/header isolation and exact reviewed

@@ -91,6 +91,8 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 		{"return_intake_cancellations", "return_cancel_intake_fence", "claim_return_intake_fence", intakeGuardBody("claim_return_intake_fence"), 7},
 		{"return_intake_release_jobs", "return_release_job_guard", "protect_return_intake_release_job", embeddedGuardBody("000010_return_intake_release_jobs.up.sql", "protect_return_intake_release_job"), 27},
 		{"return_intake_release_jobs", "return_release_job_no_truncate", "protect_return_intake_release_job", embeddedGuardBody("000010_return_intake_release_jobs.up.sql", "protect_return_intake_release_job"), 34},
+		{"return_pickup_jobs", "return_pickup_job_guard", "protect_return_pickup_job", embeddedGuardBody("000011_return_pickup_jobs.up.sql", "protect_return_pickup_job"), 27},
+		{"return_pickup_jobs", "return_pickup_job_no_truncate", "protect_return_pickup_job", embeddedGuardBody("000011_return_pickup_jobs.up.sql", "protect_return_pickup_job"), 34},
 	} {
 		if guard.body == "" {
 			return schemaError("embedded immutable history guard is invalid")
@@ -139,10 +141,11 @@ func embeddedGuardBody(file, name string) string {
 	return strings.TrimSpace(value)
 }
 
-// Presence inventory for migrations 000001-000010, including the runner ledger.
+// Presence inventory for migrations 000001-000011, including the runner ledger.
 // This is not a full DDL fingerprint: types, indexes, FK/check bodies and grants
 // still require reviewed migration/deployment controls.
 var requiredColumns = map[string]string{
+	"return_pickup_jobs":          "case_id decision_id status version attempts next_attempt_at lease_id lease_until failure_code confirmed_at created_at updated_at",
 	"care_schema_migrations":      "version name checksum_sha256 applied_at",
 	"idempotency_records":         "id actor_id operation idempotency_key request_hash resource_id response_status response_body created_at expires_at",
 	"inbox_events":                "event_id consumer_name event_type payload received_at processed_at failed_at last_error",

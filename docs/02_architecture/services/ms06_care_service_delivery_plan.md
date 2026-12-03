@@ -7,6 +7,42 @@
 
 ## 1. How to use this document
 
+### Durable reverse pickup creation recovery - 2026-12-03
+
+CARE-RETURN-028 adds migration 000011 and a retained pickup job for new physical-
+return approvals in the same decision transaction. Synchronous creation remains
+unchanged. Independently default-off background recovery reconstructs only the
+persisted immutable decision/request, claims a single 30-second lease, and makes
+remote calls outside SQL. Retry uses the same Shipping identity with bounded
+backoff and eight automatic attempts (including worker crashes). Non-retryable
+4xx/configuration/business conflicts go to REVIEW_REQUIRED; 408/429/5xx and
+uncertain acknowledgements can retry. No private provider messages are retained.
+
+Attachment, case/hold update and terminal CONFIRMED commit together. Concurrent
+synchronous success cannot be reverted by a stale worker failure. Job identity
+and terminal result are guarded/retained; startup Verify checks the new table and
+guard bodies, rollback refuses nonempty jobs, and old approvals are not backfilled.
+Metrics/alert expose durable review backlog without case IDs or sensitive labels.
+No new REST route, permission, Identity relay, browser mutation or rollout default
+is introduced. Shared draft API/state documentation explains uncertain approval
+and subsequent background reference recovery without claiming physical receipt.
+
+Still separate: manual review/reset workflow, historical reconciliation, real
+Shipping deployment acceptance, shipment transit/Inventory inspection contracts,
+refund orchestration/events, real browser and production acceptance. The worker
+does not emit an approved-refund event, transfer money or restore sellable stock.
+
+Verification: complete Care `go test -race ./...` on disposable PostgreSQL 16,
+`go vet ./...` and build PASS on Linux Go 1.27.3. New regressions cover atomic
+decision/job enqueue, no-return exclusion, lost acknowledgement with one synthetic
+provider effect across restart, business conflict stopping, exclusive/reclaimed
+leases, stale failure fencing, bounded crashed attempts, atomic confirmation,
+retained-history rollback and disabled-guard startup denial. The five Care/shared
+OpenAPI contracts lint PASS (40 existing warnings); whitespace check PASS. The
+HTTP Shipping fixture is not a deployed-provider acceptance claim. Initial fixture
+assumptions about the latest migration/empty rollback were updated for 000011.
+No commit, push, live DB/configuration change or deployment is performed.
+
 ### Actual Next HTTP/BFF cancellation regression - 2026-12-03
 
 CARE-RETURN-027 finishes the interrupted local fixture work as an automated HTTP

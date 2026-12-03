@@ -537,7 +537,12 @@ paths:
         a decision, never executes money movement. An approval requiring return can also
         create its reverse shipment. A 503 after approval can mean the decision already
         committed: retry the identical key/body to recover the same shipment reference;
-        do not submit a new decision. Production/browser acceptance remains pending.
+        do not submit a new decision. New physical-return approvals also retain a pickup
+        recovery job atomically. With CARE_RETURN_PICKUP_RECOVERY_ENABLED explicitly enabled,
+        a worker can recover the same reference without a browser retry (at most eight
+        automatic attempts, then operator review). Refresh the case before deciding
+        whether another request is necessary. This does not confirm pickup, inspection
+        or refund execution. Production/browser acceptance remains pending.
       x-lifecycle: draft
       security: [{bearerAuth: []}, {careStaffSession: []}]
       parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
@@ -1368,7 +1373,7 @@ paths:
         - "After-sales"
       operationId: "postAdminReturnsCasesCaseIdActions"
       summary: "Request information, start review, or record an immutable return decision. A physical reverse pickup is requested from Shipping after approval when required; Care does not execute refunds."
-      description: "The decision is committed before contacting Shipping. If Shipping is unavailable, retry the identical payload with the same Idempotency-Key to recover the reverse-shipment reference without recording another decision. Decisions not requiring returned goods never create a reverse pickup. PostgreSQL serialization/deadlock aborts are retried within a bounded transaction-only loop; persistent contention returns 409."
+      description: "The decision is committed before contacting Shipping. If Shipping is unavailable, retry the identical payload with the same Idempotency-Key to recover the reverse-shipment reference without recording another decision. New physical-return approvals atomically retain a recovery job; the independently default-off CARE_RETURN_PICKUP_RECOVERY_ENABLED worker can recover the same reference with at most eight automatic attempts before operator review. Refresh the case after an uncertain response; never create a replacement decision. This confirms shipment creation only, not collection, inspection or money movement. Decisions not requiring returned goods never create a reverse pickup. PostgreSQL serialization/deadlock aborts are retried within a bounded transaction-only loop; persistent contention returns 409."
       x-lifecycle: "draft"
       x-decision-required: true
       x-backlog:

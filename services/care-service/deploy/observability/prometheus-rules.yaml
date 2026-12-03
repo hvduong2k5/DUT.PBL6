@@ -41,6 +41,15 @@ groups:
           runbook: docs/05_deployment/care_service_runbook.md
   - name: care-service-reliability
     rules:
+      - alert: CareReturnPickupNeedsReview
+        expr: care_return_pickup_jobs{status="REVIEW_REQUIRED"} > 0
+        for: 5m
+        labels:
+          severity: warning
+          service: care-service
+        annotations:
+          summary: Return pickup recovery requires operator reconciliation
+          runbook: docs/05_deployment/care_service_runbook.md#durable-reverse-pickup-recovery-care-return-028
       - alert: CareServiceOutboxBacklogStuck
         expr: care_outbox_pending_events > 0 and care_outbox_oldest_pending_age_seconds > 300
         for: 5m

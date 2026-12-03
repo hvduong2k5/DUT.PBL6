@@ -202,6 +202,14 @@ func main() {
 	businessMetrics := worker.NewBusinessMetrics(pool, cfg.BusinessMetricsInterval)
 	businessMetrics.Start(rootCtx)
 	var intakeHandler *httpapi.IntakeCancellationHandler
+	var pickupDone chan struct{}
+	if cfg.ReturnPickupRecoveryEnabled {
+		pickupDone = make(chan struct{})
+		go func() {
+			defer close(pickupDone)
+			worker.RunReturnPickups(rootCtx, postgresrepo.NewReturnRepository(pool), returnService)
+		}()
+	}
 	var intakeDone chan struct{}
 	if intakeCancelEnabled {
 		repo := postgresrepo.NewReturnRepository(pool)
@@ -254,6 +262,12 @@ func main() {
 	}
 
 	cancelRoot()
+	if pickupDone != nil {
+		select {
+		case <-pickupDone:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	if intakeDone != nil {
 		select {
 		case <-intakeDone:

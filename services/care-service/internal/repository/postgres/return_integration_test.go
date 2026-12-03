@@ -273,4 +273,5 @@ func TestReturnWithoutPhysicalGoodsCannotAttachShipment(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, domain.ReturnCaseApproved, persisted.Status)
 	require.Empty(t, persisted.ReverseShipmentID)
+	assertRowCount(t, ctx, pool, "return_pickup_jobs", 0)
 }

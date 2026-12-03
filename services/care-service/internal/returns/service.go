@@ -324,6 +324,33 @@ func (s *Service) Action(ctx context.Context, input ActionInput) (Case, bool, er
 	return updated, applied, nil
 }
 
+// RecoverReversePickup only resumes a persisted, immutable approval. It never
+// rebuilds a decision, re-evaluates money, or accepts a browser-supplied address.
+func (s *Service) RecoverReversePickup(ctx context.Context, caseID, decisionID uuid.UUID) error {
+	value, err := s.repository.Get(ctx, caseID)
+	if err != nil {
+		return err
+	}
+	if value.Decision == nil || value.Decision.ID != decisionID || !value.Decision.ReturnRequired {
+		return domain.ErrConflict
+	}
+	if value.ReverseShipmentID != "" {
+		return nil
+	}
+	if value.Status != domain.ReturnCaseApproved && value.Status != domain.ReturnCasePartiallyApproved {
+		return domain.ErrConflict
+	}
+	if s.shipping == nil {
+		return domain.ErrDependencyUnavailable
+	}
+	shipment, err := s.shipping.CreateForApprovedDecision(ctx, toShippingDecision(value))
+	if err != nil {
+		return err
+	}
+	_, err = s.repository.AttachReverseShipment(ctx, value.ID, value.Decision.ID, shipment.ID, s.now().UTC())
+	return err
+}
+
 func buildDecision(input ActionInput, current Case, now time.Time) (*Decision, error) {
 	if len(input.Lines) != len(current.Lines) || len(input.Lines) == 0 {
 		return nil, fmt.Errorf("%w: decision must include every case line", domain.ErrInvalidArgument)
