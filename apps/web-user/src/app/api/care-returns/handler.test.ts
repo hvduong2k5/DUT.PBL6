@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 const auth = vi.hoisted(() => ({ credential: "5ec62d4a-0108-4da8-a562-a38debe807c5" as string | undefined, failure: false }));
-vi.mock("@/lib/auth/customer-auth", () => ({ withCustomerAuth: (_: unknown, next: (credential?: string) => unknown) => auth.failure ? Response.json({ code: "AUTH_PROVIDER_UNAVAILABLE", message: "Auth unavailable" }, { status: 503 }) : next(auth.credential) }));
+vi.mock("@/lib/auth/customer-auth", () => ({ withCustomerAuth: (_: unknown, next: (credential?: string) => unknown) => auth.failure ? Response.json({ code: "AUTH_PROVIDER_UNAVAILABLE", message: "Auth unavailable" }, { status: 503, headers: { "set-cookie": "rotated=safe" } }) : next(auth.credential) }));
 import { handleCareReturns } from "./handler";
+import { parseCustomerIntakeCommand, parseCustomerIntakeReceipt } from "@/features/care-returns/intake-create-model";
 const id = "5ec62d4a-0108-4da8-a562-a38debe807c5";
 const fetcher = vi.fn();
 
@@ -160,5 +161,83 @@ describe("owner preparation BFF", () => {
     }
     fetcher.mockRejectedValue(new Error("private upstream detail")); const result = await handleCareReturns(optionsRequest(), optionsPathParts);
     expect(result.status).toBe(503); expect(await result.text()).not.toContain("private upstream");
+  });
+});
+
+const order = "11111111-1111-4111-8111-111111111111";
+const caseId = "22222222-2222-4222-8222-222222222222";
+const key = "original-intake-key-123456";
+const command = `{\n "order_id":"${order}","requested_resolution":"RETURN_AND_REFUND","reason_code":"DAMAGED","customer_note":"giữ nguyên","lines":[{"order_line_id":"line-1","quantity":1}],"evidence_file_ids":[]}\n`;
+const receipt = { data: { contract_version: "care-return-intake-receipt.v1", case_id: caseId, order_id: order, created_at: "2026-12-04T00:00:00.123456Z" } };
+function request(body: string | Uint8Array = command, target = "/api/care-returns/returns/intakes") {
+  return new NextRequest(`http://localhost:3000${target}`, { method: "POST", headers: { origin: "http://localhost:3000", "content-type": "application/json", "idempotency-key": key, "x-user-id": "forged", "x-internal-token": "forged", authorization: "Bearer forged", cookie: "OMAMA_SESSION=forged", "x-permissions": "forged" }, body: body as BodyInit });
+}
+const run = (req = request()) => handleCareReturns(req, ["returns", "intakes"]);
+describe("admitted customer intake write relay", () => {
+  beforeEach(() => {
+    auth.credential = "33333333-3333-4333-8333-333333333333"; auth.failure = false; fetcher.mockReset(); vi.stubGlobal("fetch", fetcher);
+    for (const flag of ["CARE_RETURNS_ENABLED", "CARE_RETURN_CREATE_ENABLED", "CARE_RETURN_INTAKE_HISTORY_ENABLED"]) vi.stubEnv(flag, "true");
+    vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1");
+    vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true");
+    vi.stubEnv("WEB_OIDC_ISSUER", "https://issuer.test"); vi.stubEnv("WEB_OIDC_CLIENT_ID", "test-web"); vi.stubEnv("WEB_OIDC_COOKIE_SECRET", "s".repeat(32));
+  });
+  afterEach(() => { auth.credential = id; auth.failure = false; vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("keeps write/history gates closed, rejects aliases, legacy routes, queries and CSRF", async () => {
+    for (const flag of ["CARE_RETURNS_ENABLED", "CARE_RETURN_CREATE_ENABLED", "CARE_RETURN_INTAKE_HISTORY_ENABLED"]) {
+      vi.stubEnv(flag, "false"); expect((await run()).status).toBe(404); vi.stubEnv(flag, "true");
+    }
+    const cross = request(); cross.headers.set("origin", "https://foreign.test"); expect((await run(cross)).status).toBe(403);
+    vi.stubEnv("WEB_PUBLIC_URL", "invalid"); const broken = await run(); expect(broken.status).toBe(500); expect(broken.headers.get("cache-control")).toBe("no-store"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000");
+    for (const query of ["?customer_id=forged", "?retry=1"]) expect((await run(request(command, "/api/care-returns/returns/intakes" + query))).status).toBe(400);
+    expect((await run(request(command, "/api/care-returns/returns/%69ntakes"))).status).toBe(404);
+    expect((await handleCareReturns(request(), ["returns"])).status).toBe(404);
+    expect((await handleCareReturns(request(), ["returns", "intakes", "retry"])).status).toBe(404);
+    auth.credential = undefined; expect((await run()).status).toBe(401); expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("preserves the original UTF-8 command and key with one fetch per attempt, not caller credentials", async () => {
+    for (const mode of ["identity-bff", "oidc"]) {
+      vi.stubEnv("WEB_AUTH_MODE", mode);
+      for (const status of [201, 200]) {
+        // withCustomerAuth is mocked; credentialHeaders still exercises both credential transports.
+        fetcher.mockResolvedValue(Response.json(receipt, { status })); const before = fetcher.mock.calls.length;
+        const response = await run(); expect(response.status).toBe(status); expect(await response.json()).toEqual(receipt);
+        expect(response.headers.get("cache-control")).toBe("no-store"); expect(fetcher).toHaveBeenCalledTimes(before + 1);
+        const [url, init] = fetcher.mock.calls.at(-1)!;
+        expect(url).toBe("http://identity.test/api/v1/care-returns-api/returns/intakes"); expect(init.body).toBe(command); expect(init.method).toBe("POST");
+        expect(init.headers.get("idempotency-key")).toBe(key); expect(init.redirect).toBe("manual"); expect(init.cache).toBe("no-store");
+        expect(init.headers.get(mode === "oidc" ? "authorization" : "cookie")).toBe(mode === "oidc" ? `Bearer ${auth.credential}` : `OMAMA_SESSION=${auth.credential}`);
+        for (const name of ["x-user-id", "x-internal-token", "x-permissions"]) expect(init.headers.get(name)).toBeNull();
+      }
+    }
+  });
+  it("validates the closed bounded original command without writes", async () => {
+    for (const body of ["{}", command + "{}", command.replace('"quantity":1', '"quantity":1,"quantity":1'), command.replace('"quantity":1', '"quantity":1.0'), command.replace('"quantity":1', '"quantity":1e0'), command.replace('"quantity":1', '"quantity":2147483648'), command.replace('"customer_note":', '"customer_id":"forged","customer_note":'), command.replace('"evidence_file_ids":[]', '"evidence_file_ids":null'), command.replace("DAMAGED", "ế".repeat(17)), command.replace('"order_line_id":', '"Order_line_id":'), command.replace(order, "00000000-0000-0000-0000-000000000000"), new Uint8Array([255])]) {
+      expect((await run(request(body))).status).toBe(400);
+    }
+    expect((await run(request(" ".repeat(65537)))).status).toBe(413);
+    for (const media of ["text/plain", "application/json; broken", "application/json; charset=latin1"]) { const req = request(); req.headers.set("content-type", media); expect((await run(req)).status).toBe(415); }
+    const duplicate = request(); duplicate.headers.append("idempotency-key", key); expect((await run(duplicate)).status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("rejects private, wrong-order, duplicate, invalid-time or oversized success receipts", async () => {
+    for (const response of [Response.json({ data: { ...receipt.data, order_id: caseId } }), Response.json({ data: { ...receipt.data, customer_id: "private" } }), Response.json({ data: { ...receipt.data, created_at: "2026-02-30T00:00:00Z" } }), Response.json({ data: { ...receipt.data, case_id: "00000000-0000-0000-0000-000000000000" } }), new Response('{"data":{},"d\\u0061ta":{}}', { headers: { "content-type": "application/json" } }), new Response(JSON.stringify(receipt) + "{}", { headers: { "content-type": "application/json" } }), Response.json({ padding: "x".repeat(65537) }), new Response(new Uint8Array([255]), { headers: { "content-type": "application/json" } })]) {
+      fetcher.mockResolvedValue(response); const out = await run(); expect(out.status).toBe(502); expect(await out.text()).not.toContain("private");
+    }
+  });
+  it("sanitizes uncertain failures, never follows redirects/retries, and keeps auth cookies", async () => {
+    for (const status of [400, 401, 403, 404, 409, 413, 415, 429, 500, 502, 503, 202, 307]) {
+      fetcher.mockResolvedValue(new Response("private provider secret", { status, headers: { "set-cookie": "private-cookie", "location": "https://foreign.test", "retry-after": "5" } }));
+      const before = fetcher.mock.calls.length; const out = await run(); expect(out.status).toBe(status === 202 || status === 307 ? 502 : status); expect(fetcher).toHaveBeenCalledTimes(before + 1);
+      expect(out.headers.get("set-cookie")).toBeNull(); expect(out.headers.get("location")).toBeNull(); expect(await out.text()).not.toContain("private provider");
+    }
+    fetcher.mockRejectedValue(new Error("lost acknowledgement")); const before = fetcher.mock.calls.length;
+    expect((await run()).status).toBe(503); expect(fetcher).toHaveBeenCalledTimes(before + 1);
+    auth.failure = true; const out = await run(); expect(out.status).toBe(503); expect(out.headers.get("set-cookie")).toBe("rotated=safe"); expect(out.headers.get("cache-control")).toBe("no-store"); expect(await out.json()).toMatchObject({ code: "AUTH_PROVIDER_UNAVAILABLE", requestId: expect.any(String), errors: [] });
+  });
+  it("keeps parser limits and receipt binding aligned with the native command", () => {
+    expect(parseCustomerIntakeCommand(command).order_id).toBe(order);
+    expect(parseCustomerIntakeReceipt(JSON.stringify(receipt), order)).toEqual(receipt.data);
+    expect(() => parseCustomerIntakeCommand(command.replace('"customer_note":', '"customer_n\\u006fte":"duplicate","customer_note":'))).toThrow();
+    expect(() => parseCustomerIntakeCommand(command.replace('"lines":[{"order_line_id":"line-1","quantity":1}]', `"lines":[${Array.from({ length: 51 }, (_, i) => `{"order_line_id":"line-${i}","quantity":1}`).join(",")}]`))).toThrow();
   });
 });

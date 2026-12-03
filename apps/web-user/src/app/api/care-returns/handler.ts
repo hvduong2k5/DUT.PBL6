@@ -4,6 +4,7 @@ import { credentialHeaders } from "@/lib/auth/server-credential";
 import { hasTrustedOrigin } from "@/lib/auth/request-origin";
 import { parseOptionsJson, parseReturnOptions } from "@/features/care-returns/options-model";
 import { parseCustomerIntakeHistory } from "@/features/care-returns/intake-history-model";
+import { handleCustomerIntakeCreate } from "./intake-create-relay";
 
 const id = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const getPath = new RegExp(`^(?:returns(?:/${id})?|media/${id}/access)$`, "u");
@@ -32,6 +33,7 @@ async function boundedJson(body: ReadableStream<Uint8Array> | null, limit: numbe
 export async function handleCareReturns(request: NextRequest, path: string[]) {
   if (process.env.CARE_RETURNS_ENABLED !== "true") return failure(404, "NOT_FOUND");
   const joined = path.join("/");
+  if (path.length === 2 && joined === "returns/intakes") return handleCustomerIntakeCreate(request);
   const options = optionsPath.test(joined);
   const history = historyPath.test(joined);
   const privateRead = options || history;

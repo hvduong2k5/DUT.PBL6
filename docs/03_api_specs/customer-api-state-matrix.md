@@ -1,5 +1,37 @@
 # Customer API State Matrix
 
+## CARE-RETURN-036: admitted customer write relay, no create form yet
+
+- Independent default-off `IDENTITY_CARE_RETURN_CREATE_ENABLED` and
+  `CARE_RETURN_CREATE_ENABLED`, plus existing Care/Return and intake-history gates
+  at each layer. Only POST `/returns/intakes` under existing Identity/Web relay
+  roots is added. Legacy POST `/returns`, staff actions and automatic recovery
+  remain denied. Native write/admission/recovery flags are independent.
+- Identity rechecks ACTIVE CUSTOMER and immutable principal ID in DB for existing
+  OIDC/JWT or identity-bff login. Web uses existing verified session credentials
+  and pinned browser Origin. Caller identity/private headers never pass through.
+- Success: only 201/200, closed versioned four-field local case receipt bound to
+  the requested Order, canonical nonzero case ID and valid creation timestamp.
+  Unknown/private fields, duplicates, wrong Order and unexpected 2xx are 502,
+  potentially after commitment; receipt is not money/stock/release confirmation.
+- Loading/uncertainty: no new UI state/form is exposed. The relay performs one
+  upstream POST with unchanged UTF-8 command bytes and original single key; no
+  serialization, automatic retry, redirect following, generated/replacement key,
+  browser persistence or legacy fallback. The caller must retain the original
+  command/key before sending and use only that identical pair on retry. Lost
+  identity, timeouts or ambiguous results require recovery review, not new intake.
+- Validation: closed duplicate-free six-field JSON, no null/unknown/query fields,
+  at most 64 KiB, native byte/count bounds and positive int32 quantities (no
+  fractional/exponent lexical numbers), JSON with optional UTF-8 charset only.
+  Invalid command/key is 400, size 413, media 415. Empty note/evidence are explicit;
+  no empty-create success. An empty local history cannot prove remote absence.
+- Auth/error: 401 login, 403 denied account/origin, 404 disabled, 409 conflict,
+  429 wait, 500/502/503 safe uncertainty. No private upstream body/header passes;
+  only bounded numeric Retry-After may. Auth cookie updates are preserved while
+  normalizing the Error envelope. Every route outcome is no-store.
+- Pending: create form, original-envelope retention/lost-key policy and real
+  browser/full-service acceptance. No deployment, IAM grant or financial event.
+
 ## CARE-RETURN-034: customer intake observation relay and view
 
 - Existing OIDC/identity-bff login is unchanged. Identity requires its Care API/

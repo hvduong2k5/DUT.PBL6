@@ -6,6 +6,25 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-036 - Admitted customer write relay boundary
+
+Accepted for separately gated Identity/Web relay only. Allow the exact admitted
+POST `/returns/intakes` under existing customer Return roots, never legacy create.
+Require independent default-off create flags plus existing Care/Return/history
+flags at each relay. Reuse OIDC/identity-bff login, ACTIVE CUSTOMER DB recheck and
+pinned-origin Web writes; no permission seed or Keycloak/login change.
+
+Validate the bounded closed command while forwarding original UTF-8 bytes and
+retry key unchanged once. No serialization, automatic retry, redirect following,
+key generation/replacement, browser storage or remote absence inference. Accept
+only a minimal 200/201 receipt bound to the input Order. Ambiguous/private/wrong
+receipts are safe uncertain failures, not evidence of rollback. Preserve auth
+cookie updates; upstream error details/cookies/location never pass through.
+
+Customer form and original-envelope/lost-key retention policy remain a separate
+slice. No native business change, migration, financial/refund/stock event, feature
+activation, public native route, live data/config change or deployment.
+
 ### CARE-RETURN-035 - Separate admitted native customer intake ingress
 
 Accepted for gated native implementation only. Add private default-off

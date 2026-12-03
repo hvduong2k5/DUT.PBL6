@@ -41,6 +41,7 @@ public class CustomerCareApiProxyController {
     @Value("${app.care-api.returns-enabled:false}") private boolean returnsEnabled;
     @Value("${app.care-api.return-options-enabled:false}") private boolean returnOptionsEnabled;
     @Value("${app.care-api.return-intake-history-enabled:false}") private boolean returnIntakeHistoryEnabled;
+    @Value("${app.care-api.return-create-enabled:false}") private boolean returnCreateEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     @Value("${app.care-api.internal-token:}") private String internalToken;
@@ -74,7 +75,10 @@ public class CustomerCareApiProxyController {
         String method = request.getMethod();
         boolean options = returns && path.matches("returns/orders/" + ID + "/intake-options");
         boolean history = returns && path.matches("returns/orders/" + ID + "/intakes");
+        boolean intake = returns && path.equals("returns/intakes");
         boolean privateRead = options || history;
+        boolean closedExchange = privateRead || intake;
+        if (intake && (!returnCreateEnabled || !returnIntakeHistoryEnabled)) return error(404, "NOT_FOUND");
         if (options && !returnOptionsEnabled) return error(404, "NOT_FOUND");
         if (history && !returnIntakeHistoryEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
@@ -82,6 +86,7 @@ public class CustomerCareApiProxyController {
                 || request.getHeader("Transfer-Encoding") != null)) return error(400, "INVALID_ARGUMENT");
 
         String query = request.getQueryString();
+        if (intake && query != null) return error(400, "INVALID_QUERY");
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
         try {
@@ -92,13 +97,20 @@ public class CustomerCareApiProxyController {
         } catch (IllegalArgumentException ex) { return error(503, "CARE_UPSTREAM_UNAVAILABLE"); }
         if (internalToken == null || internalToken.length() < 32) return error(503, "CARE_UPSTREAM_UNAVAILABLE");
         byte[] body = new byte[0];
+        String intakeOrder = null;
         String key = request.getHeader("Idempotency-Key");
         if (!method.equals("GET")) {
             if (Collections.list(request.getHeaders("Idempotency-Key")).size() != 1 || key == null || !key.matches("[!-~]{16,128}")) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
             String contentType = request.getContentType();
-            if (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE");
+            if (intake && (Collections.list(request.getHeaders("Content-Type")).size() != 1 || contentType == null
+                    || !contentType.matches("(?i)application/json(?:\\s*;\\s*charset\\s*=\\s*(?:utf-8|\"utf-8\"))?\\s*"))) return error(415, "UNSUPPORTED_MEDIA_TYPE");
+            if (!intake && (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json"))) return error(415, "UNSUPPORTED_MEDIA_TYPE");
             body = request.getInputStream().readNBytes(65537);
             if (body.length > 65536) return error(413, "REQUEST_TOO_LARGE");
+            if (intake) {
+                intakeOrder = CustomerReturnIntake.order(body);
+                if (intakeOrder == null) return error(400, "INVALID_ARGUMENT");
+            }
             try {
                 var payload = json.readTree(body);
                 if (payload == null || !payload.isObject()) return error(400, "INVALID_ARGUMENT");
@@ -115,10 +127,11 @@ public class CustomerCareApiProxyController {
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
                 .header("X-Internal-Token", internalToken).header("X-User-ID", principal.getPrincipalId().toString()).header("Accept", "application/json");
         if (!method.equals("GET")) builder.header("Content-Type", "application/json").header("Idempotency-Key", key);
-        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(history ? 65536 : 1 << 20));
+        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(history || intake ? 65536 : 1 << 20));
         try {
             var response = pending.get(10, TimeUnit.SECONDS);
             int status = response.statusCode();
+            if (intake && !Set.of(200, 201, 400, 401, 403, 404, 409, 413, 415, 429, 500, 502, 503).contains(status)) return error(502, "CARE_INVALID_RESPONSE");
             if (privateRead && status != 200 && !(history ? Set.of(400, 401, 403, 404, 429, 503) : Set.of(400, 401, 403, 404, 409, 429, 503)).contains(status)) return error(502, "CARE_INVALID_RESPONSE");
             if (status == 401 || status == 403) return error(status, status == 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
             if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) return error(502, "CARE_INVALID_RESPONSE");
@@ -127,10 +140,12 @@ public class CustomerCareApiProxyController {
             if (status >= 400) {
                 var payload = json.readTree(response.body());
                 String code = payload.path("error").path("code").asText(payload.path("code").asText("CARE_UPSTREAM_ERROR"));
-                if (privateRead) code = switch (status) {
+                if (closedExchange) code = switch (status) {
                     case 400 -> "INVALID_ARGUMENT";
                     case 404 -> "NOT_FOUND";
                     case 409 -> "CONFLICT";
+                    case 413 -> "REQUEST_TOO_LARGE";
+                    case 415 -> "UNSUPPORTED_MEDIA_TYPE";
                     case 429 -> "RATE_LIMITED";
                     default -> "CARE_UPSTREAM_UNAVAILABLE";
                 };
@@ -142,6 +157,7 @@ public class CustomerCareApiProxyController {
             var result = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
             if (options && !CustomerReturnOptions.valid(response.body(), path.split("/")[2])) return error(502, "CARE_INVALID_RESPONSE");
             if (history && !CustomerReturnIntakeHistory.valid(response.body(), path.split("/")[2], historyCursor(query))) return error(502, "CARE_INVALID_RESPONSE");
+            if (intake && !CustomerReturnIntake.receipt(response.body(), intakeOrder)) return error(502, "CARE_INVALID_RESPONSE");
             response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> result.header("Retry-After", value));
             return result.body(response.body());
         } catch (TimeoutException ex) {
@@ -159,7 +175,7 @@ public class CustomerCareApiProxyController {
     static boolean allowedReturnRoute(String method, String path) {
         return method.equals("GET") && (path.matches("returns(?:/" + ID + ")?") || path.matches("returns/orders/" + ID + "/(?:intake-options|intakes)") || path.matches("media/" + ID + "/access"))
                 || method.equals("POST") && (path.matches("returns/" + ID + "/supplements")
-                || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
+                || path.equals("returns/intakes") || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
     }
 
     private boolean allowedReturnQuery(String path, String raw) {

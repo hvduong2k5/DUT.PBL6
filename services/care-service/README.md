@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Admitted customer write relays (CARE-RETURN-036): independent default-off
+`IDENTITY_CARE_RETURN_CREATE_ENABLED` / `CARE_RETURN_CREATE_ENABLED` add only POST
+`/returns/intakes` under existing Identity/Web Return roots, requiring existing
+Return/history flags and native acceptance. Original UTF-8 command/key are sent
+unchanged once; only an Order-bound minimal receipt is returned. No legacy create,
+automatic retry/replacement key or customer form is added. Original-envelope and
+lost-key form policy plus real browser/full-service acceptance remain pending.
+
 Admitted native customer create (CARE-RETURN-035): default-off
 `CARE_CUSTOMER_RETURN_CREATE_ENABLED` adds private `POST /api/v1/returns/intakes`.
 It requires admission, local history, staff OIDC, intake recovery and cancellation

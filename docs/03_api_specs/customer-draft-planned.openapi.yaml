@@ -41,6 +41,76 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /returns/intakes:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [After-sales]
+      operationId: relayAdmittedCustomerReturnIntake
+      summary: Forward exactly one admitted customer intake command, never a legacy create
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}, {careWebOidcSession: []}]
+      description: >-
+        Independently default off via IDENTITY_CARE_RETURN_CREATE_ENABLED and
+        CARE_RETURN_CREATE_ENABLED. Existing Care/Return and intake-history read
+        flags are also required in their respective relay. Native
+        CARE_CUSTOMER_RETURN_CREATE_ENABLED and admission/recovery acceptance remain
+        separate prerequisites. No customer form or persistent browser retry
+        envelope is implemented here. Identity accepts existing OIDC JWT or
+        identity-bff session and rechecks ACTIVE CUSTOMER in DB. Web accepts only
+        its existing verified session cookies, not arbitrary caller identity,
+        Authorization or private gateway headers; Web requires the pinned Origin.
+        The same original UTF-8 JSON bytes and single original retry key are sent
+        once to the exact admitted Care path, without serialization, automatic
+        retry, redirect following, generated/replacement keys or legacy fallback.
+        No query parameters, unknown/duplicate/null fields, client
+        identity, amount or snapshot is allowed. Content-Type is application/json
+        with optional UTF-8 charset only. Body and success receipt are bounded to
+        65536 bytes. Reason/note/line byte bounds and positive int32 quantities
+        match native validation; lexical fractional/exponent quantities are rejected.
+        Success accepts only 200/201 and a closed receipt bound to the requested
+        Order. Private fields, wrong Order, malformed/ambiguous receipt or unexpected
+        success are safe 502 failures, which may follow commitment. Error text and
+        provider headers never pass through; only bounded numeric Retry-After may.
+        Every failure may be uncertain. Retain original command/key and retry only
+        that identical pair; do not infer rollback/absence from an error or empty
+        history. Lost original identity requires recovery review. A receipt proves
+        only a committed local Care case, never a refund, pickup, release or stock.
+        Real browser/full-service acceptance and rollout remain outstanding.
+      parameters:
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+        - name: Origin
+          in: header
+          description: Required pinned public Web origin for browser writes; existing Identity session CSRF policy also applies
+          schema: {type: string, format: uri}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeCommand'}
+      responses:
+        '201':
+          description: Minimal committed local case receipt, not financial completion
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}}}
+        '200':
+          description: Original committed receipt replay; no case reopening
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Command exceeds 65536 bytes; preserve the original command/key
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '415':
+          description: Unsupported JSON media type or charset
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/returns/intakes:
     $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1returns~1intakes'
   /api/v1/returns/orders/{orderID}/intake-options:
@@ -344,7 +414,7 @@ paths:
       tags: [After-sales]
       operationId: listNativeCareReturns
       summary: List the authenticated customer's existing Care Return cases
-      description: "Both gates default off: IDENTITY_CARE_API_ENABLED + IDENTITY_CARE_RETURNS_ENABLED in Identity; CARE_RETURNS_ENABLED in Web. Identity rechecks the active CUSTOMER principal in its database and supplies immutable user identity. No Order legacy Return fallback. Creation and staff actions are not allowlisted."
+      description: "Both gates default off: IDENTITY_CARE_API_ENABLED + IDENTITY_CARE_RETURNS_ENABLED in Identity; CARE_RETURNS_ENABLED in Web. Identity rechecks the active CUSTOMER principal in its database and supplies immutable user identity. No Order legacy Return fallback. Legacy creation and staff actions are not allowlisted; admitted /returns/intakes requires separate create/history gates."
       x-lifecycle: draft
       security: [{bearerAuth: []}, {careIdentitySession: []}]
       parameters:
@@ -1875,6 +1945,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    careWebOidcSession:
+      type: apiKey
+      in: cookie
+      name: oma_access_token
+      description: Web-managed verified sealed OIDC session cookies; refresh and forwarding stay server-side, never caller Authorization
     trustedCustomerGateway:
       $ref: './care-service.openapi.yaml#/components/securitySchemes/trustedCustomerGateway'
     orderCareCancellationCommandToken:

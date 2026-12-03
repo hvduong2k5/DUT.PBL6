@@ -7,6 +7,45 @@
 
 ## 1. How to use this document
 
+### Admitted customer write relay - 2026-12-04
+
+CARE-RETURN-036 adds independently default-off Identity/Web POST
+`/returns/intakes` under the existing customer relay roots, aimed only at native
+CARE-RETURN-035. Flags are `IDENTITY_CARE_RETURN_CREATE_ENABLED` and
+`CARE_RETURN_CREATE_ENABLED`; existing Care/Return/history gates remain required.
+ACTIVE CUSTOMER DB recheck, existing OIDC/identity-bff login and Web pinned-origin
+checks remain unchanged. No caller identity/private credentials are forwarded.
+
+Both layers validate closed duplicate-free UTF-8 commands within 64 KiB and native
+byte/count/int32 bounds without rewriting bytes or the original retry key. One
+upstream request per attempt; no automatic retry, key generation/replacement,
+redirect following or legacy fallback. Only 200/201 with a closed, Order-bound
+four-field local receipt is accepted. Wrong/private/ambiguous responses remain
+uncertain; error bodies/headers cannot leak provider detail. Auth cookie rotation
+and safe no-store Error envelopes are preserved.
+
+No customer form, persistence of raw commands, migration, permission seed,
+financial event, stock/refund action, public native route or activation/deploy.
+Next: the separately gated customer form with reviewed original-envelope and
+lost-key recovery behavior, then real browser/full-service acceptance.
+
+Verification: offline Identity suite passed with 162 tests, one real-Keycloak
+fixture skip, zero errors/failures; PostgreSQL 16 IAM/permission migration cases
+were explicitly enabled on a disposable DB. Identity bootJar passed. Web passed
+385 tests in 87 files both with isolation and default non-isolated execution.
+Separate per-file auth mocks initially exposed a cached-module collision; the
+new Care assertions now share the existing Care relay mock in one test file.
+Typecheck/lint passed (one existing payment navigation warning); production build
+passed with 39 generated pages. Expanded real production Next HTTP check passed
+against synthetic Identity, covering original UTF-8 bytes/key, trusted cookie
+isolation, one fetch per attempt, uncertain 503/manual identical replay, private
+receipt rejection, CSRF/query rejection and gate-off denial. All five OpenAPI
+files passed lint with 40 existing warnings; diff whitespace validation passed.
+No native Care/Order business code changed in this slice. These checks are not
+real browser interaction or live Identity/Care/Order/scanner E2E acceptance.
+Task-owned HTTP processes were cleaned by the harness; no live data/configuration
+or deployment was touched.
+
 ### Admitted native customer intake write - 2026-12-04
 
 CARE-RETURN-035 adds private default-off `POST /api/v1/returns/intakes` behind

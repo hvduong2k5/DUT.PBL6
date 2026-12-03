@@ -1,5 +1,36 @@
 # Care Service Operations Runbook
 
+## Admitted customer write relay (CARE-RETURN-036)
+
+Keep `IDENTITY_CARE_RETURN_CREATE_ENABLED=false` in Identity and
+`CARE_RETURN_CREATE_ENABLED=false` in Web. They additionally require existing
+Care/Return and intake-history flags at their own layer; native
+`CARE_CUSTOMER_RETURN_CREATE_ENABLED` and admission/recovery/proof acceptance
+remain independent prerequisites. No live flags/configuration were changed.
+
+Only POST Web `/api/care-returns/returns/intakes` -> Identity
+`/api/v1/care-returns-api/returns/intakes` -> private Care
+`/api/v1/returns/intakes`. Never route legacy POST `/returns` or expose native Care
+publicly. Existing OIDC/identity-bff login and active CUSTOMER DB verification
+apply; Web requires its pinned Origin and forwards only verified credentials.
+No IAM/Keycloak change, new permission or session refresh policy is introduced.
+
+Both relays require a closed six-field UTF-8 JSON command, <=65536 bytes,
+application/json with optional UTF-8 charset, no query parameters and one original
+16-128 visible-ASCII retry key. Identity also rejects preserved empty raw queries;
+Next may normalize an empty query marker before the handler sees it. Payload
+bytes and key are forwarded unchanged once, never JSON-reserialized or replaced.
+Only bounded, closed, same-Order 200/201 receipts pass. No raw private response,
+provider cookie/redirect header or error message is returned. Preserve existing
+auth cookie rotations; bounded numeric Retry-After may pass on safe errors.
+
+Timeout, malformed success or failed receipt validation can follow remote/local
+commit. Retain the original command/key and retry only that identical pair. Do
+not infer absence/release from an error or empty history. No automatic retry,
+cancel or new-key path is implemented. There is no create form yet: reviewed
+original-envelope retention, lost-key navigation/session behavior and real
+browser/full-service acceptance are the next release gates. No money/stock action.
+
 ## Customer intake observation relay/view (CARE-RETURN-034)
 
 Keep `IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED=false` (Identity) and
