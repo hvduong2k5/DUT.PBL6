@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+First-intake form (CARE-RETURN-037): independently default-off
+`CARE_RETURN_CREATE_FORM_ENABLED` adds `/care/returns/create` with existing
+Return/options/history/write gates. Original command/key stay in RAM; browser
+storage holds only an opaque coordination nonce, not PII or a business key.
+Uncertain writes can only retry the identical original; lost memory remains
+blocked for history/staff recovery. Optional photos must be verified READY/CLEAN.
+This conservative UI is first-intake-only, not another intake after any local
+record. Browser/media/full-service acceptance and activation remain outstanding.
+
 Admitted customer write relays (CARE-RETURN-036): independent default-off
 `IDENTITY_CARE_RETURN_CREATE_ENABLED` / `CARE_RETURN_CREATE_ENABLED` add only POST
 `/returns/intakes` under existing Identity/Web Return roots, requiring existing

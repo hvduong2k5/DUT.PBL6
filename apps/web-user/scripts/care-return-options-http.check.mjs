@@ -67,7 +67,7 @@ test("Customer Return production Next relays keep reads and admitted writes gate
     let logs = "";
     child = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", String(port)], {
       cwd: root, windowsHide: true, detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"],
-      env: { ...process.env, NODE_ENV: "production", WEB_AUTH_MODE: "identity-bff", WEB_PUBLIC_URL: web, WEB_OIDC_ALLOW_LOCAL_HTTP: "true", IDENTITY_UPSTREAM_URL: upstream, CARE_RETURNS_ENABLED: "true", CARE_RETURN_OPTIONS_ENABLED: String(enabled), CARE_RETURN_INTAKE_HISTORY_ENABLED: String(enabled), CARE_RETURN_CREATE_ENABLED: String(enabled), NEXT_TELEMETRY_DISABLED: "1" }
+      env: { ...process.env, NODE_ENV: "production", WEB_AUTH_MODE: "identity-bff", WEB_PUBLIC_URL: web, WEB_OIDC_ALLOW_LOCAL_HTTP: "true", IDENTITY_UPSTREAM_URL: upstream, CARE_RETURNS_ENABLED: "true", CARE_RETURN_OPTIONS_ENABLED: String(enabled), CARE_RETURN_INTAKE_HISTORY_ENABLED: String(enabled), CARE_RETURN_CREATE_ENABLED: String(enabled), CARE_RETURN_CREATE_FORM_ENABLED: String(enabled), NEXT_TELEMETRY_DISABLED: "1" }
     });
     child.stdout.on("data", value => { logs = (logs + value).slice(-3000); }); child.stderr.on("data", value => { logs = (logs + value).slice(-3000); });
     for (let attempt = 0; attempt < 100; attempt++) {
@@ -79,6 +79,7 @@ test("Customer Return production Next relays keep reads and admitted writes gate
     throw new Error(`Next readiness timed out: ${logs}`);
   }
   await start(true);
+  const form = await read(web + "/care/returns/create"); assert.equal(form.status, 200); const formHtml = await form.text(); assert.ok(formHtml.includes("Tạo yêu cầu trả hàng mới")); assert.ok(formHtml.includes("mất khóa")); assert.ok(!formHtml.includes("original-http-intake-key"));
   const headers = { cookie: `OMAMA_SESSION=${session}; unrelated=not-forwarded`, authorization: "Bearer forged", "x-user-id": id, "x-internal-token": "forged" };
   const owner = await read(api, { headers }); assert.equal(owner.status, 200); assert.equal(owner.headers.get("cache-control"), "no-store"); assert.deepEqual((await owner.json()).data.lines, []);
   const historyApi = web + `/api/care-returns/returns/orders/${id}/intakes`;
@@ -113,6 +114,7 @@ test("Customer Return production Next relays keep reads and admitted writes gate
   assert.equal((await read(web + "/care/returns/prepare", { headers })).status, 404);
   assert.equal((await read(historyApi, { headers })).status, 404);
   assert.equal((await read(web + "/care/returns/intakes", { headers })).status, 404);
+  assert.equal((await read(web + "/care/returns/create", { headers })).status, 404);
   const beforeDisabled = calls;
   assert.equal((await create()).status, 404); assert.equal(calls, beforeDisabled);
   assert.equal(writes, 4);

@@ -1,5 +1,63 @@
 # Care Service Operations Runbook
 
+## First-intake customer form (CARE-RETURN-037)
+
+Keep `CARE_RETURN_CREATE_FORM_ENABLED=false`. This independently gates page
+`/care/returns/create` and its discovery link; existing Web Return, preparation,
+history and write relay flags are all required. Identity/native flags and
+admission/recovery acceptance remain separate. No live flags were changed.
+
+MVP policy: first new intake only. Manually verify the current customer, read
+fresh local intake observations, read advisory Order options and recheck the
+customer. Any retained record, including CANCELLED_LOCAL, blocks this UI; use
+history/case/support. Empty history is not remote absence or replacement-key
+authority. Explicit confirmation is required that the customer has not already
+submitted/lost the original. Backend rules remain authoritative.
+
+Client retry policy: normalized original UTF-8 body/key live only in RAM. Before
+first POST the browser reserves `care-return-create-unresolved.v1` under an
+exclusive Web Lock. The stored value is a random local nonce, distinct from the
+business retry key, containing no Order/principal IDs, notes, file IDs, tokens,
+URLs or timestamps. Safe locks/storage unavailable -> no create. Secure context
+is required by the [Web Locks API](https://www.w3.org/TR/web-locks/). Locks are
+held only around synchronous guard operations, not during network calls. No
+stealing, automatic expiry, polling, import/export, new-key or clear-guard button.
+
+Every attempted request remains locked on uncertain outcome. Manual retry keeps
+the identical body/key, does not reload eligibility/rebuild a new command, and
+respects numeric Retry-After. Session-expiry/throttle/transient errors may retry
+the original; other 4xx require support. Double submits are blocked locally.
+Recheck the same customer before sending and after a validated same-Order receipt;
+remove only the matching nonce while the same page/attempt is still active.
+If guard cleanup fails, display the receipt but do not claim the guard was cleared.
+Hidden pages conceal private data and abort pending work. Beforeunload warnings
+are best-effort. Pagehide/unmount loses memory but retains the marker; reload,
+BFCache restore or another tab with a marker stays recovery-only. No automatic
+write occurs on mounting, focusing, history navigation or auth refresh.
+
+Lost-original procedure: keep the marker and use existing local history plus
+staff intake recovery/case review. Determine whether a case committed or an
+intake needs the existing verified cancellation/release protocol. Never erase
+business journals or assume a local cancellation/empty list proves release.
+Only after operator reconciliation may browser guard cleanup be guided manually;
+it is a local UX reset, not proof or permission for another business intake. If
+any original identity/Order/admission is unresolved, keep this form blocked.
+The marker cannot protect other origins/profiles/devices, cleared/private browser
+storage or malicious API callers; backend validation/admission still applies.
+
+Photos: JPEG/PNG/WebP <=10 MiB each, <=6 total, SHA-256 metadata. Upload sessions
+and completion preserve their phase keys. PUT omits credentials and follows no
+redirect; only allowlisted signed content/checksum headers pass. Completion must
+match owned file ID, purpose, MIME/size and READY/CLEAN before adding an ID.
+No arbitrary URL/file-ID entry or scanner waiver. Unattached/abandoned objects
+use existing orphan retention; no automatic business DELETE is introduced.
+
+Acceptance before activation: real browser interaction (including secure storage
+and Web Locks), expiry/rotation/account switch, two tabs, back/reload/BFCache,
+lost acknowledgements, private storage CORS and real scanner, operator recovery,
+and full-service Order/Care/Shipping/Inventory/financial scenarios. Controller,
+SSR and synthetic HTTP tests do not replace these checks.
+
 ## Admitted customer write relay (CARE-RETURN-036)
 
 Keep `IDENTITY_CARE_RETURN_CREATE_ENABLED=false` in Identity and

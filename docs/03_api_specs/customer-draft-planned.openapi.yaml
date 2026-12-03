@@ -54,8 +54,10 @@ paths:
         CARE_RETURN_CREATE_ENABLED. Existing Care/Return and intake-history read
         flags are also required in their respective relay. Native
         CARE_CUSTOMER_RETURN_CREATE_ENABLED and admission/recovery acceptance remain
-        separate prerequisites. No customer form or persistent browser retry
-        envelope is implemented here. Identity accepts existing OIDC JWT or
+        separate prerequisites. The first-intake form at /care/returns/create
+        has its own default-off CARE_RETURN_CREATE_FORM_ENABLED gate and conservative
+        lost-original recovery policy. No persistent browser retry envelope is
+        stored; only an opaque browser coordination marker is used. Identity accepts existing OIDC JWT or
         identity-bff session and rechecks ACTIVE CUSTOMER in DB. Web accepts only
         its existing verified session cookies, not arbitrary caller identity,
         Authorization or private gateway headers; Web requires the pinned Origin.

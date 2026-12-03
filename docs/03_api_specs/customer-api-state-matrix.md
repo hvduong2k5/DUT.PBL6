@@ -1,5 +1,50 @@
 # Customer API State Matrix
 
+## CARE-RETURN-037: conservative first-intake customer form
+
+- `/care/returns/create` is separately default off via
+  `CARE_RETURN_CREATE_FORM_ENABLED`; requires existing Return/options/history/write
+  flags. Discovery link uses the same gates. No REST operation or authentication
+  mechanism changes. This MVP UI offers only a first new intake per Order, not
+  another intake after any retained record, including local cancellation.
+- Initial state shows no private data. Manual preparation verifies the customer
+  session, bounded owner/order history and fresh advisory Order lines, then verifies
+  the same customer again. Nonempty history blocks creation; empty history is not
+  remote absence/release proof. A separate explicit fresh-request acknowledgement
+  is required. Unknown, stale, unauthenticated or changed customer state is denied.
+- Ready: select 1-50 known lines within advisory quantities/int32 limits, free
+  nonblank reason <=50 UTF-8 bytes, note <=2000 bytes, optional <=6 verified photos.
+  No client amount, arbitrary URL, file-ID entry or new reason taxonomy.
+- Evidence uses existing RETURN_EVIDENCE upload session -> credential-free PUT ->
+  complete. Only matching READY/CLEAN verified IDs enter the command. Explicit
+  retry reuses per-file phase keys; completion retry does not repeat a confirmed
+  PUT. Uploads stay unattached until Care commits; abandoned files use existing
+  orphan retention. No scanner bypass, automatic delete or upload polling.
+- Original command/key live only in memory. Before first POST, an exclusive Web
+  Lock reserves one opaque localStorage nonce, distinct from the retry key and
+  containing no Order/principal IDs, notes, files, credentials or timestamps.
+  Missing safe locks/storage blocks creation. The marker coordinates this origin/
+  browser profile only; it is neither an auth boundary nor proof of Order state.
+- Sending hides draft fields and blocks double submit. Every uncertain outcome
+  retains the original body/key; retry is manual and identical, never re-prepared
+  against changed options or assigned a replacement key. Numeric Retry-After is
+  respected; definite 4xx other than session expiry/throttle routes to support.
+- Success: only a validated same-Order receipt plus same-customer recheck permits
+  conditional marker removal. Display local receipt/case link, never refund,
+  pickup, release, completion or sellable-stock confirmation. No reset/new-create
+  button exists within the attempted session.
+- Hidden/navigation/session change aborts in-flight work and conceals private
+  views. Same mounted page can manually retry its retained original; pagehide/
+  unmount discards it without clearing the marker. Reload/BFCache/new tab with a
+  marker enters recovery-only. No automatic marker expiry, import/export of
+  commands, business cancellation, client-side override or "new key" shortcut.
+  Beforeunload warning is best-effort, not a correctness mechanism.
+- Lost original requires existing customer history + staff recovery review. Any
+  manual storage clearing must follow operational reconciliation; clearing it is
+  not permission to replace an unknown intake. Cross-device, cleared/private
+  browser storage and malicious clients remain protected only by backend rules.
+  Real browser/scanner/storage/full-service acceptance remains required.
+
 ## CARE-RETURN-036: admitted customer write relay, no create form yet
 
 - Independent default-off `IDENTITY_CARE_RETURN_CREATE_ENABLED` and

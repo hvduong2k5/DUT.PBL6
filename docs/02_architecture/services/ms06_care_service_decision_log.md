@@ -6,6 +6,41 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-037 - Conservative first-intake customer form
+
+Accepted for separately gated implementation, not rollout. Add
+`CARE_RETURN_CREATE_FORM_ENABLED=false` and `/care/returns/create`, requiring
+existing Return/options/history/write flags. Restrict this MVP UI to the first
+new intake per Order; any retained local record, including cancellation, routes
+to history/support. Empty history is never remote absence/release proof. A
+customer must explicitly affirm that this is a first new request, not recovery.
+
+Keep original normalized command and retry key exclusively in RAM. Reserve one
+opaque nonce in localStorage under an exclusive Web Lock before first POST;
+the nonce is distinct from the business key and stores no customer/order IDs,
+notes, file IDs, credentials or timestamps. This is browser-origin coordination,
+not authorization, a business lock, proof or protection against cleared storage,
+other devices or malicious clients. Missing safe browser locks/storage fails
+closed. No automatic expiry or customer override for the marker.
+
+Freeze one command; hide fields during attempts and retain identical retry data
+on uncertain failures. Retry is explicit, respects throttling and never refreshes
+or replaces the original command/key. Verify the same customer before writes and
+after an Order-bound receipt; only then conditionally remove the matching marker.
+Session changes conceal private views; pagehide/unmount discards volatile state
+without clearing the marker. Lost original is recovery-only with staff review,
+not a client-generated cancellation or replacement request. Browser warnings are
+best-effort; the guard, not the warning, survives navigation/reload/close.
+
+Use existing immutable RETURN_EVIDENCE flow. Only matching owned READY/CLEAN IDs
+are attached; retries preserve upload phase keys and do not re-PUT after confirmed
+storage. No raw URL/ID entry, scanner bypass or automatic deletion. No new reason
+taxonomy, REST endpoint, IAM permission, native business/migration/financial/stock
+change, live data/configuration change or feature activation. Real browser,
+private storage/scanner, cross-account/device and full-service acceptance remain
+release gates. Persisted encrypted command recovery is outside this conservative
+MVP, not silently implemented with browser PII storage.
+
 ### CARE-RETURN-036 - Admitted customer write relay boundary
 
 Accepted for separately gated Identity/Web relay only. Allow the exact admitted

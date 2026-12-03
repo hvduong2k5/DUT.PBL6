@@ -7,6 +7,48 @@
 
 ## 1. How to use this document
 
+### First-intake customer create form - 2026-12-04
+
+CARE-RETURN-037 adds independently default-off `/care/returns/create` and discovery
+link behind `CARE_RETURN_CREATE_FORM_ENABLED` plus existing Return preparation,
+history and admitted write flags. Manual owner-session/history/Order preparation
+and explicit fresh-request acknowledgement precede creation. This UI blocks any
+retained intake for the Order, including locally cancelled records; empty history
+is only an observation, never permission to replace an unknown admission.
+
+The first write freezes one bounded command/key in RAM and reserves an opaque
+non-business nonce under an exclusive browser Web Lock. Local storage contains
+only that nonce, no customer/order IDs, notes, image/file references or credentials.
+Missing safe locks/storage is closed. Manual retries use the same body/key even
+after advisory options expire; no new key, automatic POST, original import/export
+or reset-in-place is offered. Only a same-customer, same-Order committed receipt
+can conditionally remove the matching marker. Lost response, timeout, changed
+account, missing memory after reload/navigation and stale/foreign markers cannot
+turn into another create. Private views are concealed on hiding/session failure;
+orphaned marker state is recovery-only, not automatic business cancellation.
+
+Optional photos use existing RETURN_EVIDENCE session -> credential-free PUT ->
+complete, preserving phase keys on retry. Only READY/CLEAN IDs enter the request;
+unattached files retain existing orphan cleanup. Select known Order lines within
+advisory/int32 bounds and native UTF-8 text/count limits. Receipt copy explicitly
+does not confirm refund, pickup, release or sellable stock. Backend remains the
+authority for auth, eligibility, amounts and admission concurrency.
+
+No native Care/Order/Identity business change, REST endpoint, migration, grant,
+financial event, stock mutation or deployment. Remaining acceptance: actual
+browser interaction, media/scanner/CORS/private storage, session expiry/rotation,
+multiple tabs, interruption/lost-original operator reconciliation and complete
+Order/Care/Shipping/Inventory/financial workflows. Cross-device or cleared-browser
+storage is not protected by the local marker; no global dedupe claim is made.
+
+Verification: Web passes 402 tests across 89 files in both default and isolated
+execution, typecheck, production build (40 generated pages), and lint (one existing
+payment-workspace navigation warning, no errors). Production Next HTTP fixture
+passes the form enable/404 gates and admitted relay checks against synthetic
+Identity; it is not browser or real-service E2E. All four shared OpenAPI documents
+lint successfully with 40 existing warnings. No backend suite was rerun for this
+Web-only change, and no deployment or feature activation was performed.
+
 ### Admitted customer write relay - 2026-12-04
 
 CARE-RETURN-036 adds independently default-off Identity/Web POST
