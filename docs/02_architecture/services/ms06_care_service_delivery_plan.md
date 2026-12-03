@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Identity relay and employee cancellation panel - 2026-12-03
+
+CARE-RETURN-025 adds independently default-off Identity and Web support for the
+native CARE-RETURN-024 commands. No permission seed/migration is needed: exact
+VIEW/REVIEW#GLOBAL remain mandatory. Identity checks the active DB EMPLOYEE,
+forwards only the validated employee bearer, validates bounded strict JSON and
+case-bound successful projections, and never follows redirects. Web reuses the
+existing identity-bff/OIDC-cookie login, checks Origin for writes, and preserves
+only trusted credentials on the server-to-server hop.
+
+The panel appears in the employee Return workspace only behind its new flag.
+It looks up a supplied inspector intake UUID, requires reason and explicit
+confirmation, distinguishes pending/review-required/confirmed, and preserves the
+exact in-memory command/key on uncertainty. Retry uses the current revision;
+there is no automatic browser mutation or bypass on conflict. A 404 is not proof
+of absence of Order holds. No sensitive command is persisted in browser storage.
+
+The statements below that the relay/UI are not implemented describe earlier
+checkpoints and are superseded by CARE-RETURN-025. Next: full real Care/Order
+cancellation E2E and browser acceptance, including cookie Origin/session expiry,
+lost acknowledgement, concurrent case creation and operator conflict recovery.
+Do not activate public intake, auto-completion or production flags from unit-test
+results. Inspection/Inventory disposition, refund ownership/execution, historical
+cutover and real production scanner/storage remain separate incomplete gates.
+
+Verification: complete Identity suite on disposable PostgreSQL 16 PASS (154 total,
+153 passed, 1 skipped), including live HTTP relay/provider and cookie-Origin
+regressions. Complete Web suite PASS (356 tests), typecheck PASS, lint PASS with
+one pre-existing payment-workspace warning. All five shared/Care OpenAPI files
+lint PASS with 40 existing warnings; diff whitespace check PASS. The local Gradle
+wrapper JAR is absent, so verification used the installed Gradle 9.2 distribution
+and JDK 21 with existing offline caches. No live configuration/DB, commit, push or
+deployment changed. Component status rendering/model tests are not browser E2E.
+
 ### Durable employee intake cancellation - 2026-12-03
 
 CARE-RETURN-024 implements the native backend command and recovery slice left

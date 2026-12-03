@@ -6,6 +6,26 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-025 - Independently gated employee cancellation relay/UI
+
+Implement the next authorized staff slice using existing VIEW/REVIEW#GLOBAL.
+Reuse the existing employee identity-bff/OIDC-cookie login; no new token, Keycloak
+mapper, permission grant or IAM migration is introduced. Identity validates the
+active employee principal and exact GLOBAL grants before forwarding its bearer.
+The private Order command and Care proof credentials never enter the browser.
+
+Require separate default-off Identity/Web flags in addition to the parent Return
+flags. Only exact cancellation/read/retry paths are allowlisted. Strict bounded
+command/projection validation, Origin checks for cookie writes, no redirects,
+redacted errors and no-store responses apply. UI takes an inspector-provided UUID,
+does not invent a queue, requires reason/confirmation, preserves uncertain body/key
+in memory and never equates 202/404 with Order release. REVIEW_REQUIRED retry is
+explicit and revision-bound. Confirmed jobs have no retry action.
+
+This supersedes earlier missing-relay/UI notes, not historical cutover, lost-key
+policy or browser/two-service cancellation acceptance. No feature is enabled in
+live configuration and no stock/refund capability is added.
+
 ### CARE-RETURN-024 - Authorized cancellation and durable release jobs
 
 Implement the next backend slice of CARE-RETURN-022/023 behind independent,

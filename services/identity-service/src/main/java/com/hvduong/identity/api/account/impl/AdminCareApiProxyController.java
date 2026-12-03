@@ -25,6 +25,8 @@ import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +45,7 @@ public class AdminCareApiProxyController {
     private final IdentityPrincipalMapper principals;
     @Value("${app.care-api.enabled:false}") private boolean enabled;
     @Value("${app.care-api.staff-returns-enabled:false}") private boolean staffReturnsEnabled;
+    @Value("${app.care-api.staff-intake-cancellations-enabled:false}") private boolean staffIntakeCancellationsEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
@@ -76,9 +79,12 @@ public class AdminCareApiProxyController {
         if (!uri.startsWith(prefix + "/")) return error(404, "NOT_FOUND");
         String path = uri.substring(prefix.length() + 1);
         String method = request.getMethod();
+        boolean intake = returns && path.startsWith("intakes/");
+        if (intake && !staffIntakeCancellationsEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
         if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         if (returns && path.contains("/evidence/") && !hasGrant(jwt, "RETURN_EVIDENCE_VIEW")) return error(403, "FORBIDDEN");
+        if (intake && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_REVIEW")) return error(403, "FORBIDDEN");
         String query = request.getQueryString();
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
@@ -96,11 +102,12 @@ public class AdminCareApiProxyController {
             if (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE");
             body = request.getInputStream().readNBytes(65537);
             if (body.length > 65536) return error(413, "REQUEST_TOO_LARGE");
+            if (intake && body.length > 8192) return error(413, "REQUEST_TOO_LARGE");
             try {
                 JsonNode parsed = returns ? json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body) : json.readTree(body);
-                if (parsed == null || !parsed.isObject() || returns && !validReturnAction(parsed)) return error(400, "INVALID_ARGUMENT");
-                if (returns && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
+                if (parsed == null || !parsed.isObject() || returns && !(intake ? validIntakeCommand(parsed, path.endsWith("/retry")) : validReturnAction(parsed))) return error(400, "INVALID_ARGUMENT");
+                if (returns && !intake && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
             }
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
         }
@@ -131,6 +138,13 @@ public class AdminCareApiProxyController {
                     if (status != 200 || !validReturnShipmentStatus(payload)) return error(502, "CARE_INVALID_RESPONSE");
                 } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
             }
+            if (intake) {
+                try {
+                    JsonNode payload = json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
+                    if (!validIntakeStatus(payload, path.split("/")[1], method, status)) return error(502, "CARE_INVALID_RESPONSE");
+                } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
+            }
             var result = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
             response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> result.header("Retry-After", value));
             return result.body(response.body());
@@ -141,8 +155,41 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
+        if (path.matches("intakes/" + ID + "/cancellation")) return method.equals("GET") || method.equals("POST");
+        if (path.matches("intakes/" + ID + "/cancellation/retry")) return method.equals("POST");
         return method.equals("GET") && (path.matches("cases(?:/" + ID + ")?") || path.matches("cases/" + ID + "/reverse-shipment") || path.matches("cases/" + ID + "/evidence/" + ID + "/access"))
                 || method.equals("POST") && path.matches("cases/" + ID + "/actions");
+    }
+
+    private static boolean validIntakeCommand(JsonNode body, boolean retry) {
+        if (!fieldsWithin(body, retry ? Set.of("reason", "expected_revision") : Set.of("reason"))
+                || !body.path("reason").isTextual()) return false;
+        String reason = body.path("reason").asText();
+        if (reason.strip().isEmpty() || reason.codePointCount(0, reason.length()) > 2000 || reason.indexOf(0) >= 0) return false;
+        return !retry || body.path("expected_revision").isIntegralNumber()
+                && body.path("expected_revision").canConvertToInt() && body.path("expected_revision").intValue() > 0;
+    }
+
+    private static boolean validIntakeStatus(JsonNode payload, String id, String method, int status) {
+        if (payload == null || !payload.isObject() || !fieldsWithin(payload, Set.of("data"))) return false;
+        JsonNode data = payload.path("data");
+        if (!data.isObject() || !fieldsWithin(data, Set.of("case_id", "status", "revision", "attempts", "next_attempt_at", "failure_code", "confirmed_at"))
+                || !data.path("case_id").asText().equals(id) || !data.path("status").isTextual()
+                || !Set.of("PENDING", "CONFIRMED", "REVIEW_REQUIRED").contains(data.path("status").asText())
+                || !data.path("revision").isIntegralNumber() || !data.path("revision").canConvertToInt() || data.path("revision").intValue() < 1
+                || !data.path("attempts").isIntegralNumber() || data.path("attempts").intValue() < 0 || data.path("attempts").intValue() > 8
+                || !data.path("attempts").canConvertToInt() || !validIntakeTime(data.path("next_attempt_at"))) return false;
+        boolean confirmed = data.path("status").asText().equals("CONFIRMED");
+        if (confirmed != data.has("confirmed_at") || confirmed && !validIntakeTime(data.path("confirmed_at"))) return false;
+        if (data.has("failure_code") && (!data.path("failure_code").isTextual()
+                || !Set.of("ORDER_UNAVAILABLE", "ORDER_CONFLICT", "RETRY_EXHAUSTED").contains(data.path("failure_code").asText()))) return false;
+        return method.equals("GET") ? status == 200 : status == (confirmed ? 200 : 202);
+    }
+
+    private static boolean validIntakeTime(JsonNode value) {
+        if (!value.isTextual()) return false;
+        try { OffsetDateTime.parse(value.asText()); return true; }
+        catch (DateTimeParseException ex) { return false; }
     }
 
     private static boolean validReturnShipmentStatus(JsonNode payload) {

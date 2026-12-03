@@ -38,7 +38,8 @@ paths:
       security: [{bearerAuth: []}]
       description: >-
         Default-off native EMPLOYEE API. RETURN_CASE_VIEW#GLOBAL required. Not
-        allowlisted in Identity/Web or public Kong. No job is 404, not release
+        exposed directly through public Kong. Identity/Web provide independently
+        default-off employee relays. No job is 404, not release
         evidence. PENDING is uncertain/in-flight; CONFIRMED is exact Order
         cancellation acknowledgement, not completion/refund. REVIEW_REQUIRED needs
         explicit reviewed retry. Queries are rejected. No customer/reason/raw errors.
@@ -102,7 +103,7 @@ paths:
         atomic. Retry key/body is retained 24 hours; after expiry stale revision
         prevents duplicate reset. Replay returns current state, never reopens
         CONFIRMED or rewrites the original cancellation. Reject duplicate/unknown
-        fields, queries and bodies over 8 KiB. No Identity/Web relay yet.
+        fields, queries and bodies over 8 KiB. Identity/Web relay gates remain off.
       parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
       requestBody:
         required: true

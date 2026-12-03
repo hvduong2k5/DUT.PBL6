@@ -529,8 +529,9 @@ range with 502. No automatic polling or transit/receipt inference. Browser/live
 Identity-to-Care-to-Shipping acceptance remains pending.
 # Native intake cancellation workflow (2026-12-03)
 
-Native Care only, default off under CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED;
-not yet allowlisted in Identity/Web or public Kong. Requires authenticated OIDC
+Native Care is default off under CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED;
+Identity/Web now have independent default-off employee relays, not a public Kong
+route to native Care. Requires authenticated OIDC
 EMPLOYEE; GET needs RETURN_CASE_VIEW#GLOBAL, POST cancellation/retry additionally
 needs RETURN_CASE_REVIEW#GLOBAL, matching rejection-closure authority. No role-name
 authorization and no new permission seed. Trusted forwarded identity without an
@@ -554,5 +555,39 @@ Only REVIEW_REQUIRED can resume; stale revision/other state is 409. Reset/audit
 are atomic; identical replay returns current state without another reset. Keys are
 hashed and retained for 24 hours; stale revision remains protective after expiry.
 Both mutations reject duplicate/unknown JSON fields, queries and bodies >8 KiB.
-No public/customer cancellation, email or refund is implied. Identity relay and
-workbench confirmation/loading/error/retry UI are still pending, not mocked here.
+No public/customer cancellation, email or refund is implied.
+
+## Intake cancellation relay and employee panel (CARE-RETURN-025)
+
+Identity requires parent Care/staff-Return gates and independent
+IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED=false. Web requires parent
+ADMIN_CARE_RETURNS_ENABLED plus ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED=false.
+Existing identity-bff or OIDC-cookie login is reused, not a browser bearer token.
+Identity rechecks the active EMPLOYEE DB principal and exact GLOBAL grants; Web
+local capabilities are only an early check, not the scope authority.
+
+GET/POST /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation and POST
+.../retry map to native Care without extra paths, queries, actors or Order IDs.
+Web exposes the same suffix under /api/admin/care-returns. Mutation requires
+trusted Origin, one key, JSON <=8 KiB and the strict reason/revision schema.
+Identity rejects duplicate keys and trailing JSON. Both relays validate successful
+case-bound projections/status codes and reject extra/private fields with safe 502.
+Errors are redacted and numeric Retry-After is preserved. No cookies are returned
+from upstream. No browser secrets, reasons or keys are stored persistently.
+
+The employee panel is hidden when its Web gate is off. It accepts a canonical UUID
+from the read-only inspector; there is no fabricated pending-intake list. Initial
+state offers lookup, not mutation. Loading disables submission; refresh clears old
+status. Empty/404 means no job or disabled feature, never absence of an Order hold.
+VIEW-only staff can look up but cannot mutate. An initial cancellation needs lookup,
+reason and explicit confirmation. PENDING only offers read refresh; CONFIRMED is
+terminal; REVIEW_REQUIRED offers reasoned retry with current expected_revision.
+
+During a write the form is locked. Uncertain results, invalid success payloads,
+401/403/404/409/429 or dependency errors preserve the exact in-memory body/key;
+offer only identical replay or read refresh, never generate a replacement key to
+escape a conflict. Respect Retry-After and warn before unloading while uncertain.
+A 409 needs operator investigation, not blind new-key retries. Losing the page/key
+still needs the historical recovery policy. 202 displays pending, not release.
+No automatic browser mutations, money movement, stock action or case completion.
+Real browser and full two-service cancellation acceptance remain pending.

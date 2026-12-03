@@ -21,6 +21,67 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AdminCareReturnsProxyTest {
+    private MockHttpServletRequest intake(String suffix, String body) {
+        var request = new MockHttpServletRequest(body == null ? "GET" : "POST", "/api/v1/admin/care-returns-api/intakes/" + id + "/cancellation" + suffix);
+        if (body != null) {
+            request.setContentType("application/json"); request.addHeader("Idempotency-Key", "intake-cancel-key-0001");
+            request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        }
+        return request;
+    }
+
+    @Test void intakeRequiresIndependentGateExactScopeAndStrictCommand() throws Exception {
+        enable(); var jwt = token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL");
+        assertThat(controller.forwardReturns(jwt, intake("", null)).getStatusCode().value()).isEqualTo(404);
+        ReflectionTestUtils.setField(controller, "staffIntakeCancellationsEnabled", true);
+        for (String grant : List.of("ROLE_ADMIN", "RETURN_CASE_VIEW", "RETURN_CASE_VIEW#BRANCH#B1", "RETURN_CASE_REVIEW#GLOBAL"))
+            assertThat(controller.forwardReturns(token(grant), intake("", null)).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), intake("", "{\"reason\":\"Checked\"}")).getStatusCode().value()).isEqualTo(403);
+        for (String body : List.of("{}", "{\"reason\":\" \"}", "{\"reason\":\"a\",\"reason\":\"b\"}", "{\"reason\":\"a\",\"actor_id\":\"spoof\"}", "{\"reason\":\"a\"} {}", "{\"reason\":\"a\",\"expected_revision\":1}"))
+            assertThat(controller.forwardReturns(jwt, intake("", body)).getStatusCode().value()).isEqualTo(400);
+        for (String body : List.of("{\"reason\":\"Checked\"}", "{\"reason\":\"Checked\",\"expected_revision\":0}", "{\"reason\":\"Checked\",\"expected_revision\":1.5}"))
+            assertThat(controller.forwardReturns(jwt, intake("/retry", body)).getStatusCode().value()).isEqualTo(400);
+        var query = intake("", null); query.setQueryString("order_id=spoof");
+        assertThat(controller.forwardReturns(jwt, query).getStatusCode().value()).isEqualTo(400);
+        assertThat(controller.forwardReturns(jwt, intake("/retry", null)).getStatusCode().value()).isEqualTo(404);
+        var duplicate = intake("", "{\"reason\":\"Checked\"}"); duplicate.addHeader("Idempotency-Key", "other-key-000000001");
+        assertThat(controller.forwardReturns(jwt, duplicate).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test void intakeRelayBindsStatusToCaseAndKeepsOnlyTrustedCredentials() throws Exception {
+        enable(); ReflectionTestUtils.setField(controller, "staffIntakeCancellationsEnabled", true);
+        ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
+        String valid = "{\"data\":{\"case_id\":\"" + id + "\",\"status\":\"PENDING\",\"revision\":1,\"attempts\":0,\"next_attempt_at\":\"2026-12-03T00:00:00Z\"}}";
+        var payload = new AtomicReference<>(valid); var status = new AtomicInteger(202); var count = new AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/admin/returns/intakes/" + id + "/cancellation", exchange -> {
+            count.incrementAndGet();
+            assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer trusted-staff-token");
+            for (String name : List.of("Cookie", "X-User-Id", "X-Internal-Token")) assertThat(exchange.getRequestHeaders().getFirst(name)).isNull();
+            if (exchange.getRequestMethod().equals("POST")) assertThat(exchange.getRequestHeaders().getFirst("Idempotency-Key")).isEqualTo("intake-cancel-key-0001");
+            byte[] body = payload.get().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json"); exchange.getResponseHeaders().set("Set-Cookie", "private");
+            exchange.sendResponseHeaders(status.get(), body.length); exchange.getResponseBody().write(body); exchange.close();
+        }); server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            var jwt = token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL");
+            var command = intake("", "{\"reason\":\"Checked\"}"); command.addHeader("Cookie", "private"); command.addHeader("X-Internal-Token", "forged");
+            var response = controller.forwardReturns(jwt, command);
+            assertThat(response.getStatusCode().value()).isEqualTo(202); assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+            assertThat(response.getHeaders().getFirst("Set-Cookie")).isNull();
+            assertThat(controller.forwardReturns(jwt, intake("/retry", "{\"reason\":\"Provider fixed\",\"expected_revision\":2}")).getStatusCode().value()).isEqualTo(202);
+            status.set(200); assertThat(controller.forwardReturns(jwt, intake("", null)).getStatusCode().value()).isEqualTo(200);
+            for (String bad : List.of(valid.replace(id.toString(), UUID.randomUUID().toString()), valid.replace("\"attempts\":0", "\"attempts\":99"), valid.replace("\"revision\":1", "\"revision\":1,\"revision\":2"), valid.replace("\"status\":\"PENDING\"", "\"status\":\"CONFIRMED\""), valid.replace("\"data\":{", "\"data\":{\"reason\":\"private\","))) {
+                payload.set(bad); response = controller.forwardReturns(jwt, intake("", null));
+                assertThat(response.getStatusCode().value()).isEqualTo(502); assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).doesNotContain("private");
+            }
+            payload.set(valid); status.set(200);
+            assertThat(controller.forwardReturns(jwt, intake("", "{\"reason\":\"Checked\"}")).getStatusCode().value()).isEqualTo(502);
+            assertThat(count.get()).isEqualTo(9);
+        } finally { server.stop(0); }
+    }
+
     @Test void reverseShipmentRequiresViewGateExactRouteAndNoQuery() throws Exception {
         String path = "cases/" + id + "/reverse-shipment";
         assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), get(path)).getStatusCode().value()).isEqualTo(404);

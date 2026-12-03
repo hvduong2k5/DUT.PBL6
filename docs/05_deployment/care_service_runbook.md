@@ -1,5 +1,47 @@
 # Care Service Operations Runbook
 
+## Employee cancellation relay and panel (CARE-RETURN-025)
+
+Identity/Web now implement the relay and panel previously listed as unwired below.
+All gates still default off. No IAM migration or Keycloak change is needed beyond
+the already seeded RETURN_CASE_VIEW/REVIEW GLOBAL grants and fresh employee tokens.
+Do not use a role name or flat permission claim as a scope bypass.
+
+For a separately approved acceptance environment only:
+
+1. Satisfy the native Care/Order gates, migrations, private origins and distinct
+   read/command credentials in CARE-RETURN-024 below. Keep auto-completion off and
+   drain legacy writers; reconcile historical holds before enabling customer intake.
+2. Configure the existing Identity Care origin/OIDC validation, parent
+   IDENTITY_CARE_API_ENABLED and IDENTITY_CARE_STAFF_RETURNS_ENABLED, then the new
+   IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED flag. Use private HTTPS or the
+   existing explicit private-HTTP opt-in. Do not put Order command secrets here.
+3. Configure ADMIN_CARE_RETURNS_ENABLED and independent
+   ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED in Web. Existing login remains unchanged.
+   The panel appears below the employee Return workspace at /admin/care/returns.
+4. Use an intake UUID from the read-only inspector, not a guessed order ID or
+   committed case. Lookup only reads status. No job/404 can also mean a disabled
+   downstream gate; investigate rather than interpreting it as released.
+5. Initial cancellation requires reason and explicit confirmation. A 202 is local
+   pending status, not Order release. Refresh manually. REVIEW_REQUIRED needs
+   investigation and an explicit reasoned retry at the latest revision.
+6. Keep the page open when a write is uncertain. The same body/key is retained in
+   memory with duplicate submission blocked and Retry-After honored; no sensitive
+   browser storage is used. A 409 is not an instruction to create a different key.
+   Lost-page/key/operator takeover remains a separate approved recovery policy.
+
+Identity allowlists only GET/POST .../intakes/{caseID}/cancellation and POST
+.../cancellation/retry beneath /api/v1/admin/care-returns-api. Web maps the same
+suffix beneath /api/admin/care-returns. Native private Care/Order proof/command
+routes must not become public gateway routes. Both relays reject unsafe successful
+projections instead of showing fabricated release. Only an exact CONFIRMED result
+is displayed as Order acknowledgement; it does not mean no other holds or refunds.
+
+Before rollout, test actual browser cookie Origin/session expiry, VIEW-only and
+wrong-scope access, late case creation, lost acknowledgements, lease recovery,
+exhaustion/reviewed retry and conflicting historical identities through deployed
+Care and Order. Local relay/provider tests are not full browser/cancellation E2E.
+
 ## Durable employee intake cancellation (2026-12-03, default off)
 
 This section supersedes earlier statements that the native staff command and

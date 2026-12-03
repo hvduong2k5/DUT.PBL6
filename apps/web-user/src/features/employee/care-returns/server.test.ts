@@ -12,6 +12,43 @@ function request(body?: unknown, origin = "http://localhost:3000", key = "care-r
 const review = {action: "START_REVIEW", expected_revision: 1, note: "Review evidence"};
 const paths = ["cases", id, "actions"];
 describe("native staff Return BFF", () => {
+  const intakePath = ["intakes", id, "cancellation"];
+  const intakeSnapshot = { data: { case_id: id, status: "PENDING", revision: 1, attempts: 0, next_attempt_at: "2026-12-03T00:00:00Z" } };
+  it("gates intake separately and requires exact route, origin and review permission", async () => {
+    expect((await handleStaffCareReturns(request(), intakePath)).status).toBe(404);
+    vi.stubEnv("ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED", "true");
+    expect((await handleStaffCareReturns(request({ reason: "Checked" }, "https://evil.test"), intakePath)).status).toBe(403);
+    expect((await handleStaffCareReturns(request(), [...intakePath, "retry"])).status).toBe(404);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_VIEW"] } as never);
+    expect((await handleStaffCareReturns(request({ reason: "Checked" }), intakePath)).status).toBe(403); expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("relays intake retry with the exact body/key and only trusted session headers", async () => {
+    vi.stubEnv("ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED", "true");
+    const body = { reason: "Provider fixed", expected_revision: 3 };
+    fetchMock.mockResolvedValue(Response.json(intakeSnapshot, { status: 202, headers: { "Set-Cookie": "private" } }));
+    const response = await handleStaffCareReturns(request(body), [...intakePath, "retry"]);
+    expect(response.status).toBe(202); expect(await response.json()).toEqual(intakeSnapshot);
+    expect(response.headers.get("set-cookie")).toBeNull(); expect(response.headers.get("cache-control")).toBe("no-store");
+    const [url, init] = fetchMock.mock.calls[0]; expect(url).toBe(`http://identity.test/api/v1/admin/care-returns-api/intakes/${id}/cancellation/retry`);
+    expect(init.body).toBe(JSON.stringify(body)); expect(init.headers.get("idempotency-key")).toBe("care-return-review-0001");
+    expect(init.headers.get("cookie")).toBe("OMAMA_SESSION=11111111-1111-4111-8111-111111111111");
+    for (const name of ["authorization", "x-internal-token", "x-user-id"]) expect(init.headers.get(name)).toBeNull();
+    expect(init.redirect).toBe("manual"); expect(init.cache).toBe("no-store");
+  });
+  it("rejects intake command overrides, wrong receipts and dependency uncertainty", async () => {
+    vi.stubEnv("ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED", "true");
+    for (const body of [{ reason: "Checked", order_id: id }, { reason: " " }, { reason: "Checked", expected_revision: 1 }]) expect((await handleStaffCareReturns(request(body), intakePath)).status).toBe(400);
+    expect((await handleStaffCareReturns(request({ reason: "Fixed" }), [...intakePath, "retry"])).status).toBe(400); expect(fetchMock).not.toHaveBeenCalled();
+    for (const payload of [{ ...intakeSnapshot, reason: "private" }, { data: { ...intakeSnapshot.data, reason: "private" } }, { data: { ...intakeSnapshot.data, case_id: "wrong" } }, { data: { ...intakeSnapshot.data, status: "CONFIRMED" } }]) {
+      fetchMock.mockResolvedValue(Response.json(payload)); const response = await handleStaffCareReturns(request(), intakePath);
+      expect(response.status).toBe(502); expect(await response.text()).not.toContain("private");
+    }
+    fetchMock.mockResolvedValue(Response.json(intakeSnapshot, { status: 200 })); expect((await handleStaffCareReturns(request({ reason: "Checked" }), intakePath)).status).toBe(502);
+    for (const status of [401, 403, 404, 409, 429, 503]) {
+      fetchMock.mockResolvedValue(Response.json({ code: "CARE_UPSTREAM_ERROR", message: "private" }, { status, headers: { "Retry-After": "2" } }));
+      const response = await handleStaffCareReturns(request(), intakePath); expect(response.status).toBe(status); expect(response.headers.get("retry-after")).toBe("2"); expect(await response.text()).not.toContain("private");
+    }
+  });
   it("relays exact read-only shipment routes with trusted credentials and no query overrides", async () => {
     const path = ["cases", id, "reverse-shipment"];
     const snapshot = { data: { return_shipment_id: id, status: "CREATED", revision: 2 } };

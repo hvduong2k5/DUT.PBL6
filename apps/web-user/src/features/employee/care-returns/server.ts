@@ -4,6 +4,7 @@ import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { actionPermission, caseIdPattern, needsWaiver, parseAction, returnStatuses } from "./model";
 import { parseShipmentStatus } from "./shipment-model";
+import { parseIntakeCommand, parseIntakeStatus } from "./intake-model";
 
 function failure(status: number, code: string) {
   return NextResponse.json({ code, message: "Không thể xử lý hồ sơ Care. Kiểm tra phiên, quyền hoặc thử lại yêu cầu cũ.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
@@ -23,8 +24,11 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
   const action = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "actions";
   const evidence = path[0] === "cases" && path.length === 5 && caseIdPattern.test(path[1]) && path[2] === "evidence" && caseIdPattern.test(path[3]) && path[4] === "access";
   const shipment = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "reverse-shipment";
-  if (!(request.method === "GET" && (list || detail || evidence || shipment) || request.method === "POST" && action)) return failure(404, "NOT_FOUND");
-  if (action && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return failure(403, "UNTRUSTED_ORIGIN");
+  const intake = path[0] === "intakes" && caseIdPattern.test(path[1] ?? "") && path[2] === "cancellation" && (path.length === 3 || path.length === 4 && path[3] === "retry");
+  if (intake && process.env.ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED !== "true") return failure(404, "NOT_FOUND");
+  if (!(request.method === "GET" && (list || detail || evidence || shipment || intake && path.length === 3) || request.method === "POST" && (action || intake))) return failure(404, "NOT_FOUND");
+  const mutation = request.method === "POST";
+  if (mutation && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return failure(403, "UNTRUSTED_ORIGIN");
   const names = new Set<string>();
   for (const [name, value] of request.nextUrl.searchParams) {
     if (!list || names.has(name)) return failure(400, "INVALID_QUERY"); names.add(name);
@@ -40,14 +44,19 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
     const headers = new Headers({ Accept: "application/json" });
     if (!applyTrustedAuthorization(headers, request)) return failure(401, "AUTH_REQUIRED");
     let body: string | undefined;
-    if (action) {
+    if (mutation) {
+      if (intake && !session.permissions.includes("RETURN_CASE_REVIEW")) return failure(403, "FORBIDDEN");
       const key = request.headers.get("idempotency-key") ?? "";
       if (!/^[!-~]{16,128}$/u.test(key) || key.includes(",")) return failure(400, "IDEMPOTENCY_KEY_REQUIRED");
       if ((request.headers.get("content-type") ?? "").split(";", 1)[0].trim() !== "application/json") return failure(415, "UNSUPPORTED_MEDIA_TYPE");
       try {
-        body = await boundedText(request.body, 65536);
-        const parsed = parseAction(JSON.parse(body)); if (!parsed) return failure(400, "INVALID_ARGUMENT");
-        if (!session.permissions.includes(actionPermission(parsed)) || needsWaiver(parsed) && !session.permissions.includes("RETURN_CASE_REFUND_WITHOUT_RETURN")) return failure(403, "FORBIDDEN");
+        body = await boundedText(request.body, intake ? 8192 : 65536);
+        if (intake) {
+          if (!parseIntakeCommand(JSON.parse(body), path.length === 4)) return failure(400, "INVALID_ARGUMENT");
+        } else {
+          const parsed = parseAction(JSON.parse(body)); if (!parsed) return failure(400, "INVALID_ARGUMENT");
+          if (!session.permissions.includes(actionPermission(parsed)) || needsWaiver(parsed) && !session.permissions.includes("RETURN_CASE_REFUND_WITHOUT_RETURN")) return failure(403, "FORBIDDEN");
+        }
       } catch (cause) { return failure(cause instanceof RangeError ? 413 : 400, "INVALID_ARGUMENT"); }
       headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
     }
@@ -60,6 +69,13 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
       try {
         if (response.status !== 200) return failure(502, "CARE_INVALID_RESPONSE");
         payload = { data: parseShipmentStatus(payload) };
+      } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
+    }
+    if (intake && response.ok) {
+      try {
+        const data = parseIntakeStatus(payload, path[1]);
+        if (response.status !== (!mutation || data.status === "CONFIRMED" ? 200 : 202)) return failure(502, "CARE_INVALID_RESPONSE");
+        payload = { data };
       } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
     }
     const result = response.ok ? NextResponse.json(payload, { status: response.status, headers: { "Cache-Control": "no-store" } }) : failure(response.status, /^[A-Z][A-Z0-9_]{0,99}$/u.test(payload.code ?? "") ? payload.code : "CARE_UPSTREAM_ERROR");

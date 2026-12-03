@@ -35,6 +35,131 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation:
+    get: &CareIntakeRelayRead
+      tags: [After-sales]
+      operationId: readIdentityCareIntakeCancellation
+      summary: Read retained intake cancellation release status through Identity
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Requires app.care-api, staff-returns and independent
+        IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED gates, all default off.
+        Active EMPLOYEE principal rechecked in Identity DB; exact
+        RETURN_CASE_VIEW#GLOBAL required. Only validated employee bearer goes to
+        Care. No query or caller-supplied order/customer identity. Strict bounded
+        no-store receipt binds to the path case UUID; private/duplicate fields,
+        invalid states or status-code mismatches fail 502. No job is 404, not
+        release evidence. Existing identity-bff session login is unchanged.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
+      responses: &CareIntakeRelayReadResponses
+        '200': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post: &CareIntakeRelayWrite
+      tags: [After-sales]
+      operationId: requestIdentityCareIntakeCancellation
+      summary: Relay an explicitly reviewed intake cancellation
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Same independent default-off gates and active EMPLOYEE checks as GET.
+        Exact GLOBAL VIEW plus REVIEW required; no ADMIN bypass. Cookie mutations
+        require trusted Origin. One printable 16..128 character Idempotency-Key,
+        strict JSON <=8 KiB with only nonblank reason <=2000 code points. Reject
+        duplicate/unknown fields, trailing JSON and query. Forward original body
+        and key, never browser actor/token headers. Identical cancellation identity
+        replays; changed actor/reason/key or committed case conflicts. 202 is a
+        retained local job, NOT Order release. 200 requires CONFIRMED with timestamp;
+        uncertain failures retain the original command for replay. No refund or stock
+        operation. Historical lost-key/operator takeover remains a separate gate.
+      parameters:
+        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}
+        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}
+      requestBody: &CareIntakeRelayBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses: &CareIntakeRelayWriteResponses
+        <<: *CareIntakeRelayReadResponses
+        '202': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/BadRequest'}
+        '415': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation/retry:
+    post: &CareIntakeRelayRetry
+      <<: *CareIntakeRelayWrite
+      operationId: retryIdentityCareIntakeCancellation
+      summary: Relay a reasoned revision-bound release retry
+      description: >-
+        Same gates, employee VIEW/REVIEW GLOBAL checks, trusted cookie Origin,
+        key/body limits, strict response validation and no-store policy as initial
+        cancellation. Only REVIEW_REQUIRED can resume; reason and current
+        expected_revision required. Stale version is 409. Identical body/key replay
+        does not reset twice. No automatic retries from the browser and no reopening
+        of CONFIRMED jobs. 202 does not prove Order release.
+      requestBody: &CareIntakeRetryBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+  /api/admin/care-returns/intakes/{caseID}/cancellation:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      <<: *CareIntakeRelayRead
+      operationId: readWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Default-off ADMIN_CARE_RETURNS_ENABLED plus independent
+        ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED. Existing employee session and VIEW
+        capability checked locally, then Identity/Care enforce GLOBAL scope. Uses
+        trusted OIDC cookie or identity-bff session only. Manual UUID lookup from
+        the intake inspector, no inferred queue or cross-service DB access.
+        Explicit refresh clears stale data. 404 is no job or disabled gate, not
+        permission to clear an Order hold. Strict status projection; no-store.
+    post:
+      <<: *CareIntakeRelayWrite
+      operationId: requestWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Both Web gates default off; matching Identity and Care gates also required.
+        Existing employee session with VIEW plus REVIEW, trusted Origin, strict
+        JSON <=8 KiB and original Idempotency-Key. Identity/Care enforce GLOBAL scope.
+        UI requires explicit confirmation and reason, blocks duplicate submission,
+        preserves the exact command/key in memory on uncertain errors, and warns
+        before unload. No secrets/reasons persisted to browser storage. Do not leave
+        the page while uncertain; lost keys need operator recovery, not a new key.
+        202 remains pending, never displayed as Order release. No money/stock mutation.
+  /api/admin/care-returns/intakes/{caseID}/cancellation/retry:
+    servers: [{url: 'https://omama.vn'}]
+    post:
+      <<: *CareIntakeRelayRetry
+      operationId: retryWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Same Web/Identity/Care gates and staff/Origin/key controls as initial
+        cancellation. UI offers reviewed retry only for REVIEW_REQUIRED, with reason,
+        confirmation and latest revision. On uncertainty preserve the old body/key;
+        respect Retry-After. No retry on PENDING/CONFIRMED, no automatic mutation
+        after refresh, no bypass on 409 and no inference of remote release.
   /api/v1/admin/returns/intakes/{caseID}/cancellation:
     $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation'
   /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:

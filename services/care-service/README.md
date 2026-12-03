@@ -1,5 +1,15 @@
 # MS-06 Care Service
 
+Employee relay/UI (2026-12-03, CARE-RETURN-025): Identity and Web now provide exact
+cancellation/status/retry allowlists and an inspector-UUID lookup panel in the
+staff Return workspace, reusing existing login and GLOBAL VIEW/REVIEW grants.
+Independent `IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED` and
+`ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED` remain false, in addition to parent gates.
+Reason/confirmation, revision-bound retry and preserved uncertain commands prevent
+misleading release claims. No new IAM migration is needed. Full real cancellation
+and browser acceptance, historical cutover and lost-key recovery remain gates.
+This supersedes missing-relay/UI notes in earlier checkpoints below.
+
 Durable employee cancellation (2026-12-03, CARE-RETURN-024): additive **000010**
 atomically records the terminal intake fence, audit and release job. Native OIDC
 EMPLOYEE routes require VIEW/REVIEW#GLOBAL; a default-off leased worker calls a
