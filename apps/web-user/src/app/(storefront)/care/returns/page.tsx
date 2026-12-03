@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -7,5 +8,5 @@ import { CustomerReturnWorkspace } from "@/features/care-returns/workspace";
 export default async function CareReturnsPage() {
   await connection();
   if (process.env.CARE_RETURNS_ENABLED !== "true") notFound();
-  return <><SiteHeader /><CustomerReturnWorkspace /><SiteFooter /></>;
+  return <><SiteHeader />{process.env.CARE_RETURN_OPTIONS_ENABLED === "true" && <nav><Link href="/care/returns/prepare">Chuẩn bị yêu cầu trả hàng (chỉ tra cứu)</Link></nav>}<CustomerReturnWorkspace /><SiteFooter /></>;
 }

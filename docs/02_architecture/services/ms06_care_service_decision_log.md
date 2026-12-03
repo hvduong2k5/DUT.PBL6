@@ -6,6 +6,30 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-032 - Owner-only preparation relay and customer view
+
+Extend the existing customer Care Return relay, not legacy Order Return creation.
+Independent default-off Identity/Web options gates are required in addition to
+their existing Return gates and the native Care preparation gate. Existing OIDC
+and identity-bff sessions remain unchanged; Identity rechecks ACTIVE CUSTOMER
+against its DB and derives the private Care identity/token. No new IAM permission,
+seed, direct public Care/Kong route or browser credential persistence is needed.
+
+Exact GET only, canonical nonzero order UUID, no query/body. Validate the bounded
+closed projection, duplicate JSON keys, order binding, line identity/quantities
+and timestamps at both relays. Reject quantities outside JavaScript safe integers.
+Upstream errors are normalized to safe status-bound codes, never private state or
+diagnostics; no redirects and no-store everywhere, including authentication errors.
+
+The customer page is a manual preparation lookup, not a selectable Return form.
+Show source timestamps and explicitly advisory Order-reported availability, which
+may not include local/in-flight requests. Empty lines is a normal result. Editing
+the ID clears/aborts the old lookup and superseded responses cannot replace the
+current order. Discard the snapshot at capture + 3 minutes or eligibility expiry,
+whichever occurs first. No automatic refresh/retry, local/session storage, new
+case, evidence upload, hold, financial event or refund promise. Browser interaction
+and full-stack/provider acceptance remain release gates; create stays blocked.
+
 ### CARE-RETURN-031 - Owner-only read preparation for future customer Return intake
 
 Provide a native, independently default-off preparation read backed by the already

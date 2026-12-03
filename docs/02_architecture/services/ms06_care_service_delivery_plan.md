@@ -7,6 +7,39 @@
 
 ## 1. How to use this document
 
+### Customer Return preparation relay and view - 2026-12-03
+
+CARE-RETURN-032 adds owner-only preparation to the existing Identity/Web customer
+Return relay and `/care/returns/prepare`. New independent gates
+`IDENTITY_CARE_RETURN_OPTIONS_ENABLED=false` and
+`CARE_RETURN_OPTIONS_ENABLED=false` leave existing login and native false gates
+unchanged. No Return creation, new migration/permission, financial/stock effect or
+feature activation. Minimal closed/duplicate-free responses, source binding,
+safe-integer validation and safe errors protect the browser boundary.
+
+The manual lookup handles idle/loading/success/empty/auth/ownership/conflict/
+dependency states. It clears changed, superseded and expired/stale snapshots;
+advisory source quantities are not held or promised. No create/evidence controls,
+automatic polling/retry or persisted sensitive browser state.
+
+Verification: Identity complete offline Gradle suite passed against disposable
+PostgreSQL 16 (158 tests, one real-Keycloak test skipped). Web passed 372 tests
+across 86 files, typecheck, lint (one existing payment-navigation warning), and
+production build (38 generated pages). The production Next HTTP preparation
+check passed with a synthetic Identity provider: gate-off, missing session,
+trusted-cookie isolation, valid empty result, query/write rejection, opaque foreign
+response and private-payload rejection. All five OpenAPI files passed lint with
+40 existing warnings; git diff --check passed. Initial full Identity execution
+used the default test datasource and failed; rerunning with all DB variables
+explicitly scoped to the disposable fixture passed. Windows HTTP cleanup needed
+an elevated execution context; the full rerun passed and owned processes were
+cleaned. These are not real browser or live Identity/Care/Order E2E acceptance.
+
+Next scope remains a separately reviewed customer create/recovery release policy,
+not treating this read-only page as end-to-end Return acceptance. Shipping physical
+progress, Inventory inspection/disposition, refund ownership and versioned event
+contracts remain separate dependencies; do not infer stock or money effects.
+
 ### Native owner-only Return preparation options - 2026-12-03
 
 CARE-RETURN-031 adds independently default-off GET

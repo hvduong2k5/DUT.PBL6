@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-const auth = vi.hoisted(() => ({ credential: "5ec62d4a-0108-4da8-a562-a38debe807c5" as string | undefined }));
-vi.mock("@/lib/auth/customer-auth", () => ({ withCustomerAuth: (_: unknown, next: (credential?: string) => unknown) => next(auth.credential) }));
+const auth = vi.hoisted(() => ({ credential: "5ec62d4a-0108-4da8-a562-a38debe807c5" as string | undefined, failure: false }));
+vi.mock("@/lib/auth/customer-auth", () => ({ withCustomerAuth: (_: unknown, next: (credential?: string) => unknown) => auth.failure ? Response.json({ code: "AUTH_PROVIDER_UNAVAILABLE", message: "Auth unavailable" }, { status: 503 }) : next(auth.credential) }));
 import { handleCareReturns } from "./handler";
 const id = "5ec62d4a-0108-4da8-a562-a38debe807c5";
 const fetcher = vi.fn();
@@ -57,5 +57,59 @@ describe("native Care Return relay", () => {
     auth.credential = id;
     expect((await handleCareReturns(post({ message: "x".repeat(65537), expected_revision: 2 }), ["returns", id, "supplements"])).status).toBe(413);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+const optionsId = "11111111-1111-4111-8111-111111111111";
+const optionsPathParts = ["returns", "orders", optionsId, "intake-options"];
+const optionsFixtureLocal = { data: { contract_version: "care-return-options.v1", order_id: optionsId, captured_at: "2026-12-03T00:00:00Z", eligibility_expires_at: "2026-12-04T00:00:00Z", resolution: "RETURN_AND_REFUND", max_requested_lines: 50, max_evidence_files: 6, lines: [] } };
+const optionsRequest = (query = "") => new NextRequest(`http://localhost:3000/api/care-returns/${optionsPathParts.join("/")}${query}`, { headers: { "x-user-id": "forged", "x-internal-token": "forged", authorization: "Bearer forged", cookie: "OMAMA_SESSION=forged" } });
+describe("owner preparation BFF", () => {
+  beforeEach(() => { auth.credential = id; vi.stubEnv("CARE_RETURNS_ENABLED", "true"); vi.stubEnv("CARE_RETURN_OPTIONS_ENABLED", "true"); vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true"); fetcher.mockReset(); vi.stubGlobal("fetch", fetcher); });
+  afterEach(() => { auth.failure = false; vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("normalizes authentication resolution failures without losing no-store", async () => {
+    auth.failure = true;
+    const response = await handleCareReturns(optionsRequest(), optionsPathParts);
+    expect(response.status).toBe(503); expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ code: "AUTH_PROVIDER_UNAVAILABLE", requestId: expect.any(String), errors: [] });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("defaults off, rejects unexpected routes, bodies, queries and missing sessions", async () => {
+    vi.stubEnv("CARE_RETURN_OPTIONS_ENABLED", ""); expect((await handleCareReturns(optionsRequest(), optionsPathParts)).status).toBe(404);
+    vi.stubEnv("CARE_RETURN_OPTIONS_ENABLED", "true");
+    for (const query of ["?customer_id=forged", "?page=1", "?x=1&x=2"]) expect((await handleCareReturns(optionsRequest(query), optionsPathParts)).status).toBe(400);
+    const body = optionsRequest(); Object.defineProperty(body, "body", { value: new ReadableStream() });
+    expect((await handleCareReturns(body, optionsPathParts)).status).toBe(400);
+    for (const altered of [[...optionsPathParts, "retry"], ["returns", "orders", "bad", "intake-options"], ["returns"]]) {
+      const post = new NextRequest("http://localhost:3000/api/care-returns", { method: "POST" });
+      expect((await handleCareReturns(post, altered)).status).toBe(404);
+    }
+    auth.credential = undefined; expect((await handleCareReturns(optionsRequest(), optionsPathParts)).status).toBe(401);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("uses only trusted session/OIDC credentials with no-store and no redirects", async () => {
+    for (const mode of ["identity-bff", "oidc"]) {
+      vi.stubEnv("WEB_AUTH_MODE", mode); fetcher.mockResolvedValue(Response.json(optionsFixtureLocal));
+      const response = await handleCareReturns(optionsRequest(), optionsPathParts); expect(response.status).toBe(200); expect(await response.json()).toEqual(optionsFixtureLocal);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+      const [url, init] = fetcher.mock.calls.at(-1)!;
+      expect(url).toBe(`http://identity.test/api/v1/care-returns-api/${optionsPathParts.join("/")}`);
+      expect(init.headers.get("x-user-id")).toBeNull(); expect(init.headers.get("x-internal-token")).toBeNull();
+      expect(init.headers.get("idempotency-key")).toBeNull(); expect(init.body).toBeUndefined(); expect(init.redirect).toBe("manual");
+      expect(init.headers.get(mode === "oidc" ? "authorization" : "cookie")).toBe(mode === "oidc" ? `Bearer ${id}` : `OMAMA_SESSION=${id}`);
+    }
+  });
+  it("fails closed on private, malformed, mismatched or unexpected responses", async () => {
+    for (const response of [Response.json({ data: { ...optionsFixtureLocal.data, address: "private" } }), Response.json({ data: { ...optionsFixtureLocal.data, order_id: "foreign" } }), new Response('{"data":{},"data":{}}', { headers: { "content-type": "application/json" } }), Response.json(optionsFixtureLocal, { status: 201 }), new Response(null, { status: 307 }), Response.json({ large: "x".repeat(1048577) })]) {
+      fetcher.mockResolvedValue(response); const result = await handleCareReturns(optionsRequest(), optionsPathParts);
+      expect(result.status).toBe(502); expect(await result.text()).not.toContain("private");
+    }
+    for (const status of [400, 401, 403, 404, 409, 429, 502, 503]) {
+      fetcher.mockResolvedValue(Response.json({ code: "PRIVATE_ORDER_STATE", message: "private address" }, { status, headers: { "retry-after": "5" } }));
+      const result = await handleCareReturns(optionsRequest(), optionsPathParts); expect(result.status).toBe(status);
+      expect(result.headers.get("retry-after")).toBe("5"); expect(await result.text()).not.toContain("PRIVATE_ORDER_STATE");
+    }
+    fetcher.mockRejectedValue(new Error("private upstream detail")); const result = await handleCareReturns(optionsRequest(), optionsPathParts);
+    expect(result.status).toBe(503); expect(await result.text()).not.toContain("private upstream");
   });
 });

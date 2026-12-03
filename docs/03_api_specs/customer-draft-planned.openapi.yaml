@@ -226,6 +226,57 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/orders/{orderId}/intake-options:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: readCustomerReturnPreparationOptions
+      summary: Read minimal owner-only Return preparation information
+      description: >-
+        Independently default off: Identity requires IDENTITY_CARE_API_ENABLED,
+        IDENTITY_CARE_RETURNS_ENABLED and IDENTITY_CARE_RETURN_OPTIONS_ENABLED;
+        Web requires CARE_RETURNS_ENABLED and CARE_RETURN_OPTIONS_ENABLED;
+        Care requires CARE_RETURN_INTAKE_OPTIONS_ENABLED. Existing OIDC or
+        identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in DB,
+        derives X-User-ID and uses its private internal token. No caller actor,
+        token or cookie is forwarded to Care. Exact GET only; no query or body.
+        Returns no-store, strict bounded closed projection bound to orderId;
+        rejects duplicate/unknown fields and unsafe numeric quantities.
+        Order-reported quantities are advisory, not reservations, quotes or
+        acceptance; local/in-flight requests may reduce availability. Empty lines
+        is successful. Foreign/missing/ineligible-before-ownership is opaque 404.
+        The separately gated /care/returns/prepare view performs manual lookup,
+        discards changed/expired/stale results and never creates a Return or
+        financial obligation. Browser acceptance remains a release gate.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+      responses:
+        '200':
+          description: Advisory owner-only preparation options; empty lines is valid
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CustomerReturnPreparationOptions'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /returns:
     servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
     get:
@@ -1837,6 +1888,18 @@ components:
         type: "string"
         format: "uuid"
   schemas:
+    CustomerReturnPreparationOptions:
+      allOf:
+        - $ref: './care-service.openapi.yaml#/components/schemas/ReturnIntakeOptions'
+        - type: object
+          properties:
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  purchased_quantity: {type: integer, minimum: 1, maximum: 9007199254740991}
+                  order_reported_available_quantity: {type: integer, minimum: 1, maximum: 9007199254740991}
     NativeCareReturnCase:
       type: object
       required: [case_id, case_number, order_id, status, revision, lines, supplements]

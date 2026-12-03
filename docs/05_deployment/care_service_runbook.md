@@ -1,5 +1,34 @@
 # Care Service Operations Runbook
 
+## Customer preparation relay/view (CARE-RETURN-032)
+
+Keep `IDENTITY_CARE_RETURN_OPTIONS_ENABLED=false` and
+`CARE_RETURN_OPTIONS_ENABLED=false` until integration acceptance. When explicitly
+testing, also require the existing Identity `IDENTITY_CARE_API_ENABLED` +
+`IDENTITY_CARE_RETURNS_ENABLED`, Web `CARE_RETURNS_ENABLED` and native
+`CARE_RETURN_INTAKE_OPTIONS_ENABLED`. Existing private Identity Care origin/token
+and verified Order provider configuration remain required; never put them in
+NEXT_PUBLIC variables or forward browser-selected identity to Care.
+
+Customer page: `/care/returns/prepare`. Web GET
+`/api/care-returns/returns/orders/{orderId}/intake-options` relays through Identity
+`/api/v1/care-returns-api/returns/orders/{orderId}/intake-options`. No query/body,
+caller actor headers, redirects, public native route or new Kong route. OIDC and
+identity-bff login remain supported; Identity checks ACTIVE CUSTOMER in its DB.
+
+The page only reads advisory Order-reported quantities, not local/in-flight
+reservations, refund quotes or approvals. Empty lines is valid. Foreign/missing/
+pre-ownership-ineligible is opaque 404; owner expiry 409; dependency errors stay
+safe. Changing ID aborts/discards; source capture + 3 minutes or eligibility end
+invalidates display. Creation, uploads and money/stock effects stay unavailable.
+
+After `npm run build`, `npm run test:care-return-options-http` tests production
+Next HTTP boundaries against a synthetic Identity provider, not browser or live
+Identity/Care/Order E2E. It owns/cleans its Next processes and uses ephemeral local
+ports; Windows process cleanup may require an elevated test execution context.
+Actual browser/session/navigation, private scanner/storage and full service
+acceptance remain required before production activation.
+
 ## Customer Return preparation read (CARE-RETURN-031)
 
 CARE_RETURN_INTAKE_OPTIONS_ENABLED=false independently gates native GET
@@ -10,7 +39,7 @@ creation, employee pickup, or any financial feature. No new migration is added.
 
 Only trusted customer ingress may provide the private Care credential and verified
 customer UUID. Do not expose this native route directly through Kong or trust
-browser identity headers. No Identity/Web options relay is added in this slice.
+browser identity headers. The separately gated Identity/Web relay is described above.
 Query/body are rejected; UUIDs must be canonical/nonzero. Owner-only no-store
 response strips contacts, warehouse, address, parcel, money and raw source data.
 No job/case/intent or evidence is created by a read, including when admission is

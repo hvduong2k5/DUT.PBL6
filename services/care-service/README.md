@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Customer preparation relay/view (CARE-RETURN-032): existing Identity/Web customer
+login now supports an exact owner-only read and `/care/returns/prepare`. Independent
+`IDENTITY_CARE_RETURN_OPTIONS_ENABLED=false` / `CARE_RETURN_OPTIONS_ENABLED=false`
+keep it closed in addition to native/existing Return gates. Strict minimal response
+validation, no-store and stale/superseded result removal do not reserve quantities
+or enable creation, uploads, refund or stock effects. Browser/full-stack acceptance
+is still outstanding; see the runbook and delivery plan.
+
 Customer preparation read (CARE-RETURN-031): independently default-off
 `CARE_RETURN_INTAKE_OPTIONS_ENABLED=false` gates native owner-only Order-backed
 options. Shared validation with Create, minimal no-store projection and normalized

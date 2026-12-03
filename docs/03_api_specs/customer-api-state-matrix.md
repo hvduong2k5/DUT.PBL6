@@ -1,5 +1,27 @@
 # Customer API State Matrix
 
+## CARE-RETURN-032: owner-only preparation relay and view
+
+- Native source is CARE-RETURN-031. Identity/Web add only exact GET
+  `/returns/orders/{orderId}/intake-options`, with independent default-off options
+  gates in addition to existing customer Return gates. No create/media/action path
+  is enabled by this slice; no new permission, IAM seed or financial event.
+- `/care/returns/prepare`: idle manual UUID lookup, disabled submit and status while
+  loading; owner success shows products, purchased and Order-reported remaining
+  quantities plus timestamps and advisory warning; empty lines has explicit text.
+- Invalid input/query/body is rejected before upstream. Missing/expired session
+  asks for login (401); inactive/non-CUSTOMER is 403; opaque 404 covers foreign,
+  absent and pre-ownership ineligible orders; known-owner expiry/conflict is 409;
+  429 asks the customer to wait; dependency/invalid response is a safe retry message.
+- no-store on all responses, closed bounded/duplicate-free response validation,
+  no private source errors or caller identity headers; OIDC rotation and existing
+  identity-bff cookie login are retained. No raw token enters browser application state.
+- Editing order ID aborts and clears prior results; superseded responses cannot
+  replace current order; unmount aborts; snapshot expires at the earlier of source
+  capture + 3 minutes or eligibility end. No polling, auto-retry, local/session
+  storage, quantity reservation, create button or refund promise. Real browser
+  acceptance and full-stack E2E remain separate deployment gates.
+
 CARE-RETURN-031 native preparation only (no public Identity/Web relay/UI yet):
 GET /api/v1/returns/orders/{orderID}/intake-options is independently default-off.
 Trusted customer ingress credential and verified customer UUID required; never

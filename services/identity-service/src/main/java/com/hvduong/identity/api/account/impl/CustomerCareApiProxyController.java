@@ -39,6 +39,7 @@ public class CustomerCareApiProxyController {
     private final IdentityPrincipalMapper principals;
     @Value("${app.care-api.enabled:false}") private boolean enabled;
     @Value("${app.care-api.returns-enabled:false}") private boolean returnsEnabled;
+    @Value("${app.care-api.return-options-enabled:false}") private boolean returnOptionsEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     @Value("${app.care-api.internal-token:}") private String internalToken;
@@ -70,7 +71,11 @@ public class CustomerCareApiProxyController {
         if (!uri.startsWith(prefix + "/")) return error(404, "NOT_FOUND");
         String path = uri.substring(prefix.length() + 1);
         String method = request.getMethod();
+        boolean options = returns && path.matches("returns/orders/" + ID + "/intake-options");
+        if (options && !returnOptionsEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
+        if (options && (request.getContentLengthLong() > 0 || request.getInputStream().readNBytes(1).length != 0
+                || request.getHeader("Transfer-Encoding") != null)) return error(400, "INVALID_ARGUMENT");
 
         String query = request.getQueryString();
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
@@ -110,6 +115,7 @@ public class CustomerCareApiProxyController {
         try {
             var response = pending.get(10, TimeUnit.SECONDS);
             int status = response.statusCode();
+            if (options && status != 200 && !Set.of(400, 401, 403, 404, 409, 429, 503).contains(status)) return error(502, "CARE_INVALID_RESPONSE");
             if (status == 401 || status == 403) return error(status, status == 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
             if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) return error(502, "CARE_INVALID_RESPONSE");
             try { if (!json.readTree(response.body()).isObject()) return error(502, "CARE_INVALID_RESPONSE"); }
@@ -117,12 +123,20 @@ public class CustomerCareApiProxyController {
             if (status >= 400) {
                 var payload = json.readTree(response.body());
                 String code = payload.path("error").path("code").asText(payload.path("code").asText("CARE_UPSTREAM_ERROR"));
+                if (options) code = switch (status) {
+                    case 400 -> "INVALID_ARGUMENT";
+                    case 404 -> "NOT_FOUND";
+                    case 409 -> "CONFLICT";
+                    case 429 -> "RATE_LIMITED";
+                    default -> "CARE_UPSTREAM_UNAVAILABLE";
+                };
                 if (!code.matches("[A-Z][A-Z0-9_]{0,99}")) code = "CARE_UPSTREAM_ERROR";
                 var failure = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
                 response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> failure.header("Retry-After", value));
                 return failure.body(error(status, code).getBody());
             }
             var result = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
+            if (options && !CustomerReturnOptions.valid(response.body(), path.split("/")[2])) return error(502, "CARE_INVALID_RESPONSE");
             response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> result.header("Retry-After", value));
             return result.body(response.body());
         } catch (TimeoutException ex) {
@@ -138,7 +152,7 @@ public class CustomerCareApiProxyController {
     }
 
     static boolean allowedReturnRoute(String method, String path) {
-        return method.equals("GET") && (path.matches("returns(?:/" + ID + ")?") || path.matches("media/" + ID + "/access"))
+        return method.equals("GET") && (path.matches("returns(?:/" + ID + ")?") || path.matches("returns/orders/" + ID + "/intake-options") || path.matches("media/" + ID + "/access"))
                 || method.equals("POST") && (path.matches("returns/" + ID + "/supplements")
                 || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
     }
