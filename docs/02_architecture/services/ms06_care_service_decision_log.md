@@ -6,6 +6,27 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-026 - Actual two-process cancellation recovery verification
+
+Verify the accepted cancellation policy with real Care/Order HTTP handlers and
+their own PostgreSQL persistence in separate Go processes. Synthetic encrypted
+Order fixtures and an ephemeral signed staff JWT issuer are test inputs only.
+Do not replace the Order command or Care proof with copied success responses.
+Inject only a pre-commit interruption, unavailable proof transport and lost receipt
+after the real Order commit. Require durable restart/backoff recovery and terminal
+rejection of late Care case/Order admission attempts. Replay must preserve exactly
+one cancellation audit/job/tombstone per intake.
+
+Correct the compatibility failure found by this contract: accept Identity's
+WAREHOUSE/BRANCH/CHANNEL grant shapes (retain legacy DEPARTMENT parsing) without
+authorizing scoped Care operations. Only GLOBAL grants produce Care capabilities.
+Unrelated valid scoped grants must not turn an otherwise valid token into 401;
+wrong Care scope is 403 and malformed/unknown scope is still rejected as 401.
+
+This narrows the handler/persistence acceptance gap from CARE-RETURN-025, not the
+browser, full server/image startup, broker or production cutover gates. All
+runtime feature defaults remain off; no live DB or IAM/provider credential is used.
+
 ### CARE-RETURN-025 - Independently gated employee cancellation relay/UI
 
 Implement the next authorized staff slice using existing VIEW/REVIEW#GLOBAL.

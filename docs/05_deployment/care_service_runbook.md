@@ -1,5 +1,41 @@
 # Care Service Operations Runbook
 
+## Local two-process cancellation contract (CARE-RETURN-026)
+
+Use only a disposable PostgreSQL database. From services/order-service, set
+ORDER_CORE_TEST_DATABASE to its synthetic test DSN and
+ORDER_CARE_CONSUMER_CONTRACT_TEST=true, then run:
+
+```powershell
+go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
+```
+
+With CGO/compiler support, inherit GOFLAGS="-race -p=2" into the child process.
+The parent serves Order's actual context/admission/cancellation handlers and
+launches Care consumer tests. The new Care worker contract serves actual native
+employee commands and private cancellation proofs with the production RS256/JWKS
+validator and a synthetic issuer. Both services use their own random schema and
+clean it up. No schema or feature activation on an application DB is authorized.
+
+The cancellation tests exercise lost HTTP acknowledgement after the real Order
+commit, unavailable proof preserving the pending barrier, cancellation before any
+admission, actual scheduled retry with a fresh repository, audit/job dedupe and
+terminal late-create/admission rejection. Only the transport fault switches and
+pre-commit interruption are injected; no fabricated Order success receipt is used.
+Test-only /contract-tests handlers exist solely in Go _test files, not runtime.
+
+A PASS proves this actual handler/persistence/worker slice, not packaged service
+startup, Identity/Web browser sessions, broker delivery or deployment. Continue
+to keep rollout gates off until those acceptance and historical/lost-key recovery
+requirements are satisfied. The Care workflow runs this contract automatically;
+local results are not evidence that a hosted GitHub check or deployment passed.
+
+JWT compatibility found by this test: Care accepts Identity BRANCH/CHANNEL grant
+shapes alongside WAREHOUSE/GLOBAL (legacy DEPARTMENT remains parseable). These
+non-global grants do not produce Care capabilities. A valid mixed-scope employee
+token is no longer rejected wholesale; insufficient GLOBAL Care authority is 403.
+Malformed/unknown scope remains 401. No new permission grant or IAM migration.
+
 ## Employee cancellation relay and panel (CARE-RETURN-025)
 
 Identity/Web now implement the relay and panel previously listed as unwired below.

@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Actual cancellation contract (2026-12-03, CARE-RETURN-026): the Order opt-in live
+consumer test now launches Care's real employee HTTP/proof/worker slice in a second
+Go process against separate PostgreSQL schemas. It checks lost acknowledgements,
+unavailable proof, cancellation before admission and terminal replay/late-create
+guards with actual signed JWT validation. This is not full server-image, broker,
+Identity/Web browser or production acceptance; rollout flags remain off. See the
+runbook for the isolated test command and the delivery checkpoint for results.
+
 Employee relay/UI (2026-12-03, CARE-RETURN-025): Identity and Web now provide exact
 cancellation/status/retry allowlists and an inspector-UUID lookup panel in the
 staff Return workspace, reusing existing login and GLOBAL VIEW/REVIEW grants.

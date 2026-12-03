@@ -191,6 +191,7 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='CONFIRMED'),count(*) FILTER(WHERE state='PENDING') FROM core_care_return_admissions WHERE order_id=$1`, input.OrderID).Scan(&confirmed, &pending); err != nil || confirmed != 1 || pending != 0 {
 			t.Fatalf("Care admission/proof handshake confirmed=%d pending=%d err=%v", confirmed, pending, err)
 		}
+		exerciseCareCancellationLiveContract(t, s, input.OrderID, principal)
 	}
 	exec(`UPDATE fulfillment_shipping_handoffs SET request_hash='tampered' WHERE order_id=$1`, input.OrderID)
 	if out = call(); out.Code != 503 {

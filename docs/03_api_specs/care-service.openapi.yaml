@@ -14,6 +14,11 @@ info:
     in the same business flow; missing or unsafe values are replaced by the service.
     Authenticated operations may return 429 with Retry-After when the per-actor
     service safeguard is exhausted; the Gateway also owns distributed edge limits.
+    Employee JWT grant validation accepts Identity GLOBAL, WAREHOUSE, BRANCH and
+    CHANNEL scope shapes (and legacy DEPARTMENT). Only exact GLOBAL Care grants
+    authorize current staff operations; valid non-global grants for other services
+    do not invalidate the token or elevate Care permission. Missing/malformed scope
+    identity is 401; a valid employee without the required GLOBAL Care grant is 403.
 servers:
   - url: /api/v1
 tags:

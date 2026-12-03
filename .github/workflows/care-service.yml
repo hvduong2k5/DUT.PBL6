@@ -26,7 +26,7 @@ permissions:
 
 jobs:
   care:
-    name: Care PostgreSQL and Order admission contract
+    name: Care PostgreSQL and Order admission/cancellation contracts
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -60,13 +60,13 @@ jobs:
           go test -count=1 -timeout=180s ./...
           go vet ./...
           go build ./...
-      - name: Actual Order HTTP admission and Care persistence/proof handshake
+      - name: Actual Order HTTP admission, cancellation and Care persistence/proof handshake
         working-directory: services/order-service
         env:
           ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
         run: |
           go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
-          go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=180s
+          go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
       - name: Build both Care images and smoke packaged non-root tools
         # Packaged images are built separately from the race-instrumented test suite.
         # Neither recipe embeds credentials or turns on a Return feature.

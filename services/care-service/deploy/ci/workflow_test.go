@@ -121,6 +121,7 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 			bridge = true
 			require.Equal(t, "true", step.Env["ORDER_CARE_CONSUMER_CONTRACT_TEST"])
 			require.Contains(t, step.Run, "TestCareReturnContextWithPostgresAndEncryptedProofs")
+			require.Contains(t, step.Run, "-timeout=240s", "two-process admission/cancellation contract needs a bounded shared budget")
 			require.Contains(t, step.Run, "-count=1")
 		}
 	}

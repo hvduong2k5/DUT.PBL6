@@ -7,6 +7,45 @@
 
 ## 1. How to use this document
 
+### Two-process cancellation contract - 2026-12-03
+
+CARE-RETURN-026 extends the opt-in actual Order/Care HTTP contract with the real
+Care employee command, durable job/worker, private cancellation proof and Order
+command/tombstone. Separate Go test processes own separate random PostgreSQL
+schemas. Order uses its encrypted delivered/payment/packing fixture; Care prepares
+the frozen intent through its real service and Order admission client. A synthetic
+RS256 issuer/JWKS exercises Care's actual staff validator, not a mocked employee.
+
+Three fault scenarios are covered: lost acknowledgement after Order commits;
+temporarily unavailable proof that must preserve the pending Order barrier; and
+cancellation before the first admission, which must retain an Order tombstone.
+Recovery constructs a fresh Care repository and waits for real scheduled backoff.
+Late case creation and late admission cannot revive a cancelled intake; identical
+staff replay cannot duplicate the cancellation audit/job or reopen confirmation.
+The transport fault proxy and injected pre-commit interruption are test-only.
+No production routes, schema changes or feature activation are added.
+
+The signed-JWT contract exposed a real compatibility defect: Care rejected
+Identity's valid BRANCH/CHANNEL grants and returned 401 for otherwise authorized
+employees. Grant parsing now accepts their validated scope shape without adding
+Care permission. Only GLOBAL still authorizes Care; valid non-global-only Care
+grants return 403 and malformed/unknown shapes remain 401. Legacy DEPARTMENT
+acceptance is retained. Regression coverage includes mixed-scope signed tokens.
+
+The existing reusable Care/Dev Gate now runs this slice inside its admission/proof
+contract, with a bounded 240-second test budget. Earlier notes saying there is no
+actual cross-service cancellation test are superseded for this handler/persistence
+slice only. It is NOT full production-image/server bootstrap, broker delivery,
+Identity session, Web browser or deployment acceptance. Those remain open, along
+with historical/lost-key cutover, inspection/disposition and refund workflows.
+
+Verification: all three actual two-process cancellation scenarios PASS on isolated
+PostgreSQL 16/Linux with inherited race instrumentation. Complete Care and Order
+`go test -count=1 -timeout=240s ./...`, `go vet ./...` and build PASS with
+`GOFLAGS=-race -p=2` and CGO enabled. All five shared/Care OpenAPI files lint PASS
+with 40 existing warnings; diff whitespace check PASS. Hosted CI was not observed,
+no runtime gates were enabled, and no live data/credentials/deployment were used.
+
 ### Identity relay and employee cancellation panel - 2026-12-03
 
 CARE-RETURN-025 adds independently default-off Identity and Web support for the

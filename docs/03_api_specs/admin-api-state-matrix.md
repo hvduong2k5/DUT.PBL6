@@ -1,5 +1,11 @@
 # Internal Employee API State Matrix
 
+Care employee JWT scope compatibility: valid WAREHOUSE/BRANCH/CHANNEL grants
+(and legacy DEPARTMENT) are structurally accepted but do not grant Care access.
+An employee with RETURN_CASE_VIEW/REVIEW#GLOBAL plus unrelated scoped grants
+remains authenticated. Valid non-global-only Care permission is 403, not 401;
+malformed/unknown scope shape remains 401. No role or flat-permission bypass.
+
 INTERNAL handover prerequisite: assigning a driver is insufficient. The current
 driver must accept the current assignment version before the internal handover
 operation can succeed; otherwise it returns 409 CONFLICT without

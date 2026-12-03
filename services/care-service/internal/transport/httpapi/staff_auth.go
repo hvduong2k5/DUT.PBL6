@@ -186,15 +186,17 @@ func validateCarePermissionGrants(grants []string, permissions map[string]struct
 				return errStaffUnauthenticated
 			}
 			global = true
-		case "WAREHOUSE", "DEPARTMENT":
+		case "WAREHOUSE", "BRANCH", "CHANNEL", "DEPARTMENT":
 			if len(parts) != 3 || !validCareScopeID(parts[2]) {
 				return errStaffUnauthenticated
 			}
 		default:
 			return errStaffUnauthenticated
 		}
-		// Current Care ticket endpoints have no warehouse/department ACL. Until
-		// that policy is defined, only an explicit GLOBAL grant can authorize them.
+		// Identity also issues BRANCH/CHANNEL grants for other services. Validate
+		// their shape without rejecting the entire token or granting Care access.
+		// DEPARTMENT remains accepted for existing tokens; only GLOBAL authorizes
+		// current Care operations until resource-scope ACL policy is defined.
 		if global {
 			permission := canonicalCarePermission(parts[0])
 			if isCarePermission(permission) {
