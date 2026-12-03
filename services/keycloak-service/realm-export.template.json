@@ -5,6 +5,7 @@
   "enabled": true,
   "sslRequired": "external",
   "loginTheme": "omama",
+  "loginWithEmailAllowed": true,
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
   "rememberMe": true,
