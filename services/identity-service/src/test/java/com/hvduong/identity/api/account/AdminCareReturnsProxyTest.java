@@ -21,6 +21,64 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AdminCareReturnsProxyTest {
+    @Test void reverseShipmentRequiresViewGateExactRouteAndNoQuery() throws Exception {
+        String path = "cases/" + id + "/reverse-shipment";
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), get(path)).getStatusCode().value()).isEqualTo(404);
+        enable();
+        for (String grant : List.of("ROLE_ADMIN", "RETURN_CASE_VIEW", "RETURN_CASE_VIEW#BRANCH#BR-01", "RETURN_CASE_DECIDE#GLOBAL"))
+            assertThat(controller.forwardReturns(token(grant), get(path)).getStatusCode().value()).isEqualTo(403);
+        var query = get(path); query.setQueryString("shipment_id=" + id);
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), query).getStatusCode().value()).isEqualTo(400);
+        for (String suffix : List.of("/retry", "/progress", "/", "/../reverse-shipment"))
+            assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), get(path + suffix)).getStatusCode().value()).isEqualTo(404);
+        var post = new MockHttpServletRequest("POST", "/api/v1/admin/care-returns-api/" + path);
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), post).getStatusCode().value()).isEqualTo(404);
+    }
+
+    @Test void reverseShipmentRelaysOnlyValidatedCreationSnapshots() throws Exception {
+        enable();
+        String path = "cases/" + id + "/reverse-shipment";
+        var body = new AtomicReference<>("{\"data\":null}");
+        var status = new AtomicInteger(200);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/admin/returns/" + path, exchange -> {
+            assertThat(exchange.getRequestMethod()).isEqualTo("GET");
+            assertThat(exchange.getRequestURI().getRawQuery()).isNull();
+            assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer trusted-staff-token");
+            for (String header : List.of("Cookie", "X-User-Id", "X-Internal-Token", "X-User-Permissions")) assertThat(exchange.getRequestHeaders().getFirst(header)).isNull();
+            byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.getResponseHeaders().set("Set-Cookie", "private");
+            exchange.sendResponseHeaders(status.get(), bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
+        }); server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
+            var jwt = token("RETURN_CASE_VIEW#GLOBAL");
+            String valid = "{\"data\":{\"return_shipment_id\":\"" + id + "\",\"status\":\"CREATED\",\"revision\":1}}";
+            for (String payload : List.of("{\"data\":null}", valid, valid.replace("CREATED", "CREATING"), valid.replace("CREATED", "CREATION_FAILED"))) {
+                body.set(payload);
+                var request = get(path); request.addHeader("Cookie", "private"); request.addHeader("X-User-Id", "forged");
+                var response = controller.forwardReturns(jwt, request);
+                assertThat(response.getStatusCode().value()).isEqualTo(200);
+                assertThat(response.getBody()).isEqualTo(payload.getBytes(StandardCharsets.UTF_8));
+                assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
+                assertThat(response.getHeaders().getFirst("Set-Cookie")).isNull();
+            }
+            for (String payload : List.of("{}", "{\"data\":null,\"phone\":\"private\"}", valid.replace("CREATED", "DELIVERED"), valid.replace("\"revision\":1", "\"revision\":0"), valid.replace("\"revision\":1", "\"revision\":9007199254740992"), valid.replace("\"revision\":1", "\"revision\":null"), valid.replace("\"revision\":1", "\"revision\":1,\"address\":\"private\""), valid.replace(id.toString(), "not-a-uuid"), "{\"data\":null,\"data\":null}", valid + " {}")) {
+                body.set(payload);
+                var response = controller.forwardReturns(jwt, get(path));
+                assertThat(response.getStatusCode().value()).isEqualTo(502);
+                assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).doesNotContain("private");
+            }
+            body.set(valid); status.set(201);
+            assertThat(controller.forwardReturns(jwt, get(path)).getStatusCode().value()).isEqualTo(502);
+            status.set(503); body.set("{\"error\":{\"code\":\"DEPENDENCY_UNAVAILABLE\",\"message\":\"private\"}}");
+            var failure = controller.forwardReturns(jwt, get(path));
+            assertThat(failure.getStatusCode().value()).isEqualTo(503);
+            assertThat(new String(failure.getBody(), StandardCharsets.UTF_8)).contains("DEPENDENCY_UNAVAILABLE").doesNotContain("private");
+        } finally { server.stop(0); }
+    }
     @Test void evidenceRequiresBothExactGlobalGrantsAndDoesNotAcceptQueryOrOwner() throws Exception {
         enable(); String path = "cases/" + id + "/evidence/" + id + "/access";
         for (String grant : List.of("RETURN_EVIDENCE_VIEW", "RETURN_EVIDENCE_VIEW#STORE#S1", "ROLE_ADMIN"))

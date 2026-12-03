@@ -7,6 +7,14 @@ import { ReturnEditor, StaffReturnWorkspace } from "./workspace";
 import { returnFixture } from "./fixture";
 function render(status = "REVIEWING") { return renderToStaticMarkup(<ReturnEditor detail={{...returnFixture, status}} onLock={() => {}} onReload={() => {}} onSaved={() => {}} />); }
 describe("staff Care Return workspace", () => {
+  it("includes a read-only shipment panel for the persisted reference", () => {
+    permissions.clear(); permissions.add("RETURN_CASE_VIEW");
+    const html = renderToStaticMarkup(<ReturnEditor detail={{...returnFixture, status: "IN_FULFILLMENT", reverse_shipment_id: returnFixture.case_id}} onLock={() => {}} onReload={() => {}} onSaved={() => {}} />);
+    expect(html).toContain("Tải trạng thái chuyến hoàn");
+    expect(html).toContain("không xác nhận đã lấy hàng");
+    expect(html).not.toContain("Ghi quyết định");
+    expect(html).not.toContain("Tạo lại chuyến");
+  });
   it("shows a confirmed closure only for rejected cases and review-capable staff", () => {
     permissions.clear(); permissions.add("RETURN_CASE_REVIEW");
     const html = render("REJECTED");

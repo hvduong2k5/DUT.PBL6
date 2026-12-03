@@ -3,6 +3,7 @@ import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/e
 import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { actionPermission, caseIdPattern, needsWaiver, parseAction, returnStatuses } from "./model";
+import { parseShipmentStatus } from "./shipment-model";
 
 function failure(status: number, code: string) {
   return NextResponse.json({ code, message: "Không thể xử lý hồ sơ Care. Kiểm tra phiên, quyền hoặc thử lại yêu cầu cũ.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,7 +22,8 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
   const detail = path[0] === "cases" && path.length === 2 && caseIdPattern.test(path[1]);
   const action = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "actions";
   const evidence = path[0] === "cases" && path.length === 5 && caseIdPattern.test(path[1]) && path[2] === "evidence" && caseIdPattern.test(path[3]) && path[4] === "access";
-  if (!(request.method === "GET" && (list || detail || evidence) || request.method === "POST" && action)) return failure(404, "NOT_FOUND");
+  const shipment = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "reverse-shipment";
+  if (!(request.method === "GET" && (list || detail || evidence || shipment) || request.method === "POST" && action)) return failure(404, "NOT_FOUND");
   if (action && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return failure(403, "UNTRUSTED_ORIGIN");
   const names = new Set<string>();
   for (const [name, value] of request.nextUrl.searchParams) {
@@ -54,6 +56,12 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
     if (response.status >= 300 && response.status < 400 || (response.headers.get("content-type") ?? "").split(";", 1)[0].trim() !== "application/json") return failure(502, "CARE_INVALID_RESPONSE");
     let payload;
     try { payload = JSON.parse(await boundedText(response.body, 1 << 20)); if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error(); } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
+    if (shipment && response.ok) {
+      try {
+        if (response.status !== 200) return failure(502, "CARE_INVALID_RESPONSE");
+        payload = { data: parseShipmentStatus(payload) };
+      } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
+    }
     const result = response.ok ? NextResponse.json(payload, { status: response.status, headers: { "Cache-Control": "no-store" } }) : failure(response.status, /^[A-Z][A-Z0-9_]{0,99}$/u.test(payload.code ?? "") ? payload.code : "CARE_UPSTREAM_ERROR");
     const retry = response.headers.get("retry-after"); if (retry && /^[0-9]{1,6}$/u.test(retry)) result.headers.set("Retry-After", retry);
     return result;

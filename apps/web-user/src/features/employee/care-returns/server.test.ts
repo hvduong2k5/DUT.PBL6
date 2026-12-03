@@ -12,6 +12,44 @@ function request(body?: unknown, origin = "http://localhost:3000", key = "care-r
 const review = {action: "START_REVIEW", expected_revision: 1, note: "Review evidence"};
 const paths = ["cases", id, "actions"];
 describe("native staff Return BFF", () => {
+  it("relays exact read-only shipment routes with trusted credentials and no query overrides", async () => {
+    const path = ["cases", id, "reverse-shipment"];
+    const snapshot = { data: { return_shipment_id: id, status: "CREATED", revision: 2 } };
+    fetchMock.mockResolvedValue(Response.json(snapshot, { headers: { "Set-Cookie": "private" } }));
+    const response = await handleStaffCareReturns(request(), path);
+    expect(response.status).toBe(200); expect(await response.json()).toEqual(snapshot);
+    expect(response.headers.get("cache-control")).toBe("no-store"); expect(response.headers.get("set-cookie")).toBeNull();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`http://identity.test/api/v1/admin/care-returns-api/cases/${id}/reverse-shipment`);
+    expect(init.method).toBe("GET"); expect(init.body).toBeUndefined(); expect(init.redirect).toBe("manual");
+    expect(init.headers.get("cookie")).toBe("OMAMA_SESSION=11111111-1111-4111-8111-111111111111");
+    for (const name of ["authorization", "x-user-id", "x-internal-token", "idempotency-key"]) expect(init.headers.get(name)).toBeNull();
+    fetchMock.mockClear();
+    expect((await handleStaffCareReturns(new NextRequest(`http://localhost/api/admin/care-returns/cases/${id}/reverse-shipment?shipment_id=${id}`), path)).status).toBe(400);
+    expect((await handleStaffCareReturns(request(review), path)).status).toBe(404);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_DECIDE"] } as never);
+    expect((await handleStaffCareReturns(request(), path)).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("does not relay private or malformed shipment data and preserves dependency failure", async () => {
+    const path = ["cases", id, "reverse-shipment"];
+    const valid = { data: { return_shipment_id: id, status: "CREATED", revision: 1 } };
+    for (const payload of [{ data: null }, valid]) {
+      fetchMock.mockResolvedValue(Response.json(payload));
+      const response = await handleStaffCareReturns(request(), path);
+      expect(response.status).toBe(200); expect(await response.json()).toEqual(payload);
+    }
+    for (const payload of [{}, { ...valid, phone: "private" }, { data: { ...valid.data, address: "private" } }, { data: { ...valid.data, status: "DELIVERED" } }, { data: { ...valid.data, revision: Number.MAX_SAFE_INTEGER + 1 } }]) {
+      fetchMock.mockResolvedValue(Response.json(payload));
+      const response = await handleStaffCareReturns(request(), path);
+      expect(response.status).toBe(502); expect(await response.text()).not.toContain("private");
+    }
+    fetchMock.mockResolvedValue(Response.json(valid, { status: 201 }));
+    expect((await handleStaffCareReturns(request(), path)).status).toBe(502);
+    fetchMock.mockResolvedValue(Response.json({ code: "DEPENDENCY_UNAVAILABLE", message: "private" }, { status: 503 }));
+    const response = await handleStaffCareReturns(request(), path);
+    expect(response.status).toBe(503); expect(await response.text()).not.toContain("private");
+  });
   it("requires separate evidence permission and forwards only the case/file route", async () => {
     const path = ["cases", id, "evidence", returnFixture.lines[0].case_line_id, "access"];
     expect((await handleStaffCareReturns(request(), path)).status).toBe(403); expect(fetchMock).not.toHaveBeenCalled();

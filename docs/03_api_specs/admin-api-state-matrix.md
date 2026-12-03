@@ -501,9 +501,11 @@ customer impersonation, Return creation, inspection or payment action is exposed
 
 ### Care native reverse-shipment status
 
-`GET /api/v1/admin/returns/cases/{caseID}/reverse-shipment` is backend-only,
-requiring employee `RETURN_CASE_VIEW#GLOBAL`. Identity relay and Web UI are not
-enabled by this slice. Consumers must distinguish loading, `200 {data:null}`
+`GET /api/v1/admin/returns/cases/{caseID}/reverse-shipment` requires employee
+`RETURN_CASE_VIEW#GLOBAL`. Opt-in Identity `/api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment`
+and Web `/api/admin/care-returns/cases/{case_id}/reverse-shipment` now relay the read.
+All existing parent/staff gates remain default off; no permission migration or new
+login flow. Consumers must distinguish loading, `200 {data:null}`
 (existing case without a reference), and a non-null creation-state snapshot.
 `CREATING`, `CREATED`, and `CREATION_FAILED` do not mean picked up, delivered,
 inspected, restocked or refunded. `401` requires authentication, `403` means
@@ -512,3 +514,16 @@ backoff, and `500/503` requires retry/error handling without clearing a known
 reference or creating another shipment. Private responses are no-store; provider
 addresses, phone numbers, failure details and URLs are not exposed. Reads never
 change case revision, holds, stock or refunds.
+
+The staff workbench shows an empty message without a linked ID and performs no
+shipment request in that state. Linked cases offer an explicit load/refresh button,
+loading state and creation-only labels with Shipping revision. The browser checks
+the response ID against its known reference; null, mismatched ID or malformed data
+is an error, never an empty success or a request to create another pickup. Old
+results are cleared on refresh; abort on case/revision/reference change prevents
+stale responses crossing cases. 401/403/404 have separate messages; 429 disables
+retry for validated Retry-After (five seconds if absent); other errors/timeouts
+leave the known reference intact and offer a read-only retry. Identity/Web reject
+extra/private fields and revisions outside the positive JavaScript safe-integer
+range with 502. No automatic polling or transit/receipt inference. Browser/live
+Identity-to-Care-to-Shipping acceptance remains pending.

@@ -42,7 +42,7 @@ paths:
         503, never null. Only creation states are supported, not pickup/delivery or
         warehouse inspection. No case, hold, stock or refund mutation. No addresses,
         phone numbers, tracking URLs, raw provider failures or financial data.
-        Native backend only; not yet relayed by Identity or exposed in Web.
+        Also available through separate opt-in Identity and Web staff relays.
       parameters:
         - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
       responses:

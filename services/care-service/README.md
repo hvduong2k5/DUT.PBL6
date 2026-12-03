@@ -121,8 +121,10 @@ Not yet implemented:
   now exposes only the attached shipment ID, creation status and provider revision.
   It binds provider data to the persisted approved physical-return decision and
   fails closed on missing/mismatched provider data. No reference returns data null.
-  It never advances Care/hold/stock/refund state; Identity/Web relay, transit events
-  and warehouse receipt remain pending. Existing RETURN_CASE_VIEW#GLOBAL is required;
+  Identity/Web staff relays and an explicit-load workbench panel now expose the
+  validated creation snapshot under the existing default-off Return gates.
+  Existing RETURN_CASE_VIEW#GLOBAL is required. It never advances Care/hold/stock/
+  refund state; transit events, warehouse receipt and browser/live E2E remain pending;
 - Review workflows;
 - production scanner acceptance (the opt-in ClamAV adapter exists; official signature
   freshness, daemon policy and deployment acceptance remain required);

@@ -6,6 +6,7 @@ import { statusLabels } from "@/features/care-returns/model";
 import { buildAction, prepareAction, returnStatuses, type DecisionDraftLine, type PendingAction, type ReturnAction, type StaffReturnCase } from "./model";
 import styles from "./workspace.module.css";
 import { ReturnEvidence } from "./evidence";
+import { ReturnShipment } from "./shipment";
 
 const api = "/api/admin/care-returns/cases";
 function message(status: number) {
@@ -125,6 +126,7 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
   return <section className={styles.detail}>
     <h2>{detail.case_number} · {statusLabels[detail.status] ?? detail.status}</h2>
     <p>Đơn {detail.order_number || detail.order_id} · Phiên bản {detail.revision}</p>
+    <ReturnShipment key={`${detail.case_id}:${detail.revision}:${detail.reverse_shipment_id}`} caseId={detail.case_id} shipmentId={detail.reverse_shipment_id} />
     <p>Lý do khách: {detail.reason_code} — {detail.customer_note || "Không có ghi chú."}</p>
     {hasPermission("RETURN_EVIDENCE_VIEW") ? <ReturnEvidence caseId={detail.case_id} fileIds={detail.evidence_file_ids ?? []} /> : <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Cần quyền RETURN_EVIDENCE_VIEW để mở; không dùng URL do khách cung cấp.</p>}
     {detail.supplements.map(item => <blockquote key={item.messageId}><p>{item.message}</p><small>{item.occurredAt} · {item.fileIds.length} tệp bổ sung</small></blockquote>)}

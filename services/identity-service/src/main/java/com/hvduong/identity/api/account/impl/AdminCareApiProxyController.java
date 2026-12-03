@@ -124,6 +124,13 @@ public class AdminCareApiProxyController {
                 response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> failure.header("Retry-After", value));
                 return failure.body(error(status, code).getBody());
             }
+            if (returns && path.endsWith("/reverse-shipment")) {
+                try {
+                    JsonNode payload = json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
+                    if (status != 200 || !validReturnShipmentStatus(payload)) return error(502, "CARE_INVALID_RESPONSE");
+                } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
+            }
             var result = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
             response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> result.header("Retry-After", value));
             return result.body(response.body());
@@ -134,8 +141,18 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
-        return method.equals("GET") && (path.matches("cases(?:/" + ID + ")?") || path.matches("cases/" + ID + "/evidence/" + ID + "/access"))
+        return method.equals("GET") && (path.matches("cases(?:/" + ID + ")?") || path.matches("cases/" + ID + "/reverse-shipment") || path.matches("cases/" + ID + "/evidence/" + ID + "/access"))
                 || method.equals("POST") && path.matches("cases/" + ID + "/actions");
+    }
+
+    private static boolean validReturnShipmentStatus(JsonNode payload) {
+        if (payload == null || !payload.isObject() || !payload.has("data") || !fieldsWithin(payload, Set.of("data"))) return false;
+        JsonNode data = payload.get("data");
+        return data.isNull() || data.isObject() && fieldsWithin(data, Set.of("return_shipment_id", "status", "revision"))
+                && data.path("return_shipment_id").isTextual() && data.path("return_shipment_id").asText().matches(ID)
+                && data.path("status").isTextual() && Set.of("CREATING", "CREATED", "CREATION_FAILED").contains(data.path("status").asText())
+                && data.path("revision").isIntegralNumber() && data.path("revision").canConvertToLong()
+                && data.path("revision").longValue() > 0 && data.path("revision").longValue() <= 9007199254740991L;
     }
 
     private static boolean hasGrant(Jwt jwt, String permission) {

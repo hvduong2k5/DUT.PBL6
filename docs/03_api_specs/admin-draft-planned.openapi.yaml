@@ -35,6 +35,65 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment:
+    get:
+      tags: [After-sales]
+      operationId: readIdentityCareReverseShipment
+      summary: Relay the case-bound reverse shipment creation snapshot
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Parent app.care-api and staff-returns gates remain default off. Active
+        EMPLOYEE and exact RETURN_CASE_VIEW#GLOBAL required; principal is checked
+        against Identity DB. Exact nonzero canonical case UUID; no query or shipment
+        override. Only the validated employee bearer is forwarded to native Care;
+        no customer identity, browser headers, cookies or internal token reach Care.
+        No redirects. Successful payloads must be status 200 and contain only data,
+        null or a strict ID/creation-status/revision object. Invalid, duplicate-key,
+        extra-field or unsafe-integer payloads return 502. No transit, warehouse,
+        stock, hold, case or refund mutation. Existing identity-bff login is reused.
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/reverse-shipment:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: readWebCareReverseShipment
+      summary: Read a reverse shipment creation snapshot from the staff workbench
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED stays false by default. Existing employee session
+        and local VIEW capability required, then Identity/Care enforce exact GLOBAL
+        grants. Reuses OIDC token-cookie or identity-bff session relay without login
+        changes. Exact case route only, no query, arbitrary provider ID or mutation.
+        Bounded no-store JSON and manual redirects; response must match the strict
+        safe-integer creation snapshot. Workspace loads only on explicit request,
+        binds to its known shipment reference, clears old results before refresh,
+        cancels on case/revision changes, and backs off after 429. Empty known case
+        is distinct from provider failure; a known reference with null/mismatched
+        response is an error, never permission to recreate a shipment. No provider
+        PII, tracking URLs, raw failure detail, case completion or refund action.
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/returns/cases/{caseID}/reverse-shipment:
     servers:
       - url: https://care.internal
@@ -45,8 +104,8 @@ paths:
       x-lifecycle: draft
       security: [{bearerAuth: []}]
       description: >-
-        Employee RETURN_CASE_VIEW#GLOBAL required. No Identity session relay or Web
-        route yet. Only persisted approved physical-return
+        Employee RETURN_CASE_VIEW#GLOBAL required. Identity and Web expose separate
+        opt-in relays. Only persisted approved physical-return
         references are read. Provider case/order/package/reason/carrier/service and
         zero-COD/shop-fee invariants must match. No addresses, phone numbers, URLs,
         failure details or financial data. Null means an existing case without a
@@ -1855,6 +1914,30 @@ components:
           additionalProperties: true
       additionalProperties: false
   responses:
+    CareReverseShipmentStatus:
+      description: No-store creation snapshot; null means an existing case without a reference
+      headers:
+        Cache-Control: {schema: {type: string, const: no-store}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data:
+                type: [object, 'null']
+                additionalProperties: false
+                required: [return_shipment_id, status, revision]
+                properties:
+                  return_shipment_id: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+                  status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                  revision: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          examples:
+            empty: {value: {data: null}}
+            creating: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATING, revision: 1}}}
+            created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 2}}}
+            failed: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATION_FAILED, revision: 2}}}
     CareEvidenceAccess:
       description: Case-bound presigned URL and expiry; treat the URL as a temporary bearer secret
       headers: {Cache-Control: {schema: {type: string, const: no-store}}}
