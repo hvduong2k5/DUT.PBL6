@@ -1,12 +1,18 @@
 # MS-06 Care Service
 
+Employee inspection relay (CARE-RETURN-041): Identity now allowlists inspection
+registration/read through existing employee sessions, independently default-off
+via IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED. Active employee, GLOBAL
+VIEW/REVIEW, strict command/receipt validation and original-key rules apply.
+No Web route/form or physical goods/stock/refund behavior is added. See runbook.
+
 Inspection registration (CARE-RETURN-040): native default-off employee GET/POST
 `/api/v1/admin/returns/cases/{caseID}/inspection-request` now connects to Inventory's
 new immutable private request journal (000010). Scope comes only from persisted
 physical approval and linked shipment; VIEW/REVIEW#GLOBAL, pre-access audit,
 original-key replay and receipt/digest binding apply. REQUESTED means registration
-only, never goods received/inspected, stock availability or refund. No Identity/Web
-relay yet. Warehouse receipt/inspection/results remain next work; existing Order,
+only, never goods received/inspected, stock availability or refund. Identity relay
+is added in 041; Web remains pending. Warehouse receipt/inspection/results remain next work; existing Order,
 stock and finance behavior is unchanged. Configuration/tests are in the runbook.
 
 Customer create browser preparation (CARE-RETURN-039): Web now has an explicit

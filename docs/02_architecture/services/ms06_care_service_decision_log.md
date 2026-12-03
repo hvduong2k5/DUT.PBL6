@@ -6,6 +6,21 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-041 - Reuse employee sessions for inspection registration
+
+Accepted additive Identity relay before warehouse execution. Registration already
+has an immutable provider contract and native VIEW/REVIEW#GLOBAL boundary; expose
+only that capability through the existing identity-bff authentication mechanism.
+Independent default-off gate, active DB principal recheck, strict command and
+closed receipt validation are required. No new login, IAM role/grant, Inventory
+secret in the browser, direct provider route or automatic mutation retry.
+
+This is not delegation of warehouse execution to a Return reviewer. Physical
+receipt requires reviewed warehouse routing/custody and execution authorization;
+inspection results/disposition, stock and finance remain separate work. The Web
+adapter/UI is not implied by Identity endpoint availability. Existing workflows
+are preserved; changes to their responsibilities require separate consideration.
+
 ### CARE-RETURN-040 - Additive Inventory inspection request journal
 
 Accepted within the owner's additive cross-service implementation direction.

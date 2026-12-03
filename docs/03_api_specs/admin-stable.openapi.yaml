@@ -138,6 +138,74 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/inspection-request:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnInspectionThroughIdentity
+      summary: Read an inspection registration using the existing employee session
+      tags: [Care]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Requires all Identity Care API/staff-returns gates plus default-off
+        IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED. Requires active DB-backed
+        EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. BFF resolves the existing session to
+        a trusted access token; no new login flow or service credential in the browser.
+        Only exact canonical case path, no query (including empty query) or GET body.
+        Closed 8 KiB receipt bound to case; Care validates persisted full scope.
+        REQUESTED means registered only, not received/inspected/restocked/refunded.
+        No-store, no automatic polling/retry; Web route/UI remains separate work.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestStaffReturnInspectionThroughIdentity
+      summary: Relay an explicit inspection registration without replacing its retry key
+      tags: [Care]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Same gates, active EMPLOYEE and VIEW#GLOBAL plus REVIEW#GLOBAL.
+        Exact decision_id only; no actor/order/shipment/line/financial fields.
+        Strict duplicate/trailing JSON rejection and 2 KiB body limit. Forwards
+        original key/body once with trusted employee Bearer, never Cookie, spoofed
+        identity headers or Inventory credentials. Closed receipt must match case
+        and submitted decision. Failed response is uncertain; retain original
+        command/key and use explicit read/replay, never generate a replacement.
+        No public gateway exposure or activation is added by this contract.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+            example: {decision_id: '22222222-2222-4222-8222-222222222222'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: One JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/returns/cases/{caseID}/inspection-request:
     servers: [{url: 'http://care-service:8006'}]
     parameters:
@@ -151,7 +219,8 @@ paths:
         Native private employee API; default-off CARE_RETURN_INSPECTION_REQUESTS_ENABLED.
         Requires EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. Audited before provider access.
         Validates receipt against exact persisted approved physical-return decision,
-        shipment and line scope. No Identity/Web relay, customer exposure or auto polling.
+        shipment and line scope. Optional Identity relay is separately gated;
+        no Web route/UI, customer exposure or auto polling.
         404 from Inventory is not release or replacement-key permission. No-store.
       responses:
         '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}

@@ -1,6 +1,26 @@
 # Internal Employee API State Matrix
 
-CARE-RETURN-040 native inspection registration (no Identity/Web UI yet):
+CARE-RETURN-041 Identity inspection relay (Web route/UI still pending):
+GET/POST `/api/v1/admin/care-returns-api/cases/{caseID}/inspection-request` uses
+existing identity-bff session resolution or verified Bearer, active employee DB
+recheck and exact GLOBAL VIEW (read) plus REVIEW (register). Independent
+`IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED=false` and both parent Identity
+Care/staff-returns gates must be enabled; no new grant, role bypass or login flow.
+Browser cookie mutations retain existing same-Origin protection. The native Care
+and Inventory gates remain independent prerequisites, not enabled by the relay.
+
+201/200 return only a closed case-bound REQUESTED registration, not receipt,
+inspection, stock or money. POST additionally binds the submitted decision. Input
+is exact decision_id/original key, bounded 2 KiB, with no query, GET body, duplicate
+JSON/header ambiguity or spoofed scope. Response limit is 8 KiB; extra/private,
+wrong-case/decision, duplicate, invalid-state/version/time replies yield safe 502.
+401/403 deny authentication/permission, 404 means missing/disabled, 409 requires
+reconciliation, 429 respects Retry-After and 502/503/network remain uncertain.
+Keep the original command/key; no automatic retry, key replacement, polling or
+legacy fallback. Relay strips browser identity headers/cookies and upstream
+Set-Cookie; no loading/empty UI or durable browser command storage is added here.
+
+CARE-RETURN-040 native inspection registration (Identity relay added in 041; no Web UI yet):
 `CARE_RETURN_INSPECTION_REQUESTS_ENABLED=false` independently gates private Care
 GET/POST `/api/v1/admin/returns/cases/{caseID}/inspection-request`. Known EMPLOYEE
 with exact GLOBAL VIEW can read; POST also needs REVIEW. Existing role bundles,

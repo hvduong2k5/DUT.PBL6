@@ -1,5 +1,30 @@
 # Care Service Operations Runbook
 
+## Employee inspection relay (CARE-RETURN-041)
+
+Identity's GET/POST `/api/v1/admin/care-returns-api/cases/{caseID}/inspection-request`
+is now allowlisted with `IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED=false`.
+Keep it false until the native 040 migration/private route/credentials are verified.
+It also requires IDENTITY_CARE_API_ENABLED and IDENTITY_CARE_STAFF_RETURNS_ENABLED,
+the existing origin-only IDENTITY_CARE_API_URL and native Care/Inventory gates.
+Prefer private HTTPS; HTTP still requires the existing explicit Identity opt-in.
+No new secret or public Kong route is required for this addition. No IAM seed or
+PermissionSync is needed because VIEW/REVIEW permissions are unchanged.
+
+Existing employee cookie session/refresh is used; browser POST must have the
+trusted frontend Origin. Identity verifies active EMPLOYEE and exact GLOBAL VIEW;
+POST also requires REVIEW. Only the trusted employee JWT is forwarded to Care;
+Inventory credentials never leave Care. Body is exact decision_id plus the
+original Idempotency-Key, bounded 2 KiB. Query, GET body, duplicate JSON/headers,
+actor/order/warehouse/shipment/lines are not accepted.
+
+Closed 8 KiB receipts must match case and POST decision; status REQUESTED/revision
+1 is registration only. Invalid/private replies are redacted as 502. 5xx/network
+responses can follow a committed request: retain the original command/key and
+perform explicit read/original replay, never replacement-key retry. No auto retry
+or Web route/form is added. Current local Spring/security tests use fixture JWT
+decoding, sessions/DB and Care upstream, not real IdP/browser acceptance.
+
 ## Inspection registration only (CARE-RETURN-040)
 
 Apply Inventory migration 000010 with its existing migration job before deploying
@@ -31,7 +56,8 @@ GET needs RETURN_CASE_VIEW#GLOBAL, POST adds RETURN_CASE_REVIEW#GLOBAL. POST bod
 is only decision_id and requires its original Idempotency-Key; caller quantities,
 money, warehouse, SKU or shipment fields are rejected. Care validates persisted
 physical approval and linkage, audits metadata, then makes one Inventory call.
-No relay/form is added yet; never expose peer credentials through a manual UI.
+An independently gated Identity relay is described above; no Web form yet.
+Never expose peer credentials through a manual UI.
 
 201 means first registration, 200 means retained registration read/replay. Status
 REQUESTED/revision 1 is immutable. No physical receipt, inspection judgment,

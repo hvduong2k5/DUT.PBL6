@@ -7,6 +7,35 @@
 
 ## 1. How to use this document
 
+### Employee session inspection registration relay - 2026-12-04
+
+CARE-RETURN-041 adds the independently gated Identity GET/POST relay for the
+existing Care inspection request API. Existing employee BFF login, session refresh,
+Origin protection and permission bundles are reused; no IAM seed or grant changes.
+Strict ingress, trusted-token-only forwarding, bounded closed receipts, case/POST
+decision binding and safe errors protect the boundary. Only registration is
+exposed; warehouse custody/receipt/inspection and stock/financial effects are not.
+
+Next: separately gated Web route/workbench with original-command recovery before
+browser acceptance. Warehouse routing and custody authorization still need a
+reviewed boundary before physical receipt commands; REVIEW is not repurposed into
+warehouse execution authority. No existing stock, Order, Payment or event behavior
+was changed. No flag was enabled and no deployment/live write was performed.
+
+Verification: full Identity suite passes with disposable PostgreSQL (171 tests,
+4 skipped). New HTTP relay and real Spring security/session filter tests cover
+gates, active employee/scope denial, same-Origin session mutation, refresh/revoked
+session, canonical command/original replay, closed case/decision-bound receipts,
+oversize/duplicate/private/redirect rejection, uncertain errors and no automatic
+retry. New endpoint security-filter 401/403 responses also use the shared Error
+envelope; legacy routes are unchanged. All four OpenAPI files lint successfully
+with 40 existing warnings; git diff --check passes. Tests use fixture session/DB
+principal/JWT decoding and Care upstream, not a real IdP/browser or live provider.
+Initial full-suite failure was missing local PostgreSQL; the isolated rerun passed.
+Local verification uses cached Gradle 9.2.0/JDK 21 because the repository wrapper
+JAR is absent; no build/dependency version was changed. Care/Inventory suites were
+not rerun for this Identity-only runtime addition; no remote CI result is claimed.
+
 ### Additive Care -> Inventory inspection registration - 2026-12-04
 
 CARE-RETURN-040 adds Inventory's separate immutable journal (migration 000010),
