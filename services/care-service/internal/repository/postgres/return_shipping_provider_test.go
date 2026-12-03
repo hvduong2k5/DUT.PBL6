@@ -98,6 +98,15 @@ func TestReturnShippingProviderLostAcknowledgement(t *testing.T) {
 	calls := lost.calls
 	lost.mu.Unlock()
 	require.Equal(t, 2, calls, "a linked case must not create a third provider request")
+	// The Care projection must read this exact persisted linkage without writes.
+	projection, err := service.ReverseShipment(ctx, value.ID)
+	require.NoError(t, err)
+	require.Equal(t, providerShipment.ID, projection.ID)
+	require.Equal(t, "CREATED", projection.Status)
+	require.GreaterOrEqual(t, projection.Revision, int64(1))
+	afterRead, err := repo.Get(ctx, value.ID)
+	require.NoError(t, err)
+	require.Equal(t, result, afterRead, "provider status reads must not advance the Care case")
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
 	assertRowCount(t, ctx, pool, "returned_goods_tracking", 1)
 	assertRowCount(t, ctx, pool, "refund_obligations", 0)

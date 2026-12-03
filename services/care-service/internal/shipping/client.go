@@ -120,9 +120,8 @@ func NewClient(baseURL, token string, httpClient *http.Client) (*Client, error) 
 	return &Client{baseURL: strings.TrimRight(parsed.String(), "/"), token: strings.TrimSpace(token), http: &bounded}, nil
 }
 
-// CreateForApprovedDecision is intentionally the only exposed operation: an
-// approved decision requiring a physical return is a precondition to contacting
-// Shipping. The idempotency key is stable across retries of this decision.
+// CreateForApprovedDecision requires an approved decision requiring a physical
+// return before contacting Shipping. Its idempotency key is stable across retries.
 func (c *Client) CreateForApprovedDecision(ctx context.Context, decision ApprovedDecision) (ReturnShipment, error) {
 	if decision.Status != domain.ReturnCaseApproved && decision.Status != domain.ReturnCasePartiallyApproved {
 		return ReturnShipment{}, errors.New("return shipment requires an approved Care decision")

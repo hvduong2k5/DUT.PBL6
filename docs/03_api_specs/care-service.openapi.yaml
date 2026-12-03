@@ -28,6 +28,63 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /admin/returns/cases/{caseID}/reverse-shipment:
+    get:
+      tags: [Agent Tickets]
+      operationId: readNativeCareReverseShipment
+      security: [{bearerAuth: []}]
+      summary: Read a case-bound reverse shipment creation status
+      description: >-
+        Employee RETURN_CASE_VIEW#GLOBAL required. Reads only the persisted shipment
+        reference of an approved physical-return decision. Returns data null when
+        the case exists without a reference; a missing case returns 404. Provider
+        404, mismatched identities, unknown statuses or unavailable Shipping return
+        503, never null. Only creation states are supported, not pickup/delivery or
+        warehouse inspection. No case, hold, stock or refund mutation. No addresses,
+        phone numbers, tracking URLs, raw provider failures or financial data.
+        Native backend only; not yet relayed by Identity or exposed in Web.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store creation status, or null when no shipment is attached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    nullable: true
+                    additionalProperties: false
+                    required: [return_shipment_id, status, revision]
+                    properties:
+                      return_shipment_id: {type: string, format: uuid}
+                      status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                      revision: {type: integer, format: int64, minimum: 1}
+              examples:
+                noReference: {value: {data: null}}
+                created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 1}}}
+        '401':
+          description: Missing or invalid authentication
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '403':
+          description: Employee permission or GLOBAL scope required
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404':
+          description: Case missing or invalid case ID
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '429':
+          description: Per-actor rate limit exceeded
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '500':
+          description: Internal repository failure
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Shipping unavailable or persisted/provider context is inconsistent
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /internal/returns/{caseId}/hold-revisions/{revision}:
     get:
       tags: [Internal Return proofs]

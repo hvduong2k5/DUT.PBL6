@@ -35,6 +35,52 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/returns/cases/{caseID}/reverse-shipment:
+    servers:
+      - url: https://care.internal
+    get:
+      tags: [After-sales]
+      operationId: readNativeCareReverseShipment
+      summary: Read a case-bound reverse shipment creation status (native backend only)
+      x-lifecycle: draft
+      security: [{bearerAuth: []}]
+      description: >-
+        Employee RETURN_CASE_VIEW#GLOBAL required. No Identity session relay or Web
+        route yet. Only persisted approved physical-return
+        references are read. Provider case/order/package/reason/carrier/service and
+        zero-COD/shop-fee invariants must match. No addresses, phone numbers, URLs,
+        failure details or financial data. Null means an existing case without a
+        reference, not a failed provider read. No case/hold/stock/refund mutation.
+        Creation states do not establish pickup, delivery or warehouse inspection.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store creation snapshot or null without an attached reference
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: [object, 'null']
+                    additionalProperties: false
+                    required: [return_shipment_id, status, revision]
+                    properties:
+                      return_shipment_id: {type: string, format: uuid}
+                      status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                      revision: {type: integer, format: int64, minimum: 1}
+              examples:
+                empty: {value: {data: null}}
+                created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 1}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/care-returns-api/cases/{case_id}/evidence/{file_id}/access:
     get:
       tags: [After-sales]

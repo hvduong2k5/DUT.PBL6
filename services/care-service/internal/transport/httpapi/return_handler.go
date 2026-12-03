@@ -18,6 +18,30 @@ type ReturnHandler struct {
 	media   *media.Service
 }
 
+func (h *ReturnHandler) ReverseShipment(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	actor, ok := AuthenticatedActor(r.Context())
+	if !ok {
+		writeError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required", nil)
+		return
+	}
+	if actor.PrincipalType != "EMPLOYEE" || !hasPermission(actor, "RETURN_CASE_VIEW") {
+		writeDomainError(w, r, domain.ErrForbidden)
+		return
+	}
+	caseID, err := uuid.Parse(chi.URLParam(r, "caseID"))
+	if err != nil || caseID == uuid.Nil {
+		writeDomainError(w, r, domain.ErrNotFound)
+		return
+	}
+	value, err := h.service.ReverseShipment(r.Context(), caseID)
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": value})
+}
+
 func (h *ReturnHandler) WithMedia(service *media.Service) *ReturnHandler { h.media = service; return h }
 
 func (h *ReturnHandler) EvidenceAccess(w http.ResponseWriter, r *http.Request) {

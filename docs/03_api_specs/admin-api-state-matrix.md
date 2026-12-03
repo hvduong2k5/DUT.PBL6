@@ -498,3 +498,17 @@ Money inputs use integer minor units and JavaScript safe-integer limits; larger
 values cannot be approved by this Web form. Native backend int64 policy remains
 unchanged. Public text uses normal escaped React rendering. No private media,
 customer impersonation, Return creation, inspection or payment action is exposed.
+
+### Care native reverse-shipment status
+
+`GET /api/v1/admin/returns/cases/{caseID}/reverse-shipment` is backend-only,
+requiring employee `RETURN_CASE_VIEW#GLOBAL`. Identity relay and Web UI are not
+enabled by this slice. Consumers must distinguish loading, `200 {data:null}`
+(existing case without a reference), and a non-null creation-state snapshot.
+`CREATING`, `CREATED`, and `CREATION_FAILED` do not mean picked up, delivered,
+inspected, restocked or refunded. `401` requires authentication, `403` means
+insufficient permission/scope, `404` means missing/invalid case, `429` requires
+backoff, and `500/503` requires retry/error handling without clearing a known
+reference or creating another shipment. Private responses are no-store; provider
+addresses, phone numbers, failure details and URLs are not exposed. Reads never
+change case revision, holds, stock or refunds.

@@ -70,6 +70,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			staff.Use(GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases", cfg.ReturnHandler.ListAdmin)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}", cfg.ReturnHandler.GetAdmin)
+			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}/reverse-shipment", cfg.ReturnHandler.ReverseShipment)
 			staff.With(RequirePermission("RETURN_CASE_VIEW"), RequirePermission("RETURN_EVIDENCE_VIEW")).Get("/admin/returns/cases/{caseID}/evidence/{fileID}/access", cfg.ReturnHandler.EvidenceAccess)
 			staff.Post("/admin/returns/cases/{caseID}/actions", cfg.ReturnHandler.Action)
 			staff.With(RequirePermission("TICKET_QUEUE_VIEW")).Get("/admin/support/tickets", cfg.StaffTicketHandler.List)

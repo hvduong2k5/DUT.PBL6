@@ -117,8 +117,15 @@ Not yet implemented:
   live carriers, Order eligibility and Kafka consumer E2E remain unverified;
 - customer appeals, Fulfillment packing-video access, versioned decision
   events, warehouse inspection, and consumer-side return-shipment status updates;
+- Native employee read `GET /api/v1/admin/returns/cases/{caseID}/reverse-shipment`
+  now exposes only the attached shipment ID, creation status and provider revision.
+  It binds provider data to the persisted approved physical-return decision and
+  fails closed on missing/mismatched provider data. No reference returns data null.
+  It never advances Care/hold/stock/refund state; Identity/Web relay, transit events
+  and warehouse receipt remain pending. Existing RETURN_CASE_VIEW#GLOBAL is required;
 - Review workflows;
-- production malware-scanner adapter;
+- production scanner acceptance (the opt-in ClamAV adapter exists; official signature
+  freshness, daemon policy and deployment acceptance remain required);
 - Kafka consumers and inbox processing for external events.
 
 These gaps remain explicit and are not represented by permissive stubs. A Ticket's optional `order_id` is verified by Order's dedicated ownership API; missing configuration or dependency failure still fails closed.
