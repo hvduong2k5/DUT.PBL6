@@ -7,6 +7,7 @@ import { parseShipmentStatus } from "./shipment-model";
 import { parseIntakeCommand, parseIntakeStatus } from "./intake-model";
 import { parsePickupJson, parsePickupStatus, validPickupCommand } from "./pickup-model";
 import { handleStaffInspection } from "./inspection-server";
+import { handleStaffCustody } from "./custody-server";
 
 function failure(status: number, code: string) {
   return NextResponse.json({ code, message: "Không thể xử lý hồ sơ Care. Kiểm tra phiên, quyền hoặc thử lại yêu cầu cũ.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
@@ -21,6 +22,7 @@ async function boundedText(stream: ReadableStream<Uint8Array> | null, limit: num
 }
 export async function handleStaffCareReturns(request: NextRequest, path: string[]) {
   if (process.env.ADMIN_CARE_RETURNS_ENABLED !== "true") return failure(404, "NOT_FOUND");
+  if (path[0] === "cases" && path.length === 3 && path[2] === "custody") return handleStaffCustody(request, path);
   if (path[0] === "cases" && path.length === 3 && path[2] === "inspection-request") return handleStaffInspection(request, path);
   const list = path.length === 1 && path[0] === "cases";
   const detail = path[0] === "cases" && path.length === 2 && caseIdPattern.test(path[1]);

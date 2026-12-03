@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // Real Spring security/session/relay stack. Session store, JWT decoding, DB and Care are fixtures.
 @WebMvcTest(properties = {"app.care-api.enabled=true", "app.care-api.staff-returns-enabled=true",
-        "app.care-api.staff-inspection-requests-enabled=true", "app.care-api.allow-insecure-http=true",
+        "app.care-api.staff-inspection-requests-enabled=true", "app.care-api.staff-custody-read-enabled=true", "app.care-api.allow-insecure-http=true",
         "app.frontend-url=https://web.test"})
 @ContextConfiguration(classes = {AdminCareApiProxyController.class, SecurityConfig.class, PrincipalAccess.class, BffSessionAuthFilter.class})
 class AdminCareInspectionSessionSecurityTest {
@@ -91,11 +91,30 @@ class AdminCareInspectionSessionSecurityTest {
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(exchange.getRequestMethod().equals("POST") ? 201 : 200, body.length);
             exchange.getResponseBody().write(body); exchange.close();
+        });
+        server.createContext("/api/v1/admin/returns/cases/"+caseID+"/custody", exchange -> {
+            calls.incrementAndGet();credential.set(exchange.getRequestHeaders().getFirst("Authorization"));
+            cookie.set(exchange.getRequestHeaders().getFirst("Cookie"));retryKey.set(exchange.getRequestHeaders().getFirst("Idempotency-Key"));
+            byte[] body=CustodyFixture.payload(caseID,decisionID,true).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(200,body.length);exchange.getResponseBody().write(body);exchange.close();
         }); server.start();
         ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
     }
 
     @AfterEach void stop() { if (server != null) server.stop(0); }
+
+    @Test void custodyUsesExistingSessionAndRejectsMissingScopeOrInactiveEmployee() throws Exception {
+        String custody=path.replace("inspection-request","custody");
+        mvc.perform(get(custody)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        when(decoder.decode("session-staff-token")).thenReturn(jwt("RETURN_CASE_VIEW#BRANCH#BR-01"));
+        mvc.perform(get(custody).cookie(new Cookie("OMAMA_SESSION",sessionID.toString()))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        when(decoder.decode("session-staff-token")).thenReturn(jwt("RETURN_CASE_VIEW#GLOBAL"));
+        mvc.perform(get(custody).cookie(new Cookie("OMAMA_SESSION",sessionID.toString()))).andExpect(status().isOk()).andExpect(jsonPath("$.data.receipt.status").value("RECEIVED_PENDING_INSPECTION")).andExpect(header().string("Cache-Control","no-store"));
+        assertThat(calls.get()).isEqualTo(1);assertThat(cookie.get()).isNull();assertThat(retryKey.get()).isNull();assertThat(credential.get()).isEqualTo("Bearer session-staff-token");
+        when(principals.findByIssuerAndSubject("https://issuer.test/realm","employee")).thenReturn(null);
+        mvc.perform(get(custody).cookie(new Cookie("OMAMA_SESSION",sessionID.toString()))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        assertThat(calls.get()).isEqualTo(1);
+    }
 
     @Test void existingSessionAllowsReadAndExplicitSameOriginRegistrationWithoutNewLogin() throws Exception {
         mvc.perform(get(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isOk());

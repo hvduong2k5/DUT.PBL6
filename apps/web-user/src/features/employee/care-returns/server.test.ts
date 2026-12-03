@@ -4,9 +4,40 @@ vi.mock("@/features/employee/auth/server", () => ({requireEmployeeSession: vi.fn
 import { requireEmployeeSession, EmployeeAuthorizationError } from "@/features/employee/auth/server";
 import { handleStaffCareReturns } from "./server";
 import { handleStaffInspection } from "./inspection-server";
+import { handleStaffCustody } from "./custody-server";
 import { returnFixture } from "./fixture";
 const id = returnFixture.case_id;
 const fetchMock = vi.fn();
+
+describe("custody read Web boundary",()=>{
+  const key="11111111-1111-4111-8111-111111111111",path=["cases",key,"custody"],url=`http://localhost:3000/api/admin/care-returns/${path.join("/")}`;
+  const value={data:{contract_version:"inventory-return-custody.v1",registration:{contract_version:"inventory-return-inspection-receipt.v1",request_id:key,case_id:key,decision_id:key,decision_version:1,order_id:key,reverse_shipment_id:key,scope_hash:"a".repeat(64),status:"REQUESTED",revision:1,created_at:"2026-01-01T00:00:00Z"},receipt:null}};
+  const fetcher=vi.fn();
+  const req=(suffix="",method="GET")=>new NextRequest(url+suffix,{method,headers:{Cookie:`OMAMA_SESSION=${key}; private=secret`,Authorization:"Bearer forged","X-User-Id":"spoof","Idempotency-Key":"unused-original-key"},...(method==="POST"?{body:"{}"}:{})});
+  beforeEach(()=>{vi.clearAllMocks();vi.stubEnv("ADMIN_CARE_RETURNS_ENABLED","true");vi.stubEnv("ADMIN_CARE_CUSTODY_READ_ENABLED","true");vi.stubEnv("WEB_AUTH_MODE","identity-bff");vi.stubEnv("WEB_PUBLIC_URL","http://localhost:3000");vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP","true");vi.stubEnv("IDENTITY_UPSTREAM_URL","http://identity.test/api/v1");vi.mocked(requireEmployeeSession).mockResolvedValue({permissions:["RETURN_CASE_VIEW"]} as never);vi.stubGlobal("fetch",fetcher);});
+  afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+  it("gates strictly and never accepts queries, writes or insufficient permissions",async()=>{
+    for(const flag of ["ADMIN_CARE_RETURNS_ENABLED","ADMIN_CARE_CUSTODY_READ_ENABLED"]){vi.stubEnv(flag,"false");expect((await handleStaffCareReturns(req(),path)).status).toBe(404);vi.stubEnv(flag,"true");}
+    expect((await handleStaffCareReturns(req("?warehouse_id=spoof"),path)).status).toBe(400);
+    expect((await handleStaffCareReturns(req("","POST"),path)).status).toBe(404);
+    expect((await handleStaffCustody(req(),[...path,"retry"])).status).toBe(404);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({permissions:[]} as never);expect((await handleStaffCareReturns(req(),path)).status).toBe(403);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("forwards only trusted session credentials and a bounded validated read",async()=>{
+    fetcher.mockResolvedValue(Response.json(value,{headers:{"Set-Cookie":"private"}}));
+    const response=await handleStaffCareReturns(req(),path);expect(response.status).toBe(200);expect(await response.json()).toEqual(value);expect(response.headers.get("set-cookie")).toBeNull();expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetcher).toHaveBeenCalledTimes(1);const [target,init]=fetcher.mock.calls[0];expect(target).toBe(`http://identity.test/api/v1/admin/care-returns-api/${path.join("/")}`);expect(init.method).toBe("GET");expect(init.body).toBeUndefined();expect(init.redirect).toBe("manual");expect(init.headers.get("cookie")).toBe(`OMAMA_SESSION=${key}`);
+    for(const h of ["authorization","x-user-id","idempotency-key"])expect(init.headers.get(h)).toBeNull();
+  });
+  it("fails closed on foreign/private/duplicate/large payloads and redacts upstream errors",async()=>{
+    for(const bad of [{...value,private:"secret"},{data:{...value.data,received_by:"private"}},{data:{...value.data,registration:{...value.data.registration,case_id:"22222222-2222-4222-8222-222222222222"}}}]){fetcher.mockResolvedValue(Response.json(bad));expect((await handleStaffCareReturns(req(),path)).status).toBe(502);}
+    for(const raw of [JSON.stringify(value)+"{}",JSON.stringify(value).replace('"revision":1','"revision":1,"revision":1')," ".repeat(16385)]){fetcher.mockResolvedValue(new Response(raw,{headers:{"Content-Type":"application/json"}}));expect((await handleStaffCareReturns(req(),path)).status).toBe(502);}
+    for(const status of [201,202,307]){fetcher.mockResolvedValue(new Response(JSON.stringify(value),{status,headers:{"Content-Type":"application/json"}}));expect((await handleStaffCareReturns(req(),path)).status).toBe(502);}
+    for(const status of [401,403,404,409,429,503]){fetcher.mockResolvedValue(Response.json({message:"private"},{status,headers:{"Retry-After":"3"}}));const response=await handleStaffCareReturns(req(),path);expect(response.status).toBe(status);expect(await response.text()).not.toContain("private");expect(response.headers.get("retry-after")).toBe("3");}
+    vi.mocked(requireEmployeeSession).mockRejectedValue(new EmployeeAuthorizationError(401,"AUTH_REQUIRED","private"));expect((await handleStaffCareReturns(req(),path)).status).toBe(401);
+  });
+});
 function request(body?: unknown, origin = "http://localhost:3000", key = "care-return-review-0001") {
   return new NextRequest(`http://localhost:3000/api/admin/care-returns/cases${body ? `/${id}/actions` : ""}`, {method: body ? "POST" : "GET", headers: {origin, "content-type": "application/json", "idempotency-key": key, cookie: "OMAMA_SESSION=11111111-1111-4111-8111-111111111111; private=do-not-forward", Authorization: "Bearer forged", "X-User-Id": "forged", "X-Internal-Token": "forged"}, ...(body ? {body: JSON.stringify(body)} : {})});
 }

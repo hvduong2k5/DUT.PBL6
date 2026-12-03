@@ -7,6 +7,39 @@
 
 ## 1. How to use this document
 
+### Session-backed Care custody display - 2026-12-04
+
+CARE-RETURN-045 adds read-only Identity/Web relays and a manual lookup panel at
+`/admin/care/returns`. Existing identity-bff login, active employee and scoped
+RETURN_CASE_VIEW#GLOBAL are reused, no IAM seed/role policy change. Independently
+default-off read gates do not enable registration, receiving or financial writes.
+Closed bounded payloads, case binding, safe errors, no redirects/arbitrary headers
+and no-store protect both relays. Care remains canonical scope/audit authority.
+
+UI validates persisted decision/version/order/shipment and approved line bounds,
+rechecks the employee before and after disclosure, removes prior data on lookup
+or input change, cancels/invalidates late requests on hide/unmount and keys state
+by current employee. No storage/polling/automatic retry. Numeric Retry-After blocks
+manual reload until due. Receipt null/404 are not physical absence proof; pending
+inspection is not QC pass, stock release or refund approval. Shortages shown for
+reconciliation do not automatically reject refunds.
+
+Verification: Identity full suite 176 tests with 1 skipped (no failures), including
+real Spring security/session relay and bounded HTTP provider fixtures. Web 427
+tests across 91 files, typecheck/lint/build and four shared OpenAPI lints pass;
+one existing payment navigation lint warning and 40 contract warnings remain.
+The first full Web run hit an existing cart DELETE 403 regression test; it passed
+standalone and on two full reruns without cart/runtime changes. Cause is not
+confirmed; investigate test isolation if it recurs, not claim that it was fixed.
+SSR/state-machine tests cover disclosure, scope/count mismatches, session switch,
+late-response invalidation, throttling and fixed errors; these are not browser
+or live IdP/whole Return acceptance. Care/Inventory runtime was unchanged here.
+
+Remaining: warehouse command relay/workbench with dedicated warehouse VIEW/RECEIVE
+scope and original-command recovery; later inspection/disposition results/events.
+Do not repurpose existing stock/refund contracts. Browser and full real-service
+acceptance remain pending; no live gates, databases or deployments are changed.
+
 ### Care-facing custody read projection - 2026-12-04
 
 CARE-RETURN-044 adds a separate minimal Inventory service projection plus native

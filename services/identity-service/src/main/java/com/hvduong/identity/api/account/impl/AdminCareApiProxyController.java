@@ -49,6 +49,7 @@ public class AdminCareApiProxyController {
     @Value("${app.care-api.staff-intake-cancellations-enabled:false}") private boolean staffIntakeCancellationsEnabled;
     @Value("${app.care-api.staff-pickup-recovery-enabled:false}") private boolean staffPickupRecoveryEnabled;
     @Value("${app.care-api.staff-inspection-requests-enabled:false}") private boolean staffInspectionRequestsEnabled;
+    @Value("${app.care-api.staff-custody-read-enabled:false}") private boolean staffCustodyReadEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
@@ -85,6 +86,8 @@ public class AdminCareApiProxyController {
         boolean intake = returns && path.startsWith("intakes/");
         boolean pickup = returns && path.matches("cases/" + ID + "/pickup-recovery(?:/retry)?");
         boolean inspection = returns && path.matches("cases/" + ID + "/inspection-request");
+        boolean custody = returns && path.matches("cases/" + ID + "/custody");
+        if (custody && !staffCustodyReadEnabled) return error(404, "NOT_FOUND");
         if (inspection && !staffInspectionRequestsEnabled) return error(404, "NOT_FOUND");
         if (pickup && !staffPickupRecoveryEnabled) return error(404, "NOT_FOUND");
         if (intake && !staffIntakeCancellationsEnabled) return error(404, "NOT_FOUND");
@@ -94,10 +97,10 @@ public class AdminCareApiProxyController {
         if (intake && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_REVIEW")) return error(403, "FORBIDDEN");
         if (pickup && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_DECIDE")) return error(403, "FORBIDDEN");
         if (inspection && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_REVIEW")) return error(403, "FORBIDDEN");
-        if (inspection && method.equals("GET") && request.getInputStream().readNBytes(1).length > 0) return error(400, "INVALID_ARGUMENT");
+        if ((inspection || custody) && method.equals("GET") && request.getInputStream().readNBytes(1).length > 0) return error(400, "INVALID_ARGUMENT");
         if (pickup && method.equals("GET") && request.getInputStream().readNBytes(1).length > 0) return error(400, "INVALID_ARGUMENT");
         String query = request.getQueryString();
-        if (inspection && query != null) return error(400, "INVALID_QUERY");
+        if ((inspection || custody) && query != null) return error(400, "INVALID_QUERY");
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
         try {
@@ -132,7 +135,7 @@ public class AdminCareApiProxyController {
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + jwt.getTokenValue()).header("Accept", "application/json");
         if (!method.equals("GET")) builder.header("Content-Type", "application/json").header("Idempotency-Key", key);
-        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(inspection ? 8192 : 1 << 20));
+        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(custody ? 16384 : inspection ? 8192 : 1 << 20));
         try {
             var response = pending.get(10, TimeUnit.SECONDS);
             int status = response.statusCode();
@@ -154,6 +157,13 @@ public class AdminCareApiProxyController {
                             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
                     if (!(status == 200 || method.equals("POST") && status == 201)
                             || !validInspectionReceipt(payload, path.split("/")[1], inspectionDecision)) return error(502, "CARE_INVALID_RESPONSE");
+                } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
+            }
+            if (custody) {
+                try {
+                    JsonNode payload = json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
+                    if (status != 200 || !validCustody(payload, path.split("/")[1])) return error(502, "CARE_INVALID_RESPONSE");
                 } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
             }
             if (returns && path.endsWith("/reverse-shipment")) {
@@ -180,6 +190,7 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
+        if (path.matches("cases/" + ID + "/custody")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/inspection-request")) return method.equals("GET") || method.equals("POST");
         if (path.matches("cases/" + ID + "/pickup-recovery")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/pickup-recovery/retry")) return method.equals("POST");
@@ -192,6 +203,35 @@ public class AdminCareApiProxyController {
     private static boolean validInspectionCommand(JsonNode body) {
         return body.size() == 1 && fieldsWithin(body, Set.of("decision_id"))
                 && body.path("decision_id").isTextual() && body.path("decision_id").asText().matches(ID);
+    }
+
+    private boolean validCustody(JsonNode payload, String caseID) {
+        if (!payload.isObject() || payload.size() != 1 || !payload.has("data")) return false;
+        JsonNode data = payload.path("data");
+        if (!data.isObject() || data.size() != 3 || !fieldsWithin(data, Set.of("contract_version", "registration", "receipt"))
+                || !data.path("contract_version").asText().equals("inventory-return-custody.v1")
+                || !validInspectionReceipt(json.createObjectNode().set("data", data.path("registration")), caseID, null)) return false;
+        JsonNode receipt = data.path("receipt");
+        if (receipt.isNull()) return true;
+        if (!receipt.isObject() || receipt.size() != 6 || !fieldsWithin(receipt, Set.of("receipt_id", "warehouse_id", "status", "revision", "lines", "received_at"))
+                || !receipt.path("receipt_id").isTextual() || !receipt.path("receipt_id").asText().matches(ID)
+                || !receipt.path("warehouse_id").isTextual() || !receipt.path("warehouse_id").asText().matches(ID)
+                || !receipt.path("status").asText().equals("RECEIVED_PENDING_INSPECTION")
+                || !receipt.path("revision").isIntegralNumber() || receipt.path("revision").intValue() != 1 || !receipt.path("revision").canConvertToInt()
+                || !validIntakeTime(receipt.path("received_at"))) return false;
+        Instant at = OffsetDateTime.parse(receipt.path("received_at").asText()).toInstant();
+        if (at.isBefore(OffsetDateTime.parse(data.path("registration").path("created_at").asText()).toInstant()) || at.isAfter(Instant.now().plusSeconds(60))) return false;
+        JsonNode lines = receipt.path("lines");
+        if (!lines.isArray() || lines.isEmpty() || lines.size() > 50) return false;
+        Set<String> ids = new HashSet<>();
+        boolean positive = false;
+        for (JsonNode line : lines) {
+            if (!line.isObject() || line.size() != 2 || !fieldsWithin(line, Set.of("case_line_id", "received_quantity"))
+                    || !line.path("case_line_id").isTextual() || !line.path("case_line_id").asText().matches(ID) || !ids.add(line.path("case_line_id").asText())
+                    || !line.path("received_quantity").isIntegralNumber() || !line.path("received_quantity").canConvertToInt() || line.path("received_quantity").intValue() < 0) return false;
+            positive |= line.path("received_quantity").intValue() > 0;
+        }
+        return positive; // Care, not the relay, binds quantities and scope hash to the retained approval.
     }
 
     private static boolean validInspectionReceipt(JsonNode payload, String caseID, String decisionID) {

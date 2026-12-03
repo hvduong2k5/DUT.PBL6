@@ -91,6 +91,72 @@ security:
 - bearerAuth: []
 - adminSession: []
 paths:
+  /api/v1/admin/care-returns-api/cases/{caseID}/custody:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnCustodyThroughIdentity
+      summary: Read minimal return custody through the existing employee session
+      tags: [After-sales]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Independently default-off IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED, requiring
+        parent Care API and staff Returns gates. Existing identity-bff login or employee
+        bearer authentication; active DB EMPLOYEE and matching user_id plus exact
+        RETURN_CASE_VIEW#GLOBAL are required. No role/flat/warehouse permission bypass.
+        Exact canonical GET route only, no query (including empty query) or body.
+        Forwards employee bearer only to Care, never browser cookie, actor/warehouse
+        headers or idempotency key. Origin-only configured upstream, no redirects,
+        bounded 16 KiB closed success payload, status 200 only, case binding and
+        semantic validation. Care remains authoritative for approved scope hash and
+        quantity bounds; relay does not invent an employee warehouse read audit.
+        No receiving/QC/stock/refund writes. Receipt null is not physical absence proof.
+        All responses no-store; only safe error and numeric Retry-After are relayed.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/custody:
+    servers: [{url: 'https://omama.vn'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnCustodyThroughWeb
+      summary: Read return custody from the Care workbench
+      tags: [After-sales]
+      security: [{adminSession: []}]
+      description: >-
+        Independently default-off ADMIN_CARE_CUSTODY_READ_ENABLED plus parent
+        ADMIN_CARE_RETURNS_ENABLED. Requires the existing employee session with
+        RETURN_CASE_VIEW; Identity revalidates exact GLOBAL scope. Exact GET allowlist,
+        no body or query parameters; Next URL normalization may erase a bare empty
+        question mark, but no query is forwarded. Only trusted server credentials are
+        relayed to Identity; no provider service token, arbitrary actor/header/key or
+        unrelated cookies. No redirects/retry, no-store, 16 KiB closed JSON projection
+        bound to case; unsafe/private/malformed responses fail closed. Safe fixed errors
+        and numeric Retry-After only. Native Care owns audit and canonical approval
+        validation. UI separately reads persisted case scope and checks decision/version,
+        order/shipment and every received line count, rechecks current employee before
+        and after reading, clears on input/employee change or page hide, never persists
+        business data. Manual reload only, throttling respected. Null observation and
+        pending inspection are not QC pass, stock release or refund authorization.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody:
     servers: [{url: 'http://inventory-service:8013'}]
     parameters:

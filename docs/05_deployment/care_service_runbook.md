@@ -1,5 +1,28 @@
 # Care Service Operations Runbook
 
+## Session-backed custody display (CARE-RETURN-045)
+
+Keep IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED=false and
+ADMIN_CARE_CUSTODY_READ_ENABLED=false until reviewed acceptance. These require
+existing Identity Care API/staff Returns and Web admin Returns parent gates plus
+044 Care/Inventory read gates. Reuse existing Identity-to-Care origin config and
+employee bearer forwarding; never put the Inventory peer credential in Identity
+or Web/browser. Registration/receiving gates may remain off for read-only access.
+No migration or new permission seed; existing RETURN_CASE_VIEW#GLOBAL suffices.
+
+Manual panel at `/admin/care/returns`: approved physical-return case with linked
+reverse shipment only. It reads persisted scope, then custody, then revalidates
+the current employee. Show receipt/time/location and approved/received/shortage
+counts, not private reason/receiving employee/key. Clear on new input/lookup,
+employee change, hide/unmount. Respect Retry-After and use manual reload only.
+No local/session storage or automatic case/goods/refund/stock updates.
+
+Before enabling, verify missing/expired/revoked session, nonemployee/other scope,
+inactive principal, feature-off and null custody states, partial receipt, provider
+mismatch/error, throttling and hide/change/late-response behavior in a real browser.
+MockMvc/SSR/state-machine tests do not replace real Keycloak, warehouse or whole
+Return-to-refund acceptance. No live configuration has been changed by this slice.
+
 ## Read-only custody projection (CARE-RETURN-044)
 
 Leave CARE_RETURN_CUSTODY_READ_ENABLED=false and

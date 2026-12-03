@@ -9,7 +9,7 @@ export interface InspectionReceipt {
 }
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const uuid = (v: unknown): v is string => typeof v === "string" && caseIdPattern.test(v);
-function timestamp(value: unknown): value is string {
+export function timestamp(value: unknown): value is string {
   if (typeof value !== "string") return false;
   const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d{1,9})?(Z|([+-])(\d\d):(\d\d))$/u.exec(value);
   if (!m) return false;

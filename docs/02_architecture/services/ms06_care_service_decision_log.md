@@ -6,6 +6,19 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-045 - Display custody through the existing employee session
+
+Accept additive GET-only Identity/Web relay plus manual Care custody lookup.
+Reuse existing session and RETURN_CASE_VIEW#GLOBAL, without new roles or granting
+warehouse authority. Independent default-off read gates, exact paths, bounded
+closed responses, active-principal check and safe errors. Care owns canonical
+scope/quantity validation and employee audit. UI additionally binds persisted
+decision/version/order/shipment/counts and rechecks employee identity after read.
+Never store observations/keys in browser storage, poll, automatically retry or
+display stale results after scope/employee/page visibility changes. No stock,
+QC, disposition or financial effects; shortages and missing observations require
+separate reconciliation. Real browser/IdP/warehouse acceptance stays pending.
+
 ### CARE-RETURN-044 - Read custody without claiming inspection or financial effects
 
 Accept additive private service projection and native Care employee GET only.

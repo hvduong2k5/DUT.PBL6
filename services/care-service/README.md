@@ -1,5 +1,11 @@
 # MS-06 Care Service
 
+Custody display (CARE-RETURN-045): Identity/Web now provide separately default-off
+GET relays and a manual lookup panel at `/admin/care/returns`, using the existing
+employee session and RETURN_CASE_VIEW#GLOBAL. Persisted scope/count validation,
+before/after employee checks and stale-response suppression apply; no storage,
+polling, warehouse/QC/stock/refund commands. Real browser acceptance remains open.
+
 Read-only custody (CARE-RETURN-044): a separately gated native employee GET now
 reads Inventory's minimal physical receiving observation, audits access and binds
 it to the persisted approval/shipment. No actor/reason/key disclosure, Identity

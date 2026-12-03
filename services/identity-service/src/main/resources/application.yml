@@ -4,6 +4,7 @@ server:
 app:
   care-api:
     staff-inspection-requests-enabled: ${IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED:false}
+    staff-custody-read-enabled: ${IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED:false}
     staff-intake-cancellations-enabled: ${IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED:false}
     staff-pickup-recovery-enabled: ${IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED:false}
     staff-returns-enabled: ${IDENTITY_CARE_STAFF_RETURNS_ENABLED:false}

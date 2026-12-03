@@ -1,12 +1,41 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-045 custody read through Identity and Web:
+GET `/api/v1/admin/care-returns-api/cases/{caseID}/custody` and
+GET `/api/admin/care-returns/cases/{caseID}/custody` add independently default-off
+IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED / ADMIN_CARE_CUSTODY_READ_ENABLED gates.
+Existing parent Care/Returns gates still apply. Existing identity-bff session is
+reused, no new login or warehouse grant. Identity checks current DB EMPLOYEE,
+matching principal and RETURN_CASE_VIEW#GLOBAL; flat/role/other scope never bypass.
+
+- Success: manual lookup at `/admin/care/returns` loads retained approval/shipment
+  scope and explicit approved quantities, validates the projection, and rechecks
+  the employee before displaying. Table shows approved, received and missing
+  retail counts. Pending inspection is not QC pass or financial authorization.
+- Loading: remove old observation immediately, abort/invalidate on input change,
+  page hide/unmount or employee change. Late responses cannot restore old data.
+- Empty: registration with receipt null is only no retained observation at this
+  read. Missing/disabled 404 must not be rendered as physical absence, rejection
+  or permission to replace keys. No automatic polling or mutation is available.
+- Error: 400 malformed ingress, 409 ineligible scope, 429 explicit cooldown/manual
+  retry, 502 malformed/oversized/private/foreign provider response, 503 unavailable.
+  No stale fallback, provider details, external cookies or credentials in response.
+- Auth: 401 sign in again; 403 check employee permission/scope. Current employee
+  is checked before/after network reads; no result persists in browser storage.
+
+Closed 16 KiB JSON on relays, exact GET allowlists, no query/body/idempotency key,
+redirects or browser-spoofed actor headers. Next may normalize a bare empty `?`;
+no query is forwarded. Care remains authoritative for canonical scope hash and
+audits the employee; relays do not fabricate Inventory employee audit entries.
+Warehouse write workbench, QC/disposition and browser/real-service E2E remain separate.
+
 CARE-RETURN-044 read-only custody projection:
 native Care GET `/api/v1/admin/returns/cases/{caseID}/custody` requires EMPLOYEE
 RETURN_CASE_VIEW#GLOBAL and CARE_RETURN_CUSTODY_READ_ENABLED (default false).
 Private Inventory GET `/api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody`
 uses the existing dedicated peer credential and separately default-off
 INVENTORY_RETURN_CUSTODY_READ_ENABLED, requiring the private inspection listener.
-No Identity/Web relay or warehouse command is added. Care commits metadata audit
+That slice added no Identity/Web relay or warehouse command. Care commits metadata audit
 before reading the provider; failure to audit fails closed. It derives approved
 physical-return scope/linked shipment from persisted data, never browser input.
 
