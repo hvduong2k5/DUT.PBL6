@@ -8,6 +8,7 @@
 
   var SENT_EMAIL_KEY = 'omama.reset.email';
   var GUEST_URL_KEY = 'omama.guest.returnUrl';
+  var WEB_ORIGIN_KEY = 'omama.web.origin';
 
   /**
    * Resolve where "Continue as guest" / Back should take the user:
@@ -82,11 +83,72 @@
     return null;
   }
 
+  function resolveWebOrigin(clientBaseHref) {
+    var params = new URLSearchParams(window.location.search);
+    var redirectUri = params.get('redirect_uri');
+
+    if (redirectUri && /^https?:\/\//i.test(redirectUri)) {
+      try {
+        var parsed = new URL(redirectUri);
+        if (!/\/public\/auth\/callback\/?$/i.test(parsed.pathname) && parsed.origin !== window.location.origin) {
+          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, parsed.origin); } catch (ignored) {}
+          return parsed.origin;
+        }
+      } catch (ignored) {}
+    }
+
+    if (clientBaseHref && /^https?:\/\//i.test(clientBaseHref)) {
+      try {
+        var baseParsed = new URL(clientBaseHref);
+        if (baseParsed.origin !== window.location.origin) {
+          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, baseParsed.origin); } catch (ignored) {}
+          return baseParsed.origin;
+        }
+      } catch (ignored) {}
+    }
+
+    try {
+      var cached = window.sessionStorage.getItem(WEB_ORIGIN_KEY);
+      if (cached) return cached;
+    } catch (ignored) {}
+
+    if (document.referrer) {
+      try {
+        var refUrl = new URL(document.referrer);
+        if (refUrl.origin !== window.location.origin) {
+          try { window.sessionStorage.setItem(WEB_ORIGIN_KEY, refUrl.origin); } catch (ignored) {}
+          return refUrl.origin;
+        }
+      } catch (ignored) {}
+    }
+
+    return null;
+  }
+
   function init() {
     /* ── Wire guest & back links to return to frontend / mobile app ───────── */
     var guestReturnUrl = resolveGuestReturnUrl();
     var guestLink = document.getElementById('omama-guest-link');
     var backLink = document.getElementById('omama-login-back');
+    var initialClientBase = guestLink ? guestLink.getAttribute('href') : null;
+
+    /* ── Wire "Register now" link to web-user /register ───────────────────── */
+    var registerRow = document.getElementById('omama-register-row');
+    var registerLink = document.getElementById('omama-register-link');
+    if (registerRow && registerLink) {
+      var params = new URLSearchParams(window.location.search);
+      var redirectUri = params.get('redirect_uri') || '';
+      var isEmployeeFlow = /\/admin(?:\/|$|\?)/i.test(redirectUri);
+      var webOrigin = resolveWebOrigin(initialClientBase);
+
+      if (isEmployeeFlow) {
+        registerRow.style.display = 'none';
+      } else if (webOrigin) {
+        registerLink.setAttribute('href', webOrigin + '/register');
+      } else if (!registerLink.getAttribute('href') || registerLink.getAttribute('href') === '#') {
+        registerRow.style.display = 'none';
+      }
+    }
 
     function wireReturnLink(linkEl) {
       if (!linkEl) return;
