@@ -14,7 +14,7 @@ export function LogoutButton() {
     setPending(true); setError("");
     try {
       await endSession();
-      router.push("/login");
+      router.push("/");
       router.refresh();
     } catch {
       setError("Chưa thể đăng xuất. Vui lòng thử lại.");

@@ -53,11 +53,11 @@ export function SiteHeader() {
       label={<><span className="gh-avatar gh-avatar--guest gh-emblem" aria-hidden="true" /><span className="gh-account-trigger__name">Tài khoản</span><span className="gh-chevron" aria-hidden="true">﹀</span></>}>
       <div className="gh-account-menu__who"><strong>Chào mừng đến Gói Huế</strong><small>Đăng nhập để theo dõi đơn và nhận ưu đãi.</small></div>
       <div className="gh-account-menu__actions">
-        <Link className="gh-btn gh-btn--brown" href="/login?returnUrl=%2Faccount%2Fprofile">Đăng nhập</Link>
+        <a className="gh-btn gh-btn--brown" href="/login?returnUrl=%2Faccount%2Fprofile">Đăng nhập</a>
         <Link className="gh-btn gh-btn--paper" href="/register">Đăng ký tài khoản</Link>
       </div>
       <ul className="gh-account-menu">
-        <li><Link href={guestOrderHref}>{MVP_FEATURE_GATES.guestOrder ? "Tra cứu đơn hàng" : "Xem đơn hàng"}</Link></li>
+        <li>{MVP_FEATURE_GATES.guestOrder ? <Link href={guestOrderHref}>Tra cứu đơn hàng</Link> : <a href={guestOrderHref}>Xem đơn hàng</a>}</li>
         <li><Link href="/support/request">Hỗ trợ khách hàng</Link></li>
       </ul>
     </HeaderDropdown>;

@@ -1,5 +1,5 @@
 /**
- * omama-auth.js — Progressive enhancement for the Keycloak login theme.
+ * Progressive enhancement for the Keycloak login theme.
  * Note: Keycloak's template.ftl loads scripts inside <head>, so we wait for
  * DOMContentLoaded before querying elements.
  */
@@ -82,11 +82,52 @@
     return null;
   }
 
+  function resolveRegistrationUrl(form) {
+    var params = new URLSearchParams(window.location.search);
+    var tabId = new URL(form.action).searchParams.get('tab_id');
+    var tabKey = tabId ? 'omama.registration.' + tabId : null;
+    var state = params.get('state');
+    var redirect = params.get('redirect_uri');
+    try {
+      if (!state && !redirect) return tabKey ? window.sessionStorage.getItem(tabKey) : null;
+      if (tabKey) window.sessionStorage.removeItem(tabKey);
+    } catch (ignored) {}
+
+    // The application marks customer flows. The callback still validates the opaque state.
+    if (!redirect || !/^omama-register\.[A-Za-z0-9_-]+$/.test(state || '')) return null;
+    var callback;
+    try {
+      callback = new URL(redirect);
+    } catch (ignored) {
+      return null;
+    }
+    if ((callback.protocol !== 'https:' && callback.protocol !== 'http:') ||
+        !/\/(?:api\/auth\/oidc|public\/auth)\/callback\/?$/.test(callback.pathname)) return null;
+
+    callback.searchParams.set('error', 'omama_register');
+    callback.searchParams.set('state', state);
+    var href = callback.href;
+    if (tabKey) {
+      try { window.sessionStorage.setItem(tabKey, href); } catch (ignored) {}
+    }
+    return href;
+  }
+
   function init() {
     /* ── Wire guest & back links to return to frontend / mobile app ───────── */
     var guestReturnUrl = resolveGuestReturnUrl();
     var guestLink = document.getElementById('omama-guest-link');
     var backLink = document.getElementById('omama-login-back');
+    var loginForm = document.getElementById('kc-form-login');
+    var registerRow = document.getElementById('omama-register-row');
+    var registerLink = document.getElementById('omama-register-link');
+    if (loginForm && registerRow && registerLink) {
+      var registrationUrl = resolveRegistrationUrl(loginForm);
+      if (registrationUrl) {
+        registerLink.setAttribute('href', registrationUrl);
+        registerRow.hidden = false;
+      }
+    }
 
     function wireReturnLink(linkEl) {
       if (!linkEl) return;
@@ -107,8 +148,6 @@
     wireReturnLink(backLink);
 
     /* ── Login page ───────────────────────────────────────────────────────── */
-    var loginForm = document.getElementById('kc-form-login');
-
     if (loginForm) {
       /* Disable submit button after first click to prevent double-submit */
       loginForm.addEventListener('submit', function () {

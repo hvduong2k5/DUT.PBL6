@@ -183,9 +183,9 @@
         </form>
 
         <#-- ── Register link ── -->
-        <#if realm.password && realm.registrationAllowed && !registrationDisabled??>
-            <p class="omama-register-row">
-                ${msg("noAccount")} <a tabindex="6" href="${url.registrationUrl}" class="omama-link omama-link--bold">${msg("doRegister")}</a>
+        <#if realm.password && !registrationDisabled??>
+            <p id="omama-register-row" class="omama-register-row" hidden>
+                ${msg("noAccount")} <a id="omama-register-link" tabindex="6" class="omama-link omama-link--bold">${msg("doRegister")}</a>
             </p>
         </#if>
 
