@@ -6,6 +6,34 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-030 - Independently gated employee pickup relay and workbench
+
+Expose CARE-RETURN-029 through the existing Identity employee session relay and
+Web BFF, not a new login or browser service credential. Identity rechecks active
+EMPLOYEE in its DB and exact GLOBAL VIEW/DECIDE claims. Use existing grants only;
+no role-name bypass, IAM seed or Keycloak change. Add independent default-off
+IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED and ADMIN_CARE_PICKUP_RECOVERY_ENABLED
+under the existing parent Return gates, without activating native recovery.
+
+Allow only case-bound GET pickup-recovery and POST pickup-recovery/retry, no query
+or identity/snapshot overrides. Cookie writes require trusted Origin. Bound JSON
+and validate duplicates, revision, reason and one command key; keep the original
+valid body/key. Forward only trusted session to Identity and validated employee
+bearer to Care, never caller actor/internal headers. Reject redirect/private or
+malformed success, enforce UUID/state/revision/attempt/timestamp/failure-code and
+status-code consistency, and retain only safe errors with bounded Retry-After.
+
+Use a persistent workspace sibling panel with manual case UUID lookup/refresh.
+No retry until a reviewed failed job is loaded, reason and explicit reconciliation
+are confirmed, and DECIDE is available. Freeze the command/case/decision/key while
+uncertain, block conflicting input/duplicate submission, and offer only explicit
+identical replay or status refresh. Bind receipts to the original decision; clear
+the uncertainty only on a valid receipt or confirmed reference. Do not auto-retry,
+persist commands in browser storage or imply a physical pickup/refund from 202.
+Warn on unload, but do not claim real browser navigation/unload/cookie acceptance.
+Lost page/key takeover, real provider/deployment and financial/Inventory contracts
+remain separate gates. All rollout defaults remain false.
+
 ### CARE-RETURN-029 - Native employee pickup reconciliation and reviewed retry
 
 Complete the operator-recovery gap from CARE-RETURN-028 without inventing shipment

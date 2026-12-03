@@ -12,6 +12,47 @@ function request(body?: unknown, origin = "http://localhost:3000", key = "care-r
 const review = {action: "START_REVIEW", expected_revision: 1, note: "Review evidence"};
 const paths = ["cases", id, "actions"];
 describe("native staff Return BFF", () => {
+  const pickupPath = ["cases", id, "pickup-recovery"];
+  const pickup = { data: { case_id: id, decision_id: id, status: "PENDING", revision: 4, attempts: 0, next_attempt_at: "2026-12-03T00:00:00Z" } };
+  it("gates pickup independently and requires global decision authority and same-origin mutation", async () => {
+    expect((await handleStaffCareReturns(request(), pickupPath)).status).toBe(404);
+    vi.stubEnv("ADMIN_CARE_PICKUP_RECOVERY_ENABLED", "true");
+    expect((await handleStaffCareReturns(request(), [...pickupPath, "retry"])).status).toBe(404);
+    expect((await handleStaffCareReturns(request({ reason: "Checked", expected_revision: 3 }), pickupPath)).status).toBe(404);
+    expect((await handleStaffCareReturns(request({ reason: "Checked", expected_revision: 3 }, "https://evil.test"), [...pickupPath, "retry"])).status).toBe(403);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] } as never);
+    expect((await handleStaffCareReturns(request({ reason: "Checked", expected_revision: 3 }), [...pickupPath, "retry"])).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("preserves pickup command identity and strips forged headers on the session relay", async () => {
+    vi.stubEnv("ADMIN_CARE_PICKUP_RECOVERY_ENABLED", "true");
+    const body = { reason: "Shipping checked", expected_revision: 3 };
+    fetchMock.mockResolvedValue(Response.json(pickup, { status: 202, headers: { "Set-Cookie": "private", "Retry-After": "2" } }));
+    const response = await handleStaffCareReturns(request(body), [...pickupPath, "retry"]);
+    expect(response.status).toBe(202); expect(await response.json()).toEqual(pickup); expect(response.headers.get("set-cookie")).toBeNull(); expect(response.headers.get("retry-after")).toBe("2");
+    const [url, init] = fetchMock.mock.calls[0]; expect(url).toBe(`http://identity.test/api/v1/admin/care-returns-api/cases/${id}/pickup-recovery/retry`);
+    expect(init.body).toBe(JSON.stringify(body)); expect(init.headers.get("idempotency-key")).toBe("care-return-review-0001");
+    expect(init.headers.get("cookie")).toBe("OMAMA_SESSION=11111111-1111-4111-8111-111111111111");
+    for (const name of ["authorization", "x-internal-token", "x-user-id"]) expect(init.headers.get(name)).toBeNull();
+    expect(init.redirect).toBe("manual"); expect(init.cache).toBe("no-store");
+  });
+  it("rejects malformed pickup commands and unsafe or status-mismatched receipts", async () => {
+    vi.stubEnv("ADMIN_CARE_PICKUP_RECOVERY_ENABLED", "true");
+    for (const body of [{ reason: "Checked" }, { reason: "Checked", expected_revision: 2147483647 }, { reason: "Checked", expected_revision: 3, actor_id: id }]) expect((await handleStaffCareReturns(request(body), [...pickupPath, "retry"])).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const duplicate = request({ reason: "a", expected_revision: 3 });
+    const raw = new NextRequest(duplicate.url, { method: "POST", headers: duplicate.headers, body: '{"reason":"a","reason":"b","expected_revision":3}' });
+    expect((await handleStaffCareReturns(raw, [...pickupPath, "retry"])).status).toBe(400);
+    for (const payload of [{ ...pickup, reason: "private" }, { data: { ...pickup.data, lease_id: "private" } }, { data: { ...pickup.data, case_id: "wrong" } }, { data: { ...pickup.data, decision_id: "wrong" } }]) {
+      fetchMock.mockResolvedValue(Response.json(payload)); const response = await handleStaffCareReturns(request(), pickupPath); expect(response.status).toBe(502); expect(await response.text()).not.toContain("private");
+    }
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(pickup).replace('"revision":4', '"revision":4,"revision":5'), { headers: { "content-type": "application/json" } }));
+    expect((await handleStaffCareReturns(request(), pickupPath)).status).toBe(502);
+    fetchMock.mockResolvedValue(Response.json(pickup, { status: 200 }));
+    expect((await handleStaffCareReturns(request({ reason: "Checked", expected_revision: 3 }), [...pickupPath, "retry"])).status).toBe(502);
+    fetchMock.mockResolvedValue(Response.json({ data: { ...pickup.data, status: "CONFIRMED", confirmed_at: pickup.data.next_attempt_at } }, { status: 200 }));
+    expect((await handleStaffCareReturns(request({ reason: "Checked", expected_revision: 3 }), [...pickupPath, "retry"])).status).toBe(200);
+  });
   const intakePath = ["intakes", id, "cancellation"];
   const intakeSnapshot = { data: { case_id: id, status: "PENDING", revision: 1, attempts: 0, next_attempt_at: "2026-12-03T00:00:00Z" } };
   it("gates intake separately and requires exact route, origin and review permission", async () => {

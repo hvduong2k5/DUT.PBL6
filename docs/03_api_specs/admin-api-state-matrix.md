@@ -1,5 +1,20 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-030 pickup relay/workbench: independent default-off Identity
+IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED and Web ADMIN_CARE_PICKUP_RECOVERY_ENABLED
+plus their parent Care Return gates. Login remains identity-bff/OIDC cookie;
+Identity rechecks active employee in DB and exact GLOBAL VIEW/DECIDE grants.
+Read-only staff can lookup/refresh; mutation requires DECIDE, a loaded reviewed job,
+reason and confirmation. Loading clears stale status; 404 is no job/disabled, never
+historical enqueue. 401/403 explain auth/permission, 409 requires reconciliation,
+429 respects Retry-After, invalid/private/mismatched success is safe 502, and an
+uncertain 5xx/network response retains the identical command in memory. Block new
+case/reason/revision/key changes while uncertain, warn on unload and allow explicit
+identical replay/status refresh only. Successful 202 means accepted, not created;
+200 CONFIRMED means reference attached, not collection/inspection/refund/restock.
+No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
+key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
+
 CARE-RETURN-029 native pickup operations (no Identity/Web relay yet): GET
 `/api/v1/admin/returns/cases/{caseID}/pickup-recovery` requires EMPLOYEE and
 VIEW#GLOBAL; POST `.../retry` additionally requires DECIDE#GLOBAL. Independent

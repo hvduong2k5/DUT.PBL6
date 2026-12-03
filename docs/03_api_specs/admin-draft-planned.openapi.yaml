@@ -35,6 +35,105 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery:
+    get: &CarePickupRelayRead
+      tags: [After-sales]
+      operationId: readIdentityCarePickupRecovery
+      summary: Read an audited pickup recovery job through Identity
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Default-off app.care-api/staff-returns and independent
+        IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED gates. Recheck active EMPLOYEE
+        principal in Identity DB and exact RETURN_CASE_VIEW#GLOBAL; no ADMIN bypass.
+        Existing identity-bff login is unchanged. Forward only the validated
+        employee bearer, never browser actor/internal headers or cookies. Exact
+        allowlisted path and no query/body. Validate bounded strict JSON projection
+        (case/decision UUID, job revision, attempts, timestamps, safe failure code),
+        reject duplicate/unknown fields and status-code mismatch as 502. No-store.
+        Native audited read may fail safely if audit cannot commit. A 404 is no job
+        or disabled feature, never permission to create a replacement decision.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
+      responses: &CarePickupRelayReadResponses
+        '200': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery/retry:
+    post: &CarePickupRelayRetry
+      tags: [After-sales]
+      operationId: retryIdentityCarePickupRecovery
+      summary: Relay a reasoned revision-bound pickup retry
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Same independent default-off gates and active employee checks as pickup
+        read, plus RETURN_CASE_DECIDE#GLOBAL. Cookie writes require trusted Origin.
+        One printable 16..128 character Idempotency-Key and strict JSON <=8 KiB
+        with nonblank reason <=2000 code points and expected job revision required.
+        Reject duplicates, unknown fields, trailing JSON, query and overrides of
+        actor/decision/address/shipment identity. Forward unchanged valid body/key;
+        no browser bearer, actor or internal token goes upstream. Native Care
+        renews a reviewed failure's budget atomically with audit/idempotency, never
+        replaces decision or Shipping key. Identical replay returns current state:
+        202 is acceptance only; 200 requires CONFIRMED with timestamp. No reopening
+        confirmed jobs, no historical enqueue, physical receipt, refund or stock
+        mutation. Keep the exact command on uncertain response; do not rotate keys.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}, {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483646}
+      responses:
+        <<: *CarePickupRelayReadResponses
+        '202': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/BadRequest'}
+        '415': {$ref: '#/components/responses/BadRequest'}
+  /api/admin/care-returns/cases/{caseID}/pickup-recovery:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      <<: *CarePickupRelayRead
+      operationId: readWebCarePickupRecovery
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED plus independent ADMIN_CARE_PICKUP_RECOVERY_ENABLED,
+        both default off. Existing employee session with VIEW capability; Identity/
+        Care enforce GLOBAL scope. Only trusted session/OIDC cookies are forwarded
+        to Identity, never browser Authorization/actor/internal headers. Manual
+        case UUID lookup, explicit refresh clears stale display. Strict bounded
+        projection/no-store and safe errors as Identity read. No job remains 404,
+        not an instruction to create/decide again. No direct browser Care access.
+  /api/admin/care-returns/cases/{caseID}/pickup-recovery/retry:
+    servers: [{url: 'https://omama.vn'}]
+    post:
+      <<: *CarePickupRelayRetry
+      operationId: retryWebCarePickupRecovery
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Both Web gates default off; independent Identity/native gates also required.
+        Existing session VIEW+DECIDE, exact Origin, strict bounded command/key and
+        validated receipt. Web rejects comma-joined keys. Persistent workspace panel
+        requires a loaded REVIEW_REQUIRED job, reason and explicit reconciliation
+        checkbox. Freeze case, decision, reason, revision and key while uncertain;
+        disable conflicting inputs and duplicate submission, respect Retry-After,
+        provide only explicit identical replay or status refresh. Bind the response
+        to the original decision; do not silently accept a different decision.
+        Only memory holds the pending command; never localStorage/sessionStorage.
+        Warn on unload, but lost page/key and real browser navigation remain
+        acceptance/recovery gates. No auto-retry/polling or money/stock effect.
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
     $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery'
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:

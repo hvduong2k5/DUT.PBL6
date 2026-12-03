@@ -46,6 +46,7 @@ public class AdminCareApiProxyController {
     @Value("${app.care-api.enabled:false}") private boolean enabled;
     @Value("${app.care-api.staff-returns-enabled:false}") private boolean staffReturnsEnabled;
     @Value("${app.care-api.staff-intake-cancellations-enabled:false}") private boolean staffIntakeCancellationsEnabled;
+    @Value("${app.care-api.staff-pickup-recovery-enabled:false}") private boolean staffPickupRecoveryEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
@@ -80,11 +81,15 @@ public class AdminCareApiProxyController {
         String path = uri.substring(prefix.length() + 1);
         String method = request.getMethod();
         boolean intake = returns && path.startsWith("intakes/");
+        boolean pickup = returns && path.matches("cases/" + ID + "/pickup-recovery(?:/retry)?");
+        if (pickup && !staffPickupRecoveryEnabled) return error(404, "NOT_FOUND");
         if (intake && !staffIntakeCancellationsEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
         if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         if (returns && path.contains("/evidence/") && !hasGrant(jwt, "RETURN_EVIDENCE_VIEW")) return error(403, "FORBIDDEN");
         if (intake && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_REVIEW")) return error(403, "FORBIDDEN");
+        if (pickup && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_DECIDE")) return error(403, "FORBIDDEN");
+        if (pickup && method.equals("GET") && request.getInputStream().readNBytes(1).length > 0) return error(400, "INVALID_ARGUMENT");
         String query = request.getQueryString();
         if (!(returns ? allowedReturnQuery(path, query) : allowedQuery(path, query)) || (!method.equals("GET") && query != null && !query.isEmpty())) return error(400, "INVALID_QUERY");
         URI base;
@@ -102,12 +107,13 @@ public class AdminCareApiProxyController {
             if (contentType == null || !contentType.split(";", 2)[0].trim().equals("application/json")) return error(415, "UNSUPPORTED_MEDIA_TYPE");
             body = request.getInputStream().readNBytes(65537);
             if (body.length > 65536) return error(413, "REQUEST_TOO_LARGE");
-            if (intake && body.length > 8192) return error(413, "REQUEST_TOO_LARGE");
+            if ((intake || pickup) && body.length > 8192) return error(413, "REQUEST_TOO_LARGE");
             try {
                 JsonNode parsed = returns ? json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body) : json.readTree(body);
-                if (parsed == null || !parsed.isObject() || returns && !(intake ? validIntakeCommand(parsed, path.endsWith("/retry")) : validReturnAction(parsed))) return error(400, "INVALID_ARGUMENT");
-                if (returns && !intake && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
+                if (parsed == null || !parsed.isObject() || returns && !(intake || pickup ? validIntakeCommand(parsed, pickup || path.endsWith("/retry")) : validReturnAction(parsed))) return error(400, "INVALID_ARGUMENT");
+                if (pickup && parsed.path("expected_revision").intValue() == Integer.MAX_VALUE) return error(400, "INVALID_ARGUMENT");
+                if (returns && !intake && !pickup && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
             }
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
         }
@@ -138,11 +144,11 @@ public class AdminCareApiProxyController {
                     if (status != 200 || !validReturnShipmentStatus(payload)) return error(502, "CARE_INVALID_RESPONSE");
                 } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
             }
-            if (intake) {
+            if (intake || pickup) {
                 try {
                     JsonNode payload = json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
-                    if (!validIntakeStatus(payload, path.split("/")[1], method, status)) return error(502, "CARE_INVALID_RESPONSE");
+                    if (!validIntakeStatus(payload, path.split("/")[1], method, status, pickup)) return error(502, "CARE_INVALID_RESPONSE");
                 } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
             }
             var result = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
@@ -155,6 +161,8 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
+        if (path.matches("cases/" + ID + "/pickup-recovery")) return method.equals("GET");
+        if (path.matches("cases/" + ID + "/pickup-recovery/retry")) return method.equals("POST");
         if (path.matches("intakes/" + ID + "/cancellation")) return method.equals("GET") || method.equals("POST");
         if (path.matches("intakes/" + ID + "/cancellation/retry")) return method.equals("POST");
         return method.equals("GET") && (path.matches("cases(?:/" + ID + ")?") || path.matches("cases/" + ID + "/reverse-shipment") || path.matches("cases/" + ID + "/evidence/" + ID + "/access"))
@@ -170,19 +178,21 @@ public class AdminCareApiProxyController {
                 && body.path("expected_revision").canConvertToInt() && body.path("expected_revision").intValue() > 0;
     }
 
-    private static boolean validIntakeStatus(JsonNode payload, String id, String method, int status) {
+    private static boolean validIntakeStatus(JsonNode payload, String id, String method, int status, boolean pickup) {
         if (payload == null || !payload.isObject() || !fieldsWithin(payload, Set.of("data"))) return false;
         JsonNode data = payload.path("data");
-        if (!data.isObject() || !fieldsWithin(data, Set.of("case_id", "status", "revision", "attempts", "next_attempt_at", "failure_code", "confirmed_at"))
+        if (!data.isObject() || !fieldsWithin(data, pickup ? Set.of("case_id", "decision_id", "status", "revision", "attempts", "next_attempt_at", "failure_code", "confirmed_at") : Set.of("case_id", "status", "revision", "attempts", "next_attempt_at", "failure_code", "confirmed_at"))
                 || !data.path("case_id").asText().equals(id) || !data.path("status").isTextual()
                 || !Set.of("PENDING", "CONFIRMED", "REVIEW_REQUIRED").contains(data.path("status").asText())
                 || !data.path("revision").isIntegralNumber() || !data.path("revision").canConvertToInt() || data.path("revision").intValue() < 1
                 || !data.path("attempts").isIntegralNumber() || data.path("attempts").intValue() < 0 || data.path("attempts").intValue() > 8
                 || !data.path("attempts").canConvertToInt() || !validIntakeTime(data.path("next_attempt_at"))) return false;
         boolean confirmed = data.path("status").asText().equals("CONFIRMED");
+        if (pickup && (!data.path("decision_id").isTextual() || !data.path("decision_id").asText().matches(ID)
+                || confirmed && data.has("failure_code") || data.path("status").asText().equals("REVIEW_REQUIRED") && !data.has("failure_code"))) return false;
         if (confirmed != data.has("confirmed_at") || confirmed && !validIntakeTime(data.path("confirmed_at"))) return false;
         if (data.has("failure_code") && (!data.path("failure_code").isTextual()
-                || !Set.of("ORDER_UNAVAILABLE", "ORDER_CONFLICT", "RETRY_EXHAUSTED").contains(data.path("failure_code").asText()))) return false;
+                || !(pickup ? Set.of("SHIPPING_UNAVAILABLE", "SHIPPING_CONFLICT", "RETRY_EXHAUSTED") : Set.of("ORDER_UNAVAILABLE", "ORDER_CONFLICT", "RETRY_EXHAUSTED")).contains(data.path("failure_code").asText()))) return false;
         return method.equals("GET") ? status == 200 : status == (confirmed ? 200 : 202);
     }
 

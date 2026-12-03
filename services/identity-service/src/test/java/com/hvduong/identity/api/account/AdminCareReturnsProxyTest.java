@@ -21,6 +21,79 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AdminCareReturnsProxyTest {
+    private MockHttpServletRequest pickup(String suffix, String body) {
+        var request = new MockHttpServletRequest(body == null ? "GET" : "POST", "/api/v1/admin/care-returns-api/cases/" + id + "/pickup-recovery" + suffix);
+        if (body != null) {
+            request.setContentType("application/json"); request.addHeader("Idempotency-Key", "pickup-review-key-001");
+            request.setContent(body.getBytes(StandardCharsets.UTF_8));
+        }
+        return request;
+    }
+
+    @Test void pickupRequiresIndependentGateActiveEmployeeGlobalViewAndDecide() throws Exception {
+        enable(); var jwt = token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL");
+        assertThat(controller.forwardReturns(jwt, pickup("", null)).getStatusCode().value()).isEqualTo(404);
+        ReflectionTestUtils.setField(controller, "staffPickupRecoveryEnabled", true);
+        for (var grants : List.of(List.of("ROLE_ADMIN"), List.of("RETURN_CASE_VIEW"), List.of("RETURN_CASE_VIEW#BRANCH#BR-01")))
+            assertThat(controller.forwardReturns(token(grants.toArray(String[]::new)), pickup("", null)).getStatusCode().value()).isEqualTo(403);
+        String command = "{\"reason\":\"Shipping checked\",\"expected_revision\":3}";
+        assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL"), pickup("/retry", command)).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.forwardReturns(jwt, pickup("", command)).getStatusCode().value()).isEqualTo(404);
+        assertThat(controller.forwardReturns(jwt, pickup("/retry", null)).getStatusCode().value()).isEqualTo(404);
+        var query = pickup("", null); query.setQueryString("actor_id=" + id);
+        assertThat(controller.forwardReturns(jwt, query).getStatusCode().value()).isEqualTo(400);
+        var getBody = pickup("", null); getBody.setContent("{}".getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.forwardReturns(jwt, getBody).getStatusCode().value()).isEqualTo(400);
+        for (String invalid : List.of("{}", "{\"reason\":\"a\",\"reason\":\"b\",\"expected_revision\":3}", command + "{}",
+                command.replace("3", "2147483647"), command.replace("3", "0"), command.replace("3", "3,\"actor_id\":\"private\"")))
+            assertThat(controller.forwardReturns(jwt, pickup("/retry", invalid)).getStatusCode().value()).isEqualTo(400);
+        var duplicate = pickup("/retry", command); duplicate.addHeader("Idempotency-Key", "other-key-000000001");
+        assertThat(controller.forwardReturns(jwt, duplicate).getStatusCode().value()).isEqualTo(400);
+        var oversized = pickup("/retry", "{\"reason\":\"" + "a".repeat(8200) + "\",\"expected_revision\":3}");
+        assertThat(controller.forwardReturns(jwt, oversized).getStatusCode().value()).isEqualTo(413);
+        when(principals.findByIssuerAndSubject("https://identity.test/realm", "staff")).thenReturn(null);
+        assertThat(controller.forwardReturns(jwt, pickup("", null)).getStatusCode().value()).isEqualTo(403);
+    }
+
+    @Test void pickupRelaysExactCommandsAndRejectsPrivateOrMismatchedReceipts() throws Exception {
+        enable(); ReflectionTestUtils.setField(controller, "staffPickupRecoveryEnabled", true);
+        ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
+        String valid = "{\"data\":{\"case_id\":\"" + id + "\",\"decision_id\":\"" + UUID.randomUUID() + "\",\"status\":\"PENDING\",\"revision\":4,\"attempts\":0,\"next_attempt_at\":\"2026-12-03T00:00:00Z\"}}";
+        var payload = new AtomicReference<>(valid); var status = new AtomicInteger(202); var received = new AtomicReference<String>();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/admin/returns/cases/" + id + "/pickup-recovery", exchange -> {
+            assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer trusted-staff-token");
+            for (String name : List.of("Cookie", "X-User-Id", "X-Internal-Token")) assertThat(exchange.getRequestHeaders().getFirst(name)).isNull();
+            received.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            if (exchange.getRequestMethod().equals("POST")) assertThat(exchange.getRequestHeaders().getFirst("Idempotency-Key")).isEqualTo("pickup-review-key-001");
+            byte[] bytes = payload.get().getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json"); exchange.getResponseHeaders().set("Set-Cookie", "private"); exchange.getResponseHeaders().set("Retry-After", "2");
+            exchange.sendResponseHeaders(status.get(), bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
+        }); server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            var jwt = token("RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL");
+            String command = "{\"reason\":\"Shipping checked\",\"expected_revision\":3}";
+            var request = pickup("/retry", command); request.addHeader("Cookie", "private"); request.addHeader("X-Internal-Token", "forged");
+            var response = controller.forwardReturns(jwt, request);
+            assertThat(response.getStatusCode().value()).isEqualTo(202); assertThat(received.get()).isEqualTo(command);
+            assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store"); assertThat(response.getHeaders().getFirst("Set-Cookie")).isNull(); assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("2");
+            status.set(200); assertThat(controller.forwardReturns(jwt, pickup("", null)).getStatusCode().value()).isEqualTo(200);
+            assertThat(controller.forwardReturns(token("RETURN_CASE_VIEW#GLOBAL"), pickup("", null)).getStatusCode().value()).isEqualTo(200);
+            for (String bad : List.of(valid.replace(id.toString(), UUID.randomUUID().toString()), valid.replace("\"attempts\":0", "\"attempts\":9"),
+                    valid.replace("\"revision\":4", "\"revision\":4,\"revision\":5"), valid.replace("\"status\":\"PENDING\"", "\"status\":\"CONFIRMED\""),
+                    valid.replace("\"data\":{", "\"data\":{\"lease_id\":\"private\","), valid.replace("\"decision_id\":", "\"missing_decision_id\":"), valid + "{}")) {
+                payload.set(bad); response = controller.forwardReturns(jwt, pickup("", null));
+                assertThat(response.getStatusCode().value()).isEqualTo(502); assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).doesNotContain("private");
+            }
+            payload.set(valid); assertThat(controller.forwardReturns(jwt, pickup("/retry", command)).getStatusCode().value()).isEqualTo(502);
+            String terminal = valid.replace("\"PENDING\"", "\"CONFIRMED\"").replace("\"revision\":4", "\"confirmed_at\":\"2026-12-03T00:00:00Z\",\"revision\":4");
+            payload.set(terminal); assertThat(controller.forwardReturns(jwt, pickup("/retry", command)).getStatusCode().value()).isEqualTo(200);
+            payload.set("{\"error\":{\"code\":\"CONFLICT\",\"message\":\"private-provider-message\"}}"); status.set(409);
+            response = controller.forwardReturns(jwt, pickup("/retry", command));
+            assertThat(response.getStatusCode().value()).isEqualTo(409); assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).doesNotContain("private-provider-message");
+        } finally { server.stop(0); }
+    }
     private MockHttpServletRequest intake(String suffix, String body) {
         var request = new MockHttpServletRequest(body == null ? "GET" : "POST", "/api/v1/admin/care-returns-api/intakes/" + id + "/cancellation" + suffix);
         if (body != null) {

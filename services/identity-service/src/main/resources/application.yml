@@ -4,6 +4,7 @@ server:
 app:
   care-api:
     staff-intake-cancellations-enabled: ${IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED:false}
+    staff-pickup-recovery-enabled: ${IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED:false}
     staff-returns-enabled: ${IDENTITY_CARE_STAFF_RETURNS_ENABLED:false}
     returns-enabled: ${IDENTITY_CARE_RETURNS_ENABLED:false}
     internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}

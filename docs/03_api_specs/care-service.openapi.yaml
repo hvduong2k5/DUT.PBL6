@@ -49,7 +49,8 @@ paths:
         customer/address, raw key/reason or provider error details. No job is 404,
         including historical approvals not enqueued. Queries and request bodies
         are rejected. CONFIRMED means shipment reference attached, not collected,
-        inspected, restocked or refunded. No Identity/Web relay in this slice.
+        inspected, restocked or refunded. Identity/Web relay is separately gated
+        under CARE-RETURN-030; native routes are not exposed directly through Kong.
       parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
       responses: &PickupReadResponses
         '200': {$ref: '#/components/responses/PickupRecoveryStatus'}

@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Employee pickup workbench (CARE-RETURN-030): Identity/Web now relay native pickup
+read/reviewed retry with existing employee sessions and VIEW/DECIDE#GLOBAL. New
+independent flags `IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED` and
+`ADMIN_CARE_PICKUP_RECOVERY_ENABLED` remain false. The workbench's manual case UUID
+panel validates receipts and retains uncertain commands in memory for explicit
+same-key replay; it never creates a replacement decision or proves physical
+collection/refund. No new grant/migration or feature activation. Browser/provider
+acceptance and lost-page/key recovery remain separate operational gates.
+
 Reviewed pickup operations (CARE-RETURN-029): native employee status/retry endpoints
 under `/api/v1/admin/returns/cases/{caseID}/pickup-recovery` are independently gated
 by `CARE_RETURN_PICKUP_OPERATIONS_ENABLED=false`, requiring OIDC and pickup

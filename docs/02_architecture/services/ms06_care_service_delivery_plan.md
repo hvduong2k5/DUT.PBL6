@@ -7,6 +7,48 @@
 
 ## 1. How to use this document
 
+### Employee pickup recovery relay and workbench - 2026-12-03
+
+CARE-RETURN-030 adds independently default-off Identity/Web relay for native pickup
+status/reviewed retry. Existing identity-bff/OIDC-cookie login is unchanged. Identity
+rechecks active employee in DB and exact GLOBAL VIEW/DECIDE before sending its
+validated bearer; Web forwards only trusted session/cookie, never caller actor/
+internal/bearer headers. Exact routes, no query, bounded strict duplicate-aware
+JSON/keys, revision/reason guards and validated no-store projection protect both
+boundaries. Upstream redirects/errors cannot leak credentials/private diagnostics.
+
+The workbench includes a persistent manual UUID lookup panel. A read-only employee
+can refresh; retry requires loaded REVIEW_REQUIRED, DECIDE, reason and confirmation.
+An uncertain command freezes its case/decision/body/key in memory and blocks new
+instructions; explicit identical replay/status refresh and Retry-After are honored.
+Acceptance, attached shipment reference and operator review are distinct. No auto
+retry, browser persistent storage or new decision/shipment identity is introduced.
+
+No Care/Order/Shipping business change, new migration/grant, Keycloak mapper,
+feature activation, live config/DB change, financial event or stock mutation.
+Remaining gates: actual browser interaction/navigation/cookie acceptance, lost-key
+operator takeover, hosted/provider E2E and production acceptance. Versioned decision
+events, Inventory inspection/disposition and refund orchestration still require
+owner-ratified contracts; this UI does not execute or confirm them.
+
+Verification: complete Identity Gradle suite on disposable PostgreSQL 16 PASS
+(156 tests, 1 skipped). New relay tests use a real HTTP upstream fixture for exact
+body/key/bearer isolation, independent gates, GLOBAL authority and active-principal
+checks, strict command/receipt shape, duplicate names, private fields and redacted
+errors. Web typecheck/lint PASS (one existing payment navigation warning), complete
+Vitest suite PASS (364 tests, 85 files), production build PASS, five Care/shared
+OpenAPI contracts lint PASS (40 existing warnings), whitespace check PASS. Model/
+static rendering and mocked-fetch BFF regressions cover pickup; no real DOM or
+real employee login/provider acceptance is implied. Existing actual-Next intake
+HTTP regression also PASS (9 tests), preserving the older cancellation path.
+
+An initial non-isolated Web run had an unrelated cart-delete 403; that test passed
+alone and with the changed Care tests, the complete isolated suite passed, and two
+subsequent default full runs passed. Temporary cart assertion diagnostics were
+reverted; no cart production/test change or global isolation workaround is kept.
+Test processes stopped and generated next-env references were restored. No commit,
+push, live DB/configuration change or deployment is claimed.
+
 ### Native reviewed pickup recovery operations - 2026-12-03
 
 CARE-RETURN-029 adds native GET pickup-recovery and POST pickup-recovery/retry for

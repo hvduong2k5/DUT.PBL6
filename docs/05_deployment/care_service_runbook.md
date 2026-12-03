@@ -1,5 +1,35 @@
 # Care Service Operations Runbook
 
+## Pickup recovery workbench and relay (CARE-RETURN-030)
+
+Keep these new independent gates false:
+
+- Identity: IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED=false
+- Web: ADMIN_CARE_PICKUP_RECOVERY_ENABLED=false
+
+They also require existing parent Care/staff-returns gates. Native operations and
+background recovery retain their separate default-off flags from 028/029; setting
+a Web/Identity flag does not turn on Care recovery. Do not enable the stack merely
+because isolated tests pass. No migration beyond Care 000011, IAM seed or Keycloak
+mapper is added; use existing VIEW/DECIDE#GLOBAL and refresh session as needed.
+
+After approved deployment/acceptance, `/admin/care/returns` contains a separate
+pickup recovery panel. Copy the Return case UUID, lookup the current job and read
+its decision/revision/failure. A 404 means no job or disabled feature; it does not
+authorize historical enqueue or another approval. Read-only staff can refresh;
+only DECIDE can retry. Reconcile Shipping under the original identity first, then
+enter reason and confirm the checkbox. Never alter the decision/address/key.
+
+A 202 records acceptance, not collection or receipt. An attached-reference
+CONFIRMED status is not Inventory inspection/restock or a refund result. On lost
+acknowledgement the panel retains the command in memory and locks conflicting
+inputs. Use explicit identical replay or refresh, honor Retry-After and do not
+rotate the key to bypass 409. Valid receipts are bound to case and decision.
+Pending commands are not stored in localStorage/sessionStorage. Leaving the page,
+losing the key or session, and browser navigation require operator reconciliation;
+the unload warning is not a durable recovery guarantee. Real DOM/navigation/cookie
+and provider/deployment acceptance remain pending; no automatic browser retry.
+
 ## Reviewed pickup recovery operations (CARE-RETURN-029)
 
 Native/private employee endpoints:

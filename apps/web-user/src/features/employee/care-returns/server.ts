@@ -5,6 +5,7 @@ import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { actionPermission, caseIdPattern, needsWaiver, parseAction, returnStatuses } from "./model";
 import { parseShipmentStatus } from "./shipment-model";
 import { parseIntakeCommand, parseIntakeStatus } from "./intake-model";
+import { parsePickupJson, parsePickupStatus, validPickupCommand } from "./pickup-model";
 
 function failure(status: number, code: string) {
   return NextResponse.json({ code, message: "Không thể xử lý hồ sơ Care. Kiểm tra phiên, quyền hoặc thử lại yêu cầu cũ.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
@@ -26,7 +27,9 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
   const shipment = path[0] === "cases" && path.length === 3 && caseIdPattern.test(path[1]) && path[2] === "reverse-shipment";
   const intake = path[0] === "intakes" && caseIdPattern.test(path[1] ?? "") && path[2] === "cancellation" && (path.length === 3 || path.length === 4 && path[3] === "retry");
   if (intake && process.env.ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED !== "true") return failure(404, "NOT_FOUND");
-  if (!(request.method === "GET" && (list || detail || evidence || shipment || intake && path.length === 3) || request.method === "POST" && (action || intake))) return failure(404, "NOT_FOUND");
+  const pickup = path[0] === "cases" && caseIdPattern.test(path[1] ?? "") && path[2] === "pickup-recovery" && (path.length === 3 || path.length === 4 && path[3] === "retry");
+  if (pickup && process.env.ADMIN_CARE_PICKUP_RECOVERY_ENABLED !== "true") return failure(404, "NOT_FOUND");
+  if (!(request.method === "GET" && (list || detail || evidence || shipment || (intake || pickup) && path.length === 3) || request.method === "POST" && (action || intake || pickup && path.length === 4))) return failure(404, "NOT_FOUND");
   const mutation = request.method === "POST";
   if (mutation && request.headers.get("origin") !== new URL(publicWebOrigin()).origin) return failure(403, "UNTRUSTED_ORIGIN");
   const names = new Set<string>();
@@ -46,12 +49,15 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
     let body: string | undefined;
     if (mutation) {
       if (intake && !session.permissions.includes("RETURN_CASE_REVIEW")) return failure(403, "FORBIDDEN");
+      if (pickup && !session.permissions.includes("RETURN_CASE_DECIDE")) return failure(403, "FORBIDDEN");
       const key = request.headers.get("idempotency-key") ?? "";
       if (!/^[!-~]{16,128}$/u.test(key) || key.includes(",")) return failure(400, "IDEMPOTENCY_KEY_REQUIRED");
       if ((request.headers.get("content-type") ?? "").split(";", 1)[0].trim() !== "application/json") return failure(415, "UNSUPPORTED_MEDIA_TYPE");
       try {
-        body = await boundedText(request.body, intake ? 8192 : 65536);
-        if (intake) {
+        body = await boundedText(request.body, intake || pickup ? 8192 : 65536);
+        if (pickup) {
+          if (!validPickupCommand(parsePickupJson(body))) return failure(400, "INVALID_ARGUMENT");
+        } else if (intake) {
           if (!parseIntakeCommand(JSON.parse(body), path.length === 4)) return failure(400, "INVALID_ARGUMENT");
         } else {
           const parsed = parseAction(JSON.parse(body)); if (!parsed) return failure(400, "INVALID_ARGUMENT");
@@ -64,7 +70,7 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
     const response = await fetch(`${base}/admin/care-returns-api/${path.join("/")}${request.nextUrl.search}`, { method: request.method, headers, body, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(12000) });
     if (response.status >= 300 && response.status < 400 || (response.headers.get("content-type") ?? "").split(";", 1)[0].trim() !== "application/json") return failure(502, "CARE_INVALID_RESPONSE");
     let payload;
-    try { payload = JSON.parse(await boundedText(response.body, 1 << 20)); if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error(); } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
+    try { const text = await boundedText(response.body, 1 << 20); payload = pickup ? parsePickupJson(text) : JSON.parse(text); if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error(); } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
     if (shipment && response.ok) {
       try {
         if (response.status !== 200) return failure(502, "CARE_INVALID_RESPONSE");
@@ -74,6 +80,13 @@ export async function handleStaffCareReturns(request: NextRequest, path: string[
     if (intake && response.ok) {
       try {
         const data = parseIntakeStatus(payload, path[1]);
+        if (response.status !== (!mutation || data.status === "CONFIRMED" ? 200 : 202)) return failure(502, "CARE_INVALID_RESPONSE");
+        payload = { data };
+      } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
+    }
+    if (pickup && response.ok) {
+      try {
+        const data = parsePickupStatus(payload, path[1]);
         if (response.status !== (!mutation || data.status === "CONFIRMED" ? 200 : 202)) return failure(502, "CARE_INVALID_RESPONSE");
         payload = { data };
       } catch { return failure(502, "CARE_INVALID_RESPONSE"); }
