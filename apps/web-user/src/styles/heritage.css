@@ -22,7 +22,8 @@
   --vien: #dfd1be;
   --loi: #8f2817;
 
-  /* Typography (next/font injects --font-playfair / --font-be-vietnam on <html>) */
+  --font-playfair: "Playfair Display Variable";
+  --font-be-vietnam: "Be Vietnam Pro";
   --font-display: var(--font-playfair), Georgia, "Times New Roman", "Noto Serif", serif;
   --chu-de: var(--font-display);
   --chu-doc: var(--font-be-vietnam), "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
