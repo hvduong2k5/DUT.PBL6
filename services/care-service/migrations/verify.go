@@ -89,6 +89,8 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 		{"return_create_intents", "return_intake_fence_initialize", "initialize_return_intake_fence", intakeGuardBody("initialize_return_intake_fence"), 5},
 		{"return_cases", "return_case_intake_fence", "claim_return_intake_fence", intakeGuardBody("claim_return_intake_fence"), 7},
 		{"return_intake_cancellations", "return_cancel_intake_fence", "claim_return_intake_fence", intakeGuardBody("claim_return_intake_fence"), 7},
+		{"return_intake_release_jobs", "return_release_job_guard", "protect_return_intake_release_job", embeddedGuardBody("000010_return_intake_release_jobs.up.sql", "protect_return_intake_release_job"), 27},
+		{"return_intake_release_jobs", "return_release_job_no_truncate", "protect_return_intake_release_job", embeddedGuardBody("000010_return_intake_release_jobs.up.sql", "protect_return_intake_release_job"), 34},
 	} {
 		if guard.body == "" {
 			return schemaError("embedded immutable history guard is invalid")
@@ -122,7 +124,10 @@ func schemaError(reason string) error { return fmt.Errorf("%w: %s", ErrSchemaNot
 // These three reviewed guards use the literal CREATE FUNCTION form in 000009.
 // Compare the catalog body to the embedded SQL rather than duplicating its logic.
 func intakeGuardBody(name string) string {
-	body, _ := files.ReadFile("000009_return_intake_fences.up.sql")
+	return embeddedGuardBody("000009_return_intake_fences.up.sql", name)
+}
+func embeddedGuardBody(file, name string) string {
+	body, _ := files.ReadFile(file)
 	_, rest, found := strings.Cut(string(body), "CREATE FUNCTION "+name+"() RETURNS trigger LANGUAGE plpgsql AS $$")
 	if !found {
 		return ""
@@ -134,7 +139,7 @@ func intakeGuardBody(name string) string {
 	return strings.TrimSpace(value)
 }
 
-// Presence inventory for migrations 000001-000009, including the runner ledger.
+// Presence inventory for migrations 000001-000010, including the runner ledger.
 // This is not a full DDL fingerprint: types, indexes, FK/check bodies and grants
 // still require reviewed migration/deployment controls.
 var requiredColumns = map[string]string{
@@ -167,6 +172,7 @@ var requiredColumns = map[string]string{
 	"return_create_intents":       "customer_id key_hash request_hash case_id payload created_at",
 	"return_intake_fences":        "case_id state",
 	"return_intake_cancellations": "case_id actor_id reason key_hash created_at",
+	"return_intake_release_jobs":  "case_id order_id status version attempts next_attempt_at lease_id lease_until failure_code confirmed_at created_at updated_at",
 }
 
 func verifyColumns(ctx context.Context, tx pgx.Tx, schema string) error {

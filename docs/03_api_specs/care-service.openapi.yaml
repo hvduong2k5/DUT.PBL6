@@ -28,6 +28,94 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/admin/returns/intakes/{caseID}/cancellation:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: getNativeIntakeCancellationStatus
+      x-lifecycle: draft
+      summary: Read durable cancellation release status
+      security: [{bearerAuth: []}]
+      description: >-
+        Default-off native EMPLOYEE API. RETURN_CASE_VIEW#GLOBAL required. Not
+        allowlisted in Identity/Web or public Kong. No job is 404, not release
+        evidence. PENDING is uncertain/in-flight; CONFIRMED is exact Order
+        cancellation acknowledgement, not completion/refund. REVIEW_REQUIRED needs
+        explicit reviewed retry. Queries are rejected. No customer/reason/raw errors.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses:
+        '200': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: requestNativeIntakeCancellation
+      x-lifecycle: draft
+      summary: Fence intake and durably queue exact Order release
+      security: [{bearerAuth: []}]
+      description: >-
+        Default off. EMPLOYEE and RETURN_CASE_VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL
+        required, matching rejection-closure authority. Reason/actor/hashed key,
+        local fence, audit and job commit atomically. Committed cases cannot be
+        cancelled. Identical actor/reason/key replay returns current state; changed
+        replay is 409. A 202 is locally durable, NEVER Order release. Worker uses
+        eight leased attempts with backoff; conflict/exhaustion needs review.
+        No historical fences auto-enqueue. Duplicate/unknown fields, queries and
+        bodies over 8 KiB are rejected. Identity/Web/customer creation remain off.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses: &IntakeMutationResponses
+        '202': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '200': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: retryNativeIntakeCancellation
+      x-lifecycle: draft
+      summary: Explicitly resume a reviewed release job
+      security: [{bearerAuth: []}]
+      description: >-
+        Default-off native EMPLOYEE API with GLOBAL VIEW and REVIEW, required reason
+        and expected revision. Only REVIEW_REQUIRED can resume. Audit and reset are
+        atomic. Retry key/body is retained 24 hours; after expiry stale revision
+        prevents duplicate reset. Replay returns current state, never reopens
+        CONFIRMED or rewrites the original cancellation. Reject duplicate/unknown
+        fields, queries and bodies over 8 KiB. No Identity/Web relay yet.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1}
+      responses: *IntakeMutationResponses
   /internal/returns/{caseID}/intake-cancellation:
     get:
       servers: [{url: 'https://care.internal/api/v1'}]
@@ -623,6 +711,8 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    IntakeCaseID: {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    IntakeCommandKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -639,6 +729,22 @@ components:
       required: true
       schema: { type: string, format: uuid }
   responses:
+    Unauthorized:
+      description: Missing or invalid employee authentication
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+    IntakeReleaseStatus:
+      description: Current no-store durable job projection; acceptance is not release
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            additionalProperties: false
+            properties:
+              data: {$ref: '#/components/schemas/IntakeReleaseStatus'}
+    IntakeReleaseFailure:
+      description: Persistence unavailable; retry identical command, never infer rollback
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
     BadRequest:
       description: Invalid request
       content:
@@ -669,6 +775,18 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    IntakeReleaseStatus:
+      type: object
+      additionalProperties: false
+      required: [case_id, status, revision, attempts, next_attempt_at]
+      properties:
+        case_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, CONFIRMED, REVIEW_REQUIRED]}
+        revision: {type: integer, minimum: 1}
+        attempts: {type: integer, minimum: 0, maximum: 8}
+        next_attempt_at: {type: string, format: date-time}
+        confirmed_at: {type: string, format: date-time}
+        failure_code: {type: string, enum: [ORDER_UNAVAILABLE, ORDER_CONFLICT, RETRY_EXHAUSTED]}
     MediaPurpose:
       type: string
       enum: [RETURN_EVIDENCE, TICKET_ATTACHMENT, REVIEW_MEDIA]

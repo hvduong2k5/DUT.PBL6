@@ -35,6 +35,10 @@ tags:
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
 paths:
+  /api/v1/admin/returns/intakes/{caseID}/cancellation:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation'
+  /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation~1retry'
   /api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment:
     get:
       tags: [After-sales]

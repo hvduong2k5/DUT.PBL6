@@ -227,6 +227,10 @@ func TestIntakeCancellationFenceConcurrentReplay(t *testing.T) {
 func TestIntakeFenceMigrationBackfillsExistingAndPendingCases(t *testing.T) {
 	ctx, pool := returnTestPool(t)
 	// Reproduce a populated 000008 schema, without editing any historic SQL.
+	jobDown, e := os.ReadFile("../../../migrations/000010_return_intake_release_jobs.down.sql")
+	require.NoError(t, e)
+	_, e = pool.Exec(ctx, string(jobDown))
+	require.NoError(t, e)
 	down, err := os.ReadFile("../../../migrations/000009_return_intake_fences.down.sql")
 	require.NoError(t, err)
 	_, err = pool.Exec(ctx, string(down))

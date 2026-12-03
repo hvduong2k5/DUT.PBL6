@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/omamx/care-service/internal/domain"
+	"github.com/omamx/care-service/internal/requestcontext"
 )
 
 // FenceReturnIntakeCancellation is a persistence primitive, NOT an authorized
@@ -31,8 +32,19 @@ func (r *ReturnRepository) FenceReturnIntakeCancellation(ctx context.Context, ca
 	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout='4s'`); err != nil {
 		return false, err
 	}
+	applied, err := fenceReturnIntakeCancellation(ctx, tx, caseID, actor, reason, key)
+	if err != nil {
+		return false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return false, err
+	}
+	return applied, nil
+}
+
+func fenceReturnIntakeCancellation(ctx context.Context, tx pgx.Tx, caseID, actor uuid.UUID, reason, key string) (bool, error) {
 	var state string
-	err = tx.QueryRow(ctx, `SELECT state FROM return_intake_fences WHERE case_id=$1 FOR UPDATE`, caseID).Scan(&state)
+	err := tx.QueryRow(ctx, `SELECT state FROM return_intake_fences WHERE case_id=$1 FOR UPDATE`, caseID).Scan(&state)
 	if err == pgx.ErrNoRows {
 		return false, domain.ErrNotFound
 	}
@@ -48,7 +60,7 @@ func (r *ReturnRepository) FenceReturnIntakeCancellation(ctx context.Context, ca
 		if priorActor != actor || priorReason != reason || priorKey != createIntentKey(key) {
 			return false, domain.ErrIdempotencyConflict
 		}
-		return false, tx.Commit(ctx)
+		return false, nil
 	}
 	if state != "OPEN" {
 		return false, domain.ErrConflict
@@ -63,10 +75,7 @@ func (r *ReturnRepository) FenceReturnIntakeCancellation(ctx context.Context, ca
 	if _, err = tx.Exec(ctx, `INSERT INTO return_intake_cancellations(case_id,actor_id,reason,key_hash) VALUES($1,$2,$3,$4)`, caseID, actor, reason, createIntentKey(key)); err != nil {
 		return false, err
 	}
-	if err = writeReturnAudit(ctx, tx, actor, "RETURN_INTAKE_FENCED", caseID, reason, map[string]string{"local_intake": "OPEN"}, map[string]string{"local_intake": "CANCELLED", "order_admission": "NOT_QUERIED"}, ""); err != nil {
-		return false, err
-	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = writeReturnAudit(ctx, tx, actor, "RETURN_INTAKE_FENCED", caseID, reason, map[string]string{"local_intake": "OPEN"}, map[string]string{"local_intake": "CANCELLED", "order_admission": "NOT_QUERIED"}, requestcontext.RequestID(ctx)); err != nil {
 		return false, err
 	}
 	return true, nil

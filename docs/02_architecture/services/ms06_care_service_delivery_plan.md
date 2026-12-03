@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Durable employee intake cancellation - 2026-12-03
+
+CARE-RETURN-024 implements the native backend command and recovery slice left
+open by CARE-RETURN-023 below. Additive Care 000010 stores release jobs; existing
+migration SQL is unchanged and historical fences are not automatically queued.
+The terminal fence, cancellation audit and job commit atomically. Native OIDC
+EMPLOYEE commands require RETURN_CASE_VIEW#GLOBAL and RETURN_CASE_REVIEW#GLOBAL;
+status reads require VIEW. No new permission grant or role-name bypass is added.
+
+The default-off worker calls a separately authenticated private Order command.
+Only an exact confirmed receipt marks completion. A timeout, missing proof or
+202 never means that Order released its barrier. One 30-second lease and bounded
+retries survive restarts; conflicts/exhaustion require explicit reviewed retry
+with reason, revision and an idempotency key. Confirmed jobs cannot be reopened.
+
+Identity relay allowlists and the Web confirmation/status/retry workspace are
+NOT implemented for these new routes. Existing Return relay paths do not imply
+access to intake cancellation. Next for this slice: implement that relay and UI,
+then verify the actual two-service cancellation workflow and browser acceptance.
+Historical lost-key/operator takeover, verified-hold cutover, public intake,
+inspection, refund execution and production scanner/storage remain separate gates.
+
+Verification: disposable PostgreSQL tests cover atomic rollback, replay, lease
+fencing, exhausted crashed leases and reviewed retry. The worker test uses real
+PostgreSQL and a controlled Order HTTP provider; this is not full cancellation E2E.
+The Linux suite also exercises the existing actual Order-to-Care admission/proof
+bridge. Hosted CI and deployment acceptance have not been observed locally.
+
+Final local verification: complete Care and Order suites on Linux/PostgreSQL 16
+with `GOFLAGS=-race -p=2`, vet and build PASS. All five shared/Care OpenAPI files
+lint PASS with 40 existing warnings; `git diff --check` PASS. Full Windows-host
+compilation hit a local kafka-go module-cache resource error; the Linux result is
+the full-suite evidence. No live DB, rollout flag, commit or deployment changed.
+
 ### Private cancellation proof and Order reconciliation - 2026-12-03
 
 CARE-RETURN-023 adds a dedicated default-off Care cancellation proof read and an

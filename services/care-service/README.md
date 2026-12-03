@@ -1,12 +1,21 @@
 # MS-06 Care Service
 
-Private cancellation proof (2026-12-03): a dedicated default-off read now exposes
+Durable employee cancellation (2026-12-03, CARE-RETURN-024): additive **000010**
+atomically records the terminal intake fence, audit and release job. Native OIDC
+EMPLOYEE routes require VIEW/REVIEW#GLOBAL; a default-off leased worker calls a
+separately authenticated Order command and confirms only an exact receipt.
+Conflicts or eight failed attempts require explicit reason/revision-bound retry.
+Identity relay and Web controls for these new routes remain pending. No rollout,
+customer intake, refund or stock change is activated. See the operations runbook
+for credential pairing, recovery and historical-key limitations.
+
+Private cancellation proof (CARE-RETURN-023): a dedicated default-off read exposes
 only retained cancellation identity for Order verification. Configure
 CARE_RETURN_CANCELLATION_PROOFS_ENABLED and CARE_ORDER_CANCELLATION_READER_TOKEN
 only for approved private acceptance. Order 000016 adds the terminal tombstone and
-internal exact-proof reconciliation; no staff/API cancellation mutation, worker,
-public intake enablement, money movement or stock change is introduced. See the
-runbook and CARE-RETURN-023 before wiring recovery or changing rollout flags.
+internal exact-proof reconciliation. CARE-RETURN-024 above now wires the native
+staff command and worker; public intake remains gated. Read the runbook before
+changing rollout flags.
 
 Care Service owns registered-customer support tickets and the Care-side workflows for return/refund and verified review. The currently implemented vertical slices contain the platform foundation, internal Media Module, customer Ticket MVP, Agent Queue operations, and SLA monitoring.
 
@@ -23,8 +32,9 @@ Local intake cancellation foundation (2026-12-03): apply additive **000009**.
 Terminal fences serialize case creation against immutable, audited cancellation
 records. Late retry cannot recreate a cancelled intake. This is an internal
 persistence primitive, not a staff/API cancellation feature or Order hold release;
-private proof and Order tombstone are now implemented in the slice above. Staff
-authorization and durable cross-service command/recovery wiring remain next steps.
+private proof and Order tombstone are implemented, and 000010 above now adds
+native staff authorization and durable command/recovery wiring. Identity/Web
+integration and real cross-service cancellation acceptance remain next steps.
 The read-only inspector distinguishes CANCELLED_LOCAL; its role also needs
 SELECT(case_id) on return_intake_cancellations. All rollout defaults stay off.
 - [`deploy/kubernetes/README.md`](deploy/kubernetes/README.md)

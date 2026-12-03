@@ -6,6 +6,32 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-024 - Authorized cancellation and durable release jobs
+
+Implement the next backend slice of CARE-RETURN-022/023 behind independent,
+default-off gates. Explicit OIDC EMPLOYEE identity plus VIEW and REVIEW at GLOBAL
+scope authorizes cancellation and reviewed retry, matching existing review/closure
+authority. Reads require VIEW. No role shortcut, new grant or gateway-asserted
+employee identity is accepted. Identity/Web relay support remains a next slice.
+
+Care 000010 atomically queues release with the existing terminal cancellation
+and audit. Retain the job; do not delete it or backfill historical fences silently.
+Order's dedicated command fetches the private exact Care proof before applying
+its existing 000016 tombstone/reconciliation under the Order lock. Require the
+verified-hold mode with legacy writers disabled and auto-completion off.
+
+PENDING is uncertainty, not release. Only an exact version/case/order/CONFIRMED
+receipt establishes confirmation. Poll with a single 30-second lease, up to eight
+attempts and exponential backoff; conflicts and exhaustion require operator review.
+Reason, expected revision and a hashed idempotency key make manual retry auditable
+and replay-safe. The 24-hour retry-key record is not a substitute for revision
+checks. Confirmed jobs are terminal. Never modify stock, execute refunds or infer
+remote release from absence/timeout. Historical exact cancellation identity still
+applies; lost original keys require a separately approved recovery policy.
+
+Read and command credentials are distinct and private. Production activation,
+browser acceptance and a full real cancellation E2E remain unapproved.
+
 ### CARE-RETURN-023 - Private cancellation proof and Order tombstone
 
 Implement the next internal slice of the accepted cancellation policy. Care

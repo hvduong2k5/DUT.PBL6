@@ -41,6 +41,50 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}:
+    post:
+      servers: [{url: 'https://order.internal'}]
+      tags: [After-sales]
+      operationId: reconcilePrivateCareCancellation
+      x-lifecycle: draft
+      security: [{orderCareCancellationCommandToken: []}]
+      summary: Verify cancellation and reconcile exact Order admission
+      description: >-
+        Default off. Dedicated command credential separate from admission, gateway,
+        hold and cancellation-proof reader tokens. Verified Care hold mode required;
+        auto-completion stays off. Empty body only; no supplied proof or queries.
+        Reads exact proof from configured Care private origin and checks path
+        Order/case before mutation. A 200 confirms only this cancellation, never
+        no-other-holds, completion/refund/stock movement. Missing proof/timeout never
+        releases. Identical retries remain safe after lost acknowledgement.
+      parameters:
+        - {name: orderID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, description: 'Exactly intake-release:{caseID}', schema: {type: string, pattern: '^intake-release:[0-9a-f-]{36}$'}}
+      responses:
+        '200':
+          description: Stable exact cancellation acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, order_id, case_id, status]
+                    properties:
+                      contract_version: {type: string, const: care-return-intake-release.v1}
+                      order_id: {type: string, format: uuid}
+                      case_id: {type: string, format: uuid}
+                      status: {type: string, const: CONFIRMED}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/internal/orders/{orderId}/care-return-admissions:
     servers: [{url: 'https://order.internal'}]
     post:
@@ -1717,6 +1761,11 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    orderCareCancellationCommandToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated Care-to-Order cancellation command, never a browser/staff token.
     orderCareAdmissionToken:
       type: apiKey
       in: header

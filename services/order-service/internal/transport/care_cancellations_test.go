@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/order-service/internal/app"
 	"github.com/omamx/order-service/internal/careprovider"
@@ -63,10 +65,34 @@ func exerciseCareCancellation(t *testing.T, s *app.Service, orderID, owner strin
 		t.Fatal("wrong request hash released admission")
 	}
 	p.RequestHash = in.RequestHash
+	// Exercise the actual private command handler as well as its app primitive.
+	t.Setenv("ORDER_CARE_RETURN_CANCELLATIONS_ENABLED", "true")
+	t.Setenv("ORDER_CARE_CANCELLATION_COMMAND_TOKEN", strings.Repeat("x", 32))
+	t.Setenv("ORDER_CARE_CANCELLATION_PROOF_TOKEN", strings.Repeat("c", 32))
+	t.Setenv("ORDER_CARE_HOLD_ORIGIN", server.URL)
+	commandRouter := chi.NewRouter()
+	registerCareCancellationCommand(commandRouter, s)
+	command := func(order string) int {
+		r := httptest.NewRequest("POST", "/api/v1/internal/orders/"+order+"/care-return-cancellations/"+in.CaseID, nil)
+		r.Header.Set("X-Internal-Token", strings.Repeat("x", 32))
+		r.Header.Set("Idempotency-Key", "intake-release:"+in.CaseID)
+		w := httptest.NewRecorder()
+		commandRouter.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := command(uuid.NewString()); code != 409 {
+		t.Fatal("wrong path Order accepted", code)
+	}
 	// A late identical admission may win the lock first and return the old
 	// receipt, but it must never reopen after cancellation commits.
 	done := make(chan error, 1)
-	go func() { done <- s.ReconcileCareReturnCancellation(ctx, in.CaseID, reader) }()
+	go func() {
+		if code := command(orderID); code != 200 {
+			done <- fmt.Errorf("command status %d", code)
+		} else {
+			done <- nil
+		}
+	}()
 	if out := call(in, key); out.Code != 200 && out.Code != 409 {
 		t.Fatal("unexpected racing replay", out.Code)
 	}
@@ -75,6 +101,9 @@ func exerciseCareCancellation(t *testing.T, s *app.Service, orderID, owner strin
 	}
 	if err = s.ReconcileCareReturnCancellation(ctx, in.CaseID, reader); err != nil {
 		t.Fatal("stable cancellation replay failed", err)
+	}
+	if code := command(orderID); code != 200 {
+		t.Fatal("command replay failed", code)
 	}
 	var active bool
 	var state string

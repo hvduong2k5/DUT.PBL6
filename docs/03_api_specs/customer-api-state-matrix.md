@@ -265,3 +265,14 @@ This does not add a create button or change current Web loading/empty/auth state
 - Creation, eligibility, staff decisions, inspections, refunds and Order integration
   are NOT enabled by these gates. Authenticated browser and real storage/CORS/
   scanner acceptance remain required before rollout.
+# Private cancellation command (2026-12-03)
+
+Order POST /api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}
+is default off, uses a distinct command token and requires the exact header
+Idempotency-Key: intake-release:{caseID}. Empty body only, no customer/proof fields
+or queries. 200 is an exact case/Order cancellation acknowledgement; 400 malformed,
+401 invalid credential, 404 disabled route, 409 binding/integrity conflict,
+503 unavailable configuration/proof/storage. Missing proof/timeout never releases.
+Care's durable worker treats only an exact versioned 200 receipt as CONFIRMED,
+409 as REVIEW_REQUIRED and other/uncertain replies as bounded retryable. Browser
+creation and customer cancellation remain unavailable; no customer UI is changed.

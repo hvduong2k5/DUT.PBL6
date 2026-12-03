@@ -1,5 +1,64 @@
 # Care Service Operations Runbook
 
+## Durable employee intake cancellation (2026-12-03, default off)
+
+This section supersedes earlier statements that the native staff command and
+retry worker are not wired. It does not enable Identity relay or Web controls.
+Apply additive Care 000010 after 000009 and retain Order 000016. Startup Verify
+now checks the job table and its immutable/terminal guards. Down refuses retained
+jobs. Do not edit historical migration checksums or manually clear barriers.
+
+Native employee routes (not currently allowlisted by Identity):
+
+- GET/POST `/api/v1/admin/returns/intakes/{caseID}/cancellation`.
+- POST `/api/v1/admin/returns/intakes/{caseID}/cancellation/retry`.
+
+Use OIDC EMPLOYEE tokens. GET needs RETURN_CASE_VIEW#GLOBAL; mutations also need
+RETURN_CASE_REVIEW#GLOBAL. Send one Idempotency-Key and JSON reason; retry also
+requires the current expected_revision. Preserve exact body/key across uncertain
+responses. Status responses exclude private reason, actor and proof fields.
+202 means recorded/pending, never successful remote release. GET returns PENDING,
+CONFIRMED or REVIEW_REQUIRED with revision, attempts and safe failure code.
+
+For approved private acceptance only, configure:
+
+- `CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED=true` and existing proof-read gate.
+- `CARE_ORDER_CANCELLATION_COMMAND_TOKEN` equals
+  `ORDER_CARE_CANCELLATION_COMMAND_TOKEN` (dedicated printable secret, >=32 chars).
+- `CARE_ORDER_CANCELLATION_READER_TOKEN` equals
+  `ORDER_CARE_CANCELLATION_PROOF_TOKEN` (different from the command credential).
+- `ORDER_CARE_RETURN_CANCELLATIONS_ENABLED=true`;
+  `CARE_ORDER_SERVICE_BASE_URL` is the Order origin and `ORDER_CARE_HOLD_ORIGIN`
+  is the Care origin. No `/api` suffix. Prefer private HTTPS.
+- `CARE_ORDER_CANCELLATION_ALLOW_INSECURE_HTTP=false` by default; non-loopback
+  private HTTP needs explicit opt-in. Configure the existing Order proof-origin
+  HTTP opt-in separately if approved. Never reuse gateway/hold/admission/context
+  credentials for these two capabilities.
+
+Order must already use verified Care holds, with legacy writers disabled and
+auto-completion off. Reconcile historical/unexplained holds before cutover.
+The worker uses no cross-service DB access. Its empty-body private POST is
+`/api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}` and its
+stable key is `intake-release:{caseID}`. Keep it off public gateway routes.
+
+Jobs poll every 2 seconds, claim one 30-second lease, retry up to eight attempts
+with 2..256-second exponential backoff, and fence stale workers. Expired final
+leases become REVIEW_REQUIRED/RETRY_EXHAUSTED rather than remaining stuck.
+ORDER_CONFLICT requires investigation; ORDER_UNAVAILABLE never authorizes manual
+release. Check provider config/proof identity and retry only after review, with
+reason and the latest revision. Retry key evidence lasts 24 hours; revision checks
+still prevent a stale reset after pruning. CONFIRMED is immutable. Monitor
+`care_return_intake_release_total` and retained status, not private payload logs.
+
+Historical local cancellations are not auto-enqueued; exact original actor,
+reason and retry identity remain required. Lost keys/operator takeover need an
+approved recovery policy, not SQL edits. This gate does not activate customer
+intake, refunds, stock changes, scanner/storage or production deployment.
+
+Tests use isolated PostgreSQL, controlled Order HTTP for the new worker, and the
+existing actual admission/proof bridge. Full real cancellation/browser/deployment
+acceptance and Identity relay/UI are still pending.
+
 ## Mandatory startup schema gate (2026-12-03)
 
 The server now runs migrations.Verify after its bounded PostgreSQL connection

@@ -48,6 +48,24 @@ func main() {
 	if holdReadEnabled && (len(holdReadToken) < 32 || holdReadToken == cfg.InternalToken) {
 		log.Fatal().Msg("Care hold proof reader requires a separate credential of at least 32 bytes")
 	}
+	intakeCancelEnabled := os.Getenv("CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED") == "true"
+	var intakeReleaseClient *careReturns.HTTPOrderClient
+	if intakeCancelEnabled {
+		commandToken := os.Getenv("CARE_ORDER_CANCELLATION_COMMAND_TOKEN")
+		bad := !cancellationEnabled || cfg.OIDCIssuer == "" || len(commandToken) < 32 || strings.IndexFunc(commandToken, func(c rune) bool { return c < 33 || c > 126 }) >= 0
+		for _, other := range []string{cfg.InternalToken, holdReadToken, cancellationToken, cfg.OrderInternalToken, cfg.OrderAdmissionToken} {
+			if commandToken == other {
+				bad = true
+			}
+		}
+		if bad {
+			log.Fatal().Msg("Staff intake cancellation requires OIDC, private proof reads and a distinct command credential")
+		}
+		intakeReleaseClient, err = careReturns.NewHTTPOrderReleaseClient(cfg.OrderServiceBaseURL, commandToken, os.Getenv("CARE_ORDER_CANCELLATION_ALLOW_INSECURE_HTTP") == "true")
+		if err != nil {
+			log.Fatal().Msg("Invalid Order cancellation command origin")
+		}
+	}
 	if level, parseErr := zerolog.ParseLevel(cfg.LogLevel); parseErr == nil {
 		log.Logger = log.Logger.Level(level)
 	}
@@ -183,8 +201,17 @@ func main() {
 	mediaCleanup.Start(rootCtx)
 	businessMetrics := worker.NewBusinessMetrics(pool, cfg.BusinessMetricsInterval)
 	businessMetrics.Start(rootCtx)
+	var intakeHandler *httpapi.IntakeCancellationHandler
+	var intakeDone chan struct{}
+	if intakeCancelEnabled {
+		repo := postgresrepo.NewReturnRepository(pool)
+		intakeHandler = &httpapi.IntakeCancellationHandler{Repository: repo}
+		intakeDone = make(chan struct{})
+		go func() { defer close(intakeDone); worker.RunIntakeReleases(rootCtx, repo, intakeReleaseClient) }()
+	}
 
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
+		IntakeCancellationHandler: intakeHandler,
 		ReturnCancellationEnabled: cancellationEnabled,
 		ReturnCancellationToken:   cancellationToken,
 		ReturnCancellationReader:  postgresrepo.NewReturnRepository(pool),
@@ -227,6 +254,12 @@ func main() {
 	}
 
 	cancelRoot()
+	if intakeDone != nil {
+		select {
+		case <-intakeDone:
+		case <-time.After(5 * time.Second):
+		}
+	}
 	businessMetrics.Stop()
 	mediaCleanup.Stop()
 	slaAlerts.Stop()

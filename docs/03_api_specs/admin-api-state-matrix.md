@@ -527,3 +527,32 @@ leave the known reference intact and offer a read-only retry. Identity/Web rejec
 extra/private fields and revisions outside the positive JavaScript safe-integer
 range with 502. No automatic polling or transit/receipt inference. Browser/live
 Identity-to-Care-to-Shipping acceptance remains pending.
+# Native intake cancellation workflow (2026-12-03)
+
+Native Care only, default off under CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED;
+not yet allowlisted in Identity/Web or public Kong. Requires authenticated OIDC
+EMPLOYEE; GET needs RETURN_CASE_VIEW#GLOBAL, POST cancellation/retry additionally
+needs RETURN_CASE_REVIEW#GLOBAL, matching rejection-closure authority. No role-name
+authorization and no new permission seed. Trusted forwarded identity without an
+employee principal type is insufficient for these new operations.
+
+GET /api/v1/admin/returns/intakes/{caseID}/cancellation returns 200 current job,
+404 no durable job (never proof of no Order hold), 401 invalid auth, 403 wrong
+principal/grant/scope, 400 queries/invalid input, 429 throttling or 500 storage
+failure. PENDING is queued/in-flight/uncertain; CONFIRMED means exact Order
+cancellation acknowledged, not order completion/refund/no-other-holds;
+REVIEW_REQUIRED means conflict or eight-attempt exhaustion.
+
+POST to the same path requires a reason and stable Idempotency-Key, and atomically
+retains local cancellation, audit and job. 202 is durable local acceptance only;
+200 is a replay already confirmed by Order. Retry the exact actor/key/reason after
+an uncertain response. Changed replay or committed case is 409, not another create.
+Historical local fences are not auto-enqueued. Status GET does not trigger retries.
+
+POST .../cancellation/retry requires reason, expected_revision and a new stable key.
+Only REVIEW_REQUIRED can resume; stale revision/other state is 409. Reset/audit
+are atomic; identical replay returns current state without another reset. Keys are
+hashed and retained for 24 hours; stale revision remains protective after expiry.
+Both mutations reject duplicate/unknown JSON fields, queries and bodies >8 KiB.
+No public/customer cancellation, email or refund is implied. Identity relay and
+workbench confirmation/loading/error/retry UI are still pending, not mocked here.

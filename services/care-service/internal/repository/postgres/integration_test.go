@@ -61,6 +61,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	runMigration(t, ctx, pool, "000007_return_hold_revisions.up.sql")
 	runMigration(t, ctx, pool, "000008_return_create_intents.up.sql")
 	runMigration(t, ctx, pool, "000009_return_intake_fences.up.sql")
+	runMigration(t, ctx, pool, "000010_return_intake_release_jobs.up.sql")
 
 	returnRepository := NewReturnRepository(pool)
 	returnNow := time.Now().UTC().Truncate(time.Microsecond)
@@ -356,6 +357,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	_, err = pool.Exec(ctx, `TRUNCATE return_hold_revisions`)
 	require.NoError(t, err)
 	runMigration(t, ctx, pool, "000007_return_hold_revisions.down.sql")
+	runMigration(t, ctx, pool, "000010_return_intake_release_jobs.down.sql")
 	runMigration(t, ctx, pool, "000009_return_intake_fences.down.sql")
 	runMigration(t, ctx, pool, "000008_return_create_intents.down.sql")
 	runMigration(t, ctx, pool, "000005_return_supplements.down.sql")

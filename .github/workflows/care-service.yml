@@ -65,7 +65,7 @@ jobs:
         env:
           ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
         run: |
-          go test ./internal/careprovider ./internal/persistence -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
+          go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
           go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=180s
       - name: Build both Care images and smoke packaged non-root tools
         # Packaged images are built separately from the race-instrumented test suite.

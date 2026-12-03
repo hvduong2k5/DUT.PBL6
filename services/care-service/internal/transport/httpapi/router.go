@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	IntakeCancellationHandler *IntakeCancellationHandler
 	ReturnCancellationEnabled bool
 	ReturnCancellationToken   string
 	ReturnCancellationReader  domain.ReturnCancellationReader
@@ -72,6 +73,11 @@ func NewRouter(cfg RouterConfig) http.Handler {
 		})
 		api.Group(func(staff chi.Router) {
 			staff.Use(GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware)
+			if cfg.IntakeCancellationHandler != nil {
+				staff.Get("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Get)
+				staff.Post("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Request)
+				staff.Post("/admin/returns/intakes/{caseID}/cancellation/retry", cfg.IntakeCancellationHandler.Retry)
+			}
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases", cfg.ReturnHandler.ListAdmin)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}", cfg.ReturnHandler.GetAdmin)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}/reverse-shipment", cfg.ReturnHandler.ReverseShipment)
