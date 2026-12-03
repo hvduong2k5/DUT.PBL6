@@ -60,7 +60,7 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 	if err := validateIdempotencyKey(input.IdempotencyKey); err != nil {
 		return Case{}, false, err
 	}
-	if len(input.Lines) == 0 || len(input.Lines) > 50 || len(input.EvidenceFileIDs) > 6 {
+	if len(input.Lines) == 0 || len(input.Lines) > MaxRequestedReturnLines || len(input.EvidenceFileIDs) > MaxReturnEvidenceFiles {
 		return Case{}, false, fmt.Errorf("%w: return must contain 1-50 lines and at most 6 evidence files", domain.ErrInvalidArgument)
 	}
 	seenEvidence := make(map[uuid.UUID]bool, len(input.EvidenceFileIDs))
@@ -108,41 +108,9 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 		return Case{}, false, err
 	}
 	now := s.now().UTC()
-	if order.OrderID != input.OrderID || order.CustomerID == uuid.Nil {
-		return Case{}, false, fmt.Errorf("%w: Order returned an invalid identity snapshot", domain.ErrDependencyUnavailable)
-	}
-	if order.CustomerID != input.ActorID {
-		return Case{}, false, domain.ErrNotFound
-	}
-	if order.ContractVersion != "care-return-context.v1" || order.Channel != "D2C_WEB" || order.Status != "DELIVERED" || order.CapturedAt.IsZero() || order.CapturedAt.After(now) || order.CapturedAt.Before(now.Add(-3*time.Minute)) || order.ReturnEligibleAt.IsZero() || !order.EligibilityExpiresAt.After(order.ReturnEligibleAt) || order.EligibilityExpiresAt.After(order.ReturnEligibleAt.Add(48*time.Hour)) {
-		return Case{}, false, fmt.Errorf("%w: Order returned an incomplete eligibility snapshot", domain.ErrDependencyUnavailable)
-	}
-	if now.Before(order.ReturnEligibleAt) || !now.Before(order.EligibilityExpiresAt) {
-		return Case{}, false, fmt.Errorf("%w: the Order return eligibility window is not open", domain.ErrConflict)
-	}
-	if err := validateShippingContext(order); err != nil {
-		return Case{}, false, fmt.Errorf("%w: Order return context cannot create a pickup", domain.ErrDependencyUnavailable)
-	}
-	if len(order.Lines) == 0 || len(order.Lines) > 200 {
-		return Case{}, false, fmt.Errorf("%w: Order returned an invalid customer or line collection", domain.ErrDependencyUnavailable)
-	}
-	orderSnapshot, err := json.Marshal(order)
-	if err != nil || len(orderSnapshot) > 65536 {
-		return Case{}, false, fmt.Errorf("%w: Order return snapshot exceeds the supported size", domain.ErrDependencyUnavailable)
-	}
-	lineMap := make(map[string]OrderLine, len(order.Lines))
-	for _, line := range order.Lines {
-		if line.OrderLineID == "" || len(line.OrderLineID) > 100 || len(line.ProductID) > 100 || len(line.SKU) > 100 || len(line.ProductName) > 255 || line.PurchasedQuantity < 1 || line.PreviouslyCommittedReturnQuantity < 0 || line.PreviouslyCommittedReturnQuantity > line.PurchasedQuantity || line.RefundableUnitCeilingMinor < 0 || !validCurrency(line.Currency) {
-			return Case{}, false, fmt.Errorf("%w: Order returned an invalid line snapshot", domain.ErrDependencyUnavailable)
-		}
-		lineSnapshot, marshalErr := json.Marshal(line)
-		if marshalErr != nil || len(lineSnapshot) > 32768 {
-			return Case{}, false, fmt.Errorf("%w: Order returned an oversized line snapshot", domain.ErrDependencyUnavailable)
-		}
-		if _, duplicate := lineMap[line.OrderLineID]; duplicate {
-			return Case{}, false, fmt.Errorf("%w: Order returned duplicate line identities", domain.ErrDependencyUnavailable)
-		}
-		lineMap[line.OrderLineID] = line
+	lineMap, err := validateOrderContext(order, input.ActorID, input.OrderID, now)
+	if err != nil {
+		return Case{}, false, err
 	}
 	requested := make([]CaseLine, 0, len(input.Lines))
 	seen := make(map[string]struct{}, len(input.Lines))

@@ -22,6 +22,8 @@ info:
 servers:
   - url: /api/v1
 tags:
+  - name: Customer Returns
+    description: Owner-only registered-customer Return preparation and case operations.
   - name: Media
     description: Direct-to-object-storage sessions and authorized media access.
   - name: Tickets
@@ -33,6 +35,63 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/returns/orders/{orderID}/intake-options:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: readNativeCustomerReturnIntakeOptions
+      x-lifecycle: draft
+      summary: Read owner-only minimal Return preparation options without a reservation
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Native/internal only, CARE_RETURN_INTAKE_OPTIONS_ENABLED=false by default.
+        The trusted ingress validates the customer and supplies X-User-ID with its
+        private X-Internal-Token; browser bearer or caller-supplied identity headers
+        alone are not accepted. Order ID is a canonical nonzero UUID. No query or
+        body. Care fetches the existing authoritative Order return-context, checks
+        owner before private eligibility/line validation and returns only a minimal
+        no-store preparation projection. Unknown/foreign/ineligible-before-owner
+        provider responses all return 404, not existence or ownership details.
+        Infrastructure/invalid/stale snapshots fail 503; a known owner's expired
+        window may return 409. No customer/contact/address/warehouse/parcel, money
+        ceiling/currency or raw snapshot leaves Care. Omit fully committed lines;
+        200 with lines=[] means no Order-reported quantity remains. Quantities are
+        advisory and may be stale relative to Care/local or in-flight admissions.
+        This performs no reservation, evidence attachment, intent, admission, case,
+        refund, stock or outbox write. Real creation MUST revalidate the source,
+        concurrent quantities and admission. It is not a refund quote or promise.
+        No public Identity/Web create relay/UI is enabled by this native read gate.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Verified customer UUID supplied by trusted ingress, never browser input
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Minimal fresh preparation data, including an empty lines array when exhausted
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnIntakeOptions'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: Order context unavailable or invalid; no private provider details
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
     get:
       servers: [{url: 'https://care.internal'}]
@@ -770,6 +829,11 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
+    trustedCustomerGateway:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Private trusted customer ingress credential; never forwarded from a browser
     orderCancellationToken:
       type: apiKey
       in: header
@@ -860,6 +924,31 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    ReturnIntakeOptions:
+      type: object
+      additionalProperties: false
+      required: [contract_version, order_id, captured_at, eligibility_expires_at, resolution, max_requested_lines, max_evidence_files, lines]
+      properties:
+        contract_version: {type: string, enum: [care-return-options.v1]}
+        order_id: {type: string, format: uuid}
+        captured_at: {type: string, format: date-time}
+        eligibility_expires_at: {type: string, format: date-time}
+        resolution: {type: string, enum: [RETURN_AND_REFUND]}
+        max_requested_lines: {type: integer, enum: [50]}
+        max_evidence_files: {type: integer, enum: [6]}
+        lines:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [order_line_id, sku, product_name, purchased_quantity, order_reported_available_quantity]
+            properties:
+              order_line_id: {type: string, minLength: 1, maxLength: 100}
+              sku: {type: string, maxLength: 100}
+              product_name: {type: string, maxLength: 255}
+              purchased_quantity: {type: integer, minimum: 1}
+              order_reported_available_quantity: {type: integer, minimum: 1}
     PickupRecoveryStatus:
       type: object
       additionalProperties: false

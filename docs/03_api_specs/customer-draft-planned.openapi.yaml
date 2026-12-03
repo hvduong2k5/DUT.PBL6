@@ -41,6 +41,8 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /api/v1/returns/orders/{orderID}/intake-options:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1returns~1orders~1{orderID}~1intake-options'
   /api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}:
     post:
       servers: [{url: 'https://order.internal'}]
@@ -1761,6 +1763,8 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    trustedCustomerGateway:
+      $ref: './care-service.openapi.yaml#/components/securitySchemes/trustedCustomerGateway'
     orderCareCancellationCommandToken:
       type: apiKey
       in: header

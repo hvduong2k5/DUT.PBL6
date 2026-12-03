@@ -1,5 +1,30 @@
 # Care Service Operations Runbook
 
+## Customer Return preparation read (CARE-RETURN-031)
+
+CARE_RETURN_INTAKE_OPTIONS_ENABLED=false independently gates native GET
+`/api/v1/returns/orders/{orderID}/intake-options`. Keep it off until explicit
+integration acceptance. When enabled it requires the existing Order origin and
+reader credential (at least 32 bytes); it does not activate admission, browser
+creation, employee pickup, or any financial feature. No new migration is added.
+
+Only trusted customer ingress may provide the private Care credential and verified
+customer UUID. Do not expose this native route directly through Kong or trust
+browser identity headers. No Identity/Web options relay is added in this slice.
+Query/body are rejected; UUIDs must be canonical/nonzero. Owner-only no-store
+response strips contacts, warehouse, address, parcel, money and raw source data.
+No job/case/intent or evidence is created by a read, including when admission is
+configured on the service. Source timestamps are hints, not a durable reservation.
+
+404 intentionally covers unknown, foreign and provider-rejected eligibility when
+ownership was not returned. Do not interpret it as permission to retry with
+another identity or to query cross-service databases. Safe 503 means unavailable/
+invalid/stale Order snapshot, not an invalid return request. A known owner's
+expired window may be 409. Empty lines means no Order-reported quantity remains.
+Actual submission must revalidate quantity, source and admission. This is not a
+refund quote and never reopens historical cases, releases Order barriers, restores
+stock or issues payment. Public creation and lost-key recovery gates remain.
+
 ## Pickup recovery workbench and relay (CARE-RETURN-030)
 
 Keep these new independent gates false:

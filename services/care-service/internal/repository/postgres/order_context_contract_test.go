@@ -41,6 +41,18 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	admission, err := careReturns.NewHTTPOrderAdmissionClient(origin, strings.Repeat("w", 32), nil)
 	require.NoError(t, err)
 	service.WithAdmission(admission)
+	// Preparation through the actual Order provider must not perform admission.
+	optionsRouter := httpapi.NewRouter(httpapi.RouterConfig{InternalToken: "options-contract-gateway", ReturnIntakeOptionsEnabled: true, ReturnHandler: httpapi.NewReturnHandler(service)})
+	request := httptest.NewRequest("GET", "/api/v1/returns/orders/"+id+"/intake-options", nil)
+	request.Header.Set("X-Internal-Token", "options-contract-gateway")
+	request.Header.Set("X-User-ID", owner.String())
+	response := httptest.NewRecorder()
+	optionsRouter.ServeHTTP(response, request)
+	require.Equal(t, 200, response.Code, response.Body.String())
+	require.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+	for _, table := range []string{"return_create_intents", "return_intake_fences", "return_cases", "outbox_events", "idempotency_records"} {
+		assertRowCount(t, ctx, pool, table, 0)
+	}
 	input := careReturns.CreateInput{ActorID: owner, OrderID: id, Resolution: "RETURN_AND_REFUND", ReasonCode: "DAMAGED",
 		Lines: []careReturns.RequestedLine{{OrderLineID: order.Lines[0].OrderLineID, Quantity: order.Lines[0].PurchasedQuantity}}, IdempotencyKey: "live-context-persistence-01"}
 	foreign := input

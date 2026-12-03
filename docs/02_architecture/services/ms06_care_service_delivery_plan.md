@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Native owner-only Return preparation options - 2026-12-03
+
+CARE-RETURN-031 adds independently default-off GET
+`/api/v1/returns/orders/{orderID}/intake-options`. Trusted customer identity and
+the existing authoritative Order provider produce a minimal owner-bound view.
+It shares snapshot validation with Create without changing admission/replay or
+financial semantics. Early provider eligibility conflict is normalized to 404
+before ownership is known; private infrastructure details never leave Care.
+
+Projection includes source timestamps, supported request limits/resolution and
+Order-reported remaining line quantities only. Fully committed lines are omitted;
+exhaustion returns lines=[]. No address/contact/warehouse/parcel, monetary ceiling,
+currency or raw context is exposed. No-store preparation is advisory, not a
+reservation/refund quote, and does not write a Care intent/admission/case/hold/
+evidence/outbox/audit/obligation or stock. Create still revalidates stale/racing
+quantities and source eligibility using its existing transaction protections.
+
+Native/shared draft contract and customer state matrix cover default-off, owner,
+empty, malformed/query/body, dependency and expiry states. Existing two-process
+Order/Care context contract is extended to exercise the options service/native
+handler before real admission and assert no Care records exist after reads.
+No migration, permission seed, public ingress, Identity/Web relay/UI, feature
+activation or acceptance waiver. Next customer slice is a separately gated
+minimal owner-only relay/view; exposing create still requires its own release
+checks and uncertain-intake recovery policy, not this read-only endpoint alone.
+
+Verification: complete Care and Order suites passed with PostgreSQL 16 and the
+race detector, including the opt-in two-process Order provider/Care consumer
+contract and existing admission/cancellation regressions. Both services passed
+vet and build. Final targeted options tests passed after the unknown-length GET
+body and runtime-to-schema assertions were added. All five OpenAPI documents
+passed lint (40 existing warnings); git diff --check passed. Disposable local
+databases only: no deployment, live data changes or browser/E2E acceptance.
+
 ### Employee pickup recovery relay and workbench - 2026-12-03
 
 CARE-RETURN-030 adds independently default-off Identity/Web relay for native pickup

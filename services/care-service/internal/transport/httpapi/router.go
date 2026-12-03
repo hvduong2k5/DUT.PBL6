@@ -14,24 +14,25 @@ import (
 )
 
 type RouterConfig struct {
-	ReturnPickupHandler       *ReturnPickupHandler
-	IntakeCancellationHandler *IntakeCancellationHandler
-	ReturnCancellationEnabled bool
-	ReturnCancellationToken   string
-	ReturnCancellationReader  domain.ReturnCancellationReader
-	ReturnHoldEnabled         bool
-	ReturnHoldToken           string
-	ReturnHoldReader          domain.ReturnHoldReader
-	InternalToken             string
-	StaffAuthenticator        StaffAuthenticator
-	RateLimitPerSecond        int
-	RateLimitBurst            int
-	Pool                      *pgxpool.Pool
-	Storage                   domain.ObjectStorage
-	MediaHandler              *MediaHandler
-	TicketHandler             *TicketHandler
-	StaffTicketHandler        *StaffTicketHandler
-	ReturnHandler             *ReturnHandler
+	ReturnIntakeOptionsEnabled bool
+	ReturnPickupHandler        *ReturnPickupHandler
+	IntakeCancellationHandler  *IntakeCancellationHandler
+	ReturnCancellationEnabled  bool
+	ReturnCancellationToken    string
+	ReturnCancellationReader   domain.ReturnCancellationReader
+	ReturnHoldEnabled          bool
+	ReturnHoldToken            string
+	ReturnHoldReader           domain.ReturnHoldReader
+	InternalToken              string
+	StaffAuthenticator         StaffAuthenticator
+	RateLimitPerSecond         int
+	RateLimitBurst             int
+	Pool                       *pgxpool.Pool
+	Storage                    domain.ObjectStorage
+	MediaHandler               *MediaHandler
+	TicketHandler              *TicketHandler
+	StaffTicketHandler         *StaffTicketHandler
+	ReturnHandler              *ReturnHandler
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -68,6 +69,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			customer.Get("/tickets/{ticketID}", cfg.TicketHandler.Get)
 			customer.Post("/tickets/{ticketID}/messages", cfg.TicketHandler.AddMessage)
 			customer.Post("/returns", cfg.ReturnHandler.Create)
+			if cfg.ReturnIntakeOptionsEnabled {
+				customer.Get("/returns/orders/{orderID}/intake-options", cfg.ReturnHandler.IntakeOptions)
+			}
 			customer.Get("/returns", cfg.ReturnHandler.ListOwned)
 			customer.Get("/returns/{caseID}", cfg.ReturnHandler.GetOwned)
 			customer.Post("/returns/{caseID}/supplements", cfg.ReturnHandler.Supplement)

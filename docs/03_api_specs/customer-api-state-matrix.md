@@ -1,5 +1,19 @@
 # Customer API State Matrix
 
+CARE-RETURN-031 native preparation only (no public Identity/Web relay/UI yet):
+GET /api/v1/returns/orders/{orderID}/intake-options is independently default-off.
+Trusted customer ingress credential and verified customer UUID required; never
+trust caller browser headers. 200 returns minimal no-store Order-reported line
+quantities, including lines=[] when none remain; this is not a reservation or
+refund quote. Only the owner can see options. 404 also hides a provider eligibility
+failure before ownership is known; invalid/stale/unavailable provider snapshots
+return safe 503. A known owner's expired window can return 409. Query/body errors
+are 400, missing/invalid trusted auth 401, throttle 429. Private contacts, warehouse,
+parcel, monetary ceilings and raw Order snapshot are never projected. No intent,
+admission, hold/case/outbox/financial/stock write; submission must revalidate source
+and quantities atomically. Future UI must show loading/empty/unavailable/stale states,
+never infer final eligibility or create a replacement request on uncertainty.
+
 Care media scanning: optional SCANNER_MODE=clamav verifies actual bytes of the
 server-only candidate against its recorded size/SHA-256 and conditional ETag.
 Only an exact clean response can permit a new READY record. Detection, timeout,

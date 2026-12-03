@@ -19,6 +19,7 @@ type Config struct {
 	OrderServiceBaseURL           string
 	OrderInternalToken            string
 	ReturnAdmissionsEnabled       bool
+	ReturnIntakeOptionsEnabled    bool
 	ReturnPickupRecoveryEnabled   bool
 	ReturnPickupOperationsEnabled bool
 	OrderAdmissionToken           string
@@ -77,6 +78,7 @@ func Load() (Config, error) {
 		OrderServiceBaseURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
 		OrderInternalToken:            strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
 		ReturnAdmissionsEnabled:       os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
+		ReturnIntakeOptionsEnabled:    os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED") == "true",
 		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
 		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
 		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
@@ -130,6 +132,12 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	if value := os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED"); value != "" && value != "true" && value != "false" {
+		validationErrors = append(validationErrors, errors.New("CARE_RETURN_INTAKE_OPTIONS_ENABLED must be true or false"))
+	}
+	if c.ReturnIntakeOptionsEnabled && (c.OrderServiceBaseURL == "" || len(c.OrderInternalToken) < 32) {
+		validationErrors = append(validationErrors, errors.New("Return intake options require Order origin and reader credential of at least 32 bytes"))
+	}
 	if value := os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED"); value != "" && value != "true" && value != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_RETURN_PICKUP_OPERATIONS_ENABLED must be true or false"))
 	}

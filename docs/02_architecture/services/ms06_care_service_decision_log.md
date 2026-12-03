@@ -6,6 +6,35 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-031 - Owner-only read preparation for future customer Return intake
+
+Provide a native, independently default-off preparation read backed by the already
+implemented Order return-context contract. It does not enable customer create
+relay/UI or waive historical/lost-key, real scanner, storage, browser or production
+gates. Trusted ingress supplies the verified customer identity; do not accept a
+browser-selected customer, refund ceiling, warehouse/address or snapshot.
+
+Use the same source identity/freshness/window/shipping/line validation as Create,
+without changing Create's replay/admission semantics. Ownership is checked before
+private policy. If the provider rejects eligibility before returning ownership,
+normalize not-found/conflict to 404 so a foreign ineligible order is not revealed.
+Unexpected provider failures become safe dependency-unavailable, not voucher-like
+business rejection or private errors. Known-owner expiry remains a safe conflict.
+
+Expose only version/order ID/source timestamps, supported request resolution and
+limits, and minimal lines with Order-reported remaining quantity. Omit fully
+committed lines; exhausted reads return an empty array. Never expose customer/
+contact/pickup/destination/warehouse/parcel, currency/refund ceilings or raw Order
+context. This is advisory data, NOT a reservation, final eligibility or refund
+quote. Local/unconfirmed cases and races may change availability; actual Create
+still revalidates and uses the existing quantity/admission transaction protections.
+
+CARE_RETURN_INTAKE_OPTIONS_ENABLED=false requires a configured Order origin and
+reader credential when enabled. Read-only route rejects query/body and caches
+nothing. No Care intent, admission, case/hold/evidence/audit/outbox/financial/stock
+write is authorized by this customer read. No new permission, migration, Identity
+or Web endpoint, public Kong route or activation is included in this slice.
+
 ### CARE-RETURN-030 - Independently gated employee pickup relay and workbench
 
 Expose CARE-RETURN-029 through the existing Identity employee session relay and

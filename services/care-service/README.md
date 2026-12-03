@@ -1,5 +1,12 @@
 # MS-06 Care Service
 
+Customer preparation read (CARE-RETURN-031): independently default-off
+`CARE_RETURN_INTAKE_OPTIONS_ENABLED=false` gates native owner-only Order-backed
+options. Shared validation with Create, minimal no-store projection and normalized
+pre-ownership failure prevent private snapshot/existence leaks. No intent,
+admission, case or refund/stock effect. This is advisory, not a reservation/quote.
+No customer Identity/Web create relay/UI or public feature is activated.
+
 Employee pickup workbench (CARE-RETURN-030): Identity/Web now relay native pickup
 read/reviewed retry with existing employee sessions and VIEW/DECIDE#GLOBAL. New
 independent flags `IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED` and

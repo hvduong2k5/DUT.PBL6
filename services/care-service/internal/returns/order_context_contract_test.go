@@ -46,6 +46,13 @@ func TestOrderProviderLiveContract(t *testing.T) {
 	require.NotEmpty(t, order.Lines)
 	repository := &fakeRepository{}
 	service := NewService(repository, client, nil)
+	options, err := service.IntakeOptions(ctx, owner, id)
+	require.NoError(t, err)
+	require.Equal(t, "care-return-options.v1", options.ContractVersion)
+	require.Equal(t, id, options.OrderID)
+	require.NotEmpty(t, options.Lines)
+	_, err = service.IntakeOptions(ctx, uuid.New(), id)
+	require.ErrorIs(t, err, domain.ErrNotFound)
 	input := CreateInput{ActorID: owner, OrderID: id, Resolution: "RETURN_AND_REFUND", ReasonCode: "DAMAGED", Lines: []RequestedLine{{OrderLineID: order.Lines[0].OrderLineID, Quantity: 1}}, IdempotencyKey: "live-order-context-contract-test"}
 	created, applied, err := service.Create(ctx, input)
 	require.NoError(t, err)
