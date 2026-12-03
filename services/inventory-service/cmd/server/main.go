@@ -90,6 +90,10 @@ func recoveryStreamServerInterceptor() grpc.StreamServerInterceptor {
 }
 
 func main() {
+	goodsEnabled, goodsConfigError := returninspection.GoodsSettings(os.Getenv("INVENTORY_RETURN_GOODS_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
+	if goodsConfigError != nil {
+		log.Fatal(goodsConfigError)
+	}
 	inspectionConfig, inspectionErr := returninspection.Listener(os.Getenv("INVENTORY_RETURN_INSPECTIONS_ENABLED"), os.Getenv("INVENTORY_RETURN_INSPECTION_HTTP_ADDR"), os.Getenv("INVENTORY_CARE_INSPECTION_TOKEN"))
 	if inspectionErr != nil {
 		log.Fatal(inspectionErr)
@@ -353,7 +357,14 @@ func main() {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("POST "+httpapi.ReceiptPath, httpapi.ReceiptHandler{DB: db, Key: publicKey, Issuer: issuer, Audience: audience})
-		adminHTTP = &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		if goodsEnabled {
+			if publicKey.N.BitLen() < 2048 || audience == "" {
+				log.Fatal("return goods require a strong staff RSA key and audience")
+			}
+		}
+		goodsHandler := returninspection.GoodsHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: goodsEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
+		adminRoot := adminWithReturnGoods(mux, goodsHandler)
+		adminHTTP = &http.Server{Addr: address, Handler: adminRoot, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 		listener, err := net.Listen("tcp", address)
 		if err != nil {
@@ -409,4 +420,15 @@ func main() {
 	}
 
 	log.Println("[InventoryService] Service shutdown complete.")
+}
+
+func adminWithReturnGoods(legacy, goods http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The additive strict route must not inherit ServeMux path-clean redirects.
+		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) {
+			goods.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
 }

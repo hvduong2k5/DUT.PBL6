@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"dut-pbl6/inventory-service/internal/returninspection"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,6 +13,28 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
+
+func TestReturnGoodsRouteDoesNotRedirectOrChangeLegacyRouting(t *testing.T) {
+	legacy := http.NewServeMux()
+	legacy.HandleFunc("/legacy/read", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(200) })
+	router := adminWithReturnGoods(legacy, returninspection.GoodsHandler(nil, returninspection.GoodsOptions{}))
+	for _, path := range []string{returninspection.GoodsPath + "11111111-1111-4111-8111-111111111111/goods-receipt", returninspection.GoodsPath + "../other"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		require.Equal(t, 404, w.Code)
+		require.Empty(t, w.Header().Get("Location"))
+		require.Contains(t, w.Body.String(), `"requestId"`)
+	}
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/legacy/read", nil))
+	require.Equal(t, 200, w.Code)
+	w = httptest.NewRecorder()
+	router.ServeHTTP(w, httptest.NewRequest("GET", "/legacy//read", nil))
+	control := httptest.NewRecorder()
+	legacy.ServeHTTP(control, httptest.NewRequest("GET", "/legacy//read", nil))
+	require.Equal(t, control.Code, w.Code)
+	require.Equal(t, control.Header().Get("Location"), w.Header().Get("Location"))
+}
 
 func TestRecoveryUnaryServerInterceptor_NormalExecution(t *testing.T) {
 	interceptor := recoveryUnaryServerInterceptor()

@@ -208,6 +208,18 @@ SELECT source,receipt_id,batch_id,base_unit,data_hash FROM procurement_receipts 
 	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_inspection_request_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Inspection request evidence is immutable'; END" {
 		return fmt.Errorf("Inventory inspection immutable function is incomplete or changed")
 	}
+	if _, err = tx.ExecContext(ctx, `SELECT receipt_id,request_id,warehouse_id,actor_id,key_hash,command_hash,payload,received_at FROM inventory_return_goods_receipts LIMIT 0;
+SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_goods_access LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return goods schema incomplete: %w", err)
+	}
+	for _, g := range []struct{ table, trigger string }{{"inventory_return_goods_receipts", "inventory_return_goods_receipt_guard"}, {"inventory_return_goods_access", "inventory_return_goods_access_guard"}} {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_return_goods_immutable()') AND tgtype=27)`, g.table, g.trigger).Scan(&guard); err != nil || !guard {
+			return fmt.Errorf("Inventory return goods immutable guard missing or disabled: %s", g.table)
+		}
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_goods_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return goods custody evidence is immutable'; END" {
+		return fmt.Errorf("Inventory return goods immutable function incomplete or changed")
+	}
 	return tx.Commit()
 }
 

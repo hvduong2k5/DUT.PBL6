@@ -138,6 +138,89 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnGoodsContext
+      summary: Read approved retail-return lines and retained warehouse custody receipt
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private employee API only. Default-off INVENTORY_RETURN_GOODS_ENABLED;
+        uses existing private INVENTORY_ADMIN_HTTP_ADDR and configured staff RSA
+        issuer/audience/key. A single deployment-approved receiving warehouse UUID
+        is mandatory; no SKU/material mapping, caller-selected warehouse or Shipping
+        delivery inference. Requires RETURN_GOODS_VIEW#GLOBAL or matching
+        RETURN_GOODS_VIEW#WAREHOUSE#warehouseUUID. Care review, flat permission lists,
+        role names and the Care peer credential never authorize this API.
+        Canonical path, no query/body, no-store; metadata read audit is transactional.
+        200 with receipt null means no retained custody receipt at this observation,
+        not permission to replace an original command. Unknown registration 404;
+        receipt belonging to another configured warehouse 403, even for GLOBAL.
+      responses:
+        '200':
+          description: Scope labels/counts only and optional immutable receipt; no stock units or financial eligibility.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveInventoryReturnGoods
+      summary: Record one final physical receiving observation without changing stock
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate and warehouse-pinned VIEW grant, plus RETURN_GOODS_RECEIVE
+        GLOBAL or matching WAREHOUSE grant. EMPLOYEE with verified RS256 issuer/aud,
+        required exp/iat, optional nbf; unrelated valid scoped grants are ignored.
+        Body supplies only registered scope_hash, all case-line IDs with actual
+        retail counts, and a nonempty reason <=1000 UTF-8 bytes. Each count is
+        0..approved_quantity, every approved line exactly once, at least one positive.
+        Missing/excess/unknown goods require separate reconciliation; no cumulative
+        receiving or silent corrections. Actor, warehouse and time come from verified
+        staff/config/server only. Strict unique JSON, 16 KiB bound, original key required.
+        One immutable receipt per registration; original actor/key/command replays 200,
+        changed actor/key/count/reason/scope conflicts 409; retained other-warehouse
+        evidence is denied 403. Receipt and metadata
+        audit commit together. Status RECEIVED_PENDING_INSPECTION is not inspection,
+        batch allocation, sellable stock, Shipping delivery or refund/completion.
+        No automatic retry, backfill, public route, Web/Identity relay or Care projection.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+            example:
+              scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+              reason: Physical package count verified at the configured receiving warehouse
+              lines:
+                - {case_line_id: '55555555-5555-4555-8555-555555555555', received_quantity: 1}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: One JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/admin/care-returns/cases/{caseID}/inspection-request:
     parameters:
       - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -14678,6 +14761,95 @@ components:
         type: string
         format: uuid
   schemas:
+    ReturnGoodsLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, received_quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        received_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnGoodsCommandV1:
+      type: object
+      additionalProperties: false
+      required: [scope_hash, lines, reason]
+      properties:
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: 'Trimmed nonempty reason limited to 1000 UTF-8 bytes; no NUL. Retained privately, never echoed.'}
+    ReturnGoodsReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, receipt_id, request_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, warehouse_id, received_by, status, revision, lines, received_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-goods-receipt.v1}
+        receipt_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        warehouse_id: {type: string, format: uuid}
+        received_by: {type: string, format: uuid}
+        status: {type: string, const: RECEIVED_PENDING_INSPECTION}
+        revision: {type: integer, const: 1}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
+        received_at: {type: string, format: date-time}
+      example:
+        contract_version: inventory-return-goods-receipt.v1
+        receipt_id: 77777777-7777-4777-8777-777777777777
+        request_id: 66666666-6666-4666-8666-666666666666
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        received_by: 99999999-9999-4999-8999-999999999999
+        status: RECEIVED_PENDING_INSPECTION
+        revision: 1
+        lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', received_quantity: 1}]
+        received_at: '2026-12-04T00:00:00Z'
+    ReturnGoodsContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, warehouse_id, approved_lines, receipt]
+      properties:
+        contract_version: {type: string, const: inventory-return-goods-context.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        warehouse_id: {type: string, format: uuid}
+        approved_lines: {$ref: '#/components/schemas/ReturnInspectionRequestV1/properties/lines'}
+        receipt:
+          oneOf:
+            - {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
+            - {type: 'null'}
+      example:
+        contract_version: inventory-return-goods-context.v1
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        registration:
+          contract_version: inventory-return-inspection-receipt.v1
+          request_id: 66666666-6666-4666-8666-666666666666
+          case_id: 11111111-1111-4111-8111-111111111111
+          decision_id: 22222222-2222-4222-8222-222222222222
+          decision_version: 1
+          order_id: 33333333-3333-4333-8333-333333333333
+          reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+          scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+          status: REQUESTED
+          revision: 1
+          created_at: '2026-12-04T00:00:00Z'
+        approved_lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', order_line_id: line-1, sku: OCOP-TEST, approved_quantity: 1}]
+        receipt: null
     ReturnInspectionRequestV1:
       type: object
       additionalProperties: false
@@ -16166,6 +16338,16 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    ReturnGoodsReceived:
+      description: Immutable custody observation only; no inspection, sellable stock or refund authority. No-store.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
     TooManyRequests:
       description: Per-actor throttling; respect Retry-After and manually retry the original command/key.
       content:

@@ -2,6 +2,17 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-043): 000011 adds only immutable retail-return
+custody receipts/access audit, with FK to 000010 registrations. No stock receipt,
+batch/material conversion, movement, reservation or outbox writes. Server Verify
+checks tables plus enabled UPDATE/DELETE guards/function; down refuses retained
+custody OR access audit. Prior SQL files/checksums remain unchanged. Coordinate
+matching migrate/binary rollout and rollback; never delete evidence/history.
+Native employee receiving is independently disabled by INVENTORY_RETURN_GOODS_ENABLED.
+Explicit pinned receiving warehouse/RSA staff config and new scoped catalogue
+permissions (Identity V34, no role grants) are required before activation. See
+the Care runbook for custody/retry limits, DB privilege restrictions and acceptance.
+
 Addendum 2026-12-04 (CARE-RETURN-040): additive 000010 creates only
 inventory_return_inspection_requests plus an immutable UPDATE/DELETE guard.
 000001-000009 remain unchanged (000007 is still intentionally not a schema

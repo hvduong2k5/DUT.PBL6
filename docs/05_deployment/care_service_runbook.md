@@ -1,5 +1,65 @@
 # Care Service Operations Runbook
 
+## Native physical return receipt (CARE-RETURN-043)
+
+Apply Inventory 000011 and matching binary as one reviewed release; existing
+000001-000010 SQL/checksums are unchanged. Server Verify checks both new tables,
+enabled immutable guards and trigger function. Down refuses receipt OR read-audit
+evidence; do not delete evidence/history to force rollback. Older binaries reject
+unknown migrations. Identity V34 adds only RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE
+catalogue entries, no role grants. Local dev has Inventory through 000009/Identity
+V30; this branch has 000010/V31-V33. Recheck all peer version allocations at merge.
+
+Leave INVENTORY_RETURN_GOODS_ENABLED=false. Enabling requires:
+
+- INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID: canonical nonzero UUID explicitly
+  approved as the physical receiving location, not a retail SKU-derived warehouse.
+  Inventory does not validate it against an external warehouse catalogue. Do not
+  point an instance at another warehouse to move or reassign retained evidence.
+  All replicas sharing this journal must pin the same approved warehouse; this
+  slice is not a multi-warehouse routing/transfer workflow.
+- Existing INVENTORY_ADMIN_HTTP_ADDR: private/loopback bind and numeric port;
+  INVENTORY_STAFF_ISSUER, INVENTORY_STAFF_AUDIENCE and RSA PUBLIC_KEY_FILE >=2048
+  bits. Prefer private TLS proxy, isolate/firewall the listener and do not publish
+  a Kong route. Manual public-key rotation is required; no new JWKS discovery.
+- Explicit approved IAM role policy: RETURN_GOODS_VIEW for read and also
+  RETURN_GOODS_RECEIVE for POST, GLOBAL or WAREHOUSE scope ID matching the exact
+  configured UUID (not WH-HUE/code). ADMIN/review/old stock receipt do not bypass.
+  PermissionSync affected employees and refresh tokens after assignment. No such
+  grants or sync were performed on live systems by this task.
+
+Native GET/POST /api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt
+uses a signed employee JWT, never the Care peer token, cookie or forwarded staff
+headers. Verify issuer/audience, required exp/iat, optional nbf, signature, canonical
+principal and exact grants. Unrelated BRANCH/CHANNEL grants do not invalidate it.
+Inventory performs no live Identity DB introspection: short token lifetime and
+revocation/session controls remain IdP/Identity deployment prerequisites.
+
+GET returns the registered scope, approved retail line counts, pinned warehouse
+and receipt=null or retained evidence; access is audited. No receipt is an
+observation, not proof that a concurrent command cannot commit. POST accepts only
+scope_hash, lines [{case_line_id,received_quantity}], reason and original key.
+All approved case lines are required, each actual count 0..approved, at least one
+positive; reason is trimmed UTF-8 <=1000 bytes and retained privately. Reason is
+not an attachment/binary/URL proposal. Warehouse, actor and time are server-owned.
+
+201 first receipt, 200 exact original replay. RECEIVED_PENDING_INSPECTION does not
+mean inspected, sellable, restocked, refunded or completed. Record the final package
+count only; later split deliveries/corrections/excess/unknown goods require a
+reviewed follow-up workflow, not cumulative POST or changed key. Changed command,
+actor or key is 409; evidence at another pinned warehouse is 403. For uncertain
+5xx/network results, read then manually replay original actor/key/body as needed.
+Never auto retry, guess an absent receipt, or use legacy stock receipt to recover.
+Audit failure rolls the receipt back. Restrict database ownership and revoke
+TRUNCATE/DDL/history access from runtime roles; triggers guard UPDATE/DELETE only.
+
+Acceptance still needs real employee sessions, physical warehouse/routing review,
+key rotation/network setup, and warehouse UI. Care projection/inspection/result
+handling are not implemented by this slice. No stock/outbox/business state changes.
+For a shared disposable multi-service test DB only, preinstall pgcrypto in public
+before concurrent suites to avoid extension-bootstrap races between schema fixtures;
+do not change historical migration SQL or apply this workaround to a live DB.
+
 ## Staff inspection registration workbench (CARE-RETURN-042)
 
 Web ADMIN_CARE_INSPECTION_REQUESTS_ENABLED=false independently gates the panel at

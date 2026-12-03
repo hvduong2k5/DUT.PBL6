@@ -1,5 +1,36 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-043 native warehouse custody (no Identity/Web relay or Care projection):
+GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt`
+is independently default-off via INVENTORY_RETURN_GOODS_ENABLED. The existing
+private staff listener, RSA issuer/audience/key and an explicit single receiving
+warehouse UUID are required. Warehouse identity is reviewed deployment routing,
+not caller input or a retail-to-material mapping. Scoped RETURN_GOODS_VIEW permits
+read; POST also requires RETURN_GOODS_RECEIVE for GLOBAL or the pinned WAREHOUSE.
+Existing Care review, stock receipt, flat permissions, roles and service tokens
+do not authorize it. New Identity V34 seeds catalogue entries only, grants none;
+role policy approval, PermissionSync and refreshed employee tokens precede rollout.
+
+200 context includes registered scope/approved retail line counts and nullable
+receipt. Null means no retained custody observation in that read snapshot, not
+permission to rotate an uncertain key. Reads are transactionally audited. POST
+requires original key, exact scope hash, every approved case line with explicit
+actual quantity 0..approved (at least one positive), and a private trimmed reason.
+No actor/warehouse/date/batch/financial fields or arbitrary evidence URL accepted.
+201 creates one immutable RECEIVED_PENDING_INSPECTION observation; 200 replays
+the identical original actor/key/command. Missing/excess/unknown goods and later
+corrections need separate reconciliation, not cumulative receiving or key rotation.
+
+401 is invalid/missing authentication, 403 is wrong identity/permission/warehouse,
+400/413/415 reject malformed/duplicate/oversized ingress, 404 is disabled/unknown
+registration, 405 unsupported method, 409 scope/key/actor/count/reason conflicts.
+503 or connection loss remains uncertain after possible commit; manually read or
+replay the original, never automatically retry. Receipt and metadata audit commit
+atomically; audit failure rolls back the receipt. No-stock invariants include
+physical/reserved/sellable quantities, batches, reservations, stock movements and
+outbox. No Shipping delivery, inspection result, Care state, refund eligibility
+or financial effect is inferred. No browser loading UI is added by this slice.
+
 CARE-RETURN-042 Web inspection registration/read workbench:
 Independent default-off ADMIN_CARE_INSPECTION_REQUESTS_ENABLED plus parent
 ADMIN_CARE_RETURNS_ENABLED gates both panel and GET/POST

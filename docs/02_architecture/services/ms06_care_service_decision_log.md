@@ -6,6 +6,35 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-043 - Separate physical return custody from stock receipt
+
+Accepted additive warehouse receiving observation, not reuse of stock_receipts.
+Inventory has no authoritative retail-SKU to material/batch conversion in this
+workflow. A single explicit deployment-approved receiving warehouse UUID pins
+custody; this is not a warehouse catalogue lookup or proof of Shipping delivery.
+Do not enable until the warehouse owner verifies that location/network routing.
+Caller-supplied warehouse/actor/time are rejected. JWT EMPLOYEE and dedicated
+RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE GLOBAL or matching WAREHOUSE grants apply;
+Care reviewers/legacy stock-receipt staff gain no implicit authority. V34 seeds
+catalogue only and leaves all role policy/assignments unchanged. PermissionSync
+and refreshed short-lived tokens follow any later approved IAM assignment.
+
+One immutable, final receiving observation records every approved retail case-line
+count (zero shortage permitted, no count above approval, at least one positive)
+and private reason. Shortages do not imply rejection/refund denial; excess/unknown
+goods/corrections require separate reconciliation, not a different retry key.
+Original actor/key/scope/count/reason identify replay; metadata audit commits with
+receipt and successful reads/replays are audited. No raw key/JWT/reason enters the
+returned receipt or metadata audit. UPDATE/DELETE guards and populated down guards
+preserve evidence; DB ownership/admin and TRUNCATE privileges remain operational
+controls, not something application triggers can protect against.
+
+RECEIVED_PENDING_INSPECTION is physical custody only. No existing stock/batch,
+reservation, snapshot/outbox, Shipping/Order/Care state, refund, payment or event
+behavior is changed. Native API only; Care projection, warehouse relay/UI and
+inspection/disposition remain separate additions. No live rollout is authorized
+by this development slice. Existing V1 registration receipt stays immutable.
+
 ### CARE-RETURN-042 - Conservative employee inspection registration workbench
 
 Accepted additive Web BFF/panel behind its own default-off gate. Case lookup owns

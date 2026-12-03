@@ -1,5 +1,18 @@
 # Ma trận phân quyền IAM — Identity Service
 
+## Return goods custody catalogue extension (V34)
+
+| Permission | Native enforcement | Default grants |
+|---|---|---|
+| RETURN_GOODS_VIEW | GLOBAL or WAREHOUSE with the configured receiving warehouse UUID | None |
+| RETURN_GOODS_RECEIVE | Same scope and VIEW required; immutable physical custody only | None |
+
+V34 adds catalogue entries only, preserving all existing role permissions and
+assignments. No ADMIN, Care reviewer or legacy INVENTORY_RECEIPT_CREATE bypass.
+Approve the warehouse role policy explicitly, then use PermissionSyncService
+and refresh employee JWTs. Do not reinterpret retail quantities as stock units.
+No new Identity relay exists for custody; native Inventory feature stays off.
+
 ## Shipping company delivery extension (V24)
 
 | Permission | Required scope | Enforcement |

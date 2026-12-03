@@ -7,6 +7,49 @@
 
 ## 1. How to use this document
 
+### Native warehouse custody receipt - 2026-12-04
+
+CARE-RETURN-043 adds Inventory's separate immutable physical receiving observation
+and metadata access audit (000011), plus default-off private employee GET/POST
+`/api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt`. A receiving
+warehouse UUID is explicitly pinned by deployment, not inferred from retail SKU
+or selected by the command. Existing Inventory staff RSA issuer/audience/key are
+reused, but new scoped RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE grants are mandatory.
+Identity V34 adds catalogue entries only: no role/assignment or existing grant
+changes, including ADMIN. Runtime does not inspect role names or flat permissions.
+
+All approved lines must report actual retail counts explicitly, including zero
+shortages; each count is bounded by the retained approval and at least one is
+positive. One final immutable observation per request, original actor/key/body
+replay, canonical scope binding and atomic metadata audit protect the command.
+No cumulative receiving, silent correction, sellable/physical stock update, batch
+mapping, Shipping delivery assertion, refund/Order/Care state or outbox event.
+Shortages/excess/unknown goods and corrections need separate reconciliation.
+
+Next: add a narrowly scoped Care-facing custody projection and warehouse workbench
+relay/UI, then inspection/disposition commands/results/events. Registration 040
+and its UI still mean REQUESTED, not received goods. Existing inspection result,
+stock and payment flows must not be repurposed without separate consideration.
+All feature flags remain off; no deployment/live data or credential changes.
+
+Verification: full Inventory Go race suite, vet/build, fresh-schema migration
+regressions, signed staff HTTP lost-ack/read/original-replay test and existing real
+Care/Inventory registration contract pass on disposable PostgreSQL. Tests cover
+scope/quantity/warehouse/key/actor conflicts, unrelated valid scoped grants,
+duplicate JWT/JSON denial, weak keys, immutable guards, populated rollback refusal,
+atomic audit rollback and unchanged stock/outbox baselines. A shared-slice race
+found in the new canonical decode was fixed with an independently allocated copy;
+parallel schema fixtures now use the existing pgcrypto bootstrap lock protocol.
+Legacy routing comparison uses an unwrapped control rather than hardcoding a Go
+version's redirect status. Existing runtime receipt/routing behavior is preserved.
+
+Full Identity suite passes: 173 tests, 1 skipped, including PostgreSQL repeatability
+and no-implicit-grant checks for V34. Care CI wiring unit test passes; four OpenAPI
+files lint successfully with 40 existing warnings and git diff --check passes.
+No live IdP/browser/physical warehouse, scanner, broker or financial acceptance is
+claimed. Web and the full Care suite were not rerun; the actual registration
+consumer contract was exercised. No remote CI/deploy/activation was performed.
+
 ### Staff inspection registration workbench - 2026-12-04
 
 CARE-RETURN-042 adds independently default-off Web BFF GET/POST and a persistent

@@ -1,5 +1,12 @@
 # MS-06 Care Service
 
+Native physical receiving (CARE-RETURN-043): Inventory now records an immutable
+warehouse custody observation and metadata audit (000011), separately gated off.
+The deployment pins a verified receiving warehouse; dedicated scoped employee
+VIEW/RECEIVE grants are seeded in Identity V34 but not assigned automatically.
+No stock, inspection judgment, Care projection, refund or existing business flow
+changes. Warehouse UI/relay and result handling remain next work; see runbook.
+
 Staff inspection workbench (CARE-RETURN-042): Web now has a separately gated
 registration/read panel and BFF (ADMIN_CARE_INSPECTION_REQUESTS_ENABLED=false).
 Loaded persisted decision scope, explicit confirmation, original memory-only

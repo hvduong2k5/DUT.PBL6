@@ -31,6 +31,10 @@ func inspectionDB(t *testing.T) *sql.DB {
 	}
 	admin, e := sql.Open("postgres", dsn)
 	require.NoError(t, e)
+	// Match the existing shared test fixture lock before schema-local migrations.
+	// Otherwise parallel fresh schemas can race on the database-global extension.
+	_, e = admin.Exec(`BEGIN; SELECT pg_advisory_xact_lock(2026112102); CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA public; COMMIT`)
+	require.NoError(t, e)
 	schema := "inspection_" + strings.ReplaceAll(uuid.NewString(), "-", "")
 	_, e = admin.Exec("CREATE SCHEMA " + pq.QuoteIdentifier(schema))
 	require.NoError(t, e)
