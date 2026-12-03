@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Customer intake read relay/view (CARE-RETURN-034): existing Identity/Web sessions
+now support `/care/returns/intakes` behind independent default-off
+`IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED` / `CARE_RETURN_INTAKE_HISTORY_ENABLED`
+plus native/existing Return gates. The manual read-only page validates bounded,
+owner/order/cursor-bound observations, clears stale/superseded results and links
+only committed cases. Empty/local cancellation never means remote absence,
+release, refund success or safe new-key permission. No create/retry/cancel or
+financial/stock action is added; browser/full-service acceptance remains pending.
+
 Customer intake observations (CARE-RETURN-033): default-off
 `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false` gates a native owner/order-scoped,
 bounded read of retained local intake metadata. It distinguishes pending local,

@@ -7,6 +7,43 @@
 
 ## 1. How to use this document
 
+### Customer intake observations relay and view - 2026-12-03
+
+CARE-RETURN-034 adds exact customer read through existing Identity/Web Return
+relay roots and `/care/returns/intakes`. Independent default-off flags
+`IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED` and
+`CARE_RETURN_INTAKE_HISTORY_ENABLED` require existing Return flags/native gate,
+without enabling preparation, admission or any customer mutation. Identity keeps
+ACTIVE CUSTOMER DB verification and existing OIDC/identity-bff login.
+
+Both relays enforce canonical cursor/order binding, closed duplicate-free 64 KiB
+payloads, strict ordered local observations, conditional owned-case links and
+matching 50-row continuation. Safe errors/no-store protect authentication and
+private upstream failures. Manual lookup/refresh/pagination never retries or
+cancels intake work; the page clears changed/superseded/aged observations and
+always states Order admission is NOT_QUERIED. Empty is not remote absence or
+replacement-key authority; legacy records remain on the existing case surface.
+
+No native Care/Order/Shipping business change, migration, permission seed,
+Keycloak mapper, public native/Kong exposure, financial event, stock mutation,
+feature activation or live data change. Customer create/original-envelope and
+lost-key recovery policy still need separate review; real browser and full service
+acceptance remain outstanding.
+
+Verification: complete offline Identity Gradle suite passed on disposable
+PostgreSQL 16 (160 tests, one real-Keycloak test skipped). Web passed 379 tests in
+87 files with isolation and on two subsequent default non-isolated runs. The first
+default run reproduced the previously documented unrelated cart-delete 403; no
+cart code or tests were changed. Typecheck/lint passed (one existing payment
+navigation warning); production build passed with 39 generated pages. Expanded
+production Next HTTP check passed using synthetic Identity for trusted-cookie
+isolation, valid cursor pages, empty/foreign results, private-payload rejection,
+no upstream writes and gate-off routes/pages. All five OpenAPI files passed lint
+with 40 existing warnings; git diff --check passed. These checks do not constitute
+real browser interaction or live Identity/Care/Order E2E acceptance. Native Care
+business code was unchanged in this slice; its CARE-RETURN-033 verification remains
+recorded below. No live configuration/data, deployment or rollout was changed.
+
 ### Native customer intake observations - 2026-12-03
 
 CARE-RETURN-033 adds independently default-off owner/order-scoped native

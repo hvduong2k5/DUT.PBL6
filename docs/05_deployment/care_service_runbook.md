@@ -1,5 +1,36 @@
 # Care Service Operations Runbook
 
+## Customer intake observation relay/view (CARE-RETURN-034)
+
+Keep `IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED=false` (Identity) and
+`CARE_RETURN_INTAKE_HISTORY_ENABLED=false` (Web). Explicit local acceptance also
+requires Identity Care API/Return flags, Web `CARE_RETURNS_ENABLED` and native
+`CARE_CUSTOMER_INTAKE_HISTORY_ENABLED`. Existing Identity Care origin/private
+token apply. No Order reader/writer, preparation flag or admission activation is
+needed for this local read. Never expose the native route publicly or forward
+browser identity/private credential headers. No new migration/grant is added.
+
+Page `/care/returns/intakes` reads Web
+`/api/care-returns/returns/orders/{orderId}/intakes` through Identity
+`/api/v1/care-returns-api/returns/orders/{orderId}/intakes`. ACTIVE CUSTOMER is
+rechecked in Identity DB; both existing OIDC and identity-bff sessions work.
+Only optional single canonical `after_intake_id` is accepted; query <=128 chars,
+no body. Closed responses are limited to 64 KiB, 50 sorted observations and a
+validated conditional cursor; failures expose no private provider messages.
+
+Local states are not remote admission/release/refund proof. Empty cannot authorize
+a new key; local cancellation is not Order release. Only a verified committed
+case links to detail; legacy cases without intents stay on the normal case list.
+The page performs manual reads only and clears edited/superseded/3-minute-old
+results. No automatic retry, cancel, create, upload, money or stock command.
+
+After `npm run build`, `npm run test:care-return-options-http` now also checks
+intake pagination, empty/foreign results, private-payload rejection and gate-off
+through production Next routes using synthetic Identity, not live service E2E.
+It owns and cleans its local processes; Windows may need an elevated test context.
+Browser interaction/session expiry/navigation, original-envelope/lost-key policy,
+private scanner/storage and full provider acceptance remain rollout gates.
+
 ## Native customer intake observations (CARE-RETURN-033)
 
 `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false` independently gates private native GET

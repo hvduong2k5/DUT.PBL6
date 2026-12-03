@@ -8,6 +8,7 @@ app:
     staff-returns-enabled: ${IDENTITY_CARE_STAFF_RETURNS_ENABLED:false}
     returns-enabled: ${IDENTITY_CARE_RETURNS_ENABLED:false}
     return-options-enabled: ${IDENTITY_CARE_RETURN_OPTIONS_ENABLED:false}
+    return-intake-history-enabled: ${IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED:false}
     internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}
     enabled: ${IDENTITY_CARE_API_ENABLED:false}
     url: ${IDENTITY_CARE_API_URL:}

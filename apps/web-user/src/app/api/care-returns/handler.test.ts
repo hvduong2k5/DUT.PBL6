@@ -5,6 +5,55 @@ vi.mock("@/lib/auth/customer-auth", () => ({ withCustomerAuth: (_: unknown, next
 import { handleCareReturns } from "./handler";
 const id = "5ec62d4a-0108-4da8-a562-a38debe807c5";
 const fetcher = vi.fn();
+
+const historyOrder = "11111111-1111-4111-8111-111111111111";
+const historyPathParts = ["returns", "orders", historyOrder, "intakes"];
+const historyFixture = { data: { contract_version: "care-customer-intakes.v1", order_id: historyOrder, observed_at: "2026-12-03T00:00:00Z", order_admission_state: "NOT_QUERIED", items: [], has_more: false } };
+const historyRequest = (query = "") => new NextRequest(`http://localhost:3000/api/care-returns/${historyPathParts.join("/")}${query}`, { headers: { "x-user-id": "forged", "x-internal-token": "forged", authorization: "Bearer forged", cookie: "OMAMA_SESSION=forged" } });
+
+describe("customer local intake history BFF", () => {
+  beforeEach(() => { auth.credential = id; auth.failure = false; vi.stubEnv("CARE_RETURNS_ENABLED", "true"); vi.stubEnv("CARE_RETURN_OPTIONS_ENABLED", "false"); vi.stubEnv("CARE_RETURN_INTAKE_HISTORY_ENABLED", "true"); vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true"); fetcher.mockReset(); vi.stubGlobal("fetch", fetcher); });
+  afterEach(() => { auth.credential = id; auth.failure = false; vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it("requires its independent gate and denies writes, forged parameters and bodies", async () => {
+    vi.stubEnv("CARE_RETURN_INTAKE_HISTORY_ENABLED", ""); expect((await handleCareReturns(historyRequest(), historyPathParts)).status).toBe(404);
+    vi.stubEnv("CARE_RETURN_INTAKE_HISTORY_ENABLED", "true");
+    for (const query of ["?customer_id=forged", "?limit=1", "?after_intake_id=bad", `?after_intake_id=${id}&after_intake_id=${id}`, "?after_intake_id=%ZZ", `?after_intake_id=${"x".repeat(129)}`]) expect((await handleCareReturns(historyRequest(query), historyPathParts)).status).toBe(400);
+    const body = historyRequest(); Object.defineProperty(body, "body", { value: new ReadableStream() });
+    expect((await handleCareReturns(body, historyPathParts)).status).toBe(400);
+    const write = new NextRequest("http://localhost:3000/api/care-returns", { method: "POST" });
+    for (const path of [historyPathParts, ["returns"], [...historyPathParts, "retry"], [...historyPathParts, "cancel"]]) expect((await handleCareReturns(write, path)).status).toBe(404);
+    auth.credential = undefined; expect((await handleCareReturns(historyRequest(), historyPathParts)).status).toBe(401);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("forwards only trusted session/OIDC credentials and strict cursor queries", async () => {
+    for (const mode of ["identity-bff", "oidc"]) {
+      vi.stubEnv("WEB_AUTH_MODE", mode); fetcher.mockResolvedValue(Response.json(historyFixture));
+      const response = await handleCareReturns(historyRequest(`?after_intake_id=${id}`), historyPathParts);
+      expect(response.status).toBe(200); expect(await response.json()).toEqual(historyFixture); expect(response.headers.get("cache-control")).toBe("no-store");
+      const [url, init] = fetcher.mock.calls.at(-1)!; expect(url).toBe(`http://identity.test/api/v1/care-returns-api/${historyPathParts.join("/")}?after_intake_id=${id}`);
+      expect(init.headers.get(mode === "oidc" ? "authorization" : "cookie")).toBe(mode === "oidc" ? `Bearer ${id}` : `OMAMA_SESSION=${id}`);
+      for (const header of ["x-user-id", "x-internal-token", "idempotency-key"]) expect(init.headers.get(header)).toBeNull();
+      expect(init.body).toBeUndefined(); expect(init.redirect).toBe("manual");
+    }
+  });
+  it("rejects private, ambiguous, wrong-order and oversized responses", async () => {
+    for (const response of [Response.json({ data: { ...historyFixture.data, payload: "private" } }), Response.json({ data: { ...historyFixture.data, order_id: id } }), Response.json({ data: { ...historyFixture.data, order_admission_state: "CONFIRMED" } }), Response.json({ padding: "x".repeat(65537) }), new Response('{"data":{},"d\\u0061ta":{}}', { headers: { "content-type": "application/json" } }), new Response(null, { status: 307 }), Response.json(historyFixture, { status: 201 })]) {
+      fetcher.mockResolvedValue(response); const result = await handleCareReturns(historyRequest(), historyPathParts);
+      expect(result.status).toBe(502); expect(await result.text()).not.toContain("private");
+    }
+    fetcher.mockResolvedValue(Response.json({ data: { ...historyFixture.data, items: [{ intake_id: historyOrder, created_at: historyFixture.data.observed_at, local_state: "PENDING_LOCAL" }] } }));
+    expect((await handleCareReturns(historyRequest(`?after_intake_id=${id}`), historyPathParts)).status).toBe(502);
+  });
+  it("keeps safe errors, throttling and auth failures without private upstream details", async () => {
+    for (const status of [400, 401, 403, 404, 429, 502, 503]) {
+      fetcher.mockResolvedValue(Response.json({ code: "PRIVATE_STATE", message: "private provider detail" }, { status, headers: { "retry-after": "5" } }));
+      const result = await handleCareReturns(historyRequest(), historyPathParts); expect(result.status).toBe(status); expect(result.headers.get("retry-after")).toBe("5"); expect(await result.text()).not.toContain("PRIVATE_STATE");
+    }
+    fetcher.mockResolvedValue(Response.json({ code: "PRIVATE_STATE" }, { status: 409 })); expect((await handleCareReturns(historyRequest(), historyPathParts)).status).toBe(502);
+    auth.failure = true; const result = await handleCareReturns(historyRequest(), historyPathParts);
+    expect(result.status).toBe(503); expect(result.headers.get("cache-control")).toBe("no-store"); expect(await result.json()).toMatchObject({ requestId: expect.any(String), errors: [] });
+  });
+});
 function post(body: object = { message: "Proof", expected_revision: 2 }, origin = "http://localhost:3000") {
   return new NextRequest(`http://localhost:3000/api/care-returns/returns/${id}/supplements`, { method: "POST", headers: { origin, "content-type": "application/json", "idempotency-key": "stable-return-key-12345", "x-user-id": "forged", "x-internal-token": "forged" }, body: JSON.stringify(body) });
 }

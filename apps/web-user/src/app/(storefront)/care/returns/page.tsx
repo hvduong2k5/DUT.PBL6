@@ -8,5 +8,5 @@ import { CustomerReturnWorkspace } from "@/features/care-returns/workspace";
 export default async function CareReturnsPage() {
   await connection();
   if (process.env.CARE_RETURNS_ENABLED !== "true") notFound();
-  return <><SiteHeader />{process.env.CARE_RETURN_OPTIONS_ENABLED === "true" && <nav><Link href="/care/returns/prepare">Chuẩn bị yêu cầu trả hàng (chỉ tra cứu)</Link></nav>}<CustomerReturnWorkspace /><SiteFooter /></>;
+  return <><SiteHeader />{process.env.CARE_RETURN_OPTIONS_ENABLED === "true" && <nav><Link href="/care/returns/prepare">Chuẩn bị yêu cầu trả hàng (chỉ tra cứu)</Link></nav>}{process.env.CARE_RETURN_INTAKE_HISTORY_ENABLED === "true" && <nav><Link href="/care/returns/intakes">Tra cứu yêu cầu cục bộ (không retry)</Link></nav>}<CustomerReturnWorkspace /><SiteFooter /></>;
 }

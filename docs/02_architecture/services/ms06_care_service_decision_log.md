@@ -6,6 +6,30 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-034 - Customer intake observation relay and view
+
+Expose CARE-RETURN-033 only through independently default-off Identity/Web read
+allowlists and a manual customer page. Keep existing login and ACTIVE CUSTOMER
+DB recheck; no new permission, seed, Keycloak mapper or direct public Care route.
+New flags are IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED and
+CARE_RETURN_INTAKE_HISTORY_ENABLED, in addition to existing Return/native gates.
+They do not depend on enabling Order-backed preparation or admission writes.
+
+Require the exact canonical order route, only a single canonical cursor and no
+body. Bound responses to 64 KiB; reject duplicate/private fields, mismatched order,
+unordered/duplicate/nonzero-invalid IDs, invalid local state or conditional case/
+cursor. A continuation must move strictly beyond the requested cursor. Do not
+reinterpret native metadata as admission confirmation, remote absence, eligibility,
+financial receipt, release proof or permission to use a replacement key.
+
+The page supports manual first-page lookup, refresh and next-page observations;
+only committed owned cases get links. Empty and local-cancellation states retain
+explicit uncertainty and support guidance. Abort/clear on edited order, ignore
+superseded responses, abort on unmount and age out observations after 3 minutes.
+No automatic retry/polling, browser persistence, create/evidence/cancel/release
+controls, new money/stock event or rollout activation. Real browser/provider E2E
+and original-envelope/lost-key recovery decisions remain release prerequisites.
+
 ### CARE-RETURN-033 - Native customer-owned local intake observations
 
 Add an independent default-off native read to support future uncertain-intake

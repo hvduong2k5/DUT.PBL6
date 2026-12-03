@@ -3,10 +3,12 @@ import { withCustomerAuth } from "@/lib/auth/customer-auth";
 import { credentialHeaders } from "@/lib/auth/server-credential";
 import { hasTrustedOrigin } from "@/lib/auth/request-origin";
 import { parseOptionsJson, parseReturnOptions } from "@/features/care-returns/options-model";
+import { parseCustomerIntakeHistory } from "@/features/care-returns/intake-history-model";
 
 const id = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const getPath = new RegExp(`^(?:returns(?:/${id})?|media/${id}/access)$`, "u");
 const optionsPath = new RegExp(`^returns/orders/${id}/intake-options$`, "u");
+const historyPath = new RegExp(`^returns/orders/${id}/intakes$`, "u");
 const postPath = new RegExp(`^(?:returns/${id}/supplements|media/upload-sessions(?:/${id}/complete)?)$`, "u");
 const statuses = new Set(["REQUESTED", "NEEDS_INFORMATION", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "IN_FULFILLMENT", "COMPLETED", "CLOSED"]);
 function failure(status: number, code: string) {
@@ -31,13 +33,21 @@ export async function handleCareReturns(request: NextRequest, path: string[]) {
   if (process.env.CARE_RETURNS_ENABLED !== "true") return failure(404, "NOT_FOUND");
   const joined = path.join("/");
   const options = optionsPath.test(joined);
+  const history = historyPath.test(joined);
+  const privateRead = options || history;
   if (options && process.env.CARE_RETURN_OPTIONS_ENABLED !== "true") return failure(404, "NOT_FOUND");
-  if (!(request.method === "GET" && (getPath.test(joined) || options) || request.method === "POST" && postPath.test(joined))) return failure(404, "NOT_FOUND");
-  if (options && (request.body !== null || request.headers.has("transfer-encoding") || request.headers.has("content-length") && request.headers.get("content-length") !== "0")) return failure(400, "INVALID_ARGUMENT");
+  if (history && process.env.CARE_RETURN_INTAKE_HISTORY_ENABLED !== "true") return failure(404, "NOT_FOUND");
+  if (!(request.method === "GET" && (getPath.test(joined) || privateRead) || request.method === "POST" && postPath.test(joined))) return failure(404, "NOT_FOUND");
+  if (privateRead && (request.body !== null || request.headers.has("transfer-encoding") || request.headers.has("content-length") && request.headers.get("content-length") !== "0")) return failure(400, "INVALID_ARGUMENT");
   if (request.method === "POST" && !hasTrustedOrigin(request)) return failure(403, "UNTRUSTED_ORIGIN");
   const query = request.nextUrl.searchParams;
   const names = new Set<string>();
+  if (history && request.nextUrl.search.length > 129) return failure(400, "INVALID_QUERY");
   for (const [name, value] of query) {
+    if (history) {
+      if (name !== "after_intake_id" || names.has(name) || !new RegExp(`^${id}$`, "u").test(value)) return failure(400, "INVALID_QUERY");
+      names.add(name); continue;
+    }
     if (joined !== "returns" || names.has(name)) return failure(400, "INVALID_QUERY");
     names.add(name);
     if ((name === "page" || name === "pageSize") && /^[1-9][0-9]{0,3}$/u.test(value) && (name === "page" || Number(value) <= 100)) continue;
@@ -65,12 +75,13 @@ export async function handleCareReturns(request: NextRequest, path: string[]) {
       const response = await fetch(`${base}/care-returns-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
       if (response.status >= 300 && response.status < 400 || !(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return failure(502, "INVALID_UPSTREAM_RESPONSE");
       let payload: Record<string, unknown>;
-      try { payload = await boundedJson(response.body, 1 << 20, options ? parseOptionsJson : JSON.parse); } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }
-      if (options) {
+      try { payload = await boundedJson(response.body, history ? 65536 : 1 << 20, privateRead ? parseOptionsJson : JSON.parse); } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }
+      if (privateRead) {
         if (response.status === 200) {
-          try { payload = { data: parseReturnOptions(payload, path[2]) }; } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }
+          try { payload = { data: history ? parseCustomerIntakeHistory(payload, path[2], query.get("after_intake_id") ?? "") : parseReturnOptions(payload, path[2]) }; } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }
         } else {
           const codes: Record<number, string> = { 400: "INVALID_ARGUMENT", 401: "UNAUTHENTICATED", 403: "FORBIDDEN", 404: "NOT_FOUND", 409: "CONFLICT", 429: "RATE_LIMITED", 502: "CARE_UPSTREAM_UNAVAILABLE", 503: "CARE_UPSTREAM_UNAVAILABLE" };
+          if (history) delete codes[409];
           const safe = failure(codes[response.status] ? response.status : 502, codes[response.status] ?? "INVALID_UPSTREAM_RESPONSE");
           const retry = response.headers.get("retry-after"); if (retry && /^[0-9]{1,6}$/u.test(retry)) safe.headers.set("Retry-After", retry);
           return safe;
@@ -81,7 +92,7 @@ export async function handleCareReturns(request: NextRequest, path: string[]) {
       return result;
     } catch { return failure(503, "CARE_UPSTREAM_UNAVAILABLE"); }
   });
-  if (options && !result.ok) {
+  if (privateRead && !result.ok) {
     // Auth resolution can fail before our callback; keep the shared Error shape
     // while preserving any session-cookie updates owned by the auth boundary.
     const payload = await result.clone().json();

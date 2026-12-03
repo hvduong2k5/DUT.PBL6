@@ -1,5 +1,32 @@
 # Customer API State Matrix
 
+## CARE-RETURN-034: customer intake observation relay and view
+
+- Existing OIDC/identity-bff login is unchanged. Identity requires its Care API/
+  Return flags plus `IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED=false`; Web requires
+  `CARE_RETURNS_ENABLED` plus `CARE_RETURN_INTAKE_HISTORY_ENABLED=false`; native
+  Care retains independent `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false`.
+- Exact GET `/returns/orders/{orderId}/intakes` under the existing Identity/Web
+  Return relay roots; active CUSTOMER rechecked in Identity DB and only verified
+  UUID/private token forwarded to Care. No caller identity/token/cookie pass-through.
+  One optional canonical `after_intake_id`, raw query <=128 characters, no body.
+- `/care/returns/intakes`: manual UUID lookup, explicit loading/disabled submit,
+  manual page reload/next page and first-page lookup. Success displays local-only
+  timestamps/states; only CASE_COMMITTED has a bound owned-case link. Empty pages
+  warn that absence of a retained local intake proves no Order admission state;
+  legacy cases remain in the existing case list. Pages are separate observations.
+- 401 asks for login, 403 account denial, 404 disabled/unavailable feature, 429
+  asks to wait, other upstream/integrity failures show safe uncertainty/support
+  guidance. Closed duplicate-free bounded (64 KiB) payload validation verifies
+  order/cursor binding, ascending IDs, local-only states, conditional case IDs,
+  50-item page limit and matching sentinel cursor. Private fields never pass through.
+- no-store includes auth failures; typed safe errors retain bounded Retry-After.
+  Editing ID aborts/clears result and page context, superseded responses cannot
+  replace a new lookup, unmount aborts, and observed_at + 3 minutes clears old data.
+  No polling, auto-retry, storage persistence, create, cancel, release or money/stock
+  commands. NOT_QUERIED is always visible. Real browser/service acceptance and
+  original-envelope/lost-key create policy remain separate release gates.
+
 ## CARE-RETURN-033: native customer-owned local intake observations
 
 - Default-off native GET `/api/v1/returns/orders/{orderID}/intakes`, trusted private

@@ -228,6 +228,63 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/orders/{orderId}/intakes:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: readCustomerOwnedLocalReturnIntakes
+      summary: Observe owned retained local Return intakes without retrying
+      description: >-
+        Default off independently via IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED
+        and CARE_RETURN_INTAKE_HISTORY_ENABLED in addition to existing customer
+        Return gates and native CARE_CUSTOMER_INTAKE_HISTORY_ENABLED. Existing
+        OIDC/identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in
+        DB, derives private Care identity/token and never forwards caller actor,
+        cookie or bearer to Care. Exact GET only, no body; optional single canonical
+        nonzero after_intake_id, raw query at most 128 characters. Responses are
+        no-store, at most 64 KiB, duplicate-free closed projections bound to order
+        and cursor. Strict ascending nonzero IDs, conditional matching committed
+        case links and conditional last-item cursor are verified at both relays.
+        PENDING_LOCAL and CANCELLED_LOCAL are not remote admission/release proof;
+        order_admission_state is always NOT_QUERIED. Empty/foreign/absent orders all
+        return an empty collection without an existence claim. Legacy cases without
+        retained intents are outside coverage. The separately gated page
+        /care/returns/intakes supports only manual lookup/refresh/pagination and
+        discards superseded/aged results. Pages are separate local observations,
+        never a refund receipt, eligibility guarantee, new-key authorization or
+        retry/cancel/create command. No financial/stock effects or production
+        activation. Real browser and full service acceptance remain release gates.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: after_intake_id
+          in: query
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+      responses:
+        '200':
+          description: Bounded local observations, including successful empty collections
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeHistory'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /returns/orders/{orderId}/intake-options:
     servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
     get:
