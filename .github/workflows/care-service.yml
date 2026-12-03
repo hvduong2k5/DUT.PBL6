@@ -7,6 +7,7 @@ on:
     paths:
       - 'services/care-service/**'
       - 'services/order-service/**'
+      - 'services/inventory-service/**'
       - 'packages/events/**'
       - 'docs/03_api_specs/**'
       - '.github/workflows/care-service.yml'
@@ -16,6 +17,7 @@ on:
     paths:
       - 'services/care-service/**'
       - 'services/order-service/**'
+      - 'services/inventory-service/**'
       - 'packages/events/**'
       - 'docs/03_api_specs/**'
       - '.github/workflows/care-service.yml'
@@ -43,6 +45,7 @@ jobs:
     env:
       CARE_TEST_DATABASE_URL: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
       ORDER_CORE_TEST_DATABASE: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      INVENTORY_TEST_DB_URL: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
       CGO_ENABLED: '1'
       GOFLAGS: '-race -p=2'
       GOMAXPROCS: '2'
@@ -54,6 +57,7 @@ jobs:
           cache-dependency-path: |
             services/care-service/go.sum
             services/order-service/go.sum
+            services/inventory-service/go.sum
       - name: Care unit, PostgreSQL and operator CLI regressions with race detector
         working-directory: services/care-service
         run: |
@@ -67,6 +71,14 @@ jobs:
         run: |
           go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
           go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
+      - name: Actual Care and Inventory inspection registration contract
+        working-directory: services/inventory-service
+        env:
+          INVENTORY_CARE_CONTRACT_TEST: 'true'
+        run: |
+          go test -count=1 -timeout=180s ./internal/returninspection ./migrations
+          go vet ./internal/returninspection ./cmd/server
+          go build ./...
       - name: Build both Care images and smoke packaged non-root tools
         # Packaged images are built separately from the race-instrumented test suite.
         # Neither recipe embeds credentials or turns on a Return feature.

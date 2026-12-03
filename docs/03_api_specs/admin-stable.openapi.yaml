@@ -91,6 +91,113 @@ security:
 - bearerAuth: []
 - adminSession: []
 paths:
+  /api/v1/internal/return-inspection-requests:
+    servers: [{url: 'http://inventory-service:8013'}]
+    post:
+      operationId: registerInventoryReturnInspectionRequest
+      summary: Register an immutable approved inspection scope
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: >-
+        Private, independently disabled by default. Dedicated Care service credential;
+        no browser/Kong route. Same original key and scope replay the retained receipt.
+        Different keys or scope for a retained case/decision conflict. REQUESTED proves
+        only registration, not physical receipt, inspection, refundable eligibility,
+        stock disposition or financial execution. No stock tables are mutated.
+        SKU is a retail scope label, not a material/batch mapping or unit conversion.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnInspectionRequestV1'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: JSON exceeds 64 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/return-inspection-requests/{caseID}/{decisionID}:
+    servers: [{url: 'http://inventory-service:8013'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: decisionID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnInspectionRequest
+      summary: Read an immutable local inspection registration
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: Dedicated Care credential; no query or GET body. No external requests or mutations. Missing is not physical absence/release proof. Responses are no-store.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/inspection-request:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareReturnInspectionRequest
+      summary: Read the registration bound to a persisted Return decision
+      tags: [Care]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private employee API; default-off CARE_RETURN_INSPECTION_REQUESTS_ENABLED.
+        Requires EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. Audited before provider access.
+        Validates receipt against exact persisted approved physical-return decision,
+        shipment and line scope. No Identity/Web relay, customer exposure or auto polling.
+        404 from Inventory is not release or replacement-key permission. No-store.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestCareReturnInspection
+      summary: Register inspection for an existing approved physical return
+      tags: [Care]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same independent native gate. EMPLOYEE with VIEW and REVIEW#GLOBAL; no
+        new decision or financial authority. Body supplies only persisted decision_id.
+        Care derives order/shipment/positive approved lines from its immutable snapshot.
+        Original Idempotency-Key is forwarded unchanged once; no automatic retry or
+        key replacement. Response failure is uncertain; retain original key/decision.
+        Care audits the attempt, never changes case/goods/refund/stock state here.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/support/tickets/{ticketId}/attachments/{fileId}/access:
     {"get":{"operationId":"careAttachmentapivadminsupport","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://care.internal"}],"security":[{"bearerAuth":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
   /api/v1/admin/care-api/tickets/{ticketId}/attachments/{fileId}/access:
@@ -14435,6 +14542,58 @@ components:
         type: string
         format: uuid
   schemas:
+    ReturnInspectionRequestV1:
+      type: object
+      additionalProperties: false
+      example:
+        contract_version: inventory-return-inspection-request.v1
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        lines:
+          - case_line_id: 55555555-5555-4555-8555-555555555555
+            order_line_id: line-1
+            sku: OCOP-TEST
+            approved_quantity: 1
+      required: [contract_version, case_id, decision_id, decision_version, order_id, reverse_shipment_id, lines]
+      properties:
+        contract_version: {type: string, const: inventory-return-inspection-request.v1}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [case_line_id, order_line_id, sku, approved_quantity]
+            properties:
+              case_line_id: {type: string, format: uuid}
+              order_line_id: {type: string, minLength: 1, maxLength: 100, description: Trimmed identifier limited to 100 UTF-8 bytes; no NUL.}
+              sku: {type: string, maxLength: 100, description: Display label limited to 100 UTF-8 bytes; no NUL.}
+              approved_quantity: {type: integer, minimum: 1, maximum: 2147483647}
+    ReturnInspectionReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, request_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, status, revision, created_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-inspection-receipt.v1}
+        request_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        status: {type: string, const: REQUESTED}
+        revision: {type: integer, const: 1}
+        created_at: {type: string, format: date-time}
     ShippingDriverSummary:
       type: object
       required: [shipment_id, shipment_number, order_id, package_id, status, revision, assignment_version, accepted]
@@ -15871,6 +16030,34 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    TooManyRequests:
+      description: Per-actor throttling; respect Retry-After and manually retry the original command/key.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    ReturnInspectionRegistered:
+      description: Immutable registration only; never physical receipt, inspection result, stock or refund confirmation. Cache-Control no-store.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+          example:
+            data:
+              contract_version: inventory-return-inspection-receipt.v1
+              request_id: 66666666-6666-4666-8666-666666666666
+              case_id: 11111111-1111-4111-8111-111111111111
+              decision_id: 22222222-2222-4222-8222-222222222222
+              decision_version: 1
+              order_id: 33333333-3333-4333-8333-333333333333
+              reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+              scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+              status: REQUESTED
+              revision: 1
+              created_at: '2026-12-04T00:00:00Z'
     CareTicketError:
       description: Care relay or Web adapter error. Stable code, safe message and requestId. 401 means missing/invalid authentication; 403 means known identity with insufficient permission, assignment or origin; 409 means stale version or idempotency conflict; 429 includes Retry-After when provided. Other provider failures never trigger an automatic mutation retry.
       headers:

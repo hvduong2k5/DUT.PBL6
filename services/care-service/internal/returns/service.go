@@ -17,11 +17,12 @@ import (
 )
 
 type Service struct {
-	admissions AdmissionProvider
-	repository Repository
-	orders     OrderContextProvider
-	shipping   *shipping.Client
-	now        func() time.Time
+	inspections InspectionProvider
+	admissions  AdmissionProvider
+	repository  Repository
+	orders      OrderContextProvider
+	shipping    *shipping.Client
+	now         func() time.Time
 }
 
 func NewService(repository Repository, orders OrderContextProvider, shippingClient *shipping.Client) *Service {

@@ -197,6 +197,17 @@ SELECT supplier_lot_code,version,mfg_date,exp_date FROM batches LIMIT 0;
 SELECT source,receipt_id,batch_id,base_unit,data_hash FROM procurement_receipts LIMIT 0;`); err != nil {
 		return fmt.Errorf("Inventory schema is incomplete despite migration history; repair using the reviewed migration job: %w", err)
 	}
+	if _, err = tx.ExecContext(ctx, `SELECT request_id,case_id,decision_id,request_hash,key_hash,payload,created_at FROM inventory_return_inspection_requests LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory inspection request schema is incomplete: %w", err)
+	}
+	var guard bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('inventory_return_inspection_requests') AND tgname='inventory_inspection_request_guard' AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_inspection_request_immutable()') AND tgtype=27)`).Scan(&guard); err != nil || !guard {
+		return fmt.Errorf("Inventory inspection request immutable guard is missing or disabled")
+	}
+	var guardBody string
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_inspection_request_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Inspection request evidence is immutable'; END" {
+		return fmt.Errorf("Inventory inspection immutable function is incomplete or changed")
+	}
 	return tx.Commit()
 }
 

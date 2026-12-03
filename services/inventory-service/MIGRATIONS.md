@@ -2,6 +2,21 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-040): additive 000010 creates only
+inventory_return_inspection_requests plus an immutable UPDATE/DELETE guard.
+000001-000009 remain unchanged (000007 is still intentionally not a schema
+migration). Apply with inventory-migrate; server Verify now also checks this
+journal/guard. Rollback refuses retained requests. Never delete journal/history
+rows to bypass the guard. Existing older binaries reject unknown applied migration
+versions; coordinate migration and binary rollout/rollback using a matching release.
+
+The new independent INVENTORY_RETURN_INSPECTIONS_ENABLED=false listener accepts
+Care registration and bound receipt reads only; see the Care operations runbook.
+No warehouse receipt/inspection, stock movement, batch provisioning, unit
+conversion, outbox event or refund is introduced by registration. A retail SKU
+label is not an Inventory material/batch key. Private token/TLS/network setup and
+warehouse/inspection commands remain separate release work.
+
 All environments use the same image and binaries. Only environment variables and
 job commands differ. The server verifies schema read-only and never migrates or
 seeds. No deployment command should run a destructive SQL seed.

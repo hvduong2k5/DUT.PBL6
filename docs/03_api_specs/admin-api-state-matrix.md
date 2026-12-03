@@ -1,5 +1,29 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-040 native inspection registration (no Identity/Web UI yet):
+`CARE_RETURN_INSPECTION_REQUESTS_ENABLED=false` independently gates private Care
+GET/POST `/api/v1/admin/returns/cases/{caseID}/inspection-request`. Known EMPLOYEE
+with exact GLOBAL VIEW can read; POST also needs REVIEW. Existing role bundles,
+login and permissions are unchanged. Inventory's separate listener stays off via
+`INVENTORY_RETURN_INSPECTIONS_ENABLED=false`; its dedicated peer credential is
+never a browser token and is not registered at Kong.
+
+POST accepts only decision_id plus required original Idempotency-Key. Case,
+Order, shipment, decision version and positive approved quantities come from
+persisted Care evidence, not employee input. Missing/unapproved/waived/closed or
+unlinked cases cannot enqueue. Every authorized provider attempt/read is audited
+before network access; failed audit performs no request. 201 registers, 200 replays
+or reads an immutable REQUESTED receipt bound to the canonical scope digest.
+Neither confirms receipt, inspection, warehouse custody, refund or sellable stock.
+
+404 means missing/disabled, not remote business absence or release. 401/403 are
+auth/scope denial, 400/413/415 ingress rejection, 409 means scope/key/state conflict,
+429 requires backoff and 503/network/malformed/private/wrong-scope replies remain
+uncertain. Keep the exact original decision/key for manual retry; no automatic
+retry, replacement key, persisted browser payload, polling or legacy fallback.
+GET can observe a registered request but cannot authorize a new business action.
+No collections/empty state or loading UI is added in this native-only slice.
+
 CARE-RETURN-030 pickup relay/workbench: independent default-off Identity
 IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED and Web ADMIN_CARE_PICKUP_RECOVERY_ENABLED
 plus their parent Care Return gates. Login remains identity-bff/OIDC cookie;

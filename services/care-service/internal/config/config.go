@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/omamx/care-service/internal/infrastructure/scanner"
+	"github.com/omamx/care-service/internal/inspection"
 	"os"
 	"strconv"
 	"strings"
@@ -11,9 +12,13 @@ import (
 )
 
 type Config struct {
-	Environment string
-	HTTPPort    string
-	LogLevel    string
+	ReturnInspectionRequestsEnabled bool
+	InventoryInspectionOrigin       string
+	InventoryInspectionToken        string
+	InventoryInspectionAllowHTTP    bool
+	Environment                     string
+	HTTPPort                        string
+	LogLevel                        string
 
 	InternalToken                 string
 	OrderServiceBaseURL           string
@@ -72,9 +77,13 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
-		Environment: getString("ENVIRONMENT", "development"),
-		HTTPPort:    getString("HTTP_PORT", "8006"),
-		LogLevel:    getString("LOG_LEVEL", "info"),
+		ReturnInspectionRequestsEnabled: os.Getenv("CARE_RETURN_INSPECTION_REQUESTS_ENABLED") == "true",
+		InventoryInspectionOrigin:       strings.TrimSpace(os.Getenv("CARE_INVENTORY_INSPECTION_ORIGIN")),
+		InventoryInspectionToken:        os.Getenv("CARE_INVENTORY_INSPECTION_TOKEN"),
+		InventoryInspectionAllowHTTP:    getBool("CARE_INVENTORY_INSPECTION_ALLOW_INSECURE_HTTP", false),
+		Environment:                     getString("ENVIRONMENT", "development"),
+		HTTPPort:                        getString("HTTP_PORT", "8006"),
+		LogLevel:                        getString("LOG_LEVEL", "info"),
 
 		InternalToken:                 os.Getenv("CARE_INTERNAL_TOKEN"),
 		OrderServiceBaseURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
@@ -136,6 +145,19 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	for _, name := range []string{"CARE_RETURN_INSPECTION_REQUESTS_ENABLED", "CARE_INVENTORY_INSPECTION_ALLOW_INSECURE_HTTP"} {
+		if v := os.Getenv(name); v != "" && v != "true" && v != "false" {
+			validationErrors = append(validationErrors, fmt.Errorf("%s must be true or false", name))
+		}
+	}
+	if c.ReturnInspectionRequestsEnabled || c.InventoryInspectionOrigin != "" || c.InventoryInspectionToken != "" {
+		if _, err := inspection.NewClient(c.InventoryInspectionOrigin, c.InventoryInspectionToken, c.InventoryInspectionAllowHTTP, nil); err != nil {
+			validationErrors = append(validationErrors, err)
+		}
+	}
+	if c.ReturnInspectionRequestsEnabled && (c.OIDCIssuer == "" || c.InventoryInspectionToken == c.InternalToken || c.InventoryInspectionToken == c.OrderInternalToken || c.InventoryInspectionToken == c.OrderAdmissionToken || c.InventoryInspectionToken == c.ShippingInternalToken) {
+		validationErrors = append(validationErrors, errors.New("inspection requests require employee OIDC and a separate Inventory credential"))
+	}
 	if flag := os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED"); flag != "" && flag != "true" && flag != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_CUSTOMER_RETURN_CREATE_ENABLED must be true or false"))
 	}

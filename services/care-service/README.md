@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Inspection registration (CARE-RETURN-040): native default-off employee GET/POST
+`/api/v1/admin/returns/cases/{caseID}/inspection-request` now connects to Inventory's
+new immutable private request journal (000010). Scope comes only from persisted
+physical approval and linked shipment; VIEW/REVIEW#GLOBAL, pre-access audit,
+original-key replay and receipt/digest binding apply. REQUESTED means registration
+only, never goods received/inspected, stock availability or refund. No Identity/Web
+relay yet. Warehouse receipt/inspection/results remain next work; existing Order,
+stock and finance behavior is unchanged. Configuration/tests are in the runbook.
+
 Customer create browser preparation (CARE-RETURN-039): Web now has an explicit
 loopback-only synthetic fixture with named fault scenarios and safe diagnostics.
 Run `npm run test:care-return-create-fixture` after Web build for fixture/actual

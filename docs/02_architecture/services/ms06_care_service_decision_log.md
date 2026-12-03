@@ -6,6 +6,35 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-040 - Additive Inventory inspection request journal
+
+Accepted within the owner's additive cross-service implementation direction.
+Inventory owns immutable inspection registration; Care submits only a persisted
+approved physical-return scope with an existing reverse-shipment association.
+Dedicated peer credential and independent private listeners/native gates default
+off. New Inventory migration 000010 adds its own table/function/trigger; no old
+migration, inventory ledger, batch, reservation, snapshot, refund or Order flow is
+rewritten. The local dev ref was checked and its latest Inventory migration is
+000009; recheck version availability when merging concurrent branches.
+
+Scope is case/decision/version/Order/shipment plus positive approved retail lines.
+Retail SKU labels are not material/batch mappings and quantities are counts in the
+approved Order scope, not grams or stock movements. REQUESTED is registration
+only. This slice deliberately does not guess warehouse routing, physical receipt,
+inspection judgments, food disposition, refunds or financial eligibility.
+
+Original retry key and canonical scope hash identify one retained registration.
+Different key or changed scope conflicts. Immutable evidence is never TTL-pruned;
+down migration refuses populated journals. Native staff VIEW/REVIEW#GLOBAL uses
+existing employee auth; attempt/read audit precedes provider access and carries
+metadata only. No service credential, raw key, notes, addresses or amounts enter
+the receipt. Network/malformed responses remain uncertain after possible commit.
+
+Next additive slice: reviewed warehouse custody/routing and authenticated receipt/
+inspection commands, separate result projection and delivery, then employee relay
+and UI. Existing stock reversal, payment approval/refund and v1 event semantics
+remain unchanged and require separate consideration if modification is needed.
+
 ### CARE-RETURN-037 - Conservative first-intake customer form
 
 Accepted for separately gated implementation, not rollout. Add

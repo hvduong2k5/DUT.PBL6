@@ -85,8 +85,14 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 		require.Equal(t, pg.Env["POSTGRES_PASSWORD"], password)
 		require.Equal(t, "/"+pg.Env["POSTGRES_DB"], target.Path)
 	}
-	var suite, bridge, setup, realScanner, images bool
+	var suite, bridge, setup, realScanner, images, inspectionBridge bool
 	for _, step := range job.Steps {
+		if step.Directory == "services/inventory-service" {
+			inspectionBridge = true
+			require.Equal(t, "true", step.Env["INVENTORY_CARE_CONTRACT_TEST"])
+			require.Contains(t, step.Run, "./internal/returninspection ./migrations")
+			require.Contains(t, step.Run, "go build ./...")
+		}
 		require.NotContains(t, step.Env, "GOFLAGS", "steps must inherit the race setting")
 		require.NotContains(t, step.Env, "CGO_ENABLED", "steps must inherit the CGO setting")
 		if step.Uses == "actions/setup-go@v5" {
@@ -130,4 +136,5 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 	require.True(t, bridge)
 	require.True(t, realScanner)
 	require.True(t, images)
+	require.True(t, inspectionBridge)
 }

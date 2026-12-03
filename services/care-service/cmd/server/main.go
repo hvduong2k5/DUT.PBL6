@@ -18,6 +18,7 @@ import (
 	"github.com/omamx/care-service/internal/infrastructure/scanner"
 	"github.com/omamx/care-service/internal/infrastructure/storage"
 	"github.com/omamx/care-service/internal/infrastructure/telemetry"
+	careInspection "github.com/omamx/care-service/internal/inspection"
 	"github.com/omamx/care-service/internal/media"
 	postgresrepo "github.com/omamx/care-service/internal/repository/postgres"
 	careReturns "github.com/omamx/care-service/internal/returns"
@@ -170,6 +171,13 @@ func main() {
 		}
 	}
 	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool), orderContextProvider, shippingClient)
+	if cfg.ReturnInspectionRequestsEnabled {
+		client, err := careInspection.NewClient(cfg.InventoryInspectionOrigin, cfg.InventoryInspectionToken, cfg.InventoryInspectionAllowHTTP, nil)
+		if err != nil {
+			log.Fatal().Msg("invalid Inventory inspection request configuration")
+		}
+		returnService.WithInspection(client)
+	}
 	if cfg.ReturnAdmissionsEnabled {
 		admissionClient, err := careReturns.NewHTTPOrderAdmissionClient(cfg.OrderServiceBaseURL, cfg.OrderAdmissionToken, nil)
 		if err != nil {
@@ -223,21 +231,22 @@ func main() {
 		pickupHandler = &httpapi.ReturnPickupHandler{Repository: postgresrepo.NewReturnRepository(pool)}
 	}
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
-		CustomerReturnCreateEnabled:  cfg.CustomerReturnCreateEnabled,
-		CustomerIntakeHistoryEnabled: cfg.CustomerIntakeHistoryEnabled,
-		CustomerIntakeHistoryReader:  postgresrepo.NewReturnRepository(pool),
-		ReturnIntakeOptionsEnabled:   cfg.ReturnIntakeOptionsEnabled,
-		ReturnPickupHandler:          pickupHandler,
-		IntakeCancellationHandler:    intakeHandler,
-		ReturnCancellationEnabled:    cancellationEnabled,
-		ReturnCancellationToken:      cancellationToken,
-		ReturnCancellationReader:     postgresrepo.NewReturnRepository(pool),
-		ReturnHoldReader:             postgresrepo.NewReturnRepository(pool),
-		ReturnHoldEnabled:            holdReadEnabled,
-		ReturnHoldToken:              holdReadToken,
-		InternalToken:                cfg.InternalToken,
-		StaffAuthenticator:           staffAuthenticator,
-		RateLimitPerSecond:           cfg.RateLimitPerSecond, RateLimitBurst: cfg.RateLimitBurst,
+		ReturnInspectionRequestsEnabled: cfg.ReturnInspectionRequestsEnabled,
+		CustomerReturnCreateEnabled:     cfg.CustomerReturnCreateEnabled,
+		CustomerIntakeHistoryEnabled:    cfg.CustomerIntakeHistoryEnabled,
+		CustomerIntakeHistoryReader:     postgresrepo.NewReturnRepository(pool),
+		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
+		ReturnPickupHandler:             pickupHandler,
+		IntakeCancellationHandler:       intakeHandler,
+		ReturnCancellationEnabled:       cancellationEnabled,
+		ReturnCancellationToken:         cancellationToken,
+		ReturnCancellationReader:        postgresrepo.NewReturnRepository(pool),
+		ReturnHoldReader:                postgresrepo.NewReturnRepository(pool),
+		ReturnHoldEnabled:               holdReadEnabled,
+		ReturnHoldToken:                 holdReadToken,
+		InternalToken:                   cfg.InternalToken,
+		StaffAuthenticator:              staffAuthenticator,
+		RateLimitPerSecond:              cfg.RateLimitPerSecond, RateLimitBurst: cfg.RateLimitBurst,
 		Pool: pool, Storage: objectStorage,
 		MediaHandler:       httpapi.NewMediaHandler(mediaService),
 		TicketHandler:      httpapi.NewTicketHandler(ticketService),

@@ -14,28 +14,29 @@ import (
 )
 
 type RouterConfig struct {
-	CustomerReturnCreateEnabled  bool
-	CustomerIntakeHistoryEnabled bool
-	CustomerIntakeHistoryReader  domain.CustomerIntakeHistoryReader
-	ReturnIntakeOptionsEnabled   bool
-	ReturnPickupHandler          *ReturnPickupHandler
-	IntakeCancellationHandler    *IntakeCancellationHandler
-	ReturnCancellationEnabled    bool
-	ReturnCancellationToken      string
-	ReturnCancellationReader     domain.ReturnCancellationReader
-	ReturnHoldEnabled            bool
-	ReturnHoldToken              string
-	ReturnHoldReader             domain.ReturnHoldReader
-	InternalToken                string
-	StaffAuthenticator           StaffAuthenticator
-	RateLimitPerSecond           int
-	RateLimitBurst               int
-	Pool                         *pgxpool.Pool
-	Storage                      domain.ObjectStorage
-	MediaHandler                 *MediaHandler
-	TicketHandler                *TicketHandler
-	StaffTicketHandler           *StaffTicketHandler
-	ReturnHandler                *ReturnHandler
+	ReturnInspectionRequestsEnabled bool
+	CustomerReturnCreateEnabled     bool
+	CustomerIntakeHistoryEnabled    bool
+	CustomerIntakeHistoryReader     domain.CustomerIntakeHistoryReader
+	ReturnIntakeOptionsEnabled      bool
+	ReturnPickupHandler             *ReturnPickupHandler
+	IntakeCancellationHandler       *IntakeCancellationHandler
+	ReturnCancellationEnabled       bool
+	ReturnCancellationToken         string
+	ReturnCancellationReader        domain.ReturnCancellationReader
+	ReturnHoldEnabled               bool
+	ReturnHoldToken                 string
+	ReturnHoldReader                domain.ReturnHoldReader
+	InternalToken                   string
+	StaffAuthenticator              StaffAuthenticator
+	RateLimitPerSecond              int
+	RateLimitBurst                  int
+	Pool                            *pgxpool.Pool
+	Storage                         domain.ObjectStorage
+	MediaHandler                    *MediaHandler
+	TicketHandler                   *TicketHandler
+	StaffTicketHandler              *StaffTicketHandler
+	ReturnHandler                   *ReturnHandler
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -114,6 +115,10 @@ func NewRouter(cfg RouterConfig) http.Handler {
 				staff.Post("/admin/returns/intakes/{caseID}/cancellation/retry", cfg.IntakeCancellationHandler.Retry)
 			}
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases", cfg.ReturnHandler.ListAdmin)
+			if cfg.ReturnInspectionRequestsEnabled {
+				staff.Get("/admin/returns/cases/{caseID}/inspection-request", cfg.ReturnHandler.InspectionRequest)
+				staff.Post("/admin/returns/cases/{caseID}/inspection-request", cfg.ReturnHandler.InspectionRequest)
+			}
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}", cfg.ReturnHandler.GetAdmin)
 			staff.With(RequirePermission("RETURN_CASE_VIEW")).Get("/admin/returns/cases/{caseID}/reverse-shipment", cfg.ReturnHandler.ReverseShipment)
 			staff.With(RequirePermission("RETURN_CASE_VIEW"), RequirePermission("RETURN_EVIDENCE_VIEW")).Get("/admin/returns/cases/{caseID}/evidence/{fileID}/access", cfg.ReturnHandler.EvidenceAccess)

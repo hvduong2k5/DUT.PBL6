@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Additive Care -> Inventory inspection registration - 2026-12-04
+
+CARE-RETURN-040 adds Inventory's separate immutable journal (migration 000010),
+private authenticated POST/read API and opt-in listener, plus Care's audited native
+employee request/read API and scope-bound HTTP adapter. Care derives all line and
+shipment data from its persisted approved physical-return decision. Existing
+VIEW/REVIEW#GLOBAL grants suffice; no Identity/Keycloak migration or public route.
+
+Scope hashing, original-key retention, case/decision uniqueness, transaction locks
+and immutable guards protect retries and concurrent registration. A successful
+REQUESTED receipt is not receipt of goods, inspection, sellable stock or financial
+eligibility. Care's case/goods/refund state and Inventory stock/outbox tables are
+not changed by registration. No automatic retry/backfill or live activation.
+
+This is the first vertical inspection slice, not completion of returned-goods
+handling. Warehouse routing/custody, authenticated receive/inspect commands,
+inspection/disposition results/events and staff relay/UI still need implementation.
+Those additions must not repurpose existing stock reversal or payment flows.
+CI now watches Inventory changes and invokes the actual two-process HTTP/SQL
+consumer contract in addition to journal/migration checks. Current local tests use
+real Care/Inventory handlers/repositories, synthetic staff/Order/Shipping facts,
+and separate disposable PostgreSQL schemas; not browser/full-system acceptance.
+
+Local verification: full Care and Inventory Go suites with race detector and
+disposable PostgreSQL, both services' vet/build, migration/immutable-journal
+regressions and the explicit two-process Care/Inventory consumer contract passed.
+The contract covers lost acknowledgement after commit, original-key replay,
+read recovery, changed-key/scope conflicts and absence of stock/refund effects.
+All four shared OpenAPI files lint successfully (40 existing warnings).
+Inventory's full regression used cached module archives after the offline Linux
+cache missed dependencies; no dependency versions were changed. Optional external
+provider/broker/container-image/browser checks were not enabled by these runs.
+CI wiring is covered locally; no remote CI or deployment result is claimed.
+
 ### Customer create browser-fixture preparation - 2026-12-04
 
 CARE-RETURN-039 adds an opt-in loopback-only manual fixture/runner for the existing

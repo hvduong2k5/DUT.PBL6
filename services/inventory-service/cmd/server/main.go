@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"database/sql"
 	"dut-pbl6/inventory-service/internal/presentation/httpapi"
+	"dut-pbl6/inventory-service/internal/returninspection"
 	"errors"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
@@ -89,6 +90,17 @@ func recoveryStreamServerInterceptor() grpc.StreamServerInterceptor {
 }
 
 func main() {
+	inspectionConfig, inspectionErr := returninspection.Listener(os.Getenv("INVENTORY_RETURN_INSPECTIONS_ENABLED"), os.Getenv("INVENTORY_RETURN_INSPECTION_HTTP_ADDR"), os.Getenv("INVENTORY_CARE_INSPECTION_TOKEN"))
+	if inspectionErr != nil {
+		log.Fatal(inspectionErr)
+	}
+	if inspectionConfig.Enabled {
+		for _, name := range []string{"INVENTORY_ORDER_TOKEN", "INVENTORY_CATALOG_TOKEN", "INVENTORY_TRACEABILITY_TOKEN"} {
+			if inspectionConfig.Token == os.Getenv(name) {
+				log.Fatal("inspection listener requires a separate Care credential")
+			}
+		}
+	}
 	portStr := getEnv("PORT", "8001")
 	dbURL := getEnv("DB_URL", "postgres://postgres:postgrespassword@localhost:5432/om_inventory_db?sslmode=disable")
 	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
@@ -310,6 +322,19 @@ func main() {
 		}
 	}()
 
+	var inspectionHTTP *http.Server
+	if inspectionConfig.Enabled {
+		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.Handler(returninspection.Store{DB: db}, inspectionConfig.Token), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+		listener, err := net.Listen("tcp", inspectionConfig.Address)
+		if err != nil {
+			log.Fatal("start private inspection request listener failed")
+		}
+		go func() {
+			if err := inspectionHTTP.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal("serve private inspection request listener failed")
+			}
+		}()
+	}
 	var adminHTTP *http.Server
 	if address := os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"); address != "" {
 		issuer := os.Getenv("INVENTORY_STAFF_ISSUER")
@@ -360,6 +385,11 @@ func main() {
 	if adminHTTP != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = adminHTTP.Shutdown(ctx)
+		cancel()
+	}
+	if inspectionHTTP != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = inspectionHTTP.Shutdown(ctx)
 		cancel()
 	}
 
