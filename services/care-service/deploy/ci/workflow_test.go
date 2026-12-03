@@ -85,7 +85,7 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 		require.Equal(t, pg.Env["POSTGRES_PASSWORD"], password)
 		require.Equal(t, "/"+pg.Env["POSTGRES_DB"], target.Path)
 	}
-	var suite, bridge, setup, realScanner bool
+	var suite, bridge, setup, realScanner, images bool
 	for _, step := range job.Steps {
 		require.NotContains(t, step.Env, "GOFLAGS", "steps must inherit the race setting")
 		require.NotContains(t, step.Env, "CGO_ENABLED", "steps must inherit the CGO setting")
@@ -106,6 +106,15 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 			require.Equal(t, "127.0.0.1:3310", step.Env["CARE_CLAMAV_TEST_ADDRESS"])
 			require.Contains(t, step.Run, "TestClamAVRealDaemon")
 		}
+		if strings.Contains(step.Run, "Dockerfile.coolify") {
+			images = true
+			require.Contains(t, step.Run, "-t care-ci:source services/care-service")
+			require.Contains(t, step.Run, "-t care-ci:artifacts services/care-service")
+			require.Contains(t, step.Run, "CARE_CONTAINER_TEST_IMAGE=care-ci:source")
+			require.Contains(t, step.Run, "CARE_CONTAINER_TEST_IMAGE=care-ci:artifacts")
+			require.Contains(t, step.Run, "./cmd/return-intake-status")
+			require.Contains(t, step.Run, "TestPackagedRuntimeTools")
+		}
 		if step.Directory == "services/order-service" {
 			bridge = true
 			require.Equal(t, "true", step.Env["ORDER_CARE_CONSUMER_CONTRACT_TEST"])
@@ -117,4 +126,5 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 	require.True(t, suite)
 	require.True(t, bridge)
 	require.True(t, realScanner)
+	require.True(t, images)
 }

@@ -1,11 +1,58 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-12-02
+> Updated: 2026-12-03
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
 ## 1. How to use this document
+
+### Container packaging checkpoint - 2026-12-03
+
+Care now follows the two-Dockerfile convention: Dockerfile packages prebuilt static
+Linux artifacts; Dockerfile.coolify independently builds from service source with
+the CI Go 1.27.3 pin and BuildKit target OS/architecture. Both images bundle server,
+migration and read-only intake-status binaries, run as UID/GID 10001, and keep
+migration a separate entrypoint. Explicit COPY inputs and dockerignore rules exclude
+environment secrets and local caches. The Coolify image defaults to production,
+preserving the existing prohibition on noop there; Return gates stay default off.
+
+The service-local Compose file was removed from source, not executed or used to
+delete any existing containers/volumes. Central infrastructure/private endpoints,
+topic provisioning and runtime credentials remain operator responsibilities. The
+README/runbook cover both build contexts, separate migration/operator identities,
+private scanner permissions and writable temporary space for captured uploads.
+
+Both amd64 images built locally. Packaged tools pass network-free non-root smoke;
+the source image applies all eight migrations on a disposable PostgreSQL 16, the
+artifact image replays with zero pending migrations, and both inspectors read the
+empty report with a minimal column-SELECT-only account that has no write grants.
+The complete Care suite on Go 1.27.3/Linux with PostgreSQL and inherited race
+instrumentation, vet/build and packaging/workflow regressions PASS. Source-image
+smoke also verifies that the unchanged production scanner prohibition fails closed.
+CI now builds/smokes both recipes; the hosted result must still be observed after
+push. arm64, image vulnerability review, deployment and browser/E2E remain open.
+
+### Reverse-shipment read and workbench checkpoint - 2026-12-03
+
+The native Care read binds the stored shipment reference to the persisted physical
+return decision and validates provider case/order/package/reason and financial
+invariants before returning only ID, creation status and provider revision.
+Identity and Web reuse the existing default-off gates and employee login. Exact
+GLOBAL view grants and active IAM identity are enforced; private/unknown response
+fields, unsafe revisions, arbitrary routes and query overrides fail closed.
+
+The workbench offers explicit load/refresh, loading/error/rate-limit feedback and
+case/reference binding. Creation states are not pickup/delivery/warehouse receipt.
+No case, Order barrier, Inventory or refund mutation is introduced. Existing
+customer creation, admission and auto-completion gates remain unchanged.
+
+Previous checkpoint verification: native Care PostgreSQL suite, vet/build and
+API lint PASS; Identity full suite on isolated PostgreSQL 151 tests, four skips,
+zero failures; Web 349 tests, typecheck, scoped lint and contracts PASS. Full Web
+lint has one existing unrelated payment navigation warning. Real browser/broker/
+provider E2E remains pending. Next business work requires explicit orphan recovery
+policy and Inventory/refund ownership contracts, not inferred terminal states.
 
 ### Opt-in ClamAV scanner - 2026-12-02
 

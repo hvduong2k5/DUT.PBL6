@@ -29,7 +29,7 @@ Architecture and delivery references:
   operator account. No snapshots, notes, addresses, customer/file IDs, hashes or
   raw provider errors are printed. It never queries or releases Order admissions;
   cancellation/recovery policy remains a separate gate. No migration, REST API or
-  feature activation; the command is not yet packaged in deployment images.
+  feature activation; both images now bundle `/app/care-return-intake-status`.
 
 - Release-gated durable Return intake: apply migration **000008**; retain validated
   create intents before calling Order admission with a dedicated writer token.
@@ -134,24 +134,81 @@ These gaps remain explicit and are not represented by permissive stubs. A Ticket
 
 ## Run locally
 
-Prerequisites: Docker with Compose.
+Prerequisites: Go matching the CI pin (1.27.3), Docker with BuildKit and centrally
+provisioned private PostgreSQL/Kafka/S3 dependencies. There is no service-local
+Compose stack. Removing the old Compose file does not delete existing Docker
+containers or volumes; do not remove old volumes without a separate recovery plan.
+
+Exactly two image recipes are maintained. Both include the server, separate
+migration tool and read-only intake inspector, running as UID/GID 10001. No
+migration runs automatically at server startup. The build context is this service
+directory because this module does not import shared repository proto/contracts.
+
+For Git-based Coolify/source builds (no local binaries needed), from repository root:
 
 ```powershell
-$env:CARE_INTERNAL_TOKEN = "replace-with-a-development-secret"
-docker compose -f services/care-service/docker-compose.yml up --build
+docker build --platform linux/amd64 -f services/care-service/Dockerfile.coolify -t care-service:source services/care-service
 ```
 
-Endpoints:
+Configure Coolify's base/build context as `/services/care-service` and Dockerfile
+as `/Dockerfile.coolify`. Select the platform explicitly; source builds use
+BuildKit TARGETOS/TARGETARCH instead of hard-coding amd64. Only amd64 is currently
+covered by image smoke verification; arm64 acceptance is pending.
+The Coolify image defaults ENVIRONMENT to production, so an unset scanner does
+not silently select development policy. It still requires real scanner/private
+storage configuration and acceptance; do not override the environment to evade it.
 
-- API: `http://localhost:8006`
-- Local S3 API (SeaweedFS): `http://localhost:9010`
-- SeaweedFS topology UI: `http://localhost:9011`
-- PostgreSQL: `localhost:5438`
-- Kafka: `localhost:9092`
+For a local artifact image, build static Linux binaries from the service directory
+(restore these shell environment values afterwards for native host commands):
 
-Compose waits for Kafka readiness and runs a one-shot initializer for `care.events.v1`
-before Care Service starts, so transactional outbox events do not depend on broker
-auto-topic creation.
+```powershell
+$env:CGO_ENABLED = '0'
+$env:GOFLAGS = ''
+$env:GOOS = 'linux'
+$env:GOARCH = 'amd64'
+go build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-service ./cmd/server
+go build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-migrate ./cmd/migrate
+go build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-return-intake-status ./cmd/return-intake-status
+docker build --platform linux/amd64 -f Dockerfile -t care-service:local .
+```
+
+Use an authorized private dependency network and runtime secrets, never build
+arguments. Run migration separately with its own authorized DSN before application
+rollout; set a distinct SELECT-only DATABASE_URL before invoking the inspector.
+
+```powershell
+docker run --rm --network care-private --env DATABASE_URL --entrypoint /app/care-migrate care-service:local
+docker run --rm --name care-local --network care-private --env-file $env:CARE_RUNTIME_ENV_FILE -p 127.0.0.1:8006:8006 care-service:local
+# After setting DATABASE_URL to an authorized restricted operator DSN:
+docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --network care-private --env DATABASE_URL --entrypoint /app/care-return-intake-status care-service:local --limit 50
+```
+
+`care-private` and the environment-file path are placeholders, not resources created
+by this repository. Return/admission defaults stay off. Production still rejects
+noop and requires scanner/storage acceptance. Mount private ClamAV sockets with
+UID/GID permissions appropriate for 10001; the image has no scanner daemon. A
+read-only server filesystem needs a writable, quota-controlled temporary directory
+for up to 100 MiB captured uploads (for example a 256 MiB `/tmp` tmpfs), unlike the
+read-only inspector.
+
+For a network-free packaged-tool smoke test, from the service directory with the
+Go environment restored for the host runner:
+
+```powershell
+$env:CARE_CONTAINER_TEST_IMAGE = 'care-service:local'
+go test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1
+```
+
+This checks binaries/non-root execution, not deployment/browser/carrier or scanner
+acceptance. CI builds/tests both recipes; inspect the hosted run after pushing
+before claiming the Dev Gate is green.
+
+The example publishes only the API at `http://localhost:8006`. PostgreSQL, S3,
+Kafka and optional ClamAV endpoints must come from the centrally provisioned private
+network and runtime configuration; the image does not create these dependencies.
+Provision topic/ACLs for `care.events.v1` and, when separately accepted/enabled,
+`care.return-holds.v1` before application startup. Do not rely on broker auto-topic
+creation or a removed Compose initializer. Never publicly expose clamd or databases.
 
 Health checks:
 

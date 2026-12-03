@@ -7,8 +7,9 @@ or Gateway routing.
 
 The committed ConfigMap intentionally uses `ENVIRONMENT=staging` and
 `SCANNER_MODE=noop`. Care Service rejects that scanner in production. Do not change
-`ENVIRONMENT` to `production` until a production malware-scanner adapter and its
-quarantine/runbook are implemented.
+`ENVIRONMENT` to `production` until the opt-in ClamAV adapter, official definition
+freshness, daemon limits, private storage and operations runbook are accepted.
+The adapter exists, but a test-definition smoke does not establish these policies.
 
 Required secret keys:
 
@@ -17,6 +18,13 @@ Required secret keys:
 - `S3_ACCESS_KEY`
 - `S3_SECRET_KEY`
 - optional `OTEL_EXPORTER_OTLP_ENDPOINT`
+
+Images bundle `/app/care-service`, `/app/care-migrate` and the read-only
+`/app/care-return-intake-status` at UID/GID 10001. Build with Dockerfile.coolify
+from the service context for Git builds, or Dockerfile from prebuilt Linux
+artifacts; see the service README. No Compose stack or automatic startup migration.
+Use a separate restricted operator credential for any inspector Job, not the
+application's envFrom secret or the migration account. No such Job is auto-applied.
 
 Example creation from an authorized deployment shell (values must come from the
 environment's secret manager, not source control):

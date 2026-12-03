@@ -91,8 +91,12 @@ payload, customer/file IDs, addresses, notes, hashes or raw provider errors. Cas
 and Order IDs in the report are still private operational metadata. Do not publish
 reports or expose this tool through a public HTTP handler. No application token,
 feature activation, S3/Kafka client or migrations are needed for this local read.
-Care migration 000008 must already exist. The tool is NOT bundled in the current
-container image; these are source/build instructions, not a deployment claim.
+Care migration 000008 must already exist. Both container recipes now bundle
+`/app/care-return-intake-status`; select it with `--entrypoint`, pass only the
+restricted operator DATABASE_URL at runtime and use an authorized private network.
+Do not reuse the application or migration account. See the service README for
+source/artifact builds and isolated image smoke. This is packaging, not a deployment
+claim or admission cancellation capability.
 
 The report contract is care-return-intake-status.v1. UUID ordering is deterministic;
 use next_after_case_id only when has_more is true. Each invocation is a separate

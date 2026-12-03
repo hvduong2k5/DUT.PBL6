@@ -68,6 +68,17 @@ jobs:
           go test ./internal/transport
           -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$'
           -count=1 -v -timeout=180s
+      - name: Build both Care images and smoke packaged non-root tools
+        # Packaged images are built separately from the race-instrumented test suite.
+        # Neither recipe embeds credentials or turns on a Return feature.
+        run: |
+          docker build --platform linux/amd64 -f services/care-service/Dockerfile.coolify -t care-ci:source services/care-service
+          CARE_CONTAINER_TEST_IMAGE=care-ci:source go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-service ./cmd/server
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-migrate ./cmd/migrate
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-return-intake-status ./cmd/return-intake-status
+          docker build --platform linux/amd64 -f services/care-service/Dockerfile -t care-ci:artifacts services/care-service
+          CARE_CONTAINER_TEST_IMAGE=care-ci:artifacts go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
       - name: Start isolated ClamAV with harmless test definitions only
         run: |
           docker run -d --name care-ci-clamd --user 10001:10001 --read-only \
