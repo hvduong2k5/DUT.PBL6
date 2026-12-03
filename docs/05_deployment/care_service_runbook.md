@@ -1,5 +1,37 @@
 # Care Service Operations Runbook
 
+## Local Web/BFF HTTP regression (CARE-RETURN-027)
+
+From apps/web-user with the existing Node/npm dependencies installed:
+
+```powershell
+npm run test:care-intake-http
+```
+
+This runs actual Next HTTP routes against synthetic loopback Identity/profile/
+session and cancellation providers. It checks auth/Origin/capability failures,
+trusted-header isolation, lost acknowledgement/exact replay, Retry-After,
+confirmation and reviewed retry. The fixture's own tests prevent false-green
+duplicate effects, changed retry paths/keys and stale revisions. No database,
+Keycloak, real business credentials or external providers are needed.
+
+Random loopback ports and `.next/care-intake-http-test` keep the test separate
+from ordinary dev output. A generated `.next/care-intake-http-tsconfig.json` avoids
+editing the project's tsconfig. Only the owned Next process tree is stopped on
+exit, and next-env route imports are restored. Windows requires permission to
+terminate that child tree with taskkill; Linux uses its owned process group.
+Do not terminate other node.exe processes or reuse an existing dev server.
+The test-only output override is enabled only for the child and cannot affect a
+production build. Neither this command nor the fixture changes live feature flags.
+
+The scripts-only manual fixture requires explicit CARE_BROWSER_FIXTURE=true and
+a numeric loopback CARE_BROWSER_WEB_ORIGIN. Its synthetic API-path cookie lasts
+ten minutes; do not confuse it with a real employee account/session. Receipt
+diagnostics omit reasons and idempotency keys. Never expose this fixture publicly.
+The interrupted browser attempt did not verify any interaction. HTTP PASS does
+not prove DOM behavior, beforeunload, browser cookies or actual Identity/Care/Order
+rollout. Keep those acceptance gates open and runtime features default off.
+
 ## Local two-process cancellation contract (CARE-RETURN-026)
 
 Use only a disposable PostgreSQL database. From services/order-service, set

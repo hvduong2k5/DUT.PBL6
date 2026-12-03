@@ -1,5 +1,8 @@
 /** @type {import('next').NextConfig} */
+// Fixed project-local output only; production never honors the test fixture gate.
+const careHttpTest = process.env.CARE_BROWSER_FIXTURE === "true" && process.env.NODE_ENV !== "production";
 const nextConfig = {
+  ...(careHttpTest ? { distDir: ".next/care-intake-http-test", typescript: { tsconfigPath: ".next/care-intake-http-tsconfig.json" } } : {}),
   reactStrictMode: true,
   poweredByHeader: false,
   output: "standalone",

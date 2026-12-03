@@ -7,6 +7,42 @@
 
 ## 1. How to use this document
 
+### Actual Next HTTP/BFF cancellation regression - 2026-12-03
+
+CARE-RETURN-027 finishes the interrupted local fixture work as an automated HTTP
+suite, not a browser acceptance claim. `npm run test:care-intake-http` launches
+actual Next route handlers with a loopback-only synthetic Identity/session and
+cancellation provider. No fetch/session mocks replace the Web BFF in this suite.
+It verifies session/profile projection, missing/expired sessions, VIEW-only denial,
+Origin/query/body/key checks, stripped spoofed credentials/unrelated cookies,
+uncertain 503 with Retry-After, identical replay, one synthetic effect, exact
+confirmation and revision-bound reviewed retry. Receipt diagnostics never expose
+raw command reasons or keys. Fixture tests cover the fixture's own replay guards.
+
+The runner uses random loopback ports, a fixed project-local isolated Next output
+and generated test tsconfig, bounded startup/HTTP timeouts, exact-child process
+cleanup and restoration of generated next-env references. The test-output config
+is explicitly gated and ignored by production; ordinary development is unchanged.
+The existing Web Identity workflow runs this suite before the production build.
+No dependency, runtime REST API, grant, migration or rollout gate is added.
+
+The earlier Computer Use attempt was stopped before browser interaction because
+the browser URL could not be verified. Therefore real DOM interaction, navigation/
+unload behavior and browser cookie acceptance are STILL NOT verified. This HTTP
+suite complements CARE-RETURN-026's actual Care/Order contract; it does not replace
+Identity/Care/Order deployment or browser acceptance. The synthetic provider must
+never be used to authorize business operations or to claim financial correctness.
+
+Verification: the Node fixture/actual-Next HTTP suite PASS (9 tests); complete Web
+Vitest suite PASS (356 tests), typecheck and lint PASS with one existing payment
+navigation warning. Production build PASS after allowing the existing public
+Google Fonts fetch; the first restricted-network attempt could not fetch fonts.
+The four shared OpenAPI contracts lint PASS with 40 existing warnings; whitespace
+check PASS. Previous fixture/Next processes were identified and stopped by exact
+PID, and the new runner stopped its owned tree and restored next-env references.
+No actual browser interaction, hosted CI run, live config/DB change, commit, push
+or deployment is claimed.
+
 ### Two-process cancellation contract - 2026-12-03
 
 CARE-RETURN-026 extends the opt-in actual Order/Care HTTP contract with the real

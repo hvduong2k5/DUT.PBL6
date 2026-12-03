@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "typecheck": "node scripts/typecheck.mjs",
     "test": "vitest run",
+    "test:care-intake-http": "node --test scripts/care-intake-fixture.check.mjs scripts/care-intake-bff.check.mjs",
     "verify:mvp": "npm run typecheck && npm run lint && npm run test"
   },
   "dependencies": {

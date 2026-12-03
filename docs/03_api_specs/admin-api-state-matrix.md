@@ -1,5 +1,12 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-027 verification boundary: actual Next HTTP routes now have an
+automated synthetic-upstream suite (`npm run test:care-intake-http`) for session/
+profile projection, expired auth, VIEW-only denial, Origin checks, spoofed-header
+stripping, uncertain response/exact retry and reviewed revision. It does not prove
+DOM interaction, beforeunload/navigation, browser cookies or real Identity service
+acceptance. The fixture paths are scripts-only and are not business REST APIs.
+
 Care employee JWT scope compatibility: valid WAREHOUSE/BRANCH/CHANNEL grants
 (and legacy DEPARTMENT) are structurally accepted but do not grant Care access.
 An employee with RETURN_CASE_VIEW/REVIEW#GLOBAL plus unrelated scoped grants

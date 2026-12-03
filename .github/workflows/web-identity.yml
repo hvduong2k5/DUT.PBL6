@@ -89,7 +89,7 @@ jobs:
         run: flutter pub get
       - name: Web regression and production build
         working-directory: apps/web-user
-        run: npm ci && npm run verify:mvp && npm run build
+        run: npm ci && npm run verify:mvp && npm run test:care-intake-http && npm run build
       - name: Profile regression including JWT and forwarded identity rejection
         working-directory: services/profile-service
         run: go vet ./... && go test -race -count=1 ./...

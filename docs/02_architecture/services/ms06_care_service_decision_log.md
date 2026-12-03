@@ -6,6 +6,21 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-027 - Layered Web HTTP verification without browser claims
+
+Keep the real Next HTTP/BFF boundary testable independently of unavailable
+computer automation. Use only synthetic loopback identity/session/provider facts
+and explicitly separate this evidence from actual Identity/Care/Order acceptance.
+Check byte-identical retry, one synthetic effect, auth/scope-capability denial,
+Origin and header isolation, exact receipt projection and reviewed revision.
+The fixture is scripts-only, never a production route or alternative login mode.
+Do not expose raw reasons/keys in receipt diagnostics or persist browser commands.
+
+Test processes own their random ports/output and must stop their exact child
+trees, preserve existing development services and restore generated route imports.
+Test-output overrides cannot apply in production. Browser interaction remains an
+open gate; no financial, stock, IAM or rollout decision follows from this suite.
+
 ### CARE-RETURN-026 - Actual two-process cancellation recovery verification
 
 Verify the accepted cancellation policy with real Care/Order HTTP handlers and

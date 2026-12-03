@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Web HTTP regression (CARE-RETURN-027): from apps/web-user run
+`npm run test:care-intake-http` for actual Next BFF routes with synthetic local
+session/fault providers. It checks auth/Origin/header isolation and exact reviewed
+retry/confirmation without a real account or database. Output is isolated; owned
+processes are stopped and generated route imports restored. This is NOT browser
+or real Identity/Care/Order acceptance; the
+interrupted browser attempt remains unverified and rollout flags remain off.
+
 Actual cancellation contract (2026-12-03, CARE-RETURN-026): the Order opt-in live
 consumer test now launches Care's real employee HTTP/proof/worker slice in a second
 Go process against separate PostgreSQL schemas. It checks lost acknowledgements,
