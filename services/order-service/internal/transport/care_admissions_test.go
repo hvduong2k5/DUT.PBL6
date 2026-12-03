@@ -222,6 +222,7 @@ func exerciseCareAdmissions(t *testing.T, s *app.Service, router http.Handler, o
 	}
 	expect(call(in, key), 200)
 	// Reverse ordering: after real completion wins, a new admission is rejected.
+	exerciseCareCancellation(t, s, orderID, owner, call)
 	err = s.Payment.Store.CompleteDue(ctx, admissionCompletionAuthority{decide: func(id string, version int64) (persistence.CompletionDecision, error) {
 		return persistence.CompletionDecision{Order: id, Version: version, Allowed: true, Decision: "synthetic-after-admission-closed", Expires: time.Now().Add(time.Minute)}, nil
 	}})

@@ -110,6 +110,36 @@ creation or authorize admission cancellation. Existing deployment gates still ap
 
 ## Read-only Return intake status (2026-12-02)
 
+### Private cancellation proof / Order primitive (2026-12-03)
+
+Keep CARE_RETURN_CANCELLATION_PROOFS_ENABLED=false except in an approved isolated
+acceptance environment. To test the private read, provision
+CARE_ORDER_CANCELLATION_READER_TOKEN with >=32 printable non-space bytes, distinct
+from the gateway token, hold-reader token and Order context/admission tokens. Route
+GET /api/v1/internal/returns/{caseID}/intake-cancellation privately to Care, never
+through a public Kong or customer/staff session. Its exact contract is in
+care-service.openapi.yaml. 404/503/timeout never proves cancellation or release.
+
+Use a read credential with access to the relevant private intent/cancellation/fence
+metadata; the response contains customer and retry-digest identifiers and is not
+public. Avoid request/response body logging. Existing Care 000009 is sufficient;
+no historical Care SQL is edited. Apply additive Order 000016 before deploying the
+new Order admission/hold readers. Its down migration refuses retained cancellation
+evidence; do not delete history or disable guards to force rollback.
+
+The Order internal primitive must have verified Care hold mode configured (legacy
+Care event writes disabled), and auto-completion disabled. Reconcile historical
+holds/admissions and drain mixed-version writers first: a boolean cannot prove
+there is no overlapping untracked historical hold. Runtime DB roles need the new
+table/trigger grants through the deployment owner. HTTPS is preferred; only an
+explicitly approved private HTTP network may use the proof client's opt-in.
+
+No runtime cancellation worker or staff command invokes this primitive yet. The
+read and low-level reconciliation are not an operator recovery interface: do not
+manually clear has_active_case or rewrite admission states. Staff authorization,
+durable cross-service command retries/status and browser/broker acceptance remain
+the next release gates. Public Return creation and rollout defaults are unchanged.
+
 From services/care-service, use the source tool or build its binary separately:
 
 ```powershell
@@ -162,14 +192,15 @@ Review hints are diagnostic only:
 - VERIFY_ORDER_PROJECTION: local publication is not confirmation of Order handling.
 - CANCELLED_LOCAL / VERIFY_ORDER_ADMISSION_NO_RELEASE_PROOF: a terminal local
   cancellation prevents case creation. Do not retry intake or treat this as an
-  Order release receipt. The private cross-service release protocol is not yet
-  implemented; retain the Order barrier and escalate to the service owners.
+  Order release receipt. The private proof/Order primitive above must verify and
+  retain the exact cancellation; the staff/retry command is not wired yet. Do not
+  clear the Order barrier manually; escalate to the service owners.
 
 order_admission_state is always NOT_QUERIED. This read-only tool cannot distinguish
 an admission never attempted from an uncertain successful Order commit. It never
 clears has_active_case, cancels/releases an admission, retries outbox or moves money
 or stock. Mutating orphan recovery still requires the authenticated cross-service
-implementation described below; accepting the policy alone does not release holds.
+command/retry wiring; accepting the policy alone does not release holds.
 All public-create and auto-completion rollout gates remain in force.
 
 ### Local cancellation fence foundation (2026-12-03)
@@ -185,7 +216,8 @@ DB-operator CLI or a staff REST API. Never invoke it through ad-hoc SQL or publi
 it without verified staff permissions. It stores no raw retry key and does not
 release an Order admission, change case status, delete intent/evidence, publish
 closure proofs, send refunds or restock goods. No rollout flag changes. Order
-release requires a separately implemented authenticated proof/tombstone protocol.
+release requires the authenticated proof/tombstone protocol above, not this local
+method or diagnostic output. Its authorized command/recovery wiring remains gated.
 Grant the runtime role the new table rights required by the trusted repository
 and INVOKER triggers through the deployment owner, never grant clients direct SQL.
 

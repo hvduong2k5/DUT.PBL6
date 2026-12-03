@@ -40,6 +40,11 @@ func main() {
 	}
 	holdReadEnabled := os.Getenv("CARE_RETURN_HOLD_REVISIONS_ENABLED") == "true"
 	holdReadToken := strings.TrimSpace(os.Getenv("CARE_ORDER_HOLD_READER_TOKEN"))
+	cancellationEnabled := os.Getenv("CARE_RETURN_CANCELLATION_PROOFS_ENABLED") == "true"
+	cancellationToken := strings.TrimSpace(os.Getenv("CARE_ORDER_CANCELLATION_READER_TOKEN"))
+	if cancellationEnabled && (len(cancellationToken) < 32 || strings.IndexFunc(cancellationToken, func(c rune) bool { return c < 33 || c > 126 }) >= 0 || cancellationToken == cfg.InternalToken || cancellationToken == holdReadToken || cancellationToken == cfg.OrderInternalToken || cancellationToken == cfg.OrderAdmissionToken) {
+		log.Fatal().Msg("Care cancellation proof reader requires a distinct printable credential of at least 32 bytes")
+	}
 	if holdReadEnabled && (len(holdReadToken) < 32 || holdReadToken == cfg.InternalToken) {
 		log.Fatal().Msg("Care hold proof reader requires a separate credential of at least 32 bytes")
 	}
@@ -180,12 +185,15 @@ func main() {
 	businessMetrics.Start(rootCtx)
 
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
-		ReturnHoldReader:   postgresrepo.NewReturnRepository(pool),
-		ReturnHoldEnabled:  holdReadEnabled,
-		ReturnHoldToken:    holdReadToken,
-		InternalToken:      cfg.InternalToken,
-		StaffAuthenticator: staffAuthenticator,
-		RateLimitPerSecond: cfg.RateLimitPerSecond, RateLimitBurst: cfg.RateLimitBurst,
+		ReturnCancellationEnabled: cancellationEnabled,
+		ReturnCancellationToken:   cancellationToken,
+		ReturnCancellationReader:  postgresrepo.NewReturnRepository(pool),
+		ReturnHoldReader:          postgresrepo.NewReturnRepository(pool),
+		ReturnHoldEnabled:         holdReadEnabled,
+		ReturnHoldToken:           holdReadToken,
+		InternalToken:             cfg.InternalToken,
+		StaffAuthenticator:        staffAuthenticator,
+		RateLimitPerSecond:        cfg.RateLimitPerSecond, RateLimitBurst: cfg.RateLimitBurst,
 		Pool: pool, Storage: objectStorage,
 		MediaHandler:       httpapi.NewMediaHandler(mediaService),
 		TicketHandler:      httpapi.NewTicketHandler(ticketService),

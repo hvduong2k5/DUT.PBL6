@@ -31,8 +31,8 @@ type CareReturnAdmission struct {
 var careAdmissionHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // A reservation is intentionally durable without expiry or automatic release.
-// Care intake is not wired to this port yet; unknown outcomes must replay the
-// exact identity/hash, never assume absence. Only verified Care proof confirms it.
+// Care uses a retained intake identity; unknown outcomes must replay the exact
+// identity/hash, never assume absence. Verified cancellation is terminal too.
 func (s *Service) AdmitCareReturn(ctx context.Context, orderID string, in CareReturnAdmissionInput, key, warehouses string) (CareReturnAdmission, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -72,10 +72,17 @@ func (s *Service) AdmitCareReturn(ctx context.Context, orderID string, in CareRe
 		return CareReturnAdmission{}, unavailable
 	}
 	result := CareReturnAdmission{ContractVersion: "care-return-admission.v1", CaseID: in.CaseID, OrderID: orderID}
-	var caseID, priorOrder, requestHash string
-	err = tx.QueryRow(ctx, `SELECT case_id::text,order_id::text,request_hash,created_at FROM core_care_return_admissions WHERE customer_id=$1 AND idempotency_hash=$2`, in.CustomerID, keyHash).Scan(&caseID, &priorOrder, &requestHash, &result.CreatedAt)
+	var cancelled bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_care_return_cancellations WHERE case_id=$1 OR (customer_id=$2 AND idempotency_hash=$3))`, in.CaseID, in.CustomerID, keyHash).Scan(&cancelled); err != nil {
+		return CareReturnAdmission{}, unavailable
+	}
+	if cancelled {
+		return CareReturnAdmission{}, conflict
+	}
+	var caseID, priorOrder, requestHash, state string
+	err = tx.QueryRow(ctx, `SELECT case_id::text,order_id::text,request_hash,created_at,state FROM core_care_return_admissions WHERE customer_id=$1 AND idempotency_hash=$2`, in.CustomerID, keyHash).Scan(&caseID, &priorOrder, &requestHash, &result.CreatedAt, &state)
 	if err == nil {
-		if caseID != in.CaseID || priorOrder != orderID || requestHash != in.RequestHash {
+		if caseID != in.CaseID || priorOrder != orderID || requestHash != in.RequestHash || state == "CANCELLED" {
 			return CareReturnAdmission{}, conflict
 		}
 		if tx.Commit(ctx) != nil {

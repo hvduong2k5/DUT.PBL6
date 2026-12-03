@@ -6,6 +6,41 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-023 - Private cancellation proof and Order tombstone
+
+Implement the next internal slice of the accepted cancellation policy. Care
+exposes a default-off, no-store, dedicated-credential read of the immutable local
+cancellation at /api/v1/internal/returns/{caseID}/intake-cancellation. Return only
+the canonical case/Order/customer IDs, version, request digest, Order journal retry
+digest and cancellation time; never actor/reason/evidence or the raw client key.
+The retry digest equals SHA256(ASCII Care key hash): the Care key hash is already
+the header sent to Order, which hashes it again. Missing proof/404 is not release.
+
+Order's internal reconciliation primitive must read that exact authenticated
+proof. No caller-supplied cancellation body is trusted. Strict bounded JSON rejects
+duplicates, unknown fields, wrong identity/version/types/hash/time, oversized
+bodies, redirects and unavailable responses. HTTPS is preferred; private cleartext
+needs explicit opt-in. The Care proof token must differ from gateway, hold and
+Order read/write credentials. Both runtime rollout and public creation stay off.
+
+Order migration 000016 retains an immutable cancellation tombstone even when no
+admission arrived. Under the same Order row lock used by admission/completion,
+bind owner/key/request/case, reject known case proofs or CONFIRMED admissions,
+transition only the matching PENDING admission to CANCELLED and recompute the OR
+of other active cases/pending admissions. Unexplained derived-barrier drift fails
+closed. Cancellation, admission transition and derived barrier commit atomically.
+Identical proof replay is stable; changed replay conflicts; late admissions and
+case-hold resurrection are rejected. There is no TTL or absence-based release.
+
+This is not a staff cancellation command, public release endpoint or recovery
+worker. Reconciliation requires verified-hold mode and disabled auto-completion;
+historical/legacy barrier reconciliation and cutover/drain remain prerequisites
+(one boolean cannot identify overlapping untracked historical holds). No flags,
+seeds, Web operations, money/stock effects or production deployment are enabled.
+Next implement the explicitly authorized staff command and durable retry/status
+orchestration across the Care fence and Order reconciliation, then browser/broker
+and live deployment acceptance. Existing gates are not waived by local tests.
+
 ### CARE-RETURN-022 - Explicit intake cancellation policy and local fence
 
 Policy accepted by the project owner on 2026-12-03: resume only the original

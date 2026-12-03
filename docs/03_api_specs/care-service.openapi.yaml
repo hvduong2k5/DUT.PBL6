@@ -28,6 +28,54 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /internal/returns/{caseID}/intake-cancellation:
+    get:
+      servers: [{url: 'https://care.internal/api/v1'}]
+      tags: [Internal Return proofs]
+      operationId: readInternalCareIntakeCancellation
+      summary: Read a retained terminal intake cancellation for Order
+      security: [{orderCancellationToken: []}]
+      description: >-
+        Private read only, default off under CARE_RETURN_CANCELLATION_PROOFS_ENABLED.
+        Dedicated >=32-byte credential distinct from gateway and hold reader tokens.
+        Returns only a retained cancellation whose local fence is CANCELLED and
+        which has no committed Care case. Missing proof/disabled route is 404,
+        never authority to release. Query parameters are rejected with 404.
+        idempotency_hash is SHA256 of the ASCII Care key hash sent as the Order
+        admission Idempotency-Key, matching Order's stored journal value. No actor,
+        reason, snapshot, evidence or raw key is returned. This read does not cancel
+        intake, mutate Order or authorize public/staff cancellation commands.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store immutable cancellation binding
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, customer_id, idempotency_hash, request_hash, cancelled_at]
+                    properties:
+                      contract_version: {type: string, enum: [care-return-intake-cancellation.v1]}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      customer_id: {type: string, format: uuid}
+                      idempotency_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+                      request_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+                      cancelled_at: {type: string, format: date-time}
+        '401':
+          description: Missing, duplicate or invalid dedicated service credential
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: Proof reader unavailable or inconsistent retained evidence
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /admin/returns/cases/{caseID}/reverse-shipment:
     get:
       tags: [Agent Tickets]
@@ -561,6 +609,11 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
 components:
   securitySchemes:
+    orderCancellationToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private cancellation proof reader; never a browser credential.
     orderHoldToken:
       type: apiKey
       in: header

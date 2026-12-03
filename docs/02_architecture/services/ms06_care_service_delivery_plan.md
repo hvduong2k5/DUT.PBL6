@@ -7,6 +7,42 @@
 
 ## 1. How to use this document
 
+### Private cancellation proof and Order reconciliation - 2026-12-03
+
+CARE-RETURN-023 adds a dedicated default-off Care cancellation proof read and an
+Order proof client/internal reconciliation primitive. Care binds the double-hashed
+admission header identity, rejects missing/inconsistent local evidence and omits
+private reasons/actors/snapshots. Order strictly reads proof over the configured
+private origin; 404/timeout/redirect/malformed proof never releases anything.
+
+Additive Order 000016 stores immutable cancellation evidence and terminal CANCELLED
+admissions. Admission, cancellation and completion serialize on the Order row;
+the exact pending barrier is released only after authenticated proof, with other
+tracked holds preserved and unexplained legacy flag drift rejected. Cancellation
+before admission retains a tombstone, not an absence-based no-op. Late admission
+replay/new-key reuse and cancelled-case hold application cannot resurrect intake.
+
+There is no staff/public cancellation mutation, permission seed, automatic retry
+worker or Web command yet. Historical/overlapping legacy holds must be reconciled
+before cutover, verified-hold mode must disable legacy Care writes, and automatic
+completion stays off. Next wire staff permission/scope and durable command/status
+recovery across both services; real browser/broker/deployment acceptance remains.
+
+Verification PASS: complete Care and Order Go 1.27.3/Linux suites with PostgreSQL
+and inherited race instrumentation, vet/build, including the opt-in real Order
+HTTP admission -> Care subprocess persistence -> verified hold bridge. New tests
+cover actual Care DB/HTTP cancellation projection, double-hash identity, private
+auth/default-off reads, malformed/duplicate/redirect proof rejection, exact pending
+release, other active/pending and unexplained legacy holds, concurrent replay and
+late/pre-admission races, atomic rollback, retained guards and 000015-to-000016
+upgrade/guarded downgrade. The cancellation reconciliation HTTP provider in Order
+tests is controlled; this is not a full real cross-service cancellation command
+E2E, broker or browser acceptance. New CI step/workflow-shape checks PASS locally;
+hosted CI must still be observed after push. Five API specs lint PASS with 40
+existing warnings. Host targeted tests PASS; Windows full transport compilation
+encountered the existing local kafka-go cache resource error, so no full Windows
+PASS is claimed. No live DB, seed, deployment or rollout flag was changed.
+
 ### Local intake cancellation fence - 2026-12-03
 
 CARE-RETURN-022 records the owner's explicit retry/cancellation policy. Additive

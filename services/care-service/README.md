@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Private cancellation proof (2026-12-03): a dedicated default-off read now exposes
+only retained cancellation identity for Order verification. Configure
+CARE_RETURN_CANCELLATION_PROOFS_ENABLED and CARE_ORDER_CANCELLATION_READER_TOKEN
+only for approved private acceptance. Order 000016 adds the terminal tombstone and
+internal exact-proof reconciliation; no staff/API cancellation mutation, worker,
+public intake enablement, money movement or stock change is introduced. See the
+runbook and CARE-RETURN-023 before wiring recovery or changing rollout flags.
+
 Care Service owns registered-customer support tickets and the Care-side workflows for return/refund and verified review. The currently implemented vertical slices contain the platform foundation, internal Media Module, customer Ticket MVP, Agent Queue operations, and SLA monitoring.
 
 Architecture and delivery references:
@@ -7,17 +15,18 @@ Architecture and delivery references:
 - [`ms06_care_service_design.md`](../../docs/02_architecture/services/ms06_care_service_design.md)
 - [`ms06_care_service_decision_log.md`](../../docs/02_architecture/services/ms06_care_service_decision_log.md)
 - [`ms06_care_service_delivery_plan.md`](../../docs/02_architecture/services/ms06_care_service_delivery_plan.md)
+- [`ms06_care_service_threat_model.md`](../../docs/02_architecture/services/ms06_care_service_threat_model.md)
+- [`care-service.openapi.yaml`](../../docs/03_api_specs/care-service.openapi.yaml)
+- [`care_service_runbook.md`](../../docs/05_deployment/care_service_runbook.md)
 
 Local intake cancellation foundation (2026-12-03): apply additive **000009**.
 Terminal fences serialize case creation against immutable, audited cancellation
 records. Late retry cannot recreate a cancelled intake. This is an internal
 persistence primitive, not a staff/API cancellation feature or Order hold release;
-private proof, Order tombstone and staff authorization wiring remain next steps.
+private proof and Order tombstone are now implemented in the slice above. Staff
+authorization and durable cross-service command/recovery wiring remain next steps.
 The read-only inspector distinguishes CANCELLED_LOCAL; its role also needs
 SELECT(case_id) on return_intake_cancellations. All rollout defaults stay off.
-- [`ms06_care_service_threat_model.md`](../../docs/02_architecture/services/ms06_care_service_threat_model.md)
-- [`care-service.openapi.yaml`](../../docs/03_api_specs/care-service.openapi.yaml)
-- [`care_service_runbook.md`](../../docs/05_deployment/care_service_runbook.md)
 - [`deploy/kubernetes/README.md`](deploy/kubernetes/README.md)
 - [`deploy/observability/README.md`](deploy/observability/README.md)
 

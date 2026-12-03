@@ -67,6 +67,13 @@ func (s *Store) ApplyCareReturnHold(ctx context.Context, eventID string, proof C
 		if err != nil {
 			return err
 		}
+		var cancelled bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_care_return_cancellations WHERE case_id=$1)`, proof.CaseID).Scan(&cancelled); err != nil {
+			return err
+		}
+		if cancelled {
+			return ErrIntegrity
+		}
 		var now time.Time
 		if err = tx.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 			return err
