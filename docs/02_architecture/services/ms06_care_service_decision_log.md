@@ -6,6 +6,22 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-042 - Conservative employee inspection registration workbench
+
+Accepted additive Web BFF/panel behind its own default-off gate. Case lookup owns
+decision selection; callers do not enter or change warehouse, quantities, shipment
+or financial facts. A missing registration response is not authoritative absence:
+explicit first-registration confirmation and no unresolved browser marker are
+required. Retained registration is displayed, not mutated or upgraded to custody.
+
+Freeze original bytes/key/employee/scope in memory before dispatch. A Web Lock and
+non-sensitive nonce (not business IDs or keys) coordinate tabs and survive loss of
+the memory command; lost-original state is read-only until operator reconciliation.
+Only a matched receipt and original nonce ownership clear that session's marker.
+No auto retry, replacement key, persistent command storage or reset/takeover UI.
+Unsupported secure storage/locks fail closed for mutation. This is a conservative
+first workbench, not proof of browser navigation or physical warehouse acceptance.
+
 ### CARE-RETURN-041 - Reuse employee sessions for inspection registration
 
 Accepted additive Identity relay before warehouse execution. Registration already

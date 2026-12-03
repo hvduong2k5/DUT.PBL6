@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 vi.mock("@/features/employee/auth/server", () => ({requireEmployeeSession: vi.fn(), EmployeeAuthorizationError: class extends Error { constructor(readonly status: number, readonly code: string) { super(code); } }}));
 import { requireEmployeeSession, EmployeeAuthorizationError } from "@/features/employee/auth/server";
 import { handleStaffCareReturns } from "./server";
+import { handleStaffInspection } from "./inspection-server";
 import { returnFixture } from "./fixture";
 const id = returnFixture.case_id;
 const fetchMock = vi.fn();
@@ -199,4 +200,82 @@ describe("native staff Return BFF", () => {
     vi.mocked(requireEmployeeSession).mockRejectedValue(new EmployeeAuthorizationError(401, "AUTH_REQUIRED", "Expired"));
     expect((await handleStaffCareReturns(request(), ["cases"])).status).toBe(401);
   });
+});
+
+describe("inspection registration Web boundary", () => {
+const id = "11111111-1111-4111-8111-111111111111"; const decision = "22222222-2222-4222-8222-222222222222";
+const path = ["cases", id, "inspection-request"]; const url = `http://localhost:3000/api/admin/care-returns/${path.join("/")}`;
+const command = ` { "decision_id": "${decision}" } `;
+const receipt = { data: { contract_version: "inventory-return-inspection-receipt.v1", request_id: id, case_id: id, decision_id: decision, decision_version: 1, order_id: id, reverse_shipment_id: id, scope_hash: "a".repeat(64), status: "REQUESTED", revision: 1, created_at: "2026-01-01T00:00:00Z" } };
+const fetcher = vi.fn();
+function request(body?: string, suffix = "") {
+  return new NextRequest(url + suffix, { method: body === undefined ? "GET" : "POST", headers: { Origin: "http://localhost:3000", "Content-Type": "application/json", "Idempotency-Key": "inspection-original-key-001", Cookie: `OMAMA_SESSION=${id}; private=secret`, Authorization: "Bearer forged", "X-User-Id": "spoof", "X-Internal-Token": "spoof" }, ...(body === undefined ? {} : { body }) });
+}
+beforeEach(() => {
+  vi.clearAllMocks(); vi.stubEnv("ADMIN_CARE_RETURNS_ENABLED", "true"); vi.stubEnv("ADMIN_CARE_INSPECTION_REQUESTS_ENABLED", "true");
+  vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1");
+  vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true");
+  vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] } as never); vi.stubGlobal("fetch", fetcher);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+describe("requests", () => {
+  it("requires independent parent/child gates, exact route and supported methods", async () => {
+    for (const flag of ["ADMIN_CARE_RETURNS_ENABLED", "ADMIN_CARE_INSPECTION_REQUESTS_ENABLED"]) {
+      vi.stubEnv(flag, "false"); expect((await handleStaffCareReturns(request(), path)).status).toBe(404); vi.stubEnv(flag, "true");
+    }
+    expect((await handleStaffInspection(request(), [...path, "retry"])).status).toBe(404);
+    expect((await handleStaffInspection(new NextRequest(url, { method: "PATCH" }), path)).status).toBe(404);
+    for (const suffix of ["?actor_id=spoof", "?page=1"]) expect((await handleStaffInspection(request(undefined, suffix), path)).status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("denies untrusted Origin, missing sessions and insufficient permissions before relay", async () => {
+    const foreign = request(command); foreign.headers.set("origin", "https://evil.test");
+    expect((await handleStaffCareReturns(foreign, path)).status).toBe(403);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_VIEW"] } as never);
+    expect((await handleStaffCareReturns(request(command), path)).status).toBe(403);
+    vi.mocked(requireEmployeeSession).mockRejectedValue(new EmployeeAuthorizationError(401, "AUTH_REQUIRED", "private"));
+    const response = await handleStaffCareReturns(request(), path); expect(response.status).toBe(401); expect(await response.text()).not.toContain("private");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("forwards original bytes/key and only trusted session credentials exactly once", async () => {
+    fetcher.mockResolvedValue(Response.json(receipt, { status: 201, headers: { "Set-Cookie": "private", "Retry-After": "2" } }));
+    const response = await handleStaffCareReturns(request(command), path);
+    expect(response.status).toBe(201); expect(await response.json()).toEqual(receipt); expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("retry-after")).toBe("2"); expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(fetcher).toHaveBeenCalledTimes(1); const [target, init] = fetcher.mock.calls[0];
+    expect(target).toBe(`http://identity.test/api/v1/admin/care-returns-api/${path.join("/")}`); expect(init.body).toBe(command);
+    expect(init.headers.get("idempotency-key")).toBe("inspection-original-key-001"); expect(init.headers.get("cookie")).toBe(`OMAMA_SESSION=${id}`);
+    for (const name of ["authorization", "x-user-id", "x-internal-token"]) expect(init.headers.get(name)).toBeNull();
+    expect(init.headers.get("origin")).toBe("http://localhost:3000"); expect(init.redirect).toBe("manual"); expect(init.cache).toBe("no-store");
+    fetcher.mockResolvedValue(Response.json(receipt)); expect((await handleStaffCareReturns(request(), path)).status).toBe(200);
+  });
+  it("rejects duplicates, caller scope, trailing JSON, bad media, oversized and malformed UTF-8", async () => {
+    for (const body of ["{}", "null", command + "{}", command.replace("decision_id", "actor_id"), command.replace(" }", ', "lines":[] }'), command.replace(" }", `, "decision_id":"${decision}" }`), command.replace("decision_id", "decision_ID")]) expect((await handleStaffCareReturns(request(body), path)).status).toBe(400);
+    const duplicate = request(command); duplicate.headers.append("Idempotency-Key", "second-original-key-001"); expect((await handleStaffCareReturns(duplicate, path)).status).toBe(400);
+    const media = request(command); media.headers.append("Content-Type", "application/json"); expect((await handleStaffCareReturns(media, path)).status).toBe(415);
+    expect((await handleStaffCareReturns(request(" ".repeat(2049)), path)).status).toBe(413);
+    const invalid = request(command); const raw = new NextRequest(url, { method: "POST", headers: invalid.headers, body: new Uint8Array([0xff, 0xfe]) });
+    expect((await handleStaffCareReturns(raw, path)).status).toBe(400); expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("fails closed on unbound/private/duplicate/oversized receipts and invalid success status", async () => {
+    for (const value of [{ ...receipt, private: "secret" }, { data: { ...receipt.data, address: "private" } }, { data: { ...receipt.data, case_id: decision } }, { data: { ...receipt.data, decision_id: id } }, { data: { ...receipt.data, status: "INSPECTED" } }]) {
+      fetcher.mockResolvedValue(Response.json(value)); const response = await handleStaffCareReturns(request(command), path);
+      expect(response.status).toBe(502); expect(await response.text()).not.toContain("private");
+    }
+    for (const text of [JSON.stringify(receipt).replace('"revision":1', '"revision":1,"revision":1'), JSON.stringify(receipt) + "{}", " ".repeat(8193)]) {
+      fetcher.mockResolvedValue(new Response(text, { headers: { "Content-Type": "application/json" } })); expect((await handleStaffCareReturns(request(), path)).status).toBe(502);
+    }
+    fetcher.mockResolvedValue(Response.json(receipt, { status: 201 })); expect((await handleStaffCareReturns(request(), path)).status).toBe(502);
+    fetcher.mockResolvedValue(Response.json(receipt, { status: 202 })); expect((await handleStaffCareReturns(request(command), path)).status).toBe(502);
+  });
+  it("redacts errors, refuses redirects and never retries an uncertain mutation", async () => {
+    for (const code of [401, 403, 404, 409, 429, 503]) {
+      fetcher.mockResolvedValue(Response.json({ code: "DEPENDENCY_UNAVAILABLE", message: "private details" }, { status: code, headers: { "Retry-After": "5" } }));
+      const count = fetcher.mock.calls.length; const response = await handleStaffCareReturns(request(command), path);
+      expect(response.status).toBe(code); expect(fetcher.mock.calls).toHaveLength(count + 1); expect(await response.text()).not.toContain("private details"); expect(response.headers.get("retry-after")).toBe("5");
+    }
+    fetcher.mockResolvedValue(new Response(null, { status: 302, headers: { Location: "https://trap.test" } })); expect((await handleStaffCareReturns(request(command), path)).status).toBe(502);
+    fetcher.mockRejectedValue(new Error("private network error")); const response = await handleStaffCareReturns(request(command), path); expect(response.status).toBe(503); expect(await response.text()).not.toContain("private network");
+  });
+});
 });

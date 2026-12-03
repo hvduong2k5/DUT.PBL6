@@ -7,6 +7,39 @@
 
 ## 1. How to use this document
 
+### Staff inspection registration workbench - 2026-12-04
+
+CARE-RETURN-042 adds independently default-off Web BFF GET/POST and a persistent
+sibling panel at /admin/care/returns. It derives scope/decision from a read-only
+approved-case lookup, checks existing registration, then requires explicit fresh
+confirmation; 404 alone never proves absence. VIEW/REVIEW and the existing session
+flow are reused. The BFF strictly bounds command/receipt and strips untrusted
+headers; the browser verifies frozen decision/version/order/shipment as well.
+
+Original commands/keys stay in memory; a dedicated cross-tab lock and non-sensitive
+nonce protect lost-original/reload/competing-tab cases without persisting business
+data. Uncertain sends keep original replay and matching read recovery; no polling,
+automatic retry, replacement key or marker-reset UI. Hide/unload/BFCache invalidate
+stale requests; current employee is checked around reads and before/after writes.
+REQUESTED is registration only, not warehouse receipt/inspection/stock/refund.
+
+Next: real browser acceptance with employee session and all service gates; reviewed
+warehouse routing/custody/execution authorization, receive/inspect/result handling
+remain independent implementation work. No backend, migration, stock, Order,
+Payment, event behavior or live flag was changed by this slice.
+
+Verification: all 420 Web tests across 90 files pass, including 18 new inspection
+model/session/render/BFF regressions. Typecheck, production build and lint pass
+(one existing payment navigation warning). All four shared OpenAPI files lint
+successfully with 40 existing warnings; git diff --check passes. The suite's shared
+module cache required co-locating new BFF cases with the existing relay mock; no
+runtime auth policy was weakened to resolve test interference. Next normalizes
+a bare empty query; the Web contract documents this and forwards no query.
+Tests use injected session/network/storage/lock fixtures and static rendering,
+not real DOM interaction, browser cookie acceptance or live Care/Inventory/IdP.
+Backend suites were not rerun for this Web-only runtime addition. No remote CI,
+deploy, live write or activation is claimed; no owned server/container remains.
+
 ### Employee session inspection registration relay - 2026-12-04
 
 CARE-RETURN-041 adds the independently gated Identity GET/POST relay for the
@@ -16,8 +49,8 @@ Strict ingress, trusted-token-only forwarding, bounded closed receipts, case/POS
 decision binding and safe errors protect the boundary. Only registration is
 exposed; warehouse custody/receipt/inspection and stock/financial effects are not.
 
-Next: separately gated Web route/workbench with original-command recovery before
-browser acceptance. Warehouse routing and custody authorization still need a
+The separately gated Web route/workbench is implemented in 042; browser acceptance
+remains pending. Warehouse routing and custody authorization still need a
 reviewed boundary before physical receipt commands; REVIEW is not repurposed into
 warehouse execution authority. No existing stock, Order, Payment or event behavior
 was changed. No flag was enabled and no deployment/live write was performed.
@@ -52,7 +85,8 @@ not changed by registration. No automatic retry/backfill or live activation.
 
 This is the first vertical inspection slice, not completion of returned-goods
 handling. Warehouse routing/custody, authenticated receive/inspect commands,
-inspection/disposition results/events and staff relay/UI still need implementation.
+inspection/disposition results/events still need implementation. Registration
+relay/UI were added in 041/042, without claiming warehouse execution.
 Those additions must not repurpose existing stock reversal or payment flows.
 CI now watches Inventory changes and invokes the actual two-process HTTP/SQL
 consumer contract in addition to journal/migration checks. Current local tests use

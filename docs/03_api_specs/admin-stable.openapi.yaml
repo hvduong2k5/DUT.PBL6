@@ -138,6 +138,73 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/inspection-request:
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnInspectionThroughWeb
+      summary: Read a registration from the separately gated staff workbench
+      tags: [Care]
+      security: [{adminSession: []}]
+      description: >-
+        Default-off ADMIN_CARE_INSPECTION_REQUESTS_ENABLED plus ADMIN_CARE_RETURNS_ENABLED.
+        Existing employee session and exact GLOBAL VIEW; private Identity/native gates
+        remain prerequisites. Canonical case path, no query parameters or GET body.
+        Next normalizes a bare empty query; no query is forwarded to Identity.
+        Closed receipt capped at 8 KiB; case-bound REQUESTED is registration
+        only, never physical receipt, inspection, sellable stock or refund eligibility.
+        No-store, no redirect or automatic polling. 404 is missing/disabled, not proof
+        of absence or permission to replace an original retry key.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestStaffReturnInspectionThroughWeb
+      summary: Register the persisted physical-return decision with its original key
+      tags: [Care]
+      security: [{adminSession: []}]
+      description: >-
+        Same gates and VIEW plus REVIEW#GLOBAL. Trusted same-Origin mutation only.
+        Exact decision_id JSON, 2 KiB limit, unique fields, no query or caller scope.
+        Original body/key forwarded once through the existing trusted credential
+        mechanism; client Authorization/identity headers and extra cookies discarded.
+        Receipt bound to case and submitted decision. Failure is uncertain; retain
+        identical command/key for explicit read/replay, no automatic retry/replacement.
+        UI derives decision from loaded approved case and checks order/shipment/version
+        against its frozen scope; no client decision, goods, stock or financial mutation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+            example: {decision_id: '22222222-2222-4222-8222-222222222222'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/care-returns-api/cases/{caseID}/inspection-request:
     servers: [{url: 'https://identity.internal'}]
     parameters:
@@ -155,7 +222,7 @@ paths:
         Only exact canonical case path, no query (including empty query) or GET body.
         Closed 8 KiB receipt bound to case; Care validates persisted full scope.
         REQUESTED means registered only, not received/inspected/restocked/refunded.
-        No-store, no automatic polling/retry; Web route/UI remains separate work.
+        No-store, no automatic polling/retry; Web workbench is separately gated.
       responses:
         '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
         '400': {$ref: '#/components/responses/BadRequest'}
@@ -220,7 +287,7 @@ paths:
         Requires EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. Audited before provider access.
         Validates receipt against exact persisted approved physical-return decision,
         shipment and line scope. Optional Identity relay is separately gated;
-        no Web route/UI, customer exposure or auto polling.
+        no customer exposure or auto polling. Web workbench is separately gated.
         404 from Inventory is not release or replacement-key permission. No-store.
       responses:
         '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}

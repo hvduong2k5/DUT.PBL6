@@ -1,5 +1,35 @@
 # Care Service Operations Runbook
 
+## Staff inspection registration workbench (CARE-RETURN-042)
+
+Web ADMIN_CARE_INSPECTION_REQUESTS_ENABLED=false independently gates the panel at
+/admin/care/returns and GET/POST /api/admin/care-returns/cases/{caseID}/inspection-request.
+Keep it false pending browser/session/full-provider acceptance. Parent Web Return,
+Identity inspection/staff Return/API, native Care and private Inventory gates all
+remain separate prerequisites. No new login, IAM seed, secret or public gateway
+route is introduced. Existing GLOBAL VIEW permits reads; REVIEW permits registering.
+
+Use a secure context with Web Locks and working localStorage. Lookup loads only
+the persisted physical approval/linked shipment; staff cannot enter a decision or
+quantity manually. It also reads the registration before offering an explicit
+first-registration confirmation. 404 may be disabled/missing, never proof that
+no previous command committed. Never confirm first registration after losing a key.
+
+Only a random unresolved marker is persisted under care-inspection-unresolved.v1.
+Original body/key/employee/scope remain in page memory, never logs/localStorage.
+Lost acknowledgement: leave the page open, wait Retry-After, read the exact frozen
+scope or explicitly replay the identical original. 409/permission/state rejection
+requires reconciliation; do not rotate keys. A second tab/reloaded page can read,
+but cannot take over or clear a foreign/lost-original marker. No reset UI exists.
+Do not delete the marker as a workaround; operator reconciliation remains required.
+
+Before enabling: verify gate-off 404, view-only reads, same-Origin write, missing/
+expired/changed employee, double-click, lost response with original replay, wrong/
+private receipt rejection, blocked storage/locks, competing tabs, hidden page,
+reload, back/forward cache and unload warning in a real browser. Confirm only
+REQUESTED is rendered and no goods receipt/inspection/stock/refund action occurs.
+Unit session/state-machine/render/BFF tests do not replace these DOM checks.
+
 ## Employee inspection relay (CARE-RETURN-041)
 
 Identity's GET/POST `/api/v1/admin/care-returns-api/cases/{caseID}/inspection-request`
@@ -22,7 +52,7 @@ Closed 8 KiB receipts must match case and POST decision; status REQUESTED/revisi
 1 is registration only. Invalid/private replies are redacted as 502. 5xx/network
 responses can follow a committed request: retain the original command/key and
 perform explicit read/original replay, never replacement-key retry. No auto retry
-or Web route/form is added. Current local Spring/security tests use fixture JWT
+is added. The separately gated Web panel is described in 042 above. Spring/security tests use fixture JWT
 decoding, sessions/DB and Care upstream, not real IdP/browser acceptance.
 
 ## Inspection registration only (CARE-RETURN-040)

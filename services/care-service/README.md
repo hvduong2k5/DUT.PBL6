@@ -1,10 +1,17 @@
 # MS-06 Care Service
 
+Staff inspection workbench (CARE-RETURN-042): Web now has a separately gated
+registration/read panel and BFF (ADMIN_CARE_INSPECTION_REQUESTS_ENABLED=false).
+Loaded persisted decision scope, explicit confirmation, original memory-only
+retry/read recovery and a non-sensitive cross-tab unresolved marker apply.
+REQUESTED is not physical receipt/inspection/stock/refund. Real browser and
+warehouse execution acceptance remain pending; see runbook and delivery plan.
+
 Employee inspection relay (CARE-RETURN-041): Identity now allowlists inspection
 registration/read through existing employee sessions, independently default-off
 via IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED. Active employee, GLOBAL
 VIEW/REVIEW, strict command/receipt validation and original-key rules apply.
-No Web route/form or physical goods/stock/refund behavior is added. See runbook.
+Web registration/read is added in 042; physical goods/stock/refund behavior is unchanged. See runbook.
 
 Inspection registration (CARE-RETURN-040): native default-off employee GET/POST
 `/api/v1/admin/returns/cases/{caseID}/inspection-request` now connects to Inventory's
@@ -12,7 +19,7 @@ new immutable private request journal (000010). Scope comes only from persisted
 physical approval and linked shipment; VIEW/REVIEW#GLOBAL, pre-access audit,
 original-key replay and receipt/digest binding apply. REQUESTED means registration
 only, never goods received/inspected, stock availability or refund. Identity relay
-is added in 041; Web remains pending. Warehouse receipt/inspection/results remain next work; existing Order,
+is added in 041 and Web in 042. Warehouse receipt/inspection/results remain next work; existing Order,
 stock and finance behavior is unchanged. Configuration/tests are in the runbook.
 
 Customer create browser preparation (CARE-RETURN-039): Web now has an explicit

@@ -1,6 +1,42 @@
 # Internal Employee API State Matrix
 
-CARE-RETURN-041 Identity inspection relay (Web route/UI still pending):
+CARE-RETURN-042 Web inspection registration/read workbench:
+Independent default-off ADMIN_CARE_INSPECTION_REQUESTS_ENABLED plus parent
+ADMIN_CARE_RETURNS_ENABLED gates both panel and GET/POST
+`/api/admin/care-returns/cases/{caseID}/inspection-request`. Existing identity-bff
+or trusted OIDC credential handling is retained; GLOBAL VIEW read, REVIEW register.
+POST requires the trusted Web Origin; client Authorization/identity headers and
+extra cookies are discarded. No query parameters, GET body or caller scope;
+Next normalizes a bare empty query and none is forwarded. Strict UTF-8/unique JSON,
+2 KiB command and 8 KiB closed case/POST-decision-bound receipt limits apply.
+
+Initial/read-only state offers manual case lookup. Loading clears stale scope and
+receipt; never polls or POSTs automatically. Preparation reads active employee,
+existing approved physical-return case and retained registration. Missing/disabled
+404 is NOT proof of business absence: only a fresh, explicitly confirmed draft
+with no unresolved browser marker can start registration. User confirms no prior
+request/lost original. Existing registration is read-only, not a new command.
+The current employee and VIEW/REVIEW are revalidated before dispatch; receipt is
+also bound to frozen decision version/order/shipment before being displayed.
+
+Sending locks case/decision/body/key in memory, blocks double clicks, and warns on
+unload. Uncertain/network/invalid success retains that exact original. 401/403
+explain auth/scope; 409 requires reconciliation, not key replacement; 429 respects
+Retry-After. Explicit GET can reconcile only the frozen scope; explicit original
+replay is allowed for retryable failures, not authorization/input/state conflicts.
+No automatic retry. 201/200 REQUESTED means registered only: no goods custody,
+inspection judgment, disposition, stock, refund eligibility or financial effect.
+
+A dedicated cross-tab Web Lock guards a non-sensitive localStorage nonce only;
+no command/key/case/customer data is persisted. Unavailable locks/storage, foreign
+marker, lost-original reload or competing tab blocks writes but permits read-only
+reconciliation. Only the original memory session can clear its own marker after
+a matching receipt. No reset/clear/takeover button; unresolved markers require
+operator reconciliation. Hide/pagehide discards visible scope, invalidates stale
+requests; BFCache remount rechecks the marker. DOM/navigation/multi-tab browser
+acceptance and real employee IdP/provider acceptance remain rollout prerequisites.
+
+CARE-RETURN-041 Identity inspection relay (Web added in 042):
 GET/POST `/api/v1/admin/care-returns-api/cases/{caseID}/inspection-request` uses
 existing identity-bff session resolution or verified Bearer, active employee DB
 recheck and exact GLOBAL VIEW (read) plus REVIEW (register). Independent
