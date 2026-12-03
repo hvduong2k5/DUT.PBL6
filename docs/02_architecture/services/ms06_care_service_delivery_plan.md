@@ -1,11 +1,46 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-12-03
+> Updated: 2026-12-04
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
 ## 1. How to use this document
+
+### Admitted native customer intake write - 2026-12-04
+
+CARE-RETURN-035 adds private default-off `POST /api/v1/returns/intakes` behind
+`CARE_CUSTOMER_RETURN_CREATE_ENABLED`, a prerequisite to the customer form.
+Unlike legacy `/returns`, it cannot run without admission/durable intents or
+relabel a legacy replay as admitted. Startup additionally requires local history,
+staff OIDC, intake cancellation recovery and proof gates. No live activation.
+
+The ingress accepts only a closed six-field command, rejects duplicate JSON keys,
+unknown/query/client-financial fields, noncanonical UUIDs and invalid bounds,
+limits JSON to 64 KiB, and requires exactly one original 16-128 character key.
+Existing owner/evidence/Order admission and atomic persistence rules are reused.
+A minimal local receipt uses persisted time; a failed receipt reload after
+commit remains uncertain. Same command/key retries recover retained intents even
+after ordinary idempotency expiry; terminal replay does not reopen a case.
+
+No Identity/Web mutation relay/form, public native/Kong route, migration, permission
+seed, financial execution/event, Inventory mutation or deployment. Next is the
+separately gated admitted-write relay/form and original-envelope retention policy;
+real browser and full service acceptance remain outstanding.
+
+Verification: complete Care `go test -race -count=1 -timeout=240s ./...` passed
+against disposable PostgreSQL 16, followed by `go vet ./...` and
+`go build -buildvcs=false ./...`. Targeted customer intake and configuration
+regressions also passed, including exact legacy replay refusal, lost Order
+response, failed/local lost commit, SQL rollback, post-commit receipt reload
+failure, retained retry identity after idempotency pruning, minimal persisted
+receipt projection, strict ingress validation and default-off routing. An initial
+disabled-route 405 collision with the legacy wildcard was reproduced and fixed
+by reserving the disabled static POST path with a no-store 404.
+All five OpenAPI files passed lint with 40 existing warnings; diff whitespace
+validation passed. This does not run optional live Order/provider contracts,
+real browser interaction or deployment acceptance; no Identity/Web change is
+included. Only task-owned disposable database/test containers were used.
 
 ### Customer intake observations relay and view - 2026-12-03
 

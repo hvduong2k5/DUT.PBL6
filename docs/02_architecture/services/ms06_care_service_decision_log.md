@@ -1,10 +1,31 @@
 # MS-06 Care Service - Decision Log and Policy Defaults
 
 > Status: **Implementation decision register**  
-> Updated: 2026-12-03
+> Updated: 2026-12-04
 > Related design: [MS-06 Care Service Technical Design](./ms06_care_service_design.md)
 
 ## 1. Status meanings
+
+### CARE-RETURN-035 - Separate admitted native customer intake ingress
+
+Accepted for gated native implementation only. Add private default-off
+`POST /api/v1/returns/intakes` instead of relaying legacy `/returns`, which can
+operate without admission. Require the Order admission provider and durable
+intent repository even for replay; reject legacy replay lacking an intent.
+Startup also requires local history, staff OIDC, intake cancellation recovery
+and cancellation proof gates. No new permission or automatic feature activation.
+
+Accept a closed, duplicate-free, bounded command and original retry key. Reuse
+the established intent/admission/atomic local commit workflow, never invent a
+financial event or restock transition. Return a minimal versioned receipt with
+persisted creation time only. Reload failure is uncertain, not rollback.
+Durable identity survives ordinary idempotency expiry; identical terminal-case
+replay cannot reopen or admit it again. Preserve the original command/key on
+failure; lost identity requires recovery review, never an automatic new key.
+
+Identity/Web write relay, customer form and browser retention policy are not
+implemented or approved for release here. No migration, live data/config change,
+public native route, refund execution, stock mutation or deployment.
 
 ### CARE-RETURN-034 - Customer intake observation relay and view
 

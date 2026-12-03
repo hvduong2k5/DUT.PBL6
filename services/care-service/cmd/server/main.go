@@ -223,6 +223,7 @@ func main() {
 		pickupHandler = &httpapi.ReturnPickupHandler{Repository: postgresrepo.NewReturnRepository(pool)}
 	}
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
+		CustomerReturnCreateEnabled:  cfg.CustomerReturnCreateEnabled,
 		CustomerIntakeHistoryEnabled: cfg.CustomerIntakeHistoryEnabled,
 		CustomerIntakeHistoryReader:  postgresrepo.NewReturnRepository(pool),
 		ReturnIntakeOptionsEnabled:   cfg.ReturnIntakeOptionsEnabled,

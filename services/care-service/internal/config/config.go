@@ -21,6 +21,7 @@ type Config struct {
 	ReturnAdmissionsEnabled       bool
 	ReturnIntakeOptionsEnabled    bool
 	CustomerIntakeHistoryEnabled  bool
+	CustomerReturnCreateEnabled   bool
 	ReturnPickupRecoveryEnabled   bool
 	ReturnPickupOperationsEnabled bool
 	OrderAdmissionToken           string
@@ -81,6 +82,7 @@ func Load() (Config, error) {
 		ReturnAdmissionsEnabled:       os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
 		ReturnIntakeOptionsEnabled:    os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED") == "true",
 		CustomerIntakeHistoryEnabled:  os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED") == "true",
+		CustomerReturnCreateEnabled:   os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED") == "true",
 		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
 		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
 		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
@@ -134,6 +136,12 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	if flag := os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED"); flag != "" && flag != "true" && flag != "false" {
+		validationErrors = append(validationErrors, errors.New("CARE_CUSTOMER_RETURN_CREATE_ENABLED must be true or false"))
+	}
+	if c.CustomerReturnCreateEnabled && (!c.ReturnAdmissionsEnabled || !c.CustomerIntakeHistoryEnabled || c.OIDCIssuer == "" || os.Getenv("CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED") != "true" || os.Getenv("CARE_RETURN_CANCELLATION_PROOFS_ENABLED") != "true") {
+		validationErrors = append(validationErrors, errors.New("Customer Return create requires admission, local history, staff OIDC, intake recovery and cancellation proofs"))
+	}
 	if value := os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED"); value != "" && value != "true" && value != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED must be true or false"))
 	}

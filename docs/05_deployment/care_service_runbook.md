@@ -1219,3 +1219,40 @@ production permissions, real browser sessions and provider acceptance are separa
 
 These gaps must remain visible in the delivery plan and must not be handled with
 manual database state changes.
+
+## Admitted native customer intake write (CARE-RETURN-035)
+
+Keep `CARE_CUSTOMER_RETURN_CREATE_ENABLED=false` until explicit acceptance.
+This private trusted-customer route is `POST /api/v1/returns/intakes`, not the
+legacy `POST /returns`, and is not exposed through Identity/Web/Kong yet.
+Requires `CARE_RETURN_ADMISSIONS_ENABLED`,
+`CARE_CUSTOMER_INTAKE_HISTORY_ENABLED`,
+`CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED`,
+`CARE_RETURN_CANCELLATION_PROOFS_ENABLED` and staff OIDC. Existing startup checks
+for Order reader/separate writer, proof/release credentials and secure origins
+remain mandatory; enabling this flag alone is not sufficient. Recovery workers,
+staff permissions/session refresh and private proof connectivity must be accepted
+before rollout. No deployment values or live flags were changed by this slice.
+
+Request: exactly one visible-ASCII `Idempotency-Key` of 16-128 characters,
+`application/json`, at most 65536 bytes, no query. The six required fields are
+`order_id`, `requested_resolution=RETURN_AND_REFUND`, `reason_code`,
+`customer_note` (explicit empty string allowed), `lines` and `evidence_file_ids`
+(explicit empty array allowed). No customer identity, amount, snapshot, arbitrary
+URL or unknown/duplicate field is accepted. Evidence must pass existing owned
+READY/scan policy; this endpoint neither uploads nor waives it.
+
+201/200 return only the versioned local receipt. A first acknowledgement reload
+uses persisted time so replay remains stable. A failed reload can return 503
+after commitment. Persist original command/key before sending and retain them
+on every uncertain outcome. Replay the identical pair only; do not create a new
+key, assume a timeout rolled back, or treat an empty local history as Order
+absence. Legacy-key replay without an admission intent is 409, not an admitted
+receipt. Terminal admitted cases replay without reopening. Ordinary idempotency
+expiry does not expire durable intents. Lost-key recovery must use existing
+staff/history review, not automatic customer resubmission/cancellation.
+
+Next: separately reviewed Identity/Web admitted-write allowlists and customer
+form with original-command retention and stale/uncertain response handling.
+Real browser and full Order/Care/recovery acceptance are still required. This
+does not implement refund execution, Inventory inspection/restock or new events.

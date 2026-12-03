@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Admitted native customer create (CARE-RETURN-035): default-off
+`CARE_CUSTOMER_RETURN_CREATE_ENABLED` adds private `POST /api/v1/returns/intakes`.
+It requires admission, local history, staff OIDC, intake recovery and cancellation
+proof gates. There is no Identity/Web write relay/form or public Kong exposure.
+The closed six-field command requires its original retry key; a minimal receipt
+proves only a committed local case. Uncertain responses can follow remote/local
+commit: retain the original command/key, never silently replace them or fall back
+to legacy `/returns`. Legacy replay without an admission intent is rejected.
+
 Customer intake read relay/view (CARE-RETURN-034): existing Identity/Web sessions
 now support `/care/returns/intakes` behind independent default-off
 `IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED` / `CARE_RETURN_INTAKE_HISTORY_ENABLED`
@@ -500,4 +509,3 @@ Remove-Item Env:CARE_TEST_DATABASE_URL
 The integration suite applies ordered schema migrations, verifies transactional
 Ticket/Return, idempotency, evidence, SLA, hold/outbox and guarded rollback behavior. Normal
 `go test ./...` runs skip these database tests unless `CARE_TEST_DATABASE_URL` is set.
-

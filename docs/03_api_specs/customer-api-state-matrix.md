@@ -361,3 +361,34 @@ or queries. 200 is an exact case/Order cancellation acknowledgement; 400 malform
 Care's durable worker treats only an exact versioned 200 receipt as CONFIRMED,
 409 as REVIEW_REQUIRED and other/uncertain replies as bounded retryable. Browser
 creation and customer cancellation remain unavailable; no customer UI is changed.
+
+## CARE-RETURN-035: admitted native customer intake write
+
+Private `POST /api/v1/returns/intakes` is independently default off via
+`CARE_CUSTOMER_RETURN_CREATE_ENABLED`. It is not a public browser/Kong route and
+has no Identity/Web write relay or customer form in this slice. Startup requires
+Order admission, local intake history, staff OIDC, intake cancellation recovery
+and cancellation proof gates; existing credential validation still applies.
+
+- Success: 201 for a committed local case; 200 for the original case replay. Both
+  return only contract version, case ID, order ID and persisted UTC creation time.
+  A receipt is not a refund, release, pickup or stock confirmation.
+- Loading/uncertain: retain the original command and key together. Timeout,
+  dependency failure, lost commit acknowledgement or receipt reload failure may
+  follow an Order admission or local commit. Only the identical command/key may
+  be retried; never automatically replace a key, infer absence from history or
+  create another intake after losing the original command/key. Staff recovery
+  and product/browser envelope retention still require separate acceptance.
+- Empty: no empty-create success. Explicit empty note/evidence array is allowed;
+  at least one line is required. Read-history empty is not remote absence proof.
+- Validation: closed six-field duplicate-free JSON, bounded 64 KiB body, exact
+  positive int32 quantities, canonical nonzero UUIDs, no query or client financial
+  fields; 400/413/415 before invoking the business write.
+- Auth: absent/invalid private gateway identity is 401; ownership and media rules
+  remain authoritative. All enabled-route responses are no-store. Never trust a
+  browser-supplied customer ID or expose the trusted ingress credential.
+- Error/conflict: 409 for altered original intent, business conflict, unready
+  media or legacy replay without admission intent. No legacy creation fallback
+  when the admission writer/durable repository is unavailable (503).
+- Disabled: 404 when the native write flag is off; existing read preparation and
+  history flags do not enable this mutation. Rate limits still return 429.

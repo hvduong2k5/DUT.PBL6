@@ -38,6 +38,10 @@ func (s *Service) EvidenceOwner(ctx context.Context, actorID, caseID, fileID uui
 }
 
 func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, error) {
+	return s.create(ctx, input, false)
+}
+
+func (s *Service) create(ctx context.Context, input CreateInput, admittedOnly bool) (Case, bool, error) {
 	// Do not mutate a caller-owned slice shared by concurrent retries.
 	input.Lines = append([]RequestedLine(nil), input.Lines...)
 	input.OrderID = strings.TrimSpace(input.OrderID)
@@ -87,6 +91,11 @@ func (s *Service) Create(ctx context.Context, input CreateInput) (Case, bool, er
 	if replay, found, err := s.repository.ReplayCreate(ctx, input.ActorID, input.IdempotencyKey, requestHash); err != nil {
 		return Case{}, false, err
 	} else if found {
+		// A historical legacy case has no durable admission intent. The new
+		// ingress cannot relabel that replay as an admitted customer intake.
+		if admittedOnly {
+			return Case{}, false, domain.ErrConflict
+		}
 		return replay, false, nil
 	}
 	if s.orders == nil {

@@ -75,7 +75,7 @@ func TestReturnCreateIntentRecoversUncertainWrites(t *testing.T) {
 				_, err = pool.Exec(ctx, `CREATE FUNCTION fail_intake_outbox() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected outbox failure'; END $$; CREATE TRIGGER fail_intake_outbox BEFORE INSERT ON outbox_events FOR EACH ROW EXECUTE FUNCTION fail_intake_outbox()`)
 				require.NoError(t, err)
 			}
-			_, _, err = service.Create(ctx, input)
+			_, _, err = service.CreateAdmitted(ctx, input)
 			require.Error(t, err)
 			assertRowCount(t, ctx, pool, "return_create_intents", 1)
 			observed, readErr := repo.CustomerIntakeHistory(ctx, input.ActorID, input.OrderID, uuid.Nil)
@@ -120,6 +120,12 @@ func TestReturnCreateIntentRecoversUncertainWrites(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, applied)
 			require.Equal(t, created.ID, replay.ID)
+			require.Equal(t, callsBefore, calls)
+			receipt, receiptCreated, receiptErr := service.CreateAdmitted(ctx, input)
+			require.NoError(t, receiptErr)
+			require.False(t, receiptCreated)
+			require.Equal(t, created.ID, receipt.CaseID)
+			require.Equal(t, created.OrderID, receipt.OrderID)
 			require.Equal(t, callsBefore, calls)
 			input.CustomerNote = "different request"
 			_, _, err = service.Create(ctx, input)

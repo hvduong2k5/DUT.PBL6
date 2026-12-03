@@ -35,6 +35,81 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/returns/intakes:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: createNativeAdmittedCustomerReturnIntake
+      x-lifecycle: draft
+      summary: Create an admitted customer Return with a durable retry identity
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Private verified customer ingress only, never a browser/Kong route.
+        CARE_CUSTOMER_RETURN_CREATE_ENABLED is independently default off and requires
+        admission, local intake history, staff OIDC, intake cancellation recovery and
+        cancellation proof gates. No legacy fallback without an admission writer and
+        durable intent repository. Identity comes only from verified X-User-ID.
+        JSON only, at most 65536 bytes, no query, unknown fields, duplicate JSON keys
+        or null fields. UUIDs are canonical lowercase and nonzero. Reason/note/line
+        identifiers also enforce UTF-8 byte limits of 50/2000/100 respectively.
+        Persist the original command and Idempotency-Key together before submitting.
+        Retry only that same command/key. A lost response, dependency error or case
+        receipt reload failure can follow a committed admission or local case.
+        Do not interpret any error or empty history as absence or permission to use
+        a new key; uncertain/lost-key cases require recovery review. Durable intent
+        identity survives ordinary idempotency expiry. A terminal case is replayed,
+        never reopened. The receipt proves only local case commitment, not eligibility
+        for another request, financial completion, release, pickup or sellable stock.
+        Existing evidence ownership/READY scanning and Order admission rules apply.
+        Public relay, customer form and rollout acceptance remain separate gates.
+      parameters:
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Customer UUID verified by the private trusted ingress
+          schema: {type: string, format: uuid}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Exactly one original retry key; retain with the unchanged command
+          schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerReturnIntakeCommand'}
+      responses:
+        '201':
+          description: Local case committed; no refund or release confirmation
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}
+        '200':
+          description: Original local case receipt replayed, including terminal cases
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Request exceeds 65536 bytes
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '415':
+          description: Exactly one valid application/json Content-Type is required
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500':
+          description: Unexpected failure; preserve the original command and key
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Dependency or receipt unavailable; outcome may be uncertain
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
   /api/v1/returns/orders/{orderID}/intakes:
     get:
       servers: [{url: 'https://care.internal'}]
@@ -983,6 +1058,54 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorEnvelope' }
   schemas:
+    CustomerReturnIntakeCommand:
+      type: object
+      additionalProperties: false
+      required: [order_id, requested_resolution, reason_code, customer_note, lines, evidence_file_ids]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+          pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
+        requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+        reason_code: {type: string, minLength: 1, maxLength: 50, description: 'Nonblank, no NUL, at most 50 UTF-8 bytes; no new reason taxonomy'}
+        customer_note: {type: string, maxLength: 2000, description: Explicit empty string allowed; no NUL and at most 2000 UTF-8 bytes}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Distinct order_line_id values; quantities are positive int32
+          items:
+            type: object
+            additionalProperties: false
+            required: [order_line_id, quantity]
+            properties:
+              order_line_id: {type: string, minLength: 1, maxLength: 100, description: 'Nonblank, no NUL, at most 100 UTF-8 bytes'}
+              quantity: {type: integer, minimum: 1, maximum: 2147483647}
+        evidence_file_ids:
+          type: array
+          minItems: 0
+          maxItems: 6
+          uniqueItems: true
+          description: Explicit empty array allowed; immutable owned verified media IDs only
+          items:
+            type: string
+            format: uuid
+            pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
+    CustomerReturnIntakeReceiptEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [contract_version, case_id, order_id, created_at]
+          properties:
+            contract_version: {type: string, enum: [care-return-intake-receipt.v1]}
+            case_id: {type: string, format: uuid}
+            order_id: {type: string, format: uuid}
+            created_at: {type: string, format: date-time, description: 'Persisted UTC case creation timestamp, stable on replay'}
     CustomerReturnIntakeHistory:
       type: object
       additionalProperties: false

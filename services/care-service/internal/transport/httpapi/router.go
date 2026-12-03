@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	CustomerReturnCreateEnabled  bool
 	CustomerIntakeHistoryEnabled bool
 	CustomerIntakeHistoryReader  domain.CustomerIntakeHistoryReader
 	ReturnIntakeOptionsEnabled   bool
@@ -58,6 +59,21 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	router.Get("/api/v1/internal/returns/{caseID}/intake-cancellation", returnCancellation(cfg))
 
 	router.Route("/api/v1", func(api chi.Router) {
+		if cfg.CustomerReturnCreateEnabled {
+			api.With(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Cache-Control", "no-store")
+					next.ServeHTTP(w, r)
+				})
+			}, TrustedGatewayAuth(cfg.InternalToken), rateLimiter.Middleware).Post("/returns/intakes", cfg.ReturnHandler.CreateAdmitted)
+		} else {
+			// Reserve the static path so the legacy GET /returns/{caseID}
+			// wildcard cannot turn a disabled write into method-not-allowed.
+			api.Post("/returns/intakes", func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Cache-Control", "no-store")
+				writeError(w, r, http.StatusNotFound, "ROUTE_NOT_FOUND", "The requested route was not found", nil)
+			})
+		}
 		if cfg.CustomerIntakeHistoryEnabled {
 			api.With(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
