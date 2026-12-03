@@ -7,6 +7,40 @@
 
 ## 1. How to use this document
 
+### Customer create browser-fixture preparation - 2026-12-04
+
+CARE-RETURN-039 adds an opt-in loopback-only manual fixture/runner for the existing
+customer create form. It starts an owned production Next process with synthetic
+Identity/profile/Return upstreams and a short-lived API-path test cookie. Named
+success, lost-ack, uncertain and retained-history scenarios never use a real
+account, database, shipment or financial provider. Uploads are deliberately not
+simulated as verified; private storage/scanner acceptance remains separate.
+
+Safe diagnostics expose only scenario/counters/replay equality/header isolation
+and local state, not raw command, key, principal or Order identifiers. No fixture
+is imported by application routes. Startup requires CARE_BROWSER_FIXTURE=true;
+numeric loopback and explicit scenario validation reject public origins. Random
+ports, a fifteen-minute expiry and exact owned process-tree cleanup limit the
+fixture lifecycle. It does not clear browser guards or reset retained commands.
+
+Seven fixture/actual-production-Next HTTP tests pass, covering customer session
+mapping, readonly preparation, gate-independent synthetic faults, same-original
+replay/effect dedupe, expiry, local cancellation and pinned-Origin rejection.
+The Web Identity CI regression step now runs these after production build.
+
+Manual browser interaction is NOT verified: the browser access host was
+unavailable and the native fallback repeatedly detected user input in the shared
+window, so automation was stopped without interacting with the form. No UI,
+multi-tab, navigation/BFCache, file upload or real-session acceptance is claimed.
+Continue from the runbook checklist when an idle browser is available. No runtime
+REST shape, permission, business state, migration, live flag or deployment changed.
+
+Verification: all seven new fixture/actual Next HTTP checks and all 402 Web tests
+across 89 files passed. Typecheck/lint passed with one existing payment navigation
+warning. Tests used the existing production build; no backend suites or real
+providers were invoked. All owned fixture/Next processes were stopped. The CI
+command is wired but no remote CI run is claimed from local results.
+
 ### Native customer intake against actual Order - 2026-12-04
 
 CARE-RETURN-038 extends the existing opt-in two-process Order consumer contract

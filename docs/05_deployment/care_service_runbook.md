@@ -1,5 +1,61 @@
 # Care Service Operations Runbook
 
+## Customer create manual browser fixture (CARE-RETURN-039)
+
+From apps/web-user, build once, then opt in to a named synthetic scenario:
+
+```powershell
+npm run build
+$env:CARE_BROWSER_FIXTURE='true'
+npm run fixture:care-return-create -- --scenario=lost-ack
+# Alternatives: success, uncertain, retained. One runner at a time.
+```
+
+The runner prints a random numeric-loopback fixture URL and Web URL. Open only
+the printed `/fixture` page, then its create-form link. It installs a ten-minute
+HttpOnly/SameSite=Lax API-path synthetic cookie, not a real login. Existing root
+cookies are not deleted. Use only the displayed synthetic Order UUID, reason
+DAMAGED and quantity 1. Never supply customer data, real tokens or real photos.
+This runner uses the existing production build; build-time public settings remain
+in that build. Do not use a build that embeds live API/analytics configuration
+for isolated browser acceptance. The fixture does not support uploads; it cannot
+prove READY/CLEAN or bypass the real scanner/storage prerequisites.
+
+Run automated fixture and actual Next HTTP regressions separately:
+
+```powershell
+npm run test:care-return-create-fixture
+```
+
+Manual checklist (not yet passed):
+
+- Prepare: correct advisory line/quantity, empty-history warning and no writes.
+- Enter quantity/reason/note and first-intake acknowledgement; submit stays
+  disabled until valid. Reject out-of-range quantities and UTF-8 byte overflow.
+- lost-ack: first attempt becomes uncertain, hides draft controls, respects
+  cooldown and only permits manual original retry. Diagnostics must show two
+  accepted attempts, identical replay, one synthetic effect and isolated headers.
+- success: show minimal local receipt and case link; no refund/stock claim/reset.
+- uncertain: same-key retry stays uncertain; navigate/close and return to the
+  same printed Web origin. Lost RAM must leave recovery-only, not a new key.
+- Open a second tab at the same printed Web URL: an existing marker blocks it;
+  verify tab hiding, reload/back/BFCache and session expiry conceal private data.
+- retained: CANCELLED_LOCAL blocks preparation even though it is not a committed
+  case; never treat local history as proof of remote admission absence/release.
+
+Read `/fixture/receipts` for safe counters only. Do not expect keys, raw notes or
+business IDs there. Opening the fixture's expire link makes synthetic session
+reads fail; it does not log out a real account. Start a fresh runner for a new
+scenario/port; never erase a same-origin browser marker to bypass recovery. The
+fixture does not implement business cancellation, storage or provider calls.
+
+Ctrl+C stops only this owned fixture/Next tree; an automatic fifteen-minute
+timeout also closes it. Automated tests use exact owned PID/process-group cleanup.
+Do not kill unrelated node/browser processes. No files, live flags or application
+DBs are changed. The browser access host was unavailable during implementation;
+native fallback stopped on repeated user input. HTTP PASS is not DOM/browser,
+cookie-navigation or full-service acceptance. Keep all rollout flags off.
+
 ## Native customer intake contract (CARE-RETURN-038)
 
 The existing isolated two-process command below now also drives native

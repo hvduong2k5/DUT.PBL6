@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Customer create browser preparation (CARE-RETURN-039): Web now has an explicit
+loopback-only synthetic fixture with named fault scenarios and safe diagnostics.
+Run `npm run test:care-return-create-fixture` after Web build for fixture/actual
+Next HTTP checks; CI includes this command. Manual form interaction is still
+unverified because browser access was unavailable and native fallback stopped on
+user input. See the runbook for the manual checklist and opt-in runner. No real
+login, media/scanner, provider, financial effect or runtime activation is claimed.
+
 Native intake contract (CARE-RETURN-038): the existing opt-in actual Order/Care
 two-process test now covers customer POST/history HTTP, lost admission response,
 pre-commit and post-commit receipt failures, restart/parallel original retries,
