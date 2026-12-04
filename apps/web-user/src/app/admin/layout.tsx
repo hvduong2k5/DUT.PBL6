@@ -4,8 +4,9 @@ import { EmployeeAccessBoundary } from "@/components/auth/employee-access-bounda
 import { EmployeeSessionProvider } from "@/components/auth/employee-session-provider";
 import { EmployeeShell } from "@/components/layout/employee-shell";
 import "@/styles/employee.css";
+import "@/styles/heritage-admin.css";
 
 export default async function EmployeeLayout({ children }: { children: ReactNode }) {
   await connection();
-  return <EmployeeAccessBoundary><EmployeeSessionProvider><EmployeeShell analyticsEnabled={!!process.env.ANALYTICS_ADMIN_UPSTREAM_URL} fulfillmentEnabled>{children}</EmployeeShell></EmployeeSessionProvider></EmployeeAccessBoundary>;
+  return <EmployeeAccessBoundary><EmployeeSessionProvider><EmployeeShell analyticsEnabled={!!process.env.ANALYTICS_ADMIN_UPSTREAM_URL} fulfillmentEnabled procurementEnabled={process.env.ADMIN_PROCUREMENT_ENABLED === "true"}>{children}</EmployeeShell></EmployeeSessionProvider></EmployeeAccessBoundary>;
 }

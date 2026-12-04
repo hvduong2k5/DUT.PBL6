@@ -32,6 +32,12 @@ type CheckoutRuntime struct {
 	Store     *Store
 	Source    CheckoutSource
 	Inventory CheckoutInventory
+	Promotion CheckoutPromotion
+}
+type CheckoutPromotion interface {
+	Hold(context.Context, core.SnapshotInput) (*core.VoucherTerms, error)
+	Release(context.Context, core.SnapshotInput) error
+	Finalize(context.Context, core.SnapshotInput) (core.VoucherDecision, error)
 }
 type checkoutWork struct {
 	LeaseFence
@@ -282,7 +288,7 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 			e = core.ErrDeadline
 			break
 		}
-		if !now.Before(accepted.QuoteExpires) || !now.Add(30*time.Second).Before(terms.Catalog.ValidUntil) || !now.Add(30*time.Second).Before(terms.Shipping.ValidUntil) {
+		if !now.Before(accepted.QuoteExpires) || !now.Add(30*time.Second).Before(terms.Shipping.ValidUntil) {
 			return true, r.fail(ctx, w, "CHECKOUT_TERMS_EXPIRED")
 		}
 		terms.OrderID = w.Planned
@@ -293,11 +299,11 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 		terms.Provenance.CanonicalizedAt = now
 		if terms.Payment.Method == "VIETQR" {
 			expiry := now.Add(15 * time.Minute)
-			if terms.Catalog.ValidUntil.Before(expiry) {
-				expiry = terms.Catalog.ValidUntil
-			}
 			if terms.Shipping.ValidUntil.Before(expiry) {
 				expiry = terms.Shipping.ValidUntil
+			}
+			if terms.Voucher != nil && terms.Voucher.ValidUntil.Before(expiry) {
+				expiry = terms.Voucher.ValidUntil
 			}
 			terms.Payment.ExpiresAt = &expiry
 		}
@@ -316,7 +322,7 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 		if e = r.Store.db.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); e != nil {
 			break
 		}
-		if !now.Add(30*time.Second).Before(terms.Catalog.ValidUntil) || !now.Add(30*time.Second).Before(terms.Shipping.ValidUntil) || (terms.Payment.ExpiresAt != nil && !now.Add(30*time.Second).Before(*terms.Payment.ExpiresAt)) {
+		if !now.Add(30*time.Second).Before(terms.Shipping.ValidUntil) || (terms.Payment.ExpiresAt != nil && !now.Add(30*time.Second).Before(*terms.Payment.ExpiresAt)) {
 			return true, r.advance(ctx, w, "COMPENSATE", terms, nil)
 		}
 		if stop, e := r.deadlineGate(ctx, w); e != nil {
@@ -332,6 +338,24 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 		}
 		if proof.State != "RESERVED" {
 			return true, r.advance(ctx, w, "COMPENSATE", terms, &proof)
+		}
+		if terms.Voucher != nil {
+			if r.Promotion == nil {
+				e = ErrCapability
+				break
+			}
+			var held *core.VoucherTerms
+			held, e = r.Promotion.Hold(ctx, terms)
+			if errors.Is(e, core.ErrVoucherRejected) {
+				return true, r.advance(ctx, w, "COMPENSATE", terms, &proof)
+			}
+			if e != nil {
+				break
+			}
+			terms.Voucher = held
+			if terms.Payment.ExpiresAt != nil && terms.Voucher.HoldExpiresAt.Before(*terms.Payment.ExpiresAt) {
+				terms.Payment.ExpiresAt = terms.Voucher.HoldExpiresAt
+			}
 		}
 		if terms.Payment.ExpiresAt != nil && proof.ExpiresAt.Before(*terms.Payment.ExpiresAt) {
 			terms.Payment.ExpiresAt = &proof.ExpiresAt
@@ -364,6 +388,15 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 			return true, r.park(context.WithoutCancel(ctx), w, "STAGE_DEADLINE_EXCEEDED")
 		}
 		if w.Stage == "COMPENSATE" {
+			if terms.Voucher != nil {
+				if r.Promotion == nil {
+					e = ErrCapability
+					break
+				}
+				if e = r.Promotion.Release(ctx, terms); e != nil {
+					break
+				}
+			}
 			proof, e = r.Inventory.Release(ctx, terms, proof, "inventory:release:"+w.Planned)
 			if e != nil {
 				break
@@ -387,6 +420,18 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 		if terms.Payment.Method == "COD" {
 			proof, e = r.Inventory.Commit(ctx, terms, proof, "inventory:cod-finalize:"+w.Planned)
 			if e != nil {
+				break
+			}
+		}
+		if terms.Voucher != nil {
+			if r.Promotion == nil {
+				e = ErrCapability
+				break
+			}
+			if _, e = r.Promotion.Hold(ctx, terms); e != nil {
+				if errors.Is(e, core.ErrVoucherRejected) {
+					return true, r.advance(ctx, w, "COMPENSATE", terms, &proof)
+				}
 				break
 			}
 		}

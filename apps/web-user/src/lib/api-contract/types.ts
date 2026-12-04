@@ -124,6 +124,9 @@ export interface CreateCheckoutQuoteRequest {
 }
 
 export interface OrderQuote {
+	merchandise_discount?: number;
+	shipping_discount?: number;
+	voucher_code?: string;
   catalog_snapshot_id: string;
   catalog_expires_at: IsoDateTime;
   shipping_quote_reference: string;
@@ -230,7 +233,7 @@ export interface OwnedOrder {
   task_id: string | null;
   shipment_id: string | null;
   seal_code: string | null;
-  payment_expires_at: IsoDateTime;
+  payment_expires_at: IsoDateTime | null;
   updated_at: IsoDateTime;
   created_at: IsoDateTime;
   sla_due_at: IsoDateTime | null;

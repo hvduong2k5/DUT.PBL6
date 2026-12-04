@@ -62,10 +62,22 @@ type Provenance struct {
 	CanonicalizedAt time.Time     `json:"canonicalized_at"`
 }
 type CatalogEvidence struct {
+	CatalogVersion string    `json:"catalog_version"`
+	EvaluatedAt    time.Time `json:"evaluated_at"`
+	Channel        string    `json:"channel"`
+}
+
+type legacyCatalogEvidence struct {
 	SnapshotID string    `json:"snapshot_id"`
 	Version    string    `json:"version"`
 	ValidUntil time.Time `json:"valid_until"`
 }
+
+type legacySnapshotInput struct {
+	SnapshotInput
+	Catalog legacyCatalogEvidence `json:"catalog"`
+}
+
 type Packaging struct {
 	Description string `json:"description"`
 	UnitCode    string `json:"unit_code"`
@@ -150,13 +162,36 @@ type SnapshotInput struct {
 	Money         SnapshotMoney   `json:"money"`
 	Payment       PaymentTerms    `json:"payment_terms"`
 	Policies      Policies        `json:"policies"`
+	Voucher       *VoucherTerms   `json:"voucher,omitempty"`
+}
+
+// Voucher terms are present only in snapshot 1.1. Existing 1.0 canonical bytes
+// and hashes remain unchanged. Hold evidence is filled by the checkout worker.
+type VoucherTerms struct {
+	Code          string     `json:"code"`
+	Kind          string     `json:"discount_type"`
+	Amount        int64      `json:"discount_amount"`
+	Policy        string     `json:"policy_version"`
+	ValidUntil    time.Time  `json:"valid_until"`
+	HoldID        *string    `json:"hold_id"`
+	HoldExpiresAt *time.Time `json:"hold_expires_at"`
+}
+
+// ShippingCODAmount returns the amount to collect on the parcel. In a validated
+// COD snapshot the collect amount equals the immutable order total.
+func (s SnapshotInput) ShippingCODAmount() int64 {
+	if s.Payment.Method == "COD" {
+		return s.Money.FinalAmount
+	}
+	return 0
 }
 
 // Snapshot stores only immutable canonical bytes. Input slices/pointers and data
 // returned to callers cannot mutate the commercial document or its logical hash.
 type Snapshot struct {
-	canonical string
-	hash      PayloadHash
+	canonical            string
+	hash                 PayloadHash
+	legacyCatalogVersion string
 }
 
 func NewSnapshot(input SnapshotInput) (Snapshot, error) {
@@ -172,8 +207,16 @@ func NewSnapshot(input SnapshotInput) (Snapshot, error) {
 
 func DecodeSnapshot(data []byte) (Snapshot, error) {
 	v, err := parseJSON(data)
-	if err != nil || requireShape(v, reflect.TypeOf(SnapshotInput{})) != nil {
+	if err != nil {
 		return Snapshot{}, ErrSnapshot
+	}
+	if obj, ok := v.(map[string]any); ok && obj["snapshot_schema_version"] == "1.0" {
+		if _, exists := obj["voucher"]; exists {
+			return Snapshot{}, ErrSnapshot
+		}
+	}
+	if requireShape(v, reflect.TypeOf(SnapshotInput{})) != nil {
+		return decodeLegacySnapshot(data, v)
 	}
 	var input SnapshotInput
 	if json.Unmarshal(data, &input) != nil || validateSnapshot(input) != nil {
@@ -187,18 +230,59 @@ func DecodeSnapshot(data []byte) (Snapshot, error) {
 	return Snapshot{canonical: string(b), hash: PayloadHash(digest(b))}, nil
 }
 
+func decodeLegacySnapshot(data []byte, shape any) (Snapshot, error) {
+	root, ok := shape.(map[string]any)
+	if !ok || requireShape(root["catalog"], reflect.TypeOf(legacyCatalogEvidence{})) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	// Catalog is the only field that changed. Check the rest with the same
+	// shape validation as a current snapshot, including required nulls.
+	root["catalog"] = map[string]any{
+		"catalog_version": root["catalog"].(map[string]any)["version"],
+		"evaluated_at":    root["placed_at"],
+		"channel":         root["channel"],
+	}
+	if requireShape(root, reflect.TypeOf(SnapshotInput{})) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	var input legacySnapshotInput
+	if json.Unmarshal(data, &input) != nil || !text(input.Catalog.SnapshotID) ||
+		!text(input.Catalog.Version) || !input.PlacedAt.Before(input.Catalog.ValidUntil) {
+		return Snapshot{}, ErrSnapshot
+	}
+	input.SnapshotInput.Catalog = catalogAtPlacement(input.SnapshotInput, input.Catalog.Version)
+	if validateSnapshot(input.SnapshotInput) != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	sort.Slice(input.Items, func(i, j int) bool { return input.Items[i].SKU < input.Items[j].SKU })
+	// Preserve the original catalog fields in the canonical bytes so the
+	// aggregate still matches the authenticated hash stored with the order.
+	b, err := canonicalJSON(input)
+	if err != nil {
+		return Snapshot{}, ErrSnapshot
+	}
+	return Snapshot{canonical: string(b), hash: PayloadHash(digest(b)), legacyCatalogVersion: input.Catalog.Version}, nil
+}
+
+func catalogAtPlacement(input SnapshotInput, version string) CatalogEvidence {
+	return CatalogEvidence{CatalogVersion: version, EvaluatedAt: input.PlacedAt, Channel: input.Channel}
+}
+
 func (s Snapshot) Bytes() []byte     { return []byte(s.canonical) }
 func (s Snapshot) Hash() PayloadHash { return s.hash }
 func (s Snapshot) Data() SnapshotInput {
 	var input SnapshotInput
 	_ = json.Unmarshal([]byte(s.canonical), &input) // Constructor owns these bytes.
+	if s.legacyCatalogVersion != "" {
+		input.Catalog = catalogAtPlacement(input, s.legacyCatalogVersion)
+	}
 	return input
 }
 
 func text(s string) bool { return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 255 }
 
 func validateSnapshot(s SnapshotInput) error {
-	if s.SchemaVersion != "1.0" || s.Channel != "D2C_WEB" || s.Owner.Validate() != nil ||
+	if (s.SchemaVersion != "1.0" && s.SchemaVersion != "1.1") || s.Channel != "D2C_WEB" || s.Owner.Validate() != nil ||
 		!validID(s.SnapshotID) || !validID(s.OrderID) || !validID(s.OperationID) || !validID(s.MerchantID) ||
 		!text(s.WarehouseID) || s.PlacedAt.IsZero() {
 		return ErrSnapshot
@@ -208,8 +292,8 @@ func validateSnapshot(s SnapshotInput) error {
 		p.AcceptedAt.IsZero() || p.CanonicalizedAt.Before(p.AcceptedAt) || s.PlacedAt.Before(p.CanonicalizedAt) {
 		return ErrSnapshot
 	}
-	if !text(s.Catalog.SnapshotID) || !text(s.Catalog.Version) || !s.PlacedAt.Before(s.Catalog.ValidUntil) ||
-		!s.PlacedAt.Before(s.Shipping.ValidUntil) || len(s.Items) == 0 || len(s.Items) > 100 {
+	if !text(s.Catalog.CatalogVersion) || s.Catalog.EvaluatedAt.IsZero() || s.PlacedAt.Before(s.Catalog.EvaluatedAt) ||
+		!text(s.Catalog.Channel) || !s.PlacedAt.Before(s.Shipping.ValidUntil) || len(s.Items) == 0 || len(s.Items) > 100 {
 		return ErrSnapshot
 	}
 	var lines []SelectionLine
@@ -219,7 +303,7 @@ func validateSnapshot(s SnapshotInput) error {
 	for _, item := range s.Items {
 		if !validID(item.LineID) || seen[item.LineID] || !text(item.Name) || item.WeightGrams < 1 || item.WeightGrams > 1_000_000_000 ||
 			!text(item.Packaging.Description) || !text(item.Packaging.UnitCode) || !text(item.Packaging.Version) ||
-			item.CatalogVersion != s.Catalog.Version || item.UnitPrice < 1 {
+			item.CatalogVersion != s.Catalog.CatalogVersion || item.UnitPrice < 1 {
 			return ErrSnapshot
 		}
 		seen[item.LineID] = true
@@ -252,8 +336,8 @@ func validateSnapshot(s SnapshotInput) error {
 		return ErrSnapshot
 	}
 	final, err := subtotal.Add(fee)
-	if err != nil || m.MerchandiseDiscount != 0 || m.ShippingDiscount != 0 || m.Subtotal != subtotal.Amount() ||
-		m.FinalAmount < 1 || final.Amount() != m.FinalAmount || s.Shipping.QuotedFee != m.ShippingFee ||
+	if err != nil || m.MerchandiseDiscount < 0 || m.MerchandiseDiscount > m.Subtotal || m.ShippingDiscount < 0 || m.ShippingDiscount > m.ShippingFee || m.Subtotal != subtotal.Amount() ||
+		m.FinalAmount < 1 || final.Amount()-m.MerchandiseDiscount-m.ShippingDiscount != m.FinalAmount || s.Shipping.QuotedFee != m.ShippingFee ||
 		s.Shipping.PackageWeightGrams < weight || s.Shipping.PackageWeightGrams > 1_000_000_000 {
 		return ErrSnapshot
 	}
@@ -264,9 +348,36 @@ func validateSnapshot(s SnapshotInput) error {
 			return ErrSnapshot
 		}
 	}
-	if !e164Pattern.MatchString(s.Address.PhoneE164) || s.Policies.Promotion != nil ||
+	if !e164Pattern.MatchString(s.Address.PhoneE164) ||
 		(s.Address.PostalCode != nil && !text(*s.Address.PostalCode)) {
 		return ErrSnapshot
+	}
+	if s.Voucher == nil {
+		if s.SchemaVersion != "1.0" || s.Policies.Promotion != nil || m.MerchandiseDiscount != 0 || m.ShippingDiscount != 0 {
+			return ErrSnapshot
+		}
+	} else {
+		v := s.Voucher
+		if s.SchemaVersion != "1.1" || s.Owner.Kind != "CUSTOMER" || s.Payment.Method != "VIETQR" ||
+			!regexp.MustCompile(`^[A-Z0-9_-]{3,50}$`).MatchString(v.Code) || v.Amount <= 0 ||
+			v.Policy != "promotion-voucher-1" || s.Policies.Promotion == nil || *s.Policies.Promotion != v.Policy ||
+			!s.PlacedAt.Before(v.ValidUntil) || (v.HoldID == nil) != (v.HoldExpiresAt == nil) {
+			return ErrSnapshot
+		}
+		if v.HoldID != nil && (!validID(*v.HoldID) || !s.PlacedAt.Before(*v.HoldExpiresAt) || s.Payment.ExpiresAt == nil || s.Payment.ExpiresAt.After(*v.HoldExpiresAt)) {
+			return ErrSnapshot
+		}
+		if v.Kind == "FREE_SHIPPING" {
+			if m.ShippingDiscount != v.Amount || m.MerchandiseDiscount != 0 {
+				return ErrSnapshot
+			}
+		} else if v.Kind == "FIXED_AMOUNT" || v.Kind == "PERCENTAGE" {
+			if m.MerchandiseDiscount != v.Amount || m.ShippingDiscount != 0 {
+				return ErrSnapshot
+			}
+		} else {
+			return ErrSnapshot
+		}
 	}
 	a := s.Address.Source
 	switch a.Kind {

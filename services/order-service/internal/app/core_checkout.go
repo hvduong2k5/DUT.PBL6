@@ -34,12 +34,17 @@ func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput) er
 	var out struct {
 		Valid bool `json:"valid"`
 	}
-	if c.s.C.CatalogURL != "" {
-		if e := c.s.callURL(ctx, c.s.C.CatalogURL, "POST", "/api/v1/internal/catalog/snapshots/"+terms.Catalog.SnapshotID+"/revalidate", nil, &out); e != nil {
-			return e
+	if c.s.Catalog != nil {
+		items := make([]domain.Item, 0, len(terms.Items))
+		for _, item := range terms.Items {
+			items = append(items, domain.Item{SKU: item.SKU, Quantity: int(item.Quantity), UnitPrice: item.UnitPrice})
 		}
-		if !out.Valid {
-			return persistence.ErrTermsChanged
+		if _, e := c.s.Catalog.ValidateCheckoutPricing(ctx, items, true); e != nil {
+			code, _ := c.s.ErrorCode(e)
+			if code == "PRICE_CHANGED" || code == "CATALOG_ITEM_UNAVAILABLE" {
+				return persistence.ErrTermsChanged
+			}
+			return e
 		}
 		ship, e := c.s.Shipping.Quote(ctx, domain.Address{Name: terms.Address.RecipientName, Phone: terms.Address.PhoneE164, Street: terms.Address.Street, Ward: terms.Address.WardCode, Province: terms.Address.ProvinceCode}, terms.Shipping.PackageWeightGrams, terms.Shipping.CarrierCode, terms.Shipping.ServiceCode, terms.WarehouseID, "shipping:"+terms.Provenance.QuoteID)
 		if e != nil {
@@ -48,7 +53,7 @@ func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput) er
 		if ship.ID != terms.Shipping.QuoteReference || strconv.FormatInt(ship.Version, 10) != terms.Shipping.QuoteVersion || ship.Fee != terms.Shipping.QuotedFee || !ship.Until.Equal(terms.Shipping.ValidUntil) {
 			return persistence.ErrTermsChanged
 		}
-		return nil
+		return c.s.revalidateVoucher(ctx, terms)
 	}
 	e := c.s.Call(ctx, "POST", "/order-core/revalidate", terms, &out)
 	if e != nil {
@@ -57,7 +62,7 @@ func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput) er
 	if !out.Valid {
 		return persistence.ErrTermsChanged
 	}
-	return nil
+	return c.s.revalidateVoucher(ctx, terms)
 }
 func (s *Service) EnableCoreCheckout() error {
 	if os.Getenv("ORDER_CORE_ENABLED") != "true" {
@@ -74,6 +79,9 @@ func (s *Service) EnableCoreCheckout() error {
 		return errors.New("ORDER_MERCHANT_ID must be a stable UUID")
 	}
 	s.CoreCheckout = &persistence.CheckoutRuntime{Store: s.Payment.Store, Source: coreSource{s}, Inventory: inventory}
+	if e := s.EnablePromotionFromEnv(context.Background()); e != nil {
+		return e
+	}
 	if e := s.EnableShippingFromEnv(context.Background()); e != nil {
 		return e
 	}
@@ -85,7 +93,7 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 	}
 	var terms core.SnapshotInput
 	var termsError error
-	if s.C.CatalogURL != "" {
+	if s.Catalog != nil {
 		terms, termsError = s.catalogTerms(ctx, q)
 	} else {
 		termsError = s.Call(ctx, "POST", "/order-core/terms", q, &terms)
@@ -103,12 +111,7 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 		sid := p.ID
 		owner.GuestSessionID = &sid
 	}
-	cartKey := "core-cart-id:" + p.Scope()
-	cartID := uuid.NewString()
-	if e := s.Redis.SetNX(ctx, cartKey, cartID, 30*24*time.Hour).Err(); e != nil {
-		return q, e
-	}
-	cartID, e := s.Redis.Get(ctx, cartKey).Result()
+	cartID, e := s.coreCartID(ctx, p, true)
 	if e != nil {
 		return q, e
 	}
@@ -144,6 +147,9 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 		expires := now.Add(15 * time.Minute)
 		terms.Payment = core.PaymentTerms{Method: q.Method, Provider: &provider, ReceiverProfileID: &receiver, ReceiverProfileVersion: &version, ExpiresAt: &expires}
 	}
+	if e = s.applyVoucherQuote(ctx, q, &terms); e != nil {
+		return q, e
+	}
 	if _, e = core.NewSnapshot(terms); e != nil {
 		return q, domain.E("INVALID_CANONICAL_TERMS", 503)
 	}
@@ -160,16 +166,21 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 	q.Subtotal = terms.Money.Subtotal
 	q.Shipping = terms.Money.ShippingFee
 	q.Final = terms.Money.FinalAmount
-	q.CatalogSnapshotID = terms.Catalog.SnapshotID
-	q.CatalogExpiresAt = terms.Catalog.ValidUntil
+	q.MerchandiseDiscount = terms.Money.MerchandiseDiscount
+	q.ShippingDiscount = terms.Money.ShippingDiscount
+	q.CatalogSnapshotID = terms.SnapshotID
+	q.CatalogExpiresAt = terms.Catalog.EvaluatedAt.Add(15 * time.Minute)
 	q.ShippingReference = terms.Shipping.QuoteReference
 	q.ShippingExpiresAt = terms.Shipping.ValidUntil
 	q.ExpiresAt = now.Add(5 * time.Minute)
-	if terms.Catalog.ValidUntil.Before(q.ExpiresAt) {
-		q.ExpiresAt = terms.Catalog.ValidUntil
+	if q.CatalogExpiresAt.Before(q.ExpiresAt) {
+		q.ExpiresAt = q.CatalogExpiresAt
 	}
 	if terms.Shipping.ValidUntil.Before(q.ExpiresAt) {
 		q.ExpiresAt = terms.Shipping.ValidUntil
+	}
+	if terms.Voucher != nil && terms.Voucher.ValidUntil.Before(q.ExpiresAt) {
+		q.ExpiresAt = terms.Voucher.ValidUntil
 	}
 	terms.Provenance.QuoteHash = core.PayloadHash(domain.Hash(q))
 	stored := domain.StoredQuote{Quote: q, Scope: p.Scope(), Principal: p, Core: &terms}
@@ -218,7 +229,7 @@ func (s *Service) acceptCore(ctx context.Context, p domain.Principal, key string
 	if stored.Core == nil || stored.Quote.Method != in.Method || stored.Quote.Revision != in.Revision {
 		return domain.Operation{}, 409, domain.E("QUOTE_INPUT_MISMATCH", 409)
 	}
-	if current, e := s.Redis.Get(ctx, "core-cart-id:"+p.Scope()).Result(); e != nil || current != stored.Core.Provenance.CartID {
+	if current, e := s.coreCartID(ctx, p, false); e != nil || current != stored.Core.Provenance.CartID {
 		return domain.Operation{}, 409, domain.E("CART_REPLACED", 409)
 	}
 	resolved, e := s.Resolve(ctx, p)
@@ -246,14 +257,25 @@ func (s *Service) acceptCore(ctx context.Context, p domain.Principal, key string
 		}
 	}
 	raw, _ := json.Marshal(persistence.AcceptedCheckout{Terms: *stored.Core, QuoteExpires: stored.Quote.ExpiresAt})
-	a, e := s.Payment.Store.Accept(ctx, persistence.AcceptanceInput{Owner: stored.Core.Owner, Method: in.Method, Key: key, RequestHash: hash, QuoteID: in.QuoteID, CartID: stored.Core.Provenance.CartID, CartRevision: in.Revision, SelectionDigest: selection, QuoteHash: stored.Core.Provenance.QuoteHash, QuoteExpiresAt: stored.Quote.ExpiresAt, AcceptedJSON: raw})
+	a, e := s.Payment.Store.Accept(ctx, persistence.AcceptanceInput{GuestPendingLimit: s.guestPendingLimit(p), Owner: stored.Core.Owner, Method: in.Method, Key: key, RequestHash: hash, QuoteID: in.QuoteID, CartID: stored.Core.Provenance.CartID, CartRevision: in.Revision, SelectionDigest: selection, QuoteHash: stored.Core.Provenance.QuoteHash, QuoteExpiresAt: stored.Quote.ExpiresAt, AcceptedJSON: raw})
 	if e != nil {
-		return domain.Operation{}, 409, coreFailure(e)
+		failure := coreFailure(e)
+		if errors.Is(e, persistence.ErrGuestPendingLimit) {
+			return domain.Operation{}, 429, failure
+		}
+		if errors.Is(e, persistence.ErrScope) {
+			return domain.Operation{}, 401, failure
+		}
+		return domain.Operation{}, 409, failure
 	}
 	return s.coreOperation(ctx, a.OperationID, p)
 }
 func coreFailure(e error) error {
 	switch {
+	case errors.Is(e, persistence.ErrGuestPendingLimit):
+		return domain.E("GUEST_PENDING_ORDER_LIMIT", 429)
+	case errors.Is(e, persistence.ErrScope):
+		return domain.E("UNAUTHENTICATED", 401)
 	case errors.Is(e, persistence.ErrQuoteUsed):
 		return domain.E("QUOTE_ALREADY_USED", 409)
 	case errors.Is(e, persistence.ErrSubmitted):
@@ -293,4 +315,11 @@ func (s *Service) coreOperation(ctx context.Context, id string, p domain.Princip
 		_ = s.DB.QueryRow(ctx, "SELECT COALESCE(error_code,'CHECKOUT_FAILED') FROM checkout_operations WHERE id=$1", id).Scan(&out.ErrorCode)
 	}
 	return out, status, nil
+}
+
+func (s *Service) guestPendingLimit(p domain.Principal) int {
+	if s.C.AuthMode == "keycloak" && p.PrincipalKind() == domain.Guest {
+		return 3
+	}
+	return 0
 }

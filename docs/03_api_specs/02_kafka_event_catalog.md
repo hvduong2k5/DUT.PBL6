@@ -17,6 +17,7 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 | **`inventory.stock-changed.v1`** | `sku_code` | `inventory-service` (MS-01) | • `catalog-service` (MS-05 - cập nhật durable stock projection) | Snapshot số lượng có thể bán theo SKU (`StockChangedEvent`). |
 | **`fulfillment.events.v1`** | `order_id` | `fulfillment-service` (MS-02) | • `shipping-service` (MS-12 - tạo vận đơn 3PL lấy hàng)<br/>• `order-service` (MS-04 - chuyển trạng thái PACKED)<br/>• `traceability-service` (MS-03 - kích hoạt mã tem QR OCOP)<br/>• `notification-service` (MS-17) | Thợ xưởng Huế hoàn tất đóng gói, dán tem Seal O Mạ và nạp video kiểm định lên S3 (`PackingCompleted`). |
 | **`shipping.events.v1`** | `tracking_code` | `shipping-service` (MS-12) | • `order-service` (MS-04 - chuyển trạng thái SHIPPED/DELIVERED)<br/>• `finance-service` (MS-09 - đối soát công nợ COD và cước 3PL)<br/>• `notification-service` (MS-17) | Cập nhật tiến độ giao vận từ bưu tá 3PL (`ShipmentCreated`, `ShipmentDelivered`, `ShipmentFailed`). |
+| **`shipping.return.events.v1`** | `return_shipment_id` | `shipping-service` (MS-12) | `care-service` (MS-06 - adapter đọc trạng thái chuyến hoàn; pending integration acceptance) | Vòng đời chuyến lấy hàng hoàn khách → kho sau khi Care đã duyệt case; tách khỏi luồng giao đi và luồng refund. Schemas: [`return_shipment_created`](../../packages/events/schemas/shipping/return/v1/return_shipment_created.event.json), [`return_shipment_creation_failed`](../../packages/events/schemas/shipping/return/v1/return_shipment_creation_failed.event.json). |
 | **`channel.events.v1`** | `marketplace_order_id` | `channel-service` (MS-13) | • `order-service` (MS-04 - Saga Orchestrator độc quyền tiêu thụ để khóa tồn và tạo đơn nội bộ)<br/>• `analytics-service` (MS-11) | Tiếp nhận đơn sàn Shopee/TikTok Shop từ Webhook đối tác, bảo đảm nguyên tắc Centralized Compensation. |
 | **`finance.events.v1`** | `order_id` | `finance-service` (MS-09) | • `care-service` (MS-06 - xác nhận tiền hoàn về thành công cho khách)<br/>• `notification-service` (MS-17 - gửi hóa đơn VAT PDF) | Thông báo tài chính (`InvoiceIssued`, `RefundProcessed`). |
 | **`promotion.events.v1`** | `customer_id` | `promotion-service` (MS-07) | • `analytics-service` (MS-11 - phân tích hiệu quả ROI voucher)<br/>• `notification-service` (MS-17 - thông báo cộng điểm thưởng) | Ghi nhận voucher đã dùng (`VoucherUsed`) và tích điểm loyalty (`LoyaltyPointsEarned`). |
@@ -66,9 +67,13 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 
 ### 2.5. Sự Kiện `GoodsReceivedEvent` (`vn.omama.procurement.goods.received.v1`)
 - **Tệp Schema:** [`packages/events/schemas/procurement/v1/goods_received.event.json`](../../packages/events/schemas/procurement/v1/goods_received.event.json)
-- **Topic:** `procurement.events.v1` | **Partition Key:** `sku_code`
+- **Producer:** `procurement-service`, qua transactional outbox sau khi kiểm định phiếu nhận hàng commit thành công.
+- **Topic:** `procurement.events.v1` | **Partition Key:** `sku_code` | **Một event cho mỗi dòng phiếu nhận**.
+- `id` là ID ổn định của dòng receipt; consumer cần deduplicate theo source/CloudEvent ID. Theo consumer PR #118 tại `21775d66`, `quantity_received` là lượng vật lý đưa vào QUARANTINE (kể cả dòng bị Procurement từ chối), không phải tồn bán được. `quantity_accepted`/`quantity_rejected` chỉ là bằng chứng kiểm nhận Procurement; consumer không dùng chúng để tự giải phóng QC. Xử lý trả/hủy hàng bị từ chối và QC phải nghiệm thu riêng, không bật tự động bán toàn bộ lô.
+- Envelope bắt buộc có `traceparent`; producer tạo root receipt-local ổn định, unsampled, không giả định có trace HTTP đã lưu. `unit` nhận KG/G/GRAM/UNIT/PIECE (chuẩn hóa hoa); lượng vật lý tối thiểu 0.01, KG đổi chính xác sang gram, các đơn vị còn lại nguyên, không làm tròn và không vượt int32. Inventory vẫn phải cấu hình base unit cho từng SKU và ánh xạ kho.
+- Producer luôn gửi các trường bổ sung `receipt_line_id`, `purchase_order_id`, `purchase_order_line_id`, `quantity_accepted`, `quantity_rejected`, `batch_code`, `quality_status` và `inspected_at`; các trường này là optional trong JSON Schema v1 để payload producer cũ vẫn hợp lệ. Event giữ `supplier_id` dạng UUID, `warehouse_id` là mã kho Procurement để Inventory ánh xạ, `sku_code` là mã vật liệu Procurement. `batch_code` được tạo xác định từ receipt/receipt-line; mã lô nhà cung cấp được truyền riêng. Ngày sản xuất/hết hạn được truyền khi có.
 - **Tác vụ của các Consumer:**
-  - `inventory-service`: Nhập kho và tạo Lot sản xuất mới.
+  - `inventory-service`: Tạo lô nhận hàng QUARANTINE, ngày chưa xác minh để NULL; không gộp lô tùy đoán hoặc cho bán ngay.
   - `finance-service`: Ghi nhận khoản phải trả người bán (Accounts Payable - AP) cho Hợp tác xã mè/đậu Huế.
   - `traceability-service`: Ghi nhận tọa độ và thông tin nông hộ trồng mè sạch phục vụ tem QR OCOP.
 
@@ -149,3 +154,33 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 - `ProductPriceChanged`: [`product_price_changed.event.json`](../../packages/events/schemas/catalog/v1/product_price_changed.event.json)
 - **Topic:** `catalog.events.v1` | **Partition Key:** `product_id`
 - Outbox publisher giữ nguyên event ID khi retry; consumer cần idempotent vì giao nhận là at-least-once.
+
+### 2.12. Các sự kiện Media Service (`media.events.v1`)
+- **Topic:** `media.events.v1` | **Partition Key:** `objectKey`
+- **`vn.omama.media.file.uploaded.v1`**: Phát ra khi client gọi `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` xác nhận file đã tồn tại trên MinIO S3 (`status = PROCESSING`).
+- **`vn.omama.media.file.derivatives_ready.v1`**: Phát ra khi worker `sharp` hoàn tất chuyển đổi WebP và tạo 3 kích thước thumbnail (`150x150`, `300x300`, `600x600`), cập nhật `variants_meta` và chuyển `status = READY`. Payload gồm `fileId`, `objectKey`, `bucket`, `variants`. *(Trong phạm vi MVP không phát sự kiện quét mã độc hay `file.approved` từ Media Service; việc duyệt hiển thị do `catalog-service` quyết định).*
+
+### Inventory implementation policy (2026-11-21)
+
+Inventory consumes the canonical schema in section 2.5 unchanged. String supplier
+codes map to internal UUIDs; event IDs remain text. Receipt/PO/origin/received_at
+are preserved in procurement_receipts. KG converts exactly to grams only for
+SKUs configured with GRAM base units; unit-counted SKUs accept integral UNIT/PIECE.
+Each immutable receipt line gets a separate quarantined batch with unknown dates
+left NULL. Receipt arrival never implies QC approval or sellable stock.
+
+Retries are bounded (5 attempts, 1/2/4/8-second backoff), followed by
+procurement.events.dlq.v1 with the standard exception/original-topic headers and
+original partition/offset. Poison payloads go directly to DLQ. Source offsets
+commit only after transactional processing or durable DLQ acknowledgement.
+See services/inventory-service/MIGRATIONS.md for cutover, optional seed and schema jobs.
+
+### Receiving corrections (2026-11-21)
+
+GoodsReceived unit spelling is case-insensitive for KG/G/GRAM/UNIT/PIECE. KG must
+convert to an exact integer gram; G/GRAM and UNIT/PIECE require integers, bounded
+by int32 Inventory capacity. The canonical JSON Schema now expresses supported
+units, precision and bounds. Other Procurement CloudEvent types on this shared
+topic are ignored by the Inventory receipt handler; invalid GoodsReceived still
+uses the documented retry/DLQ policy. Numeric replay hashes use exact values,
+independent of spelling. Permanent event evidence survives inbox retention.

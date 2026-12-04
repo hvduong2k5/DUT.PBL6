@@ -6,6 +6,47 @@ info:
     name: "Proprietary"
     identifier: "LicenseRef-Proprietary"
   description: "Non-stable proposal for backend review. Every operation requires an explicit product/security decision before implementation compatibility is promised. Draft means a concrete proposal exists; planned means the capability is identified but policy or workflow remains incomplete."
+  x-procurement-service-authorization:
+    status: "Thirty-seven operations are stable in admin-stable 2.10.0 and allowlisted in Kong: supplier/material/offer reads and master writes, five metadata-only supplier contract operations, PO reads/creates/edits/lifecycle/revisions and receipt create/read/inspect/variance resolution. Supply-plan APIs remain private; Web/BFF integration is pending."
+    contract-handoff: "Migration 000022, MANAGE GLOBAL for all five reads/writes, metadata-only create (no unverified file/URL), key namespace across CREATE/ACTIVATE/TERMINATE, frozen result replay. New key intentionally allocates new immutable revision under same case-sensitive number; scope trim/uppercase. Status actions require exact updated_at; terminate also nonblank audited reason. Activation DRAFT/active supplier/unexpired end/no ACTIVE range overlap for supplier/scope; future start allowed, no separate maker-checker. Terms/delete/truncate DB guards, atomic history/result, guarded rollback, no TTL. Attachments/download verification, signing, automatic expiry, Web/BFF and live acceptance remain out of scope."
+    master-mutation-handoff: "Migration 000021 journals six actions atomically with cleanup and advances updated_at monotonically for all master updates. MANAGE GLOBAL, key and exact expected_updated_at required. Code/base_unit immutable, stale observation 409, matching retry frozen 200. Mutation namespace is separate from creates/PO/receipts. Supplier suspension/material inactivity/last eligible price disable clear preferences, reactivation never restores. Price enable rejects overlap/inactive parents, setting preference needs effective matching-unit price; explicit empty supplier_id clears. Existing PO/receipt snapshots, Inventory and finance unchanged. Private HTTP callers must adopt new requirements; BFF/UI and live acceptance pending."
+    master-create-handoff: "Migration 000020 journals supplier/material/offer create results atomically. MANAGE GLOBAL and signed employee/key namespace across all three creates; changed kind/parent/normalized payload is 409, matching replay frozen 201 with current auth. Explicit offer start date, inclusive optional end date converted to exclusive UTC next day; active parents/matching base unit and non-overlap enforced under locks. No Inventory provisioning, stock event, QC release or live acceptance implied."
+    variance-handoff: "Resolve requires VARIANCE_RESOLVE GLOBAL or stored receipt warehouse, key/receipt expected_version and migration 000019. Decision/note normalize before hashing; actor/key spans variance commands only. Matching replay returns frozen receipt with current scope checks. Receipt -> PO locks serialize last-variance completion, all history/result writes are atomic, no TTL. Neither decision changes quantities, emits receipt events, releases quarantine nor refunds money; physical disposition is separate. Read detail still needs existing VIEW/RECEIVE grants."
+    draft-po-handoff: "List requires VIEW GLOBAL with supplier/status filters and limit/offset; unknown supplier yields an empty array, explicit zero UUID is invalid. Draft PUT requires MANAGE GLOBAL, key/version and migration 000018. Full replacement preserves ID/number/creator/revision/plan lineage. Frozen replay shares the command namespace under EDIT_DRAFT; competing versions conflict, failures roll back. Creator-only maker-checker unchanged; editor exclusion is not introduced. Old numbering loss is not repaired automatically."
+    terminal-po-handoff: "Supplier-response/cancel/close require MANAGE GLOBAL, Idempotency-Key, expected_version and migration 000016 after 000015. Employee records supplier evidence; this is not supplier authentication. Response and trimmed note/reason bind the shared PO command key. Close checks open variances inside the transaction and preserves receiving quantities; no payment/Inventory reversal. Down migration refuses to discard completed new commands."
+    revision-handoff: "Revision create requires MANAGE GLOBAL, Idempotency-Key, expected_version and migration 000017; history requires VIEW GLOBAL. Only CHANGE_REQUESTED without any receipt may revise, same supplier only. Archive/PO/lines/history/result commit atomically; new creator is the signed reviser and must seek separate approval. Fingerprint includes ordered lines and quantity text; replay returns frozen DRAFT before rereading offers. Archive guards block ordinary UPDATE/DELETE/TRUNCATE; rollback retains evidence. History is archived prior revisions only, descending with limit/offset and empty arrays."
+    po-action-handoff: "Submit/send require MANAGE GLOBAL; approve/reject require APPROVE GLOBAL and reject creator self-decisions. All four require Idempotency-Key, expected_version and migration 000015; reject additionally requires reason. Actor/key binds PO/action/version/trimmed reason. Matching replay returns a frozen committed PO snapshot, not current state; changed commands conflict. Result evidence commits with PO/history and has no TTL. SEND records state only, not supplier transport. Existing private HTTP callers must adopt the new requirements."
+    response-compatibility: "Procurement errors now use the shared flat Error envelope (code, message, requestId), including private operations; the legacy nested error object is removed. Internal callers must migrate. Empty supplier/material/offer collections return items: [], not null."
+    identity-rollout:
+      migration: "V31__seed_procurement_permissions.sql"
+      assignment: "Add the five permissions to existing enabled, non-archived ADMIN roles only; no principal, role or scope assignment is created."
+      ordering: "Procurement V31 follows the deployed Shipping seeds V29 and V30. Verify the deployed Flyway history before adding Identity migrations."
+      activation: "Run PermissionSync for affected employee principals with forceRelogin=false, then refresh/login to obtain a new token. Migration alone does not update Keycloak or existing JWTs."
+      exposure: "Seed and gateway configuration availability do not imply a deployed route, Identity BFF relay or Web UI."
+    receiving-handoff:
+      operation: "POST /api/v1/admin/procurement/goods-receipts/{goodsReceiptID}/inspect"
+      validation: "Physical quantity must be at least 0.01; KG must convert exactly to integer grams; G/GRAM/UNIT/PIECE must be integral; converted quantity cannot exceed 2147483647. Unsupported units fail 400 INVALID_ARGUMENT."
+      transaction: "Validation failure rolls back inspection, PO changes and outbox; no partial acceptance is published."
+      idempotency: "Inspection now requires Idempotency-Key and migration 000014. Receipt ID + signed inspector + key and normalized payload identify replay; changed key/actor/payload or legacy inspection without evidence returns 409. Retry evidence commits atomically with receipt/PO/history/outbox and is retained with the receipt."
+      inventory-policy: "quantity_received enters QUARANTINE under PR #118; accepted/rejected quantities and Procurement dates are evidence only, not Inventory QC authorization. No automatic sellable release or rejected-stock disposition is implemented here."
+    token:
+      type: "Bearer JWT"
+      issuer: "Identity-configured OIDC issuer"
+      audience: "Identity-configured Procurement audience (currently expected to be omama-api)"
+      requiredClaims:
+        - "principal_type=EMPLOYEE"
+        - "user_id"
+        - "permission_grants"
+    permissions:
+      - "PROCUREMENT_VIEW#GLOBAL"
+      - "PROCUREMENT_MANAGE#GLOBAL"
+      - "PROCUREMENT_APPROVE#GLOBAL"
+      - "PROCUREMENT_RECEIVE#WAREHOUSE#<warehouseCode>"
+      - "PROCUREMENT_VARIANCE_RESOLVE#WAREHOUSE#<warehouseCode>"
+    rules:
+      - "Role names do not bypass permission checks."
+      - "Receipt actions and variance resolution enforce the matching warehouse scope; GLOBAL grants are allowed for operational admins."
+      - "Missing or invalid authentication returns 401; valid employee tokens missing permission or scope return 403."
 servers:
   -
     url: "https://api.omama.vn"
@@ -1164,6 +1205,395 @@ paths:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1orders~1queue'
   /api/v1/admin/orders/{id}:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1orders~1{id}'
+  /api/v1/admin/payments/reconciliation-cases:
+    get:
+      tags: [Payments]
+      operationId: listPaymentReconciliationCases
+      summary: List scoped payment reconciliation cases
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '200':
+          description: Paged reconciliation cases
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/reconciliation-cases/{case_id}:
+    get:
+      tags: [Payments]
+      operationId: getPaymentReconciliationCase
+      summary: Get scoped payment reconciliation case detail
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Reconciliation case detail
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+  /api/v1/admin/payments/reconciliation-cases/{case_id}/assign:
+    post:
+      tags: [Payments]
+      operationId: assignPaymentReconciliationCase
+      summary: Assign reconciliation case
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Case assigned
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/reconciliation-cases/{case_id}/resolve:
+    post:
+      tags: [Payments]
+      operationId: resolvePaymentReconciliationCase
+      summary: Resolve reconciliation case
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: case_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Case resolved
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds:
+    get:
+      tags: [Payments]
+      operationId: listPaymentRefunds
+      summary: List scoped payment refunds
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '200':
+          description: Paged refunds
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}:
+    get:
+      tags: [Payments]
+      operationId: getPaymentRefund
+      summary: Get scoped payment refund detail
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Refund detail
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+  /api/v1/admin/payments/refunds/{refund_id}/claim:
+    post:
+      tags: [Payments]
+      operationId: claimPaymentRefund
+      summary: Claim manual refund obligation
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Refund claimed
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/start:
+    post:
+      tags: [Payments]
+      operationId: startPaymentRefund
+      summary: Start manual refund execution
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Refund started
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/report-uncertain:
+    post:
+      tags: [Payments]
+      operationId: reportUncertainPaymentRefund
+      summary: Report uncertain manual refund outcome
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Uncertain outcome recorded
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/evidence:
+    post:
+      tags: [Payments]
+      operationId: attachPaymentRefundEvidence
+      summary: Attach transfer evidence to refund
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Evidence attached
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/verify:
+    post:
+      tags: [Payments]
+      operationId: verifyPaymentRefund
+      summary: Verify manual refund settlement
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Refund verified
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/retry-attempt:
+    post:
+      tags: [Payments]
+      operationId: retryPaymentRefundAttempt
+      summary: Retry failed manual refund attempt
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Retry created
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refunds/{refund_id}/cancel-obligation:
+    post:
+      tags: [Payments]
+      operationId: cancelPaymentRefundObligation
+      summary: Cancel manual refund obligation
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: refund_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Obligation cancelled
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/evidence-uploads:
+    post:
+      tags: [Payments]
+      operationId: createPaymentEvidenceUpload
+      summary: Request upload ticket for payment evidence
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '201':
+          description: Upload ticket created
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/evidence/{evidence_id}:
+    get:
+      tags: [Payments]
+      operationId: getPaymentEvidence
+      summary: Get payment evidence metadata
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: evidence_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Evidence metadata
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+  /api/v1/admin/payments/refund-approvals:
+    get:
+      tags: [Payments]
+      operationId: listPaymentRefundApprovals
+      summary: List refund approvals
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '200':
+          description: Refund approvals list
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+    post:
+      tags: [Payments]
+      operationId: createPaymentRefundApproval
+      summary: Create refund approval
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '201':
+          description: Refund approval created
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refund-approvals/{approval_id}/withdraw:
+    post:
+      tags: [Payments]
+      operationId: withdrawPaymentRefundApproval
+      summary: Withdraw refund approval
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: approval_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Approval withdrawn
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refund-approvals/{approval_id}/accept:
+    post:
+      tags: [Payments]
+      operationId: acceptPaymentRefundApproval
+      summary: Accept refund approval
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: approval_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Approval accepted
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/refund-evidence:
+    get:
+      tags: [Payments]
+      operationId: listPaymentRefundEvidence
+      summary: List refund evidence records
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '200':
+          description: Refund evidence records
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+    post:
+      tags: [Payments]
+      operationId: createPaymentRefundEvidence
+      summary: Create refund evidence record
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      responses:
+        '201':
+          description: Refund evidence record created
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
   /api/v1/admin/order-api/orders:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1order-api~1orders'
   /api/v1/admin/order-api/orders/queue:

@@ -115,6 +115,26 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    void registrationCallbackUsesTheBoundStorefrontAndPreservesTheReturnPath() {
+        AuthUrlResponse login = authenticationService.initiateLogin("http://localhost:3000/checkout?step=shipping", null);
+
+        assertThat(login.getState()).startsWith("omama-register.");
+        assertThat(authenticationService.resolveErrorRedirectUri(login.getState(), "omama_register", null))
+                .isEqualTo("http://localhost:3000/register?returnUrl=%2Fcheckout%3Fstep%3Dshipping");
+        assertThat(authenticationService.resolveErrorRedirectUri(login.getState(), "omama_register", null))
+                .startsWith("http://localhost:3000/login?");
+    }
+
+    @Test
+    void registrationCallbackDoesNotApplyToStaffLogin() {
+        AuthUrlResponse login = authenticationService.initiateLogin("http://localhost:3000/account/../admin/orders", null);
+
+        assertThat(login.getState()).doesNotStartWith("omama-register.");
+        assertThat(authenticationService.resolveErrorRedirectUri(login.getState(), "omama_register", null))
+                .doesNotContain("/register");
+    }
+
+    @Test
     void handleCallback_InvalidState_ThrowsIllegalArgumentException() {
         assertThatThrownBy(() -> authenticationService.handleCallback("mock-code", "invalid-state"))
                 .isInstanceOf(IllegalArgumentException.class)

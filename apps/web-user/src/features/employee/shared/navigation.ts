@@ -14,10 +14,12 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   ] },
   { group: "Danh mục", items: [{ href: "/admin/catalog/products", label: "Sản phẩm & SKU", icon: "◇", permission: "PRODUCT_VIEW" }] },
   { group: "Vận hành", items: [
+    { href: "/admin/procurement", label: "Thu mua & nhận nguyên liệu", icon: "▣" },
     { href: "/admin/packing", label: "Quản lý đóng gói", icon: "▧", permission: "PACKING_MANAGEMENT_VIEW" }
   ] },
   { group: "Kinh doanh", items: [
-    { href: "/admin/orders", label: "Đơn hàng", icon: "▣", permission: "ORDER_VIEW" }
+    { href: "/admin/orders", label: "Đơn hàng", icon: "▣", permission: "ORDER_VIEW" },
+    { href: "/admin/payments", label: "Thanh toán & đối soát", icon: "▤", permission: "PAYMENT_VIEW" }
   ] },
   { group: "Quản trị", items: [
     { href: "/admin/administration/employees", label: "Tài khoản nhân viên", icon: "♙", permission: "EMPLOYEE_ACCOUNT_VIEW" },

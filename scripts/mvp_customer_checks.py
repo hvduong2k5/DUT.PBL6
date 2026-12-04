@@ -11,19 +11,41 @@ import yaml
 from openapi_schema_validator import OAS30Validator
 from jsonschema import FormatChecker
 
+_root = Path(__file__).resolve().parents[1]
 _spec = yaml.safe_load(
-    (
-        Path(__file__).resolve().parents[1]
-        / "docs/03_api_specs/mvp-customer.openapi.yaml"
-    ).read_text(encoding="utf-8")
+    (_root / "docs/03_api_specs/customer-stable.openapi.yaml").read_text(
+        encoding="utf-8"
+    )
+)
+_order_spec = yaml.safe_load(
+    (_root / "services/order-service/docs/contracts/order-service.openapi.yaml").read_text(
+        encoding="utf-8"
+    )
 )
 
 
 def contract(name, payload):
+    if name.startswith("Order") and name[5:] in _order_spec["components"]["schemas"]:
+        schema_name = name[5:]
+        components = _order_spec["components"]
+    else:
+        schema_name = name
+        components = _spec["components"]
     OAS30Validator(
-        {"$ref": "#/components/schemas/" + name, "components": _spec["components"]},
+        {"$ref": "#/components/schemas/" + schema_name, "components": components},
         format_checker=FormatChecker(),
     ).validate(payload)
+
+
+def confirm_shipping_handover(request, shipping, shipment_id, internal_token):
+    # One stable key per shipment/action, including retries of the same handover.
+    return request(
+        shipping + "/api/v1/internal/shipments/" + shipment_id + "/handover",
+        {},
+        token=internal_token,
+        method="POST",
+        headers={"Idempotency-Key": "web-e2e-handover-" + shipment_id},
+    )
 
 
 def profile_addresses(request, web, opener, profile, foreign_id=None):
@@ -251,16 +273,10 @@ def checkout_shipping(request, web, opener, control, shipping, token, webhook, p
         status, shipment, _ = request(control + "/pack?order=" + paid, {}, method="POST")
         assert status == 200, ("shipping create", status, shipment)
     order_until(paid, lambda o: o.get("shipment_id") == shipment["shipment_id"])
-    status, _, _ = request(
-        shipping
-        + "/api/v1/internal/shipments/"
-        + shipment["shipment_id"]
-        + "/handover",
-        {},
-        token,
-        "POST",
+    status, handover, _ = confirm_shipping_handover(
+        request, shipping, shipment["shipment_id"], token,
     )
-    assert status == 200, ("handover", status)
+    assert status == 200, ("handover", status, handover)
     order_until(paid, lambda o: o["status"] == "SHIPPED")
     payload = {
         "event_id": uuid.uuid4().hex,

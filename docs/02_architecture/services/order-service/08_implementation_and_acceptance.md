@@ -51,7 +51,7 @@ Cart là Redis session có revision và TTL 30 ngày; item ID là SKU ổn đị
 
 Accepted input/quote lưu encrypted trong PostgreSQL. Sau commit, mất Redis không mất dữ liệu resume. Worker bỏ qua preview expiry đã qua nhưng revalidate thương mại; giá/phí đổi trả PRICE_CHANGED thay vì tự thu tổng mới. Catalog simulator dùng repeatable-read batch và lưu canonical snapshot có ID/validity; Shipping trả quote reference/expiry. Payment expiry lấy min Inventory, Catalog, Shipping và commercial confirmation 15 phút.
 
-Saved address adapter có hai chế độ: simulator, hoặc HTTP Profile hiện có với `PROFILE_URL` và credential `PROFILE_INTERNAL_TOKEN` riêng. Profile lookup kiểm user/customer/address/version. Default stack dùng simulator; không công bố đã chạy integration với Profile thật. Phone đầu vào Guest được chuẩn hóa về E.164; administrative fixture `75/HUE-01` là dữ liệu synthetic.
+Saved address adapter có hai chế độ: simulator, hoặc HTTP Profile hiện có với `PROFILE_URL` và credential `PROFILE_INTERNAL_TOKEN` riêng. Profile lookup kiểm user/customer/address/version. Default stack dùng simulator; không công bố đã chạy integration với Profile thật. Phone đầu vào Guest được chuẩn hóa về E.164; địa chỉ checkout được validate theo dataset hành chính chuẩn dùng chung với profile-service.
 
 ## 3. Financial truth và fulfillment
 
@@ -74,8 +74,8 @@ Shipping CREATED chỉ cập nhật reference; DISPATCHED mới SHIPPED. Source 
 
 ## 4. Contract và code
 
-- [REST contract](../../../03_api_specs/order-service.openapi.yaml).
-- [Dependency simulator contract](../../../03_api_specs/order-sandbox-dependencies.openapi.yaml).
+- [REST contract](../../../../services/order-service/docs/contracts/order-service.openapi.yaml).
+- [Dependency simulator contract](../../../../services/order-service/docs/contracts/order-sandbox-dependencies.openapi.yaml).
 - [Service README](../../../../services/order-service/README.md).
 - Order gRPC đăng ký thật: GetOrderDetail, CancelOrder, GetCheckoutOperation; requesting_user_id không thay thế bearer identity. CreatePOSOrder trả FEATURE_DISABLED.
 - Inventory simulator đăng ký RPC reserve/release/query/finalize/reversal cùng ledger HTTP; FEFO/batch RPC trả Unimplemented rõ ràng.

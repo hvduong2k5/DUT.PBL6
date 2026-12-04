@@ -5,14 +5,14 @@
   "enabled": true,
   "sslRequired": "external",
   "loginTheme": "omama",
+  "loginWithEmailAllowed": true,
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
   "rememberMe": true,
   "verifyEmail": false,
   "internationalizationEnabled": true,
   "supportedLocales": [
-    "vi",
-    "en"
+    "vi"
   ],
   "defaultLocale": "vi",
   "accessTokenLifespan": 900,
@@ -30,7 +30,9 @@
       "redirectUris": [
         "https://api.omama.vn/api/v1/public/auth/callback",
         "http://localhost:8016/api/v1/public/auth/callback",
-        "http://127.0.0.1:8016/api/v1/public/auth/callback"
+        "http://127.0.0.1:8016/api/v1/public/auth/callback",
+        "http://localhost:3000/api/auth/oidc/callback",
+        "http://127.0.0.1:3000/api/auth/oidc/callback"
       ],
       "webOrigins": [
         "+"
@@ -39,7 +41,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://omama.vn/api/auth/oidc/logged-out"
+        "post.logout.redirect.uris": "https://omama.vn/api/auth/oidc/logged-out##http://localhost:3000/api/auth/oidc/logged-out"
       },
       "defaultClientScopes": [
         "audience-scope",
@@ -342,30 +344,45 @@
       }
     },
     {
+      "id": "a0000000-0000-0000-0000-000000000002",
       "username": "admin",
       "enabled": true,
       "email": "admin@omama.vn",
-      "firstName": "System",
+      "emailVerified": true,
+      "firstName": "Super",
       "lastName": "Admin",
       "credentials": [
         {
           "type": "password",
           "value": "admin",
-          "temporary": true
+          "temporary": false
         }
       ],
       "attributes": {
         "app_user_id": [
-          "a0000000-0000-0000-0000-000000000001"
+          "a0000000-0000-0000-0000-000000000002"
         ],
         "principal_type": [
           "EMPLOYEE"
+        ]
+      },
+      "realmRoles": [
+        "ADMIN"
+      ],
+      "clientRoles": {
+        "realm-management": [
+          "realm-admin"
         ]
       }
     }
   ],
   "roles": {
-    "realm": []
+    "realm": [
+      {
+        "name": "ADMIN",
+        "description": "Quản trị viên toàn hệ thống (Super Admin)"
+      }
+    ]
   },
   "components":   {
     "org.keycloak.userprofile.UserProfileProvider": [
