@@ -6,6 +6,28 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-051 - Separate at-least-once examination event transport
+
+Accept additive migration 000013 and a dedicated mutable delivery journal, never
+updates to immutable examination/access/event evidence or the existing stock
+outbox. Enroll retained history as pending; new enrollment is atomic with source
+record/audit/event. Bounded lazy enrollment supports older binaries after upgrade.
+No old migration SQL/checksum changes.
+
+Default-off INVENTORY_RETURN_EVENT_DELIVERY_ENABLED uses the fixed private
+inventory.return-examinations.v1 topic, key case_id, separate RequireAll synchronous
+producer and no auto topic creation/log-only success. Row locking spans bounded
+publication/transport commit; crash after acknowledgement may duplicate the SAME
+event identity/content. Consumer inbox dedupe is mandatory, not exactly-once.
+Bounded backoff with 8 persisted attempts, immutable-evidence validation, safe
+fixed failure codes and terminal retained failures apply. No source deletion or
+automatic terminal reset; audited redrive/retention remain release follow-ups.
+
+Care consumer/projection is next (052), not implicitly implemented by publication.
+No stock/disposition/QC release/refund authority follows from PUBLISHED or physical
+intact counts. Topic ACL/durability, consumer/historical replay and real provider/
+warehouse/full Return acceptance must be reviewed before activation.
+
 ### CARE-RETURN-050 - Isolated warehouse examination workbench
 
 Accept additive examination panel in the warehouse returns workbench and Web BFF

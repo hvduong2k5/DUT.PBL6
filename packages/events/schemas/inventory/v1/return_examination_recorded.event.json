@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "ReturnExaminationRecordedEvent",
-  "description": "Inactive Inventory return examination evidence. Delivery topic/publisher and Care consumption are not enabled. Factual retail counts, pending disposition and quarantine only; not QC release, restocking, refund eligibility or financial execution. Counts must exactly partition the immutable goods receipt, including explicit zero lines; application validation enforces sums and scope binding. Breaking changes require a new event version.",
+  "description": "Inventory immutable return examination evidence. Separately default-off delivery to inventory.return-examinations.v1, partition key case_id; Care consumption is not enabled. At-least-once same event ID requires consumer dedupe. Factual retail counts, pending disposition and quarantine only; not QC release, restocking, refund eligibility or financial execution. Counts must exactly partition the immutable goods receipt, including explicit zero lines; application validation enforces sums and scope binding. Breaking changes require a new event version.",
   "type": "object",
   "additionalProperties": false,
   "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "correlationid", "traceparent", "data"],

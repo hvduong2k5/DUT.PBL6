@@ -12,8 +12,53 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
-**CARE-RETURN-050 - Warehouse return examination Web workbench: implemented locally, default off.**
-**Next: CARE-RETURN-051 - Separate delivery worker for retained Inventory return examination events.**
+**CARE-RETURN-051 - Separate delivery worker for retained Inventory return examination events: implemented locally, default off.**
+**Next: CARE-RETURN-052 - Care examination inbox, dedupe and scope-bound result projection.**
+
+051 adds Inventory migration 000013 and a separate mutable transport ledger keyed
+by immutable event ID. Older source events are enrolled as PENDING by migration;
+new result/audit/event/delivery enrollment commits atomically. A bounded missing-row
+enrollment accommodates older binaries after migration without rewriting source
+evidence. Existing SQL 000001-000012/checksums and stock outbox behavior are unchanged.
+
+INVENTORY_RETURN_EVENT_DELIVERY_ENABLED=false independently gates dispatch.
+Explicit valid Kafka brokers required; fixed dedicated topic
+`inventory.return-examinations.v1`, partition key canonical `case_id`, provisioned
+externally with reviewed ACL/durability. No auto topic creation, log-only success
+or stock-topic fallback. Dedicated synchronous RequireAll producer, bounded send,
+transport-row FOR UPDATE SKIP LOCKED and graceful cancel/wait protect concurrency.
+Worker validates retained registration/custody/result/event evidence before send;
+private/altered evidence is retained FAILED without publishing. Safe fixed failure
+codes only, never payload/private reason/broker credentials in errors/logs.
+
+Failed attempts back off 1/2/4/8/16/32/64 seconds, at most 8 persisted attempts;
+terminal failure stays retained, not dropped or automatically reset. Broker ack
+followed by DB failure/crash can redeliver the same event ID/content: at-least-once,
+not exactly-once. Care must atomically dedupe its inbox before projection (052).
+Case partitioning does not promise source commit order across retries; 052 must
+bind exact decision/version/custody/scope and handle stale/conflicting evidence.
+PUBLISHED means broker acknowledgement only, never Care application, stock/QC
+release, disposition execution or refund eligibility. No audited terminal redrive
+tool is provided yet; operator reconciliation/redrive remains a release follow-up,
+not permission for ad-hoc SQL reset or rewriting event identity. Source/transport
+retention policy remains explicit future work; populated down migration refuses.
+
+Verification: full Inventory Linux race suite, vet and four binary builds pass
+on disposable PostgreSQL + real Kafka, including the explicit two-module Care/
+Inventory registration/custody contract. Focused PostgreSQL regressions cover
+concurrent dispatch, original identity after lost DB acknowledgement, bounded
+retry/backoff/panic/terminal retention, poison evidence, upgrade backfill, legacy
+enrollment, atomic enrollment failure rollback, missing schema, populated down
+refusal and unchanged stock/stock-outbox/source evidence. Actual acknowledged
+broker event matches retained SQL payload and canonical JSON Schema; native HTTP/
+event contract validator also passes. CI adds broker-output schema verification;
+this is local evidence, not a claimed remote CI result. No REST/IAM/Web runtime
+changes or live DB/deploy/feature activation; full Care/Identity/Web suites were
+not rerun (actual Care peer contract was exercised).
+
+### Warehouse return examination Web workbench - CARE-RETURN-050
+
+**Implemented locally; independently default off.**
 
 050 extends `/admin/work/warehouse/returns#examination` and adds Web GET/POST
 `/api/admin/return-goods/requests/{requestID}/examination` through the existing
@@ -258,8 +303,9 @@ Current remaining delivery groups (supersede stale historical “next” notes b
    Retained shortage/excess/unknown-goods/correction policy needs reconciliation.
 3. Ratify versioned return-decision/inspection/disposition event contracts and
    publish/consume with transactional outbox/inbox, dedupe, retries/DLQ and replay.
-   Next 051 adds a separate delivery worker for retained examination events;
-   Care result consumption/projection follows, without stock/refund authority.
+   051 adds the separate default-off delivery worker for retained examination
+   events; next 052 adds Care result inbox/dedupe/projection, without stock/refund
+   authority. Terminal transport redrive and production retention remain release work.
    Shipping reverse reference/status reads and pickup recovery exist; full provider
    lifecycle and goods/inspection synchronization still require acceptance.
 4. Refund integration after CARE-RETURN-012/013 agreement with Order/Payment/Finance:

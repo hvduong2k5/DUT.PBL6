@@ -118,6 +118,10 @@ func main() {
 	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
 	redisPassword := getEnv("REDIS_PASSWORD", "redispassword")
 	kafkaBrokersStr := getEnv("KAFKA_BROKERS", "") // e.g. "localhost:9092"
+	returnDeliveryEnabled, deliveryConfigError := returninspection.DeliveryEnabled(os.Getenv("INVENTORY_RETURN_EVENT_DELIVERY_ENABLED"), kafkaBrokersStr)
+	if deliveryConfigError != nil {
+		log.Fatal(deliveryConfigError)
+	}
 	procurementEnabled := getEnv("INVENTORY_PROCUREMENT_ENABLED", "false") == "true"
 	procurementWarehouseMap := os.Getenv("INVENTORY_PROCUREMENT_WAREHOUSE_MAP")
 	if procurementEnabled && kafkaBrokersStr == "" {
@@ -182,6 +186,16 @@ func main() {
 	// 6. Launch Background Workers
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 	defer workerCancel()
+	var returnDeliveryDone chan struct{}
+	if returnDeliveryEnabled {
+		producer := kafkainfra.NewReturnExaminationProducer(strings.Split(kafkaBrokersStr, ","))
+		defer producer.Close()
+		returnDeliveryDone = make(chan struct{})
+		go func() {
+			defer close(returnDeliveryDone)
+			returninspection.ExaminationDelivery{Store: returninspection.Store{DB: db}, Publisher: producer}.Run(workerCtx)
+		}()
+	}
 
 	if procurementEnabled {
 		mappings, err := presentationkafka.ProcurementWarehouseMap(procurementWarehouseMap)
@@ -396,6 +410,9 @@ func main() {
 
 	// Stop workers
 	workerCancel()
+	if returnDeliveryDone != nil {
+		<-returnDeliveryDone
+	}
 	_ = outboxWorker.Stop(3 * time.Second)
 	_ = cleanupWorker.Stop(3 * time.Second)
 	_ = expiryWorker.Stop(3 * time.Second)

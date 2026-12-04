@@ -12,6 +12,8 @@ import (
 )
 
 // Repository ports require authenticated adapters; UUIDs alone are not authority.
+var errInvalidExaminationEvidence = errors.New("invalid retained examination evidence")
+
 func examinationAudit(ctx context.Context, tx *sql.Tx, request, warehouse, actor, action, trace string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO inventory_return_inspection_access(audit_id,request_id,warehouse_id,actor_id,action,trace_id) VALUES($1,$2,$3,$4,$5,$6)`, uuid.NewString(), request, warehouse, actor, action, trace)
 	return err
@@ -32,7 +34,7 @@ func retainedExamination(ctx context.Context, tx *sql.Tx, request, warehouse str
 	}
 	c, err := decodeExamination(raw)
 	if err != nil || !UUID(id) || !UUID(actor) || receipt != g.ID || !examinationWithin(c, g) || examinationHash(request, location, actor, c) != commandHash || at.Before(g.ReceivedAt) {
-		return nil, "", "", errors.New("invalid retained examination evidence")
+		return nil, "", "", errInvalidExaminationEvidence
 	}
 	r := examinationReceipt(id, request, location, actor, c, g, at)
 	var eventID string
@@ -44,13 +46,13 @@ func retainedExamination(ctx context.Context, tx *sql.Tx, request, warehouse str
 	d := json.NewDecoder(bytes.NewReader(eventRaw))
 	d.DisallowUnknownFields()
 	if !UUID(eventID) || !closedExaminationEvent(eventRaw) || d.Decode(&event) != nil || !UUID(event.CorrelationID) || !validExaminationTrace(event.Traceparent) {
-		return nil, "", "", errors.New("invalid retained examination event")
+		return nil, "", "", errInvalidExaminationEvidence
 	}
 	expected := examinationEvent(eventID, event.CorrelationID, event.Traceparent, r)
 	want, _ := json.Marshal(expected)
 	got, _ := json.Marshal(event)
 	if !bytes.Equal(want, got) {
-		return nil, "", "", errors.New("examination event does not match retained result")
+		return nil, "", "", errInvalidExaminationEvidence
 	}
 	return &r, keyHash, commandHash, nil
 }
@@ -121,7 +123,8 @@ func (s Store) ReadExamination(ctx context.Context, request, warehouse, actor, t
 
 // RecordExamination atomically retains factual observations, metadata audit and
 // one event. The separately gated native adapter enforces inspection grants;
-// no publisher or stock/disposition executor is wired.
+// a separate default-off delivery worker publishes only retained event facts.
+// No stock/disposition executor is wired.
 func (s Store) RecordExamination(ctx context.Context, request, warehouse, actor, key, trace string, c ExaminationCommand) (Examination, bool, error) {
 	raw, err := c.canonical()
 	if err != nil || !UUID(request) || !UUID(warehouse) || !UUID(actor) || !UUID(trace) || !Key(key) {
@@ -179,6 +182,9 @@ func (s Store) RecordExamination(ctx context.Context, request, warehouse, actor,
 			return Examination{}, false, err
 		}
 		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_inspection_outbox(event_id,inspection_id,payload) VALUES($1,$2,$3)`, eventID, id, string(eventRaw)); err != nil {
+			return Examination{}, false, err
+		}
+		if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_event_deliveries(event_id) VALUES($1)`, eventID); err != nil {
 			return Examination{}, false, err
 		}
 		action = "RETURN_EXAMINATION_RECORD"

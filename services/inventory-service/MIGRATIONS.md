@@ -2,6 +2,28 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-051): additive 000013 creates a separate mutable
+`inventory_return_event_deliveries` transport journal, keyed by immutable event ID.
+Run the migration job before the matching binary; Verify requires its columns even
+when dispatch is disabled. SQL 000001-000012/checksums are unchanged. Existing
+retained events are enrolled as PENDING without publishing; new examination/event/
+audit/delivery enrollment commits atomically. The worker can also enroll missing
+legacy-binary rows in bounded batches. No source payload/status/audit is rewritten.
+Populated delivery or retained source evidence prevents down migration. Empty
+rollback order is 000013 before 000012; never delete evidence to force downgrade.
+
+`INVENTORY_RETURN_EVENT_DELIVERY_ENABLED=false` by default, independent of staff
+HTTP gates. Enable only after private `inventory.return-examinations.v1` topic/ACL,
+replication/durability and consumer/historical acceptance. Explicit valid brokers
+required; no log-only success, auto topic creation or stock-outbox/topic fallback.
+Partition key case_id. Bounded row-locked acknowledged sends with 1/2/4/8/16/32/64s
+backoff, 8 persisted attempts then FAILED; poison evidence fails without publishing.
+Crash/DB failure after broker ack may resend the same ID/content, so consumer inbox
+dedupe is mandatory. Cancellation rolls back unfinished transport transaction and
+shutdown waits before closing producer/DB. A FAILED row is retained for diagnosis;
+no audited terminal redrive tool is provided yet. Do not reset by ad-hoc SQL,
+change IDs/content or treat transport PUBLISHED as Care application/refund proof.
+
 Addendum 2026-12-04 (CARE-RETURN-048): no Inventory SQL/checksum changes. Separate
 default-off INVENTORY_RETURN_EXAMINATIONS_ENABLED exposes 047 via native private
 employee GET/POST only. RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT require

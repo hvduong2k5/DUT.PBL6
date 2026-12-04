@@ -76,3 +76,7 @@ jobs:
         env:
           INVENTORY_TEST_KAFKA_BROKERS: localhost:19092
         run: go vet ./... && go test -race -count=1 ./...
+      - name: Acknowledged return examination event contract
+        env:
+          INVENTORY_TEST_KAFKA_BROKERS: localhost:19092
+        run: python ../../scripts/test-return-examination-contract.py

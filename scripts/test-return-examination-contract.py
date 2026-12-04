@@ -41,6 +41,17 @@ for value in ["00-" + "0" * 32 + "-" + "1" * 16 + "-01", "bad"]:
     assert not validator.is_valid(bad), value
 print("PASS: actual PG examination event, privacy/quantity/quarantine/trace contract regressions")
 
+if os.environ.get("INVENTORY_TEST_KAFKA_BROKERS"):
+    broker_run = subprocess.run(
+        ["go", "test", "-json", "-count=1", "-timeout=90s", "-run", "^TestReturnExaminationRealKafka$", "./internal/infrastructure/kafka"],
+        cwd=root / "services/inventory-service", capture_output=True, text=True, timeout=120, check=True,
+    )
+    broker_text = "".join(json.loads(line).get("Output", "") for line in broker_run.stdout.splitlines())
+    actual = [json.loads(line.partition("EXAMINATION_BROKER_CONTRACT=")[2]) for line in broker_text.splitlines() if "EXAMINATION_BROKER_CONTRACT=" in line]
+    assert len(actual) == 1, "The actual delivery worker/broker must emit one contract event"
+    validator.validate(actual[0])
+    print("PASS: actual acknowledged Kafka examination delivery matches canonical event schema")
+
 api = yaml.safe_load((root / "docs/03_api_specs/admin-stable.openapi.yaml").read_text(encoding="utf-8"))
 markers = {"EXAMINATION_HTTP_CONTEXT=": ("ReturnExaminationContextV1", 2),
            "EXAMINATION_HTTP_RESULT=": ("ReturnExaminationV1", 1),

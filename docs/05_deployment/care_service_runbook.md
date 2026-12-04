@@ -1,5 +1,58 @@
 # Care Service Operations Runbook
 
+## Inventory examination event transport (CARE-RETURN-051)
+
+Keep `INVENTORY_RETURN_EVENT_DELIVERY_ENABLED=false` until reviewed activation.
+Inventory migration 000013 must be applied by its migration job and verified by
+the matching binary even when delivery is off. Existing migration SQL is unchanged.
+Existing retained events become PENDING; do not mistake migration presence for
+publication. New examination/audit/event/enrollment is one transaction. See
+Inventory MIGRATIONS.md for upgrade/down guards.
+
+Provision private `inventory.return-examinations.v1` with partition key `case_id`,
+reviewed producer/consumer ACLs, replication/min-ISR/durability and retention before
+activation. Valid explicit KAFKA_BROKERS required; no log fallback, auto topic
+creation or stock-topic reuse. The current deployment must provide accepted
+private broker connectivity; do not assume TLS/SASL configuration from this flag.
+Care's dedicated inbox/dedupe/projection and historical replay acceptance must be
+ready before rollout; they are NOT implemented by 051. No financial data/private
+reason/staff IDs/idempotency keys are published.
+
+Transport ledger monitoring is DB-operator only, not the Procurement readiness
+endpoint or a new staff REST API:
+
+```sql
+SELECT status, count(*), min(next_attempt_at), max(attempts)
+FROM inventory_return_event_deliveries GROUP BY status;
+SELECT event_id, attempts, last_attempt_at, error_code
+FROM inventory_return_event_deliveries WHERE status='FAILED';
+```
+
+Worker locks only transport rows across an 8s transaction/5s send, uses synchronous
+RequireAll acknowledgement and 1/2/4/8/16/32/64s backoff (8 persisted attempts max).
+Evidence corruption is terminal without sending; operational DB errors rollback.
+Cancellation/shutdown waits before closing producer/DB. If the broker accepted a
+message but DB commit failed, the same ID/content may be sent again. Consumer
+dedupe must be durable and transactional; PUBLISHED proves broker ack, not Care
+application/inspection disposition/refund. Do not infer exactly-once transport.
+The case partition key groups broker records; retries do not guarantee source
+commit order across distinct examinations. Consumers must bind exact decision/
+version/custody/scope and reject stale or conflicting projection, not trust arrival
+order or a case ID alone.
+
+FAILED remains retained with fixed safe code, not a silently dropped message or
+Kafka DLQ acknowledgement. No audited terminal redrive command is provided yet.
+Escalate with event ID; preserve source and ledger, fix infrastructure/corruption
+under reviewed recovery. Do not manually reset attempts/status, change identity,
+delete journal rows or publish a replacement. Audited redrive/retention policy is
+still a release gate. A populated down migration refuses rollback.
+
+Local tests use disposable PostgreSQL/broker. With INVENTORY_TEST_DB_URL and
+INVENTORY_TEST_KAFKA_BROKERS set to isolated test infrastructure,
+`python scripts/test-return-examination-contract.py` validates the actual broker
+event as well as native HTTP/SQL payloads. Never point integration tests at live
+DB/broker: fixtures create/drop schema objects and use the fixed production topic.
+
 ## Warehouse examination Web workbench (CARE-RETURN-050)
 
 Keep `ADMIN_RETURN_EXAMINATIONS_ENABLED=false` until release acceptance. The panel

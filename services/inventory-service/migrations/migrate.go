@@ -233,6 +233,9 @@ SELECT event_id,inspection_id,payload,created_at FROM inventory_return_inspectio
 	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_examination_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return examination and event evidence is immutable'; END" {
 		return fmt.Errorf("Inventory return examination immutable function incomplete or changed")
 	}
+	if _, err = tx.ExecContext(ctx, `SELECT event_id,topic,status,attempts,next_attempt_at,last_attempt_at,published_at,error_code FROM inventory_return_event_deliveries LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return event delivery schema incomplete: %w", err)
+	}
 	return tx.Commit()
 }
 
