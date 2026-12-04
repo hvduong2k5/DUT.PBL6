@@ -9,6 +9,8 @@ describe("admin session projection", () => {
     const profile: IdentityProfile = { principalId: "77777777-7777-4777-8777-777777777777", principalType: "EMPLOYEE", email: "warehouse@example.test", displayName: "Receiving employee", provisioningStatus: "ACTIVE", roles: [{ roleCode: "ADMIN", roleName: "Admin", scopeType: "GLOBAL" }], permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] };
     expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_VIEW");
     expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_RECEIVE");
+    expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_INSPECTION_VIEW");
+    expect(toEmployeeSession({ ...profile, permissions: ["RETURN_GOODS_INSPECTION_VIEW", "RETURN_GOODS_INSPECT"] })?.permissions).toEqual(["RETURN_GOODS_INSPECTION_VIEW", "RETURN_GOODS_INSPECT"]);
     expect(toEmployeeSession({ ...profile, permissions: ["RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE"] })?.permissions).toEqual(["RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE"]);
   });
   it("keeps roles and effective permissions separate", () => {

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
-import { EmployeePermissionGate } from "@/components/auth/employee-permission-gate";
-import { ReturnGoodsWorkbench } from "@/features/employee/return-goods/workbench";
+import { ReturnWarehouseReturns } from "@/features/employee/return-examination/workbench";
 
 export default function ReturnGoodsPage() {
-  if (process.env.ADMIN_RETURN_GOODS_ENABLED !== "true") notFound();
-  return <EmployeePermissionGate permission="RETURN_GOODS_VIEW"><ReturnGoodsWorkbench /></EmployeePermissionGate>;
+  const receiving = process.env.ADMIN_RETURN_GOODS_ENABLED === "true", examinations = process.env.ADMIN_RETURN_EXAMINATIONS_ENABLED === "true";
+  if (!receiving && !examinations) notFound();
+  return <ReturnWarehouseReturns receiving={receiving} examinations={examinations} />;
 }

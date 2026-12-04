@@ -837,10 +837,41 @@ Real browser and full two-service cancellation acceptance remain pending.
   Hide, pagehide, unmount, employee change and guard change conceal data/invalidate late results.
   No automatic polling/retry. No cumulative receiving, QC judgment, restock or financial effects.
 
+## Warehouse examination workbench — CARE-RETURN-050
+
+- `/admin/work/warehouse/returns#examination`, independently default-off
+  `ADMIN_RETURN_EXAMINATIONS_ENABLED=false`; page returns not-found if both
+  receiving/examination gates are off. Existing receiving/ordinary warehouse UI
+  unchanged. Inspection-only employees do not need receiving/workbench grants.
+- GET/POST `/api/admin/return-goods/requests/{requestID}/examination` uses existing
+  identity-bff or OIDC cookie login via Identity, never browser bearer/actor headers.
+  VIEW/INSPECT projection gates UI/BFF only; signed GLOBAL or matching WAREHOUSE
+  grants and active DB principal are authoritative at Identity/Inventory.
+- Loading: disable actions/input, no polling/automatic retry. Clear draft/disclosure
+  on hide, employee/input/guard changes; late responses cannot restore stale data.
+- Success: approved scope + mandatory custody and optional immutable observation;
+  POST 201 new / 200 exact replay. Every line's explicit three counts sum to actual
+  received, including zero shortages. No prefilled classification, excess or silent
+  adjustment. Fresh lookup/manual confirmation/current employee required.
+- Empty: null result is observed absence, not evidence no command was sent. Missing
+  custody 409, unknown/disabled 404 never enables a form from an error response.
+- Error: invalid/duplicate/unknown UTF-8 JSON/count/key/query 400; JSON required 415;
+  command >16 KiB 413; closed bound response >32 KiB/invalid scope/count/actor/private
+  fields/redirect 502; dependency/timeout 503. Auth 401/403; safe Error + no-store;
+  numeric Retry-After respected for read/replay, no replacement key after 409.
+- Independent examination random guard/Web Lock; only nonce persisted, original
+  actor/key/body memory-only. Reload/guard loss blocks new commands even if nonce
+  later disappears. GET recovery does not clear original reason/key uncertainty.
+  Exact acknowledged POST alone releases the matching guard. No reset/force UI.
+- Read-only inspector may view retained results without INSPECT. QUARANTINE /
+  RECORDED_PENDING_DISPOSITION is not food-safe, sellable, disposed or refundable.
+  No new stock/QC/refund execution or event publisher is implied.
+
 ## Employee-session examination relay — CARE-RETURN-049
 
 - GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination` reuses
-  existing Identity employee login/refresh; no Web UI or public Kong route yet.
+  existing Identity employee login/refresh; 050 adds the independently gated Web
+  workbench described above, not a public Kong route to Inventory.
 - Independent `IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false`; receiving gate
   may remain off. Same origin-only private Inventory URL and pinned warehouse.
 - Known active DB EMPLOYEE + matching signed user_id; exact scoped

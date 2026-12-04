@@ -1,5 +1,38 @@
 # Care Service Operations Runbook
 
+## Warehouse examination Web workbench (CARE-RETURN-050)
+
+Keep `ADMIN_RETURN_EXAMINATIONS_ENABLED=false` until release acceptance. The panel
+is `/admin/work/warehouse/returns#examination`, separate from receiving and normal
+warehouse operations. Receiving may stay off while inspecting retained custody.
+Configure existing Web `IDENTITY_UPSTREAM_URL`, matching public Origin and cookie
+login mode; separately enable/accept the 049 Identity and 048 Inventory gates.
+Identity origin, pinned warehouse, RSA/issuer/audience and approved inspection
+permissions/PermissionSync/session refresh remain prerequisites. Web flat grant
+projection never authorizes a warehouse; no role assignment was added here.
+
+Read-only inspectors need VIEW; recording also requires INSPECT. Every received
+line requires three explicit nonnegative counts, including zeros; sum equals
+actual received. Intact is physical observation only. Check the correct warehouse,
+scope/custody and every line before final confirmation. Missing custody, disabled
+or error responses must not be treated as an empty ready-to-write context.
+
+Before sending, the client freezes original actor/key/body in memory and reserves
+an independent random `return-examination-unresolved.v1` guard under Web Lock.
+No business data/reason/key is stored in browser storage. Secure context/Web Locks
+and working storage are required for new writes. Keep the page while uncertain;
+read/replay only the exact original. GET cannot prove private reason/key equality.
+Reload/lost original requires operator reconciliation; never clear a guard or
+invent a replacement key to bypass it. No automatic replay/polling or reset UI.
+Hide/pagehide/employee change hides data and blocks stale acknowledgements.
+
+Result stays QUARANTINE / RECORDED_PENDING_DISPOSITION. No sellable stock,
+destruction/vendor return/disposition executor, Kafka publisher or refund is
+introduced. Main warehouse receipt/QC flows must not be reused without review.
+Local contract check: `python scripts/test-return-examination-web-contract.py`
+requires Web dependencies, jsonschema and PyYAML, and invokes fixture-backed BFF
+tests. Native Inventory/real IdP/browser/provider/full Return acceptance is separate.
+
 ## Employee-session examination relay (CARE-RETURN-049)
 
 Keep `IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false` until explicit acceptance.

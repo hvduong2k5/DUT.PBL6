@@ -12,8 +12,61 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
-**CARE-RETURN-049 - Employee-session Identity relay for return examination: implemented locally, default off.**
-**Next: CARE-RETURN-050 - Warehouse return examination Web workbench.**
+**CARE-RETURN-050 - Warehouse return examination Web workbench: implemented locally, default off.**
+**Next: CARE-RETURN-051 - Separate delivery worker for retained Inventory return examination events.**
+
+050 extends `/admin/work/warehouse/returns#examination` and adds Web GET/POST
+`/api/admin/return-goods/requests/{requestID}/examination` through the existing
+Identity relay. Independent ADMIN_RETURN_EXAMINATIONS_ENABLED=false; receiving
+may remain disabled. The page is not-found if both capabilities are disabled;
+each panel/link requires its own explicit permission projection. Existing
+employee login, native signed warehouse scopes and active principal checks apply.
+No implicit receiving/reviewer/ADMIN authority or new assignment is introduced.
+
+The inspector reads retained custody, enters every line's intact/damaged/unknown
+counts explicitly (including zeros), supplies a private reason and manually
+confirms a fresh context. Counts exactly partition actual received, not approved
+quantity; no custody/error/404 cannot enable writes. Observation remains immutable
+RECORDED_PENDING_DISPOSITION / QUARANTINE, not food-safety pass, sellable stock,
+disposition execution or refund permission. Old receiving evidence is unchanged.
+
+Strict bounded closed UTF-8 input/output and exact original bytes/key are relayed;
+no arbitrary actor/cookie/trace headers, redirects or automatic retry. Independent
+random cross-tab guard/Web Lock, memory-only original actor/key/body, employee
+rechecks, epoch/abort protections and fresh manual confirmation protect submission.
+Hide/pagehide/employee/guard change clears disclosure and drafts. Late committed
+acknowledgements cannot disclose or release uncertainty. Read recovery verifies
+scope/custody/partition but cannot prove private reason/key; exact original POST
+acknowledgement alone releases the matching guard. Lost original stays read-only
+for operator reconciliation, even if the random guard is later removed. No reset
+or replacement-key UI. Numeric Retry-After is respected; no polling.
+
+051 should publish only the existing versioned examination evidence using its own
+durable delivery ledger/worker, retries/recovery and default-off activation, never
+mutating the immutable journal or repurposing the stock outbox. Care inbox/dedupe/
+projection follows separately. Disposition policy, retail-to-material mapping,
+corrections, stock execution and financial authority still require explicit owner
+review; event delivery does not implicitly ratify these changes. Review Phase 2
+remains deferred. Real browser/IdP/native Inventory/full Return release acceptance
+and deployment are still pending; no live flag was enabled.
+
+Verification: full Web suite passes (454 tests across 96 files), typecheck,
+lint and production build pass (one existing payment navigation lint warning).
+Model/state/SSR/actual BFF route regressions cover exact partition/zero shortages,
+dedicated gates/grants, immutable scope/custody/actor binding, original replay,
+lost acknowledgement, late response after conceal, employee/cross-tab/reload
+changes, stale context, cooldown, closed UTF-8 JSON, safe errors and trusted
+identity-bff/OIDC credentials. Actual BFF pre/post context, original command,
+result and shared Error pass OpenAPI validation via
+`python scripts/test-return-examination-web-contract.py`. Four shared OpenAPI
+lints pass (40 existing warnings). Providers and employee claims in these tests
+are fixtures, not real browser/native Inventory/IdP acceptance. No backend runtime
+or SQL changed; Identity/Inventory/Care full suites were not rerun. No remote CI,
+live DB, deployment, feature activation or commit was performed by this task.
+
+### Employee-session examination relay - CARE-RETURN-049
+
+**Implemented locally; independently default off.**
 
 049 adds GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination`
 through the existing Identity employee cookie session/refresh or verified bearer.
@@ -198,13 +251,15 @@ Current remaining delivery groups (supersede stale historical “next” notes b
    and Care read projection/session display are implemented in 043-045. Real browser
    and deployed native Inventory acceptance remain release gates, not new UI work.
 2. Inventory examination repository/event foundation and native scoped inspection
-   API and employee-session relay are implemented in 047-049. Workbench (050), disposition policy/
+   API, employee-session relay and workbench are implemented in 047-050. Disposition policy/
    execution, idempotent result/event consumption in Care and separate goods state
    remain. Commands/results must preserve explicit custody/scope binding.
    Existing stock receipt/QC flows must not be repurposed without owner review.
    Retained shortage/excess/unknown-goods/correction policy needs reconciliation.
 3. Ratify versioned return-decision/inspection/disposition event contracts and
    publish/consume with transactional outbox/inbox, dedupe, retries/DLQ and replay.
+   Next 051 adds a separate delivery worker for retained examination events;
+   Care result consumption/projection follows, without stock/refund authority.
    Shipping reverse reference/status reads and pickup recovery exist; full provider
    lifecycle and goods/inspection synchronization still require acceptance.
 4. Refund integration after CARE-RETURN-012/013 agreement with Order/Payment/Finance:

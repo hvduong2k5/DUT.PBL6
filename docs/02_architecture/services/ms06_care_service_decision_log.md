@@ -6,6 +6,29 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-050 - Isolated warehouse examination workbench
+
+Accept additive examination panel in the warehouse returns workbench and Web BFF
+through 049, independently gated by ADMIN_RETURN_EXAMINATIONS_ENABLED=false.
+Existing receiving/ordinary warehouse behavior is not replaced. Dedicated
+inspection VIEW/INSPECT projection controls navigation only; Identity/Inventory
+remain authoritative for signed warehouse scope and active employee identity.
+Same login supports identity-bff and OIDC cookie modes. No IAM/SQL/backend policy
+change is needed for this UI slice.
+
+Every received line is explicitly partitioned into physical intact/damaged/unknown
+counts, including zero shortages, with fresh manual confirmation/private reason.
+Immutable result remains quarantined; intact does not establish food safety,
+stock mapping or refund eligibility. Retain original actor/key/body only in
+memory; persist only an independent random cross-tab guard. No replacement key,
+reset guard or automatic retries. Hide/employee/guard changes invalidate disclosure;
+GET recovery cannot establish original reason/key equality. Exact acknowledged
+POST alone releases the matching guard; lost original requires reconciliation.
+
+Next event delivery uses a separate ledger, never edits immutable event evidence
+or existing stock outbox. Stock disposition/corrections/refund authority remain
+separate owner decisions, not implied by the completed examination workbench.
+
 ### CARE-RETURN-049 - Existing employee session, independent examination relay
 
 Accept additive Identity GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination`
