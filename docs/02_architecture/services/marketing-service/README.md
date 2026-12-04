@@ -156,3 +156,5 @@ Marketing và Executive chốt taxonomy, các trường bắt buộc còn lại 
 [Nhập KPI từ CSV](06_csv_kpi_import.md)
 
 [Đồng bộ KPI từ file export định kỳ](07_scheduled_kpi_export.md)
+
+[Tích hợp sau demo CSV và phối hợp Order/Finance](08_integration_followups.md)
