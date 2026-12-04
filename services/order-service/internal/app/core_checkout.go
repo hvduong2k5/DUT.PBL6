@@ -124,7 +124,12 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 		return q, domain.E("INVALID_SELECTION", 422)
 	}
 	manifest, _ := core.HashManifest(lines)
-	now := time.Now().UTC()
+	// Use the checkout database clock, as acceptance and placement do.
+	var now time.Time
+	if e = s.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); e != nil {
+		return q, e
+	}
+	now = now.UTC()
 	terms.SchemaVersion = "1.0"
 	terms.SnapshotID = uuid.NewString()
 	terms.OrderID = uuid.NewString()
