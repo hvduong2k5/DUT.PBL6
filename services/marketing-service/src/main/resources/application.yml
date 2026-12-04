@@ -9,6 +9,8 @@ server:
   port: ${MARKETING_PORT:8014}
 
 marketing:
+  simulated-dispatch-enabled: ${MARKETING_SIMULATED_DISPATCH_ENABLED:false}
+  simulated-dispatch-poll-ms: ${MARKETING_SIMULATED_DISPATCH_POLL_MS:1000}
   identity-url: ${MARKETING_IDENTITY_URL:http://identity-service:8016}
   catalog-url: ${MARKETING_CATALOG_URL:http://catalog-service:8006}
   order-attribution-enabled: ${MARKETING_ORDER_ATTRIBUTION_ENABLED:false}

@@ -2,6 +2,7 @@ package com.hvduong.marketing;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -10,6 +11,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -20,7 +23,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 @SpringBootTest(properties = {
-        "marketing.order-attribution-enabled=true", "spring.kafka.listener.auto-startup=false"
+        "marketing.order-attribution-enabled=true", "spring.kafka.listener.auto-startup=false",
+        "marketing.simulated-dispatch-enabled=true", "marketing.simulated-dispatch-poll-ms=100"
 })
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "MARKETING_DB_URL", matches = ".+")
@@ -31,6 +35,74 @@ class CampaignCommandsIntegrationTest {
     @Autowired CampaignPaidOrders paidOrders;
     @Autowired org.springframework.test.web.servlet.MockMvc http;
     @org.springframework.boot.test.mock.mockito.MockBean MarketingPeers peers;
+    @org.springframework.boot.test.mock.mockito.SpyBean SimulatedDispatch simulator;
+
+    @Test
+    void simulatedExecutionStartsOnScheduleAndRetriesOneCommittedDelivery() throws Exception {
+        var operator = new StaffActor(UUID.randomUUID(), Set.of(grant("PLAN_EDIT"), grant("BUDGET_EDIT"),
+                grant("PLAN_SUBMIT"), grant("EXECUTION_MANAGE"), grant("CAMPAIGN_VIEW")));
+        var reviewer = new StaffActor(UUID.randomUUID(), Set.of(grant("PLAN_APPROVE")));
+        when(peers.staff("Bearer simulation", null, null)).thenReturn(operator);
+        var starts = jdbc.sql("SELECT clock_timestamp()").query(OffsetDateTime.class).single().toInstant().plusSeconds(5);
+        var ends = starts.plusSeconds(60);
+        var plan = new CampaignPlan("Simulation", "Scheduled delivery", operator.id(), starts, ends,
+                "Asia/Ho_Chi_Minh", 100, List.of(new CampaignPlan.Channel("EMAIL", starts, ends, "Test")),
+                List.of(), List.of(new CampaignPlan.KpiTarget("CLICKS", "count", "1")));
+        var draft = json.readTree(commands.create(operator, "marketing", plan, "simulation-create", "create").body());
+        UUID campaign = UUID.fromString(draft.path("campaignId").asText());
+        UUID revision = UUID.fromString(draft.path("revisionId").asText());
+        String path = "/api/v1/admin/marketing/campaigns/" + campaign + "/revisions/" + revision + "/executions";
+        http.perform(post(path).header("Authorization", "Bearer simulation")
+                        .header("Idempotency-Key", "simulation-draft").contentType("application/json")
+                        .content("{\"channel\":\"EMAIL\",\"expectedVersion\":1,\"dispatchMode\":\"SIMULATED\"}"))
+                .andExpect(status().isConflict());
+        var submitted = json.readTree(commands.review(operator, campaign, revision, 1, ReviewWorkflow.Action.SUBMIT,
+                null, null, "simulation-submit", "submit", List.of()).body());
+        UUID approval = UUID.fromString(submitted.path("approvalRequest").path("requestId").asText());
+        commands.review(reviewer, campaign, revision, 2, ReviewWorkflow.Action.APPROVE, approval, null,
+                "simulation-approve", "approve", List.of());
+        String created = http.perform(post(path).header("Authorization", "Bearer simulation")
+                        .header("Idempotency-Key", "simulation-schedule").contentType("application/json")
+                        .content("{\"channel\":\"EMAIL\",\"expectedVersion\":3,\"dispatchMode\":\"SIMULATED\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.state").value("SCHEDULED"))
+                .andExpect(jsonPath("$.dispatchMode").value("SIMULATED")).andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(json.readTree(created).path("id").asText());
+        var attempts = new AtomicInteger();
+        doAnswer(invocation -> {
+            Object receipt = invocation.callRealMethod();
+            if (attempts.getAndIncrement() == 0) {
+                assertThat(receipt).isEqualTo("simulated:" + id);
+                throw new IllegalStateException("Test: provider response lost after committed send");
+            }
+            return receipt;
+        }).when(simulator).send(id);
+        http.perform(post(path + "/" + id + "/actions").header("Authorization", "Bearer simulation")
+                        .header("Idempotency-Key", "simulation-start").contentType("application/json")
+                        .content("{\"action\":\"START\",\"expectedVersion\":1,\"evidenceRef\":\"manual:test\"}"))
+                .andExpect(status().isConflict());
+        assertThat(simulator.receipt(id)).isNull();
+        Instant deadline = starts.plusSeconds(12);
+        while (Instant.now().isBefore(deadline)) {
+            String state = jdbc.sql("SELECT state FROM campaign_executions WHERE id = :id")
+                    .param("id", id).query(String.class).single();
+            if (state.equals("ACTIVE")) {
+                break;
+            }
+            Thread.sleep(100);
+        }
+        assertThat(attempts.get()).isEqualTo(2);
+        assertThat(jdbc.sql("""
+                SELECT dispatched_at >= e.starts_at AND dispatched_at < e.ends_at
+                FROM simulated_campaign_deliveries d JOIN campaign_executions e ON e.id = d.execution_id
+                WHERE d.execution_id = :id
+                """).param("id", id).query(Boolean.class).single()).isTrue();
+        http.perform(get(path).header("Authorization", "Bearer simulation"))
+                .andExpect(jsonPath("$.items[0].state").value("ACTIVE"))
+                .andExpect(jsonPath("$.items[0].version").value(2));
+        http.perform(get(path + "/" + id + "/history").header("Authorization", "Bearer simulation"))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[1].evidenceRef").value("simulated:" + id));
+    }
 
     @Test
     void createsSubmitsAndApprovesExactlyOnce() throws Exception {

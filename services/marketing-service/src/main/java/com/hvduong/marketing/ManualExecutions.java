@@ -5,6 +5,7 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,8 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
 class ManualExecutions {
     enum State { SCHEDULED, ACTIVE, PAUSED, STOP_PENDING, COMPLETED, CANCELLED }
     enum Action { START, PAUSE, COMPLETE, CANCEL, CONFIRM_STOP }
-    record Execution(UUID id, String channel, Instant startsAt, Instant endsAt, State state, long version) {}
-    record Schedule(String channel, long expectedVersion) {}
+    enum DispatchMode { MANUAL, SIMULATED }
+    record Execution(UUID id, String channel, Instant startsAt, Instant endsAt, State state, long version,
+                     DispatchMode dispatchMode) {}
+    record Schedule(String channel, long expectedVersion, DispatchMode dispatchMode) {}
     record Change(Action action, long expectedVersion, String reason, String evidenceRef) {}
     record Page(List<Execution> items, int total) {}
 
@@ -22,12 +25,18 @@ class ManualExecutions {
     private final CampaignStore campaigns;
     private final CampaignCommands commands;
     private final ReviewStore reviews;
+    private final SimulatedDispatch simulator;
+    private final boolean simulationEnabled;
 
-    ManualExecutions(JdbcClient jdbc, CampaignStore campaigns, CampaignCommands commands, ReviewStore reviews) {
+    ManualExecutions(JdbcClient jdbc, CampaignStore campaigns, CampaignCommands commands, ReviewStore reviews,
+                     SimulatedDispatch simulator,
+                     @Value("${marketing.simulated-dispatch-enabled:false}") boolean simulationEnabled) {
         this.jdbc = jdbc;
         this.campaigns = campaigns;
         this.commands = commands;
         this.reviews = reviews;
+        this.simulator = simulator;
+        this.simulationEnabled = simulationEnabled;
     }
 
     record HistoryEntry(long version, UUID actorId, String requestId, String fromState, String toState,
@@ -75,8 +84,14 @@ class ManualExecutions {
                                        String key, String requestId) {
         var campaign = authorized(actor, campaignId);
         String channel = required(input.channel());
-        return commands.keyed(actor, campaign.departmentId(), "EXECUTION_SCHEDULE", key,
-                List.of(campaignId, revisionId, channel, input.expectedVersion()), 201, () -> {
+        var mode = input.dispatchMode() == null ? DispatchMode.MANUAL : input.dispatchMode();
+        var fingerprint = mode == DispatchMode.MANUAL
+                ? List.of(campaignId, revisionId, channel, input.expectedVersion())
+                : List.of(campaignId, revisionId, channel, input.expectedVersion(), mode);
+        return commands.keyed(actor, campaign.departmentId(), "EXECUTION_SCHEDULE", key, fingerprint, 201, () -> {
+                    if (mode == DispatchMode.SIMULATED && !simulationEnabled) {
+                        throw new MarketingFailure("VALIDATION_FAILED", 422);
+                    }
                     var revision = campaigns.revision(campaignId, revisionId);
                     commands.requireVersion(revision, input.expectedVersion());
                     if (!revisionId.equals(campaign.currentRevisionId()) || revision.state() != ReviewWorkflow.State.APPROVED) {
@@ -93,17 +108,17 @@ class ManualExecutions {
                     }
                     UUID id = UUID.randomUUID();
                     int inserted = jdbc.sql("""
-                            INSERT INTO campaign_executions (id,campaign_id,revision_id,approval_id,channel,starts_at,ends_at,state,version)
-                            VALUES (:id,:campaign,:revision,:approval,:channel,:start,:end,'SCHEDULED',1)
+                            INSERT INTO campaign_executions (id,campaign_id,revision_id,approval_id,channel,starts_at,ends_at,state,version,dispatch_mode)
+                            VALUES (:id,:campaign,:revision,:approval,:channel,:start,:end,'SCHEDULED',1,:mode)
                             ON CONFLICT (revision_id, channel) DO NOTHING
                             """).param("id", id).param("campaign", campaignId).param("revision", revisionId)
                             .param("approval", approved).param("channel", channel).param("start", utc(plan.startsAt()))
-                            .param("end", utc(plan.endsAt())).update();
+                            .param("end", utc(plan.endsAt())).param("mode", mode.name()).update();
                     if (inserted == 0) {
                         throw new MarketingFailure("STATE_CONFLICT", 409);
                     }
                     var scheduled = get(revisionId, id);
-                    history(scheduled, null, actor, requestId, null, null);
+                    history(scheduled, null, actor.id(), requestId, null, null);
                     return scheduled;
                 });
     }
@@ -126,11 +141,7 @@ class ManualExecutions {
                         throw new MarketingFailure("STALE_REVISION", 409);
                     }
                     var next = transition(before, input.action(), reason, evidence, Instant.now());
-                    jdbc.sql("UPDATE campaign_executions SET state = :state, version = version + 1 WHERE id = :id")
-                            .param("state", next.name()).param("id", id).update();
-                    var after = get(revisionId, id);
-                    history(after, before.state(), actor, requestId, reason, evidence);
-                    return after;
+                    return recordTransition(revisionId, before, next, actor.id(), requestId, reason, evidence);
                 });
     }
 
@@ -165,10 +176,11 @@ class ManualExecutions {
                             SELECT * FROM campaign_executions WHERE revision_id = :revision
                             AND state IN ('SCHEDULED','ACTIVE','PAUSED') ORDER BY channel
                             """, revisionId).list()) {
-                        State next = execution.state() == State.SCHEDULED ? State.CANCELLED : State.STOP_PENDING;
-                        jdbc.sql("UPDATE campaign_executions SET state = :state, version = version + 1 WHERE id = :id")
-                                .param("state", next.name()).param("id", execution.id()).update();
-                        history(get(revisionId, execution.id()), execution.state(), actor, requestId, reason, null);
+                        String evidence = execution.dispatchMode() == DispatchMode.SIMULATED
+                                ? simulator.receipt(execution.id()) : null;
+                        State next = execution.state() == State.SCHEDULED && evidence == null
+                                ? State.CANCELLED : State.STOP_PENDING;
+                        recordTransition(revisionId, execution, next, actor.id(), requestId, reason, evidence);
                     }
                     long version = revision.version() + 1;
                     campaigns.changeState(revisionId, new ReviewWorkflow.Transition(revision.state(), version, null));
@@ -183,7 +195,8 @@ class ManualExecutions {
     static State transition(Execution execution, Action action, String reason, String evidence, Instant now) {
         State state = execution.state();
         boolean allowed = switch (action) {
-            case START -> state == State.SCHEDULED || state == State.PAUSED;
+            case START -> state == State.PAUSED
+                    || (state == State.SCHEDULED && execution.dispatchMode() == DispatchMode.MANUAL);
             case PAUSE, COMPLETE -> state == State.ACTIVE;
             case CONFIRM_STOP -> state == State.STOP_PENDING;
             case CANCEL -> state == State.SCHEDULED || state == State.ACTIVE || state == State.PAUSED;
@@ -224,16 +237,26 @@ class ManualExecutions {
         }
         return statement.query((rs, row) -> new Execution(CampaignStore.uuid(rs, "id"), rs.getString("channel"),
                 CampaignStore.instant(rs, "starts_at"), CampaignStore.instant(rs, "ends_at"),
-                State.valueOf(rs.getString("state")), rs.getLong("version")));
+                State.valueOf(rs.getString("state")), rs.getLong("version"),
+                DispatchMode.valueOf(rs.getString("dispatch_mode"))));
     }
 
-    private void history(Execution execution, State previous, StaffActor actor, String requestId,
+    Execution recordTransition(UUID revision, Execution before, State next, UUID actor, String requestId,
+                               String reason, String evidence) {
+        jdbc.sql("UPDATE campaign_executions SET state = :state, version = version + 1 WHERE id = :id")
+                .param("state", next.name()).param("id", before.id()).update();
+        var after = get(revision, before.id());
+        history(after, before.state(), actor, requestId, reason, evidence);
+        return after;
+    }
+
+    private void history(Execution execution, State previous, UUID actor, String requestId,
                          String reason, String evidence) {
         jdbc.sql("""
                 INSERT INTO campaign_execution_history
                 (execution_id,version,actor_id,request_id,from_state,to_state,reason,evidence_ref)
                 VALUES (:id,:version,:actor,:request,:previous,:next,:reason,:evidence)
-                """).param("id", execution.id()).param("version", execution.version()).param("actor", actor.id())
+                """).param("id", execution.id()).param("version", execution.version()).param("actor", actor)
                 .param("request", requestId).param("previous", previous == null ? null : previous.name())
                 .param("next", execution.state().name()).param("reason", reason).param("evidence", evidence).update();
     }

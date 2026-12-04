@@ -41,3 +41,5 @@ Kiểm tra origin/dev tại 668b33dc cho thấy Order v3 có paid, cancelled và
 Luồng ghi nhận đơn đã thanh toán trên Order Core đã được triển khai. Xem cấu hình và giới hạn trong [hướng dẫn đếm đơn](09_paid_order_attribution.md).
 
 Marketing đã có [báo cáo tiền thu ròng từ Order Core](09_paid_order_attribution.md). Doanh thu theo sổ kế toán vẫn cần hợp đồng nguồn Finance.
+
+Marketing đã có [worker khởi chạy theo lịch với kênh giả lập](10_scheduled_campaign_dispatch.md). Adapter gửi thật phụ thuộc vào hợp đồng với dịch vụ cung cấp kênh.

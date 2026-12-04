@@ -160,3 +160,5 @@ Marketing và Executive chốt taxonomy, các trường bắt buộc còn lại 
 [Tích hợp sau demo CSV và phối hợp Order/Finance](08_integration_followups.md)
 
 [Đếm đơn đã thanh toán theo chiến dịch](09_paid_order_attribution.md)
+
+[Khởi chạy chiến dịch theo lịch bằng kênh giả lập](10_scheduled_campaign_dispatch.md)

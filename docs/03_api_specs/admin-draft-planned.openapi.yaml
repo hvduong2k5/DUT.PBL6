@@ -476,8 +476,11 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-      description: Requires MARKETING_EXECUTION_MANAGE in the campaign department or
-        GLOBAL.
+      description: >-
+        Requires MARKETING_EXECUTION_MANAGE in the campaign department or GLOBAL.
+        MANUAL is the default. SIMULATED requires a configured simulator and starts
+        automatically at the approved channel start time. An expired window without
+        a confirmed simulated send is cancelled. Requests for SIMULATED when disabled return 422.
       requestBody:
         required: true
         content:
@@ -543,8 +546,9 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-      description: Requires MARKETING_EXECUTION_MANAGE in the campaign department or
-        GLOBAL.
+      description: >-
+        Requires MARKETING_EXECUTION_MANAGE in the campaign department or GLOBAL.
+        START on a SCHEDULED simulated execution returns 409 because the worker owns its initial dispatch.
       requestBody:
         required: true
         content:
@@ -2562,6 +2566,10 @@ components:
         endsAt:
           type: string
           format: date-time
+        dispatchMode:
+          type: string
+          enum: [MANUAL, SIMULATED]
+          description: Defaults to MANUAL when omitted in a historical response.
         state:
           type: string
           enum:
@@ -2600,6 +2608,10 @@ components:
     MarketingScheduleExecution:
       type: object
       properties:
+        dispatchMode:
+          type: string
+          enum: [MANUAL, SIMULATED]
+          default: MANUAL
         channel:
           type: string
           minLength: 1
