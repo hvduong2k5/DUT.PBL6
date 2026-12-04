@@ -3,7 +3,7 @@
 > Status: **Accepted as implementation baseline for Care Service**  
 > Updated: 2026-12-05
 > Scope: architecture and implementation direction; no runtime implementation is implied by this document alone.
-> Section 16 records the approved disposal workflow and inactive 058-A foundation; native authority and peer contracts remain unimplemented.
+> Section 16 records the approved disposal workflow, 058-A foundation and default-off 058-B1 planning APIs; physical-completion/result transport remains unimplemented.
 
 ## 1. Purpose and source of truth
 
@@ -489,11 +489,12 @@ Any implementation that changes a boundary, lifecycle, ownership rule, public co
 
 ## 16. Post-examination disposition workflow - CARE-RETURN-057/058
 
-Status: **Workflow approved; CARE-RETURN-058-A foundation implemented locally**, 2026-12-05.
+Status: **Workflow approved; CARE-RETURN-058-A/B1 implemented locally**, 2026-12-05.
 Inventory migration 000014 adds private immutable disposal evidence and startup
-verification only. No REST endpoint, IAM grant, publisher, Care projection, stock
-write or financial rule is added. Candidate peer fields below are not a ratified
-wire contract. See the decision register and delivery checkpoint before 058-B.
+verification. 058-B1 adds default-off native planning/decision APIs and dedicated
+permission catalogue, without grants. No completion API, publisher, Care projection,
+stock write or financial rule is added. Candidate peer fields below are not a
+ratified wire contract. See the decision register before 058-B2/C.
 
 ### 16.1 Verified starting point and integration gap
 
@@ -538,7 +539,7 @@ proposal/approval must never be presented as goods already destroyed.
 | Gate | Recommended proposal | Alternatives and impact | Current status |
 | --- | --- | --- | --- |
 | D57-A: scope | Additive Inventory quarantine/physical-disposition capability; no sellable restock in this proposed slice | Restock would require a separate batch/safety/stock-owner contract, not reuse of batch QC | User authorizes planning and implementing the Inventory addition; no restock expansion requested |
-| D57-B: authority | Warehouse worker proposes disposal; a different manager-authorized employee approves/rejects; warehouse separately attests physical completion | This is post-examination handling, not another customer Return approval | Accepted by user on 2026-12-05; authenticated permission implementation remains 058-B |
+| D57-B: authority | Warehouse worker proposes disposal; a different manager-authorized employee approves/rejects; warehouse separately attests physical completion | This is post-examination handling, not another customer Return approval | Accepted by user on 2026-12-05; native planning/decision authorization implemented in B1, completion remains B2 |
 | D57-C: evidence | Employee attestation with retained record/reference, actor, reason and occurrence time; attachments not mandatory | Arbitrary URLs or an unverified file ID are never proof; verified attachments can be a separate additive slice | Accepted by user on 2026-12-05; private journal implemented, authenticated runtime not implemented |
 | D57-D: development/release approval | User explicitly authorizes additive Inventory development in this branch | This does not authorize changes to existing QC/stock policy, deployment or physical acceptance | Development authorized; inactive foundation implemented; production acceptance remains separate |
 
@@ -622,12 +623,14 @@ or staff-private details leak into customer-facing responses.
 
 ### 16.6 Authority, contracts and rollout prerequisites
 
-Proposed new permission names are placeholders, not assigned grants:
+058-B1 implements these catalogue names without assigned grants:
 `RETURN_GOODS_DISPOSITION_VIEW`, `RETURN_GOODS_DISPOSITION_PROPOSE`,
-`RETURN_GOODS_DISPOSITION_APPROVE`, `RETURN_GOODS_DISPOSITION_COMPLETE`.
+`RETURN_GOODS_DISPOSITION_APPROVE`. `RETURN_GOODS_DISPOSITION_COMPLETE` remains
+an unimplemented candidate for 058-B2, not an assigned permission or exposed API.
 Write checks must enforce the stored warehouse
-and the chosen maker/checker rule; whether GLOBAL write authority is allowed needs
-explicit owner approval. Existing receive/inspect/VIEW permissions and ADMIN role
+and the chosen maker/checker rule. Current writes require exact WAREHOUSE, not
+GLOBAL authority; any future expansion requires explicit owner approval.
+Existing receive/inspect/VIEW permissions and ADMIN role
 names must not automatically authorize destruction. Do not grant privileged writes
 to every ADMIN or reuse the batch QC database role as an employee permission.
 
@@ -704,4 +707,25 @@ contiguous future peer-result revision chain.
 
 These subdivisions add the missing Inventory side requested by the user; they do
 not silently change another service's existing QC, stock or refund policy.
+
+**058-B1 implemented:** native GET `/disposal`, POST `/disposal-proposals` and
+POST `/disposal-proposals/{proposalID}/decision` under the existing pinned request
+prefix, private listener and independent default-off flag. Shared stable contracts
+and state matrix define minimal safe responses. VIEW is GLOBAL/exact WAREHOUSE;
+PROPOSE/APPROVE writes are exact WAREHOUSE only. A different actor must decide.
+JWT verification precedes both writes and replay; no live IAM introspection is
+claimed. Identity V38 seeds catalogue only. New Inventory 000015 records immutable
+read/replay audit; command, stage and original audit remain atomic in 000014.
+Hash canonical sorted commands; serialize actor/key then request; require current
+proposal revision for new writes. Replay returns the original frozen command
+receipt, not latest mutable status. Read exposes bounded latest-plan/remaining
+counts with internal proposal rationale for the scoped reviewer, without actor,
+decision-reason/key/hash details. No rationale in command receipts/errors/peer events.
+No completion route or
+permission, generic proxy widening, UI, stock/refund effect or activation.
+
+Next **058-B2** must implement physical-completion attestation together with an
+atomic retained result/outbox contract before exposing execution. **058-C** then
+provides gated source delivery and Care projection. Source proposal revisions
+must not be mistaken for contiguous published result revisions.
 

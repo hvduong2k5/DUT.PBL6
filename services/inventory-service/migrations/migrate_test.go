@@ -201,6 +201,16 @@ func TestCanonicalMigrationRoundTripWithoutBusinessData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
+	accessDown, accessErr := os.ReadFile("000015_return_disposal_access.down.sql")
+	if accessErr != nil {
+		t.Fatal(accessErr)
+	}
+	if _, err = tx.Exec(string(accessDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000015'"); err != nil {
+		t.Fatal(err)
+	}
 	disposalDown, disposalErr := os.ReadFile("000014_return_disposal_journal.down.sql")
 	if disposalErr != nil {
 		t.Fatal(disposalErr)

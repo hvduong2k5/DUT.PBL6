@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Private SQL fixtures only. No unauthenticated repository/HTTP write port exists.
+// Private SQL fixtures exercise guards independently of authenticated adapters.
 type disposalFixtureData struct {
 	request, warehouse, inspection, maker, manager string
 	lines                                          []GoodsLine
@@ -192,7 +192,7 @@ func TestDisposalJournalFailsClosedAndCommitsAuditAtomically(t *testing.T) {
 func TestDisposalJournalVerifyAndEmptyRollback(t *testing.T) {
 	db := inspectionDB(t)
 	require.NoError(t, migrations.Verify(context.Background(), db))
-	for _, trigger := range []struct{ table, name string }{{"commands", "disposal_immutable"}, {"audit", "disposal_no_truncate"}, {"commands", "disposal_command_complete"}, {"proposals", "disposal_proposal_check"}, {"decisions", "disposal_decision_check"}, {"completions", "disposal_completion_check"}} {
+	for _, trigger := range []struct{ table, name string }{{"access", "disposal_immutable"}, {"access", "disposal_no_truncate"}, {"commands", "disposal_immutable"}, {"audit", "disposal_no_truncate"}, {"commands", "disposal_command_complete"}, {"proposals", "disposal_proposal_check"}, {"decisions", "disposal_decision_check"}, {"completions", "disposal_completion_check"}} {
 		name := "inventory_return_disposal_" + trigger.table
 		_, err := db.Exec("ALTER TABLE " + name + " DISABLE TRIGGER " + trigger.name)
 		require.NoError(t, err)
@@ -208,7 +208,11 @@ func TestDisposalJournalVerifyAndEmptyRollback(t *testing.T) {
 	_, err = db.Exec(original)
 	require.NoError(t, err)
 	require.NoError(t, migrations.Verify(context.Background(), db))
-	down, err := os.ReadFile("../../migrations/000014_return_disposal_journal.down.sql")
+	down, err := os.ReadFile("../../migrations/000015_return_disposal_access.down.sql")
+	require.NoError(t, err)
+	_, err = db.Exec(string(down))
+	require.NoError(t, err)
+	down, err = os.ReadFile("../../migrations/000014_return_disposal_journal.down.sql")
 	require.NoError(t, err)
 	_, err = db.Exec(string(down))
 	require.NoError(t, err)

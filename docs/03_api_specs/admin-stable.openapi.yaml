@@ -709,6 +709,132 @@ paths:
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '502': {$ref: '#/components/responses/CareTicketError'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnDisposalContext
+      summary: Read the latest disposal plan and remaining physical custody
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Private native Inventory listener, default-off INVENTORY_RETURN_DISPOSAL_ENABLED.
+        Verified RS256 EMPLOYEE JWT with exp/iat and configured issuer/audience/key.
+        RETURN_GOODS_DISPOSITION_VIEW GLOBAL or matching WAREHOUSE required.
+        Warehouse is deployment-pinned, never caller-selected. No query or GET body.
+        Audited repeatable-read snapshot; null latest_proposal means no local plan at
+        this observation, not proof no earlier physical action occurred. Only latest
+        plan is returned, not unbounded history. Its internal proposal reason is
+        disclosed only to the scoped viewer for independent review, after audit;
+        never in command receipts, errors or peer events. No staff IDs, decision
+        reason, key or command hash disclosed. 409 if custody/examination is not retained.
+        Approval is not physical completion, stock release or refund eligibility.
+        No Gateway, Identity/Web relay, auto polling or activation is added.
+      responses:
+        '200':
+          description: Audited current planning snapshot, no stock or financial effects.
+          content: {application/json: {schema: {type: object, additionalProperties: false, required: [data], properties: {data: {$ref: '#/components/schemas/ReturnDisposalContextV1'}}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: proposeInventoryReturnDisposal
+      summary: Propose disposal without performing or authorizing destruction
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private default-off gate and VIEW grant as disposal reads, plus exact
+        RETURN_GOODS_DISPOSITION_PROPOSE#WAREHOUSE#configuredWarehouseUUID. GLOBAL
+        write grants, flat permissions, role names, Care credentials and receiving/QC
+        grants do not authorize this action. Current JWT authorization is checked
+        before both new writes and replay. No actor/warehouse fields accepted in body.
+        Single original Idempotency-Key required; strict closed JSON <=16 KiB.
+        Bind inspection_id and current expected_revision (zero before first proposal).
+        Complete unique received case-line set including zeros, integer retail units
+        <=int32; at least one positive unit; never exceed retained physical custody
+        minus completed disposal. Normalize line order before hashing. No unresolved
+        pending/approved proposal may exist. Rejected proposals consume a revision.
+        Private trimmed reason 1..1000 UTF-8 bytes, no NUL. Command, proposal and audit
+        commit atomically. 201 new; 200 exact original actor/key/body replay with
+        frozen command receipt even after later approval. Actor/key namespace spans
+        all disposal targets/actions; changed body/target/key ownership conflicts.
+        409 IDEMPOTENCY_CONFLICT for changed key evidence, STATE_CONFLICT for stale
+        revision, unresolved plan or quantities outside custody. 403 wrong warehouse.
+        No completion endpoint, event, stock write, refund or automatic retry.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnDisposalProposalCommandV1'}
+            example:
+              inspection_id: 99999999-9999-4999-8999-999999999999
+              expected_revision: 0
+              lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', quantity: 1}]
+              reason: Damaged returned goods awaiting independent disposal approval
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '201': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: POST only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/decision:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: proposalID, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: decideInventoryReturnDisposal
+      summary: Independently approve or reject a retained disposal proposal
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate, current JWT VIEW authorization, strict ingress and frozen
+        actor/key replay policy as proposal creation. Exact WAREHOUSE-scoped
+        RETURN_GOODS_DISPOSITION_APPROVE required; GLOBAL writes are not accepted.
+        Actor must differ from proposal creator, including rejection. One immutable
+        decision only; body expected_revision must equal latest proposal revision,
+        which must match proposalID. Unknown/mismatched proposal 404; own proposal
+        403; stale/already decided 409 STATE_CONFLICT. Separate original replay is
+        200, new decision 201. Approval does not attest destruction. Completion API
+        remains unavailable until atomic source result/outbox is implemented.
+        No automatic privileged role grants or Identity/Web relay.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnDisposalDecisionCommandV1'}
+            example: {expected_revision: 1, approved: true, reason: Independent disposal review recorded}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '201': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: POST only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/inventory/return-inspections/{requestID}/examination:
     servers: [{url: 'https://inventory.internal'}]
     parameters:
@@ -21076,6 +21202,67 @@ components:
         type: string
         format: uuid
   schemas:
+    ReturnDisposalLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnDisposalProposalCommandV1:
+      type: object
+      additionalProperties: false
+      required: [inspection_id, expected_revision, lines, reason]
+      properties:
+        inspection_id: {type: string, format: uuid}
+        expected_revision: {type: integer, minimum: 0, maximum: 2147483646}
+        lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+    ReturnDisposalDecisionCommandV1:
+      type: object
+      additionalProperties: false
+      required: [expected_revision, approved, reason]
+      properties:
+        expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+        approved: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+    ReturnDisposalCommandReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, command_id, request_id, warehouse_id, inspection_id, proposal_id, revision, action, recorded_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-disposal-command.v1}
+        command_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        inspection_id: {type: string, format: uuid}
+        proposal_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1, maximum: 2147483647}
+        action: {type: string, enum: [PROPOSE, APPROVE, REJECT]}
+        recorded_at: {type: string, format: date-time}
+    ReturnDisposalContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, request_id, warehouse_id, inspection_id, revision, remaining_lines, latest_proposal]
+      properties:
+        contract_version: {type: string, const: inventory-return-disposal-context.v1}
+        request_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        inspection_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, maximum: 2147483647}
+        remaining_lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+        latest_proposal:
+          oneOf:
+            - {type: 'null'}
+            - type: object
+              additionalProperties: false
+              required: [proposal_id, revision, lines, status, reason]
+              properties:
+                proposal_id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1, maximum: 2147483647}
+                lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+                status: {type: string, enum: [PENDING_APPROVAL, APPROVED_PENDING_EXECUTION, REJECTED, COMPLETED]}
+                reason: {type: string, minLength: 1, maxLength: 1000, description: Internal proposal rationale for the audited scoped reviewer only; not peer data.}
     CareReturnExaminationProjectionV1:
       type: object
       additionalProperties: false
@@ -23302,6 +23489,9 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    ReturnDisposalCommandRecorded:
+      description: Frozen original command receipt; no assertion of physical disposal, stock release or refund.
+      content: {application/json: {schema: {type: object, additionalProperties: false, required: [data], properties: {data: {$ref: '#/components/schemas/ReturnDisposalCommandReceiptV1'}}}}}
     ReturnExaminationRecorded:
       description: Immutable factual examination retained; pending disposition/quarantine only.
       content:

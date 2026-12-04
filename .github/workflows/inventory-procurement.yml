@@ -12,6 +12,8 @@ on:
       - 'packages/events/schemas/procurement/**'
       - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
       - 'scripts/test-return-examination-contract.py'
+      - 'scripts/test-return-disposal-contract.py'
+      - 'docs/03_api_specs/admin-stable.openapi.yaml'
       - 'scripts/test-inventory-procurement-contract.py'
       - '.github/workflows/inventory-procurement.yml'
   push:
@@ -27,6 +29,8 @@ on:
       - 'packages/events/schemas/procurement/**'
       - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
       - 'scripts/test-return-examination-contract.py'
+      - 'scripts/test-return-disposal-contract.py'
+      - 'docs/03_api_specs/admin-stable.openapi.yaml'
       - '.github/workflows/inventory-procurement.yml'
 jobs:
   postgres-contract:
@@ -63,6 +67,7 @@ jobs:
           python -m pip install 'jsonschema>=4,<5' 'PyYAML>=6,<7'
           python ../../scripts/test-inventory-procurement-contract.py
           python ../../scripts/test-return-examination-contract.py
+          python ../../scripts/test-return-disposal-contract.py
       - name: Schema job is repeatable and never seeds
         run: |
           go run ./cmd/migrate

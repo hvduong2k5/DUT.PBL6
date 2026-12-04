@@ -1,5 +1,20 @@
 # Ma trận phân quyền IAM — Identity Service
 
+## Return disposal planning catalogue extension (V38)
+
+| Permission | Native Inventory enforcement | Default grants |
+|---|---|---|
+| RETURN_GOODS_DISPOSITION_VIEW | GLOBAL or exact configured WAREHOUSE | None |
+| RETURN_GOODS_DISPOSITION_PROPOSE | VIEW plus exact WAREHOUSE; GLOBAL write denied | None |
+| RETURN_GOODS_DISPOSITION_APPROVE | VIEW plus exact WAREHOUSE; different actor from proposer, approval/rejection only | None |
+
+Manager and warehouse worker are assignment bundles, never hardcoded role checks.
+V38 is additive catalogue only: no automatic ADMIN, Care approver, inspector or
+receiver authority. Deployment requires reviewed assignments, PermissionSync and
+refreshed employee sessions; no assignment is changed by this work. No completion
+permission, Identity relay, physical-execution attestation or stock/refund policy
+is implemented here. Native planning remains default-off until acceptance.
+
 ## Return goods custody catalogue extension (V36)
 
 | Permission | Native enforcement | Default grants |

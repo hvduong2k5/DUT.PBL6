@@ -252,6 +252,9 @@ SELECT completion_id,command_id,proposal_id,record_reference,reason,occurred_at,
 SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_audit LIMIT 0`); err != nil {
 		return fmt.Errorf("Inventory return disposal schema incomplete: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_disposal_access LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal access schema incomplete: %w", err)
+	}
 	data, err := scripts.ReadFile("000014_return_disposal_journal.up.sql")
 	if err != nil {
 		return err
@@ -274,7 +277,7 @@ SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_a
 		}
 		return nil
 	}
-	for _, name := range []string{"commands", "proposals", "decisions", "completions", "audit"} {
+	for _, name := range []string{"commands", "proposals", "decisions", "completions", "audit", "access"} {
 		table := "inventory_return_disposal_" + name
 		if err := check(table, "disposal_immutable", "immutable", 27, false); err != nil {
 			return err

@@ -6,6 +6,32 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-058-B1 - Native disposal planning and independent decisions
+
+Implement private Inventory reads, proposal and approval/rejection under independent
+default-off INVENTORY_RETURN_DISPOSAL_ENABLED. Dedicated VIEW accepts GLOBAL or
+exact WAREHOUSE; writes require exact WAREHOUSE PROPOSE/APPROVE. No GLOBAL write,
+role-name bypass, inherited Care/QC authority or automatic role grants. Identity
+V38 adds catalogue only; reviewed assignments, PermissionSync and refreshed employee
+tokens are required before activation. Native JWTs follow existing Inventory
+issuer/audience/RS256/EMPLOYEE policy, not live IAM introspection; session relays
+and real IdP/revocation acceptance remain separate work.
+
+Expected proposal revision guards new commands. Actor/key namespace spans targets
+and actions; exact authorized replay returns a frozen minimal receipt even after
+later decisions, while read/replay metadata audit must commit before disclosure.
+Inventory 000015 adds immutable access audit without editing 000014. Read returns
+only latest proposal, its rationale for the scoped reviewer, and physical remaining
+counts. No decision reasons/actors/command hashes or financial claims are exposed.
+Proposal rationale stays out of command receipts, errors and peer events. Manager
+approval does not mean destruction.
+
+Split the remainder of 058-B into **058-B2 completion + atomic source result/outbox**
+before exposing any physical-execution command. No completion route/permission,
+Identity/Web relay, event delivery, Care projection or UI is added by B1. This
+preserves the 058-A rule that completion cannot be exposed without retained result
+enrollment; 058-C will add transport/projection, not retrofit already active writes.
+
 ### CARE-RETURN-057/058-A - Approved disposal workflow; inactive journal foundation
 
 **Workflow accepted on 2026-12-05; 058-A implemented and verified locally.**
@@ -36,7 +62,7 @@ review before extension. Uncertain physical execution requires reconciliation,
 not another command that could double-count destruction. Rejected plans consume
 proposal revisions; these are not future peer-result revisions. Authenticated
 native permission/warehouse enforcement, replay responses and result/outbox remain
-058-B/C. Stored SQL actor IDs do not authenticate staff. Manager role names alone
+058-B2/C. Stored SQL actor IDs do not authenticate staff. Manager role names alone
 must not grant authority. User development authorization is not production acceptance.
 
 Source results belong to Inventory. Care stores only an audited, exact-scope,

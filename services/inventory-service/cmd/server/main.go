@@ -90,6 +90,10 @@ func recoveryStreamServerInterceptor() grpc.StreamServerInterceptor {
 }
 
 func main() {
+	disposalEnabled, disposalConfigError := returninspection.DisposalSettings(os.Getenv("INVENTORY_RETURN_DISPOSAL_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
+	if disposalConfigError != nil {
+		log.Fatal(disposalConfigError)
+	}
 	goodsEnabled, goodsConfigError := returninspection.GoodsSettings(os.Getenv("INVENTORY_RETURN_GOODS_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
 	if goodsConfigError != nil {
 		log.Fatal(goodsConfigError)
@@ -379,7 +383,7 @@ func main() {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("POST "+httpapi.ReceiptPath, httpapi.ReceiptHandler{DB: db, Key: publicKey, Issuer: issuer, Audience: audience})
-		if goodsEnabled || examinationsEnabled {
+		if goodsEnabled || examinationsEnabled || disposalEnabled {
 			if publicKey.N.BitLen() < 2048 || audience == "" {
 				log.Fatal("return goods require a strong staff RSA key and audience")
 			}
@@ -388,6 +392,8 @@ func main() {
 		adminRoot := adminWithReturnGoods(mux, goodsHandler)
 		examinationHandler := returninspection.ExaminationHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: examinationsEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
 		adminRoot = adminWithReturnExaminations(adminRoot, examinationHandler)
+		disposalHandler := returninspection.DisposalHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: disposalEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
+		adminRoot = adminWithReturnDisposal(adminRoot, disposalHandler)
 		adminHTTP = &http.Server{Addr: address, Handler: adminRoot, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 		listener, err := net.Listen("tcp", address)
@@ -464,6 +470,17 @@ func adminWithReturnExaminations(legacy, examination http.Handler) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) && strings.HasSuffix(r.URL.Path, "/examination") {
 			examination.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
+}
+
+func adminWithReturnDisposal(legacy, disposal http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Keep malformed disposal paths away from ServeMux cleaning redirects too.
+		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) && strings.Contains(r.URL.Path, "/disposal") {
+			disposal.ServeHTTP(w, r)
 			return
 		}
 		legacy.ServeHTTP(w, r)

@@ -1,5 +1,37 @@
 # Internal Employee API State Matrix
 
+## CARE-RETURN-058-B1: native Inventory disposal planning and independent decision
+
+Private Inventory paths under `/api/v1/admin/inventory/return-inspections/{requestID}`:
+GET `/disposal`, POST `/disposal-proposals`, POST
+`/disposal-proposals/{proposalID}/decision`. Independently default-off
+`INVENTORY_RETURN_DISPOSAL_ENABLED`, pinned receiving warehouse and private admin
+bind; no Gateway, Identity/Web relay or UI in this slice. V38 adds permission
+catalogue only, no role/assignment grants. Before activation use approved scoped
+assignments, PermissionSync and refreshed sessions; role names are not authority.
+
+| State | Required behavior |
+|---|---|
+| Success | GET 200 audited consistent scope/examination/latest-plan snapshot; POST 201 new or 200 frozen original replay. Approval remains APPROVED_PENDING_EXECUTION, never completed destruction, stock release or refund. |
+| Loading | Future UI must submit manually, prevent duplicate clicks and retain original key/body. No automatic retry or replacement key after ambiguous acknowledgement. No UI is implemented here. |
+| Empty | GET 200 latest_proposal null and revision 0; complete remaining received-line set including zeros. This is not proof no earlier physical action occurred. Only latest proposal is returned, not history. |
+| Authentication | 401 absent/invalid bearer or signature/issuer/audience/lifetime, shared safe Error and WWW-Authenticate. Native service secrets are not staff sessions. |
+| Authorization | EMPLOYEE plus RETURN_GOODS_DISPOSITION_VIEW GLOBAL or exact WAREHOUSE for reads. Writes additionally require exact WAREHOUSE PROPOSE or APPROVE respectively; GLOBAL writes denied. Wrong warehouse or self-decision 403. Unrelated valid BRANCH/CHANNEL grants do not invalidate JWT. |
+| Invalid request | 400 closed JSON/required original key/canonical UUID/integer/revision/reason failures; 413 >16 KiB; 415 non-single JSON content type. Reject query, GET body, escaped/noncanonical paths and unsupported methods without redirects. Caller actor/warehouse fields are not accepted. |
+| Not found/off | 404 gate off, unknown registration/proposal or malformed route. No completion endpoint exists. |
+| Conflict | 409 IDEMPOTENCY_CONFLICT for reused actor/key with changed command/target; STATE_CONFLICT for stale expected_revision, unresolved/already decided plan or quantities beyond remaining custody. Original proposal replay stays unchanged after later decisions. |
+| Dependency/audit error | 503 safe shared Error, no private SQL/reasons/tokens. Failed write audit rolls back command and stage; failed read/replay audit prevents disclosure. |
+
+Complete unique retail line sets, >=1 selected unit, int32 ceilings and immutable
+receipt/examination binding apply. Rejected plans consume proposal revisions;
+these are not future peer-result revisions. Internal proposal reason is disclosed
+only in the audited scoped latest-plan context so the manager can review it;
+never in command receipts, errors or peer events. Decision reasons, actors,
+keys and hashes are not disclosed. Read/replay access audit is
+append-only (Inventory 000015); command audit remains atomic (000014 unchanged).
+No completion permission/API, physical action, event delivery, restock or money
+effect. Completion plus atomic retained result/outbox is the next dependency.
+
 CARE-RETURN-055 Web examination read/display:
 GET `/api/admin/care-returns/cases/{caseID}/examination` and manual panel on
 `/admin/care/returns`, independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED

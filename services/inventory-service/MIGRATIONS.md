@@ -2,6 +2,25 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-05 (CARE-RETURN-058-B1): additive 000015 creates immutable
+`inventory_return_disposal_access` for audited native reads/original replay.
+Run the migration job before the matching binary even with the feature disabled;
+Verify checks required columns and enabled immutable/no-truncate guards.
+SQL 000001-000014 is unchanged. Populated access evidence prevents rollback;
+empty disposable rollback order is 000015 then 000014 then older dependencies.
+
+Native planning uses independent `INVENTORY_RETURN_DISPOSAL_ENABLED=false`, the
+existing private admin bind/staff RS256 issuer/audience/key and pinned receiving
+warehouse. GET disposal requires dedicated VIEW; POST proposal/decision additionally
+requires exact WAREHOUSE PROPOSE/APPROVE (not GLOBAL write authority). Identity V38
+adds catalogue only. Review assignments, PermissionSync/refresh sessions and
+perform isolated/staging acceptance before any activation; no grants are automatic.
+Original actor/key/body replay is authorized again and audited before returning
+the frozen receipt. A different manager-authorized actor approves/rejects, but
+approval does not execute destruction. No completion API/permission or peer event
+exists yet: completion must be implemented with atomic result/outbox enrollment.
+No Identity/Web relay, UI, stock/QC change, refund or live DB operation is added.
+
 Addendum 2026-12-05 (CARE-RETURN-058-A): additive 000014 creates inactive immutable
 return-disposal command, proposal, decision, completion and private audit journals.
 Run the authorized migration job before the matching binary: Verify requires all

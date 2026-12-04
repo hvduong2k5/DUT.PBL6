@@ -15,7 +15,8 @@ Read its branch snapshots and migration integration warnings before resuming aft
 ### Remaining task sequence agreed for planning - 2026-12-04
 
 055 is committed as 54536c68 and 056 as 5c37dad0. 057 records the approved workflow;
-058-A is the current inactive foundation. Remaining numbers below are planning
+058-A is the inactive foundation and 058-B1 adds default-off native planning.
+Remaining numbers below are planning
 allocations, not implemented capabilities or ratified peer contracts. Reassess
 the split after each integration checkpoint; do not interpret
 this list as authorization to alter another service's existing business policy.
@@ -23,7 +24,8 @@ this list as authorization to alter another service's existing business policy.
 - **056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads.**
 - **057 - Ratify the post-examination goods disposition contract with Inventory.**
 - **058-A - Add the inactive Inventory disposal journal foundation.**
-- **058-B - Add authenticated warehouse disposal APIs and dedicated scoped permissions.**
+- **058-B1 - Add authenticated disposal planning/decision APIs and scoped permissions.**
+- **058-B2 - Record physical completion with an atomic retained result/outbox.**
 - **058-C - Publish and consume Inventory disposition results with exact scope binding.**
 - **059 - Display returned-goods disposition progress in the Care workspace.**
 - **060 - Ratify refund ownership and contracts across Care, Order and Payment/Finance.**
@@ -67,7 +69,8 @@ from CARE-RETURN-052 feature work.
 
 **CARE-RETURN-057 - Disposal workflow accepted on 2026-12-05; canonical API/event contracts remain to be defined.**
 **CARE-RETURN-058-A - Inactive Inventory disposal journal foundation: implemented and verified locally.**
-**Next: CARE-RETURN-058-B - Authenticated native disposal APIs and dedicated warehouse-scoped permissions.**
+**CARE-RETURN-058-B1 - Native disposal planning/decision APIs and scoped permission catalogue: implemented locally, default-off.**
+**Next: CARE-RETURN-058-B2 - Physical-completion command with atomic retained result/outbox; then 058-C transport and Care projection.**
 
 User committed 056 as 5c37dad0. The 057 source review found that existing batch QC
 release cannot be reused for the separate returned-retail-unit journal. Care's
@@ -111,6 +114,43 @@ Existing delivery backfill and canonical rollback fixtures now unwind 000014 bef
 older migrations; no historical migration SQL is changed. No race-detector,
 HTTP-chain, broker transport, physical warehouse or live DB acceptance is claimed
 for disposal by this checkpoint.
+
+058-A is committed as cf6bf0bf. 058-B1 adds strict native GET disposal context,
+POST proposal and POST independent decision on Inventory's private listener.
+Shared stable OpenAPI and admin state matrix define scope, closed 16 KiB JSON,
+required original key, expected proposal revision, safe errors and frozen replay.
+VIEW accepts GLOBAL or exact WAREHOUSE; PROPOSE/APPROVE require exact WAREHOUSE
+write grants, not GLOBAL or role-name bypass. JWT verification is reused; valid
+unrelated BRANCH/CHANNEL grants remain valid. Read/replay audit must commit before
+disclosure; command/stage/audit remain atomic. Serialized request and actor/key
+locks prevent stale decisions and cross-target key reuse. Context returns only
+the latest plan, its internal rationale for scoped review, and remaining physical
+quantities, without actor/decision-reason/key/hash data. Rationale is never in
+command receipts, errors or peer events. Approval never changes stock or financial state.
+
+New Inventory 000015 appends immutable access evidence and extends startup Verify;
+000001-000014 SQL is unchanged. Identity V38 adds three catalogue entries only,
+no role grants or assignments. Current dev maxima were checked (Inventory 000009,
+Identity V32); recheck before future merges. No Identity/Web relay, UI, completion
+permission/API, peer result or event delivery is added. No feature is activated.
+Original proposer execution/full-plan restriction remains the inactive foundation
+policy; native completion must first enroll a canonical private result/outbox in
+the same transaction (058-B2), before delivery and Care projection (058-C).
+Reviewed assignments plus PermissionSync/session refresh and separate acceptance
+are required before enabling native planning. Never insert journal SQL manually
+as a workaround for the absent completion workflow.
+
+Local 058-B1 verification: full Inventory PostgreSQL 16 suite, vet and builds of
+server/migrate/seed-demo/qc-release PASS; 30 native HTTP observations (RS256 JWT,
+actual repository/PG transactions) validate against the shared OpenAPI through
+`scripts/test-return-disposal-contract.py`, now wired into Inventory CI. Four
+OpenAPI files lint PASS (44 existing warnings; none on the new operations).
+Full Identity suite PASS: 213 tests, zero failures/errors, 2 skips, including
+the repeatable PostgreSQL V38/no-implicit-grants regression. Local Java tests use
+UTC and explicit isolated datasource settings (the host's Asia/Saigon alias is
+not accepted by this PostgreSQL image). No production configuration is changed.
+No local race-detector, real IdP/session relay, Web/browser, broker, physical
+execution or live deployment acceptance is claimed for disposal by this checkpoint.
 
 **CARE-RETURN-056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads: implemented and verified locally, runtime gates remain off.**
 

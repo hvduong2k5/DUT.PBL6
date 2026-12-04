@@ -57,6 +57,27 @@ func TestReturnExaminationRouteIsStrictAndDoesNotInterceptCustodyOrLegacy(t *tes
 	}
 }
 
+func TestDisposalRouteIsolationAndDefaultOff(t *testing.T) {
+	legacy := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
+	router := adminWithReturnDisposal(legacy, returninspection.DisposalHandler(nil, returninspection.GoodsOptions{}))
+	for _, path := range []string{
+		returninspection.GoodsPath + "11111111-1111-4111-8111-111111111111/disposal",
+		returninspection.GoodsPath + "../other/disposal-proposals",
+		returninspection.GoodsPath + "11111111-1111-4111-8111-111111111111/%64isposal",
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		require.Equal(t, 404, w.Code)
+		require.Empty(t, w.Header().Get("Location"))
+		require.Contains(t, w.Body.String(), `"requestId"`)
+	}
+	for _, path := range []string{"/legacy/read", returninspection.GoodsPath + "11111111-1111-4111-8111-111111111111/examination", returninspection.GoodsPath + "11111111-1111-4111-8111-111111111111/goods-receipt"} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		require.Equal(t, 202, w.Code)
+	}
+}
+
 func TestRecoveryUnaryServerInterceptor_NormalExecution(t *testing.T) {
 	interceptor := recoveryUnaryServerInterceptor()
 	ctx := context.Background()
