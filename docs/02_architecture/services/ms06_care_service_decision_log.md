@@ -1,10 +1,22 @@
 # MS-06 Care Service - Decision Log and Policy Defaults
 
 > Status: **Implementation decision register**  
-> Updated: 2026-12-04
+> Updated: 2026-12-05
 > Related design: [MS-06 Care Service Technical Design](./ms06_care_service_design.md)
 
 ## 1. Status meanings
+
+### CARE-RETURN-056 - Actual HTTP handoffs with explicit authentication fixtures
+
+Use an opt-in multi-process proof instead of describing separate mocked relay
+tests as end-to-end acceptance. Production Next HTTP calls the actual Spring
+Identity listener/security/session/profile/relay and the migrated PostgreSQL-backed
+Care router/application/repository. Only disposable random schemas are written.
+Fixture JWT decoding, Order/Shipping facts and examination source events are
+explicit; live IdP, Kafka/Inventory producer, browser and financial acceptance
+remain outstanding. Test-only keyed loopback controls must never enter runtime
+artifacts. No new API contract or authority is ratified. Keep all runtime gates
+default off; disposition ownership/policy is next and requires owner agreement.
 
 ### CARE-RETURN-055 - Memory-only staff examination display
 

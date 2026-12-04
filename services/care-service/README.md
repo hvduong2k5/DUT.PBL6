@@ -1,12 +1,21 @@
 # MS-06 Care Service
 
+Isolated examination HTTP verification (CARE-RETURN-056): run
+`python scripts/test-care-examination-http-chain.py --disposable-db --gradle <path>`
+from repository root with explicitly disposable Care/Identity DB configuration.
+Actual production Next -> Spring Identity HTTP/session/IAM -> Care PostgreSQL
+router/repository/audit; authentication/source-event fixtures are explicit. No
+browser/live IdP/Inventory producer/refund acceptance or runtime activation is
+implied. See the operations runbook for prerequisites, logs and cleanup limits.
+
 Staff examination display (CARE-RETURN-055): manual read-only panel at
 `/admin/care/returns` and Web GET `/api/admin/care-returns/cases/{caseID}/examination`.
 Independently default-off `ADMIN_CARE_EXAMINATION_READ_ENABLED`; existing employee
 login is unchanged. Closed minimal projection, pre/post employee checks, no-store
 and memory-only stale-response invalidation apply. Counts remain quarantine facts,
-not stock/QC/disposition/refund authority. Next is isolated HTTP-chain proof (056);
-all runtime flags remain off pending acceptance. See the delivery plan/runbook.
+not stock/QC/disposition/refund authority. 056 supplies isolated HTTP-chain proof;
+057 is disposition contract/ownership review. All runtime flags remain off pending
+acceptance. See the delivery plan/runbook.
 
 Identity examination relay (CARE-RETURN-054): read-only
 `/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing employee

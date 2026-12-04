@@ -1,7 +1,7 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-12-04
+> Updated: 2026-12-05
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
@@ -14,7 +14,7 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Remaining task sequence agreed for planning - 2026-12-04
 
-055 is committed as 54536c68. 056 is the current next task. Numbers 057-069 below
+055 is committed as 54536c68. 056 adds isolated HTTP-chain verification. Numbers 057-069 below
 are proposed planning allocations, not implemented capabilities or ratified peer
 contracts. Reassess the split after each integration checkpoint; do not interpret
 this list as authorization to alter another service's existing business policy.
@@ -62,8 +62,46 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads: implemented and verified locally, runtime gates remain off.**
+**Next: CARE-RETURN-057 - Propose and ratify post-examination disposition ownership and contracts with Inventory.**
+
+056 adds an explicit opt-in runner `scripts/test-care-examination-http-chain.py`.
+It owns a Go fixture with a migrated random Care schema, actual Care router,
+application/repository/audit and examination inbox/projection; actual Spring
+Identity HTTP/security/session store, DB-backed principal/profile/IAM and relay;
+and production Next BFF child processes. Loopback-only fixture controls and test
+classes are excluded from application artifacts. The JWT decoder/IdP, Order and
+Shipping facts, and source examination event are synthetic: this does not prove
+live Keycloak, Inventory publication, Kafka, browser interaction or money movement.
+
+Scenarios cover independent Web/Identity/Care gates, missing/invalid/revoked
+session, branch-only JWT scope, removed DB VIEW permission, inactive employee,
+query/key/write rejection, missing case, audited null and retained quarantine
+result, audit-write failure without stale success, and OIDC cookie forwarding.
+No browser bearer/actor/internal/trace/cookie/key crosses into native Care.
+Denied calls do not create read audits; successful reads do. The Care fixture
+asserts unchanged case and refund-obligation count before clean schema teardown.
+No stock service is invoked and no restock/disposition/refund authority is added.
+
+Requires explicitly acknowledged disposable database URLs and JDK21, installed
+Gradle/dependency cache, Go, Node and a matching production Next build (built by
+default). Fixture credentials remain in environment/private ignored temporary
+files; no new production bypass, REST operation, migration or feature activation.
+See the runbook for execution and timeout cleanup limitations. The user reports
+the preceding PR CI checks are green after a87ea619; that is not hosted proof
+for this new opt-in integration runner.
+
+Verification: the opt-in chain passes against disposable PostgreSQL 16 and an
+existing matching production Next build, including identity-bff and OIDC cookie
+paths. Care full PostgreSQL suite and go vet pass. Identity full suite/bootJar
+pass: 211 tests, zero failures/errors, two expected skips (live Keycloak and this
+separately executed opt-in chain). Python/Node runner syntax and diff checks pass.
+Web regression passes: 518 tests in 105 files; lint has zero errors and four
+unchanged warnings. Random chain/Care schemas were verified removed and the
+disposable PostgreSQL container stopped. No feature gate, DB history, production
+configuration, disposition or financial policy is changed.
+
 **CARE-RETURN-055 - Default-off Web BFF and staff display for the retained examination projection: implemented locally.**
-**Next: CARE-RETURN-056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads before activation.**
 
 Before 055, fetched origin/dev and merged into the clean feat/care-service branch.
 Local and remote dev remain e4cf34d3, already ancestors; merge is already up to

@@ -23,12 +23,16 @@ import (
 )
 
 func returnTestPool(t *testing.T) (context.Context, *pgxpool.Pool) {
+	return returnTestPoolWithTimeout(t, 45*time.Second)
+}
+
+func returnTestPoolWithTimeout(t *testing.T, timeout time.Duration) (context.Context, *pgxpool.Pool) {
 	t.Helper()
 	dsn := os.Getenv("CARE_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("set CARE_TEST_DATABASE_URL to run PostgreSQL integration tests")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	t.Cleanup(cancel)
 	admin, err := pgxpool.New(ctx, dsn)
 	require.NoError(t, err)

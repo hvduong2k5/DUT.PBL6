@@ -1,5 +1,52 @@
 # Care Service Operations Runbook
 
+## Isolated examination HTTP chain (CARE-RETURN-056)
+
+This is local opt-in verification, not deployment or permission to activate gates.
+Use **only disposable PostgreSQL** for both `CARE_TEST_DATABASE_URL` (Go DSN) and
+`IDENTITY_TEST_JDBC_URL` (JDBC URL), with `IDENTITY_TEST_DB_USER` and
+`IDENTITY_TEST_DB_PASSWORD`. Do not pass production/shared DB credentials. The
+runner creates random schemas, applies the existing migrations and removes schemas
+on normal teardown. It does not provision PostgreSQL itself or modify live history.
+
+Install existing Web dependencies and JDK21/Gradle/Go/Node first. Gradle runs offline,
+so dependencies must already be cached through the approved development setup.
+From repository root, with disposable test variables configured:
+
+```powershell
+python scripts/test-care-examination-http-chain.py --disposable-db --gradle <path-to-gradle>
+```
+
+It builds production Next by default. `--skip-web-build` is permitted only with an
+existing build matching the current Web source. Do not run concurrent Next builds
+or Identity Gradle tests against the same checkout/output directory. Windows must
+allow loopback child-process traffic and termination of the exact owned process
+tree. On Windows the runner uses taskkill with the owned PID, never a process-name
+kill. Test JVMs use UTC to avoid host timezone aliases missing in a PostgreSQL image.
+
+The Go test fixture uses real Care router/repository/inbox/audit and a random
+migrated schema; the Spring random-port fixture uses real HTTP/security/session
+store, IAM/profile and relay with an independently migrated Identity schema.
+Production Next reads through those listeners with identity-bff and OIDC cookies.
+Synthetic JWT decoding/IdP, Order/Shipping facts and examination input are deliberate.
+No real login, Inventory producer/broker, browser UI or financial flow is certified.
+
+Coverage: gates, unauthenticated/invalid/revoked session, insufficient scope,
+removed VIEW permission, inactive principal, query/key/write rejection, missing
+case, audited null/observed projections, audit-write failure and no stale response.
+Native Care receives only the trusted fixture bearer, no browser spoof headers or
+session cookie. Denied reads create no read audit; successful reads do. Case and
+refund-obligation counts remain unchanged; this is not a stock/disposition command.
+
+Private synthetic logs/metadata are retained under ignored
+`.tmp/care-examination-chain-*`; metadata contains fixture-only session/control
+references and must not be published as production evidence. Failures point to
+`identity.log`, `web-chain.log`, `care.log` and the Identity JUnit XML. Normal/failure
+teardown sends a stop marker to Care, closes owned listeners and drops test schemas.
+Forced process termination cannot guarantee application cleanup: discard that
+disposable database/container instead of manually repairing migration history.
+The runner is not yet wired as a required hosted CI gate. Keep production flags off.
+
 ## Staff examination display (CARE-RETURN-055)
 
 Keep `ADMIN_CARE_EXAMINATION_READ_ENABLED=false` until acceptance. The Web parent
