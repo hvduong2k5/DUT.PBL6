@@ -39,3 +39,5 @@ Kiểm tra origin/dev tại 668b33dc cho thấy Order v3 có paid, cancelled và
 | Doanh thu theo chiến dịch | Có schema Finance và dữ liệu hoàn tiền từ Order. | Nguồn Finance hoặc nguồn thay thế đã được thống nhất cần cung cấp số ròng đã đối soát theo orderId. |
 
 Luồng ghi nhận đơn đã thanh toán trên Order Core đã được triển khai. Xem cấu hình và giới hạn trong [hướng dẫn đếm đơn](09_paid_order_attribution.md).
+
+Marketing đã có [báo cáo tiền thu ròng từ Order Core](09_paid_order_attribution.md). Doanh thu theo sổ kế toán vẫn cần hợp đồng nguồn Finance.

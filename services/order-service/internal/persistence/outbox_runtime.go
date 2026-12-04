@@ -48,10 +48,10 @@ func (s *Store) PublishOne(ctx context.Context, publisher EventPublisher) (bool,
 		e = ErrIntegrity
 	}
 	if e == nil {
-		pins := map[string]string{campaignPaidEventType: campaignPaidSchemaHash, "vn.omama.order.placed.v3": PlacedSchemaHash, "vn.omama.order.paid.v3": "e77a0a724ce30e27c00dc658ffb3818254db595f8de9d8b4c7bc27523f7cda1d", "vn.omama.order.fulfillment_ready.v3": ReadySchemaHash, "vn.omama.order.cancelled.v3": CancelledSchemaHash, "vn.omama.order.completed.v3": CompletedSchemaHash, "vn.omama.payment.receipt_recorded.v1": "bf4374af8940203097b703aa80f3c31a7b8dd3aa528518a9a993e04ffd7ff39a", "vn.omama.payment.refund_settled.v1": "bf4374af8940203097b703aa80f3c31a7b8dd3aa528518a9a993e04ffd7ff39a"}
+		pins := map[string]string{campaignPaidEventType: campaignPaidSchemaHash, campaignBalanceEventType: campaignBalanceSchemaHash, "vn.omama.order.placed.v3": PlacedSchemaHash, "vn.omama.order.paid.v3": "e77a0a724ce30e27c00dc658ffb3818254db595f8de9d8b4c7bc27523f7cda1d", "vn.omama.order.fulfillment_ready.v3": ReadySchemaHash, "vn.omama.order.cancelled.v3": CancelledSchemaHash, "vn.omama.order.completed.v3": CompletedSchemaHash, "vn.omama.payment.receipt_recorded.v1": "bf4374af8940203097b703aa80f3c31a7b8dd3aa528518a9a993e04ffd7ff39a", "vn.omama.payment.refund_settled.v1": "bf4374af8940203097b703aa80f3c31a7b8dd3aa528518a9a993e04ffd7ff39a"}
 		subject := "order:"
 		topic := "order.events.v3"
-		if envelope.Type == campaignPaidEventType {
+		if envelope.Type == campaignPaidEventType || envelope.Type == campaignBalanceEventType {
 			topic = campaignPaidTopic
 		}
 		if envelope.Type == "vn.omama.payment.receipt_recorded.v1" {

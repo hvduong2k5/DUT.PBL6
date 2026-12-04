@@ -89,7 +89,7 @@ class CampaignCommandsIntegrationTest {
     @Test
     void schedulesApprovedChannelAndRecordsManualActionsOnce() throws Exception {
         var operator = new StaffActor(UUID.randomUUID(), Set.of(grant("PLAN_EDIT"), grant("BUDGET_EDIT"),
-                grant("PLAN_SUBMIT"), grant("EXECUTION_MANAGE"), grant("CAMPAIGN_VIEW"), grant("KPI_VIEW"), grant("CHANNEL_MANAGE")));
+                grant("PLAN_SUBMIT"), grant("EXECUTION_MANAGE"), grant("CAMPAIGN_VIEW"), grant("KPI_VIEW"), grant("CHANNEL_MANAGE"), grant("FINANCE_VIEW")));
         var reviewer = new StaffActor(UUID.randomUUID(), Set.of(grant("PLAN_APPROVE")));
         var starts = Instant.now().minusSeconds(86400);
         var ends = starts.plusSeconds(172800);
@@ -195,6 +195,40 @@ class CampaignCommandsIntegrationTest {
                 """.formatted(paidOrder, paidOrder, campaign);
         paidOrders.consume(paid);
         paidOrders.consume(paid);
+        http.perform(get(report).header("Authorization", "Bearer operator"))
+                .andExpect(jsonPath("$.attributedPayments.coverage").value("PARTIAL"));
+        String balance = """
+                {
+                  "specversion":"1.0",
+                  "source":"https://omama.vn/services/order-service",
+                  "type":"vn.omama.order.campaign_payment_balance.v1",
+                  "subject":"order:%s",
+                  "time":"2026-12-01T00:00:00Z",
+                  "data":{
+                    "order_id":"%s","campaign_id":"%s","currency":"VND",
+                    "version":%d,"paid_amount":500000,"refunded_amount":%d
+                  }
+                }
+                """;
+        String firstBalance = balance.formatted(paidOrder, paidOrder, campaign, 1, 0);
+        String refundedBalance = balance.formatted(paidOrder, paidOrder, campaign, 2, 100000);
+        paidOrders.consume(firstBalance);
+        http.perform(get(report).header("Authorization", "Bearer operator"))
+                .andExpect(jsonPath("$.attributedPayments.netCollectedAmount").value("500000"));
+        paidOrders.consume(refundedBalance);
+        paidOrders.consume(refundedBalance);
+        paidOrders.consume(firstBalance);
+        http.perform(get(report).header("Authorization", "Bearer operator"))
+                .andExpect(jsonPath("$.attributedPaidOrders").value(1))
+                .andExpect(jsonPath("$.attributedPayments.coverage").value("COMPLETE"))
+                .andExpect(jsonPath("$.attributedPayments.paidAmount").value("500000"))
+                .andExpect(jsonPath("$.attributedPayments.refundedAmount").value("100000"))
+                .andExpect(jsonPath("$.attributedPayments.netCollectedAmount").value("400000"));
+        when(peers.staff("Bearer analyst", null, null)).thenReturn(
+                new StaffActor(UUID.randomUUID(), Set.of(grant("KPI_VIEW"))));
+        http.perform(get(report).header("Authorization", "Bearer analyst"))
+                .andExpect(jsonPath("$.attributedPaidOrders").value(1))
+                .andExpect(jsonPath("$.attributedPayments").doesNotExist());
         http.perform(get(report).header("Authorization", "Bearer operator"))
                 .andExpect(jsonPath("$.attributedPaidOrders").value(1))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.coverage").value("PARTIAL"))

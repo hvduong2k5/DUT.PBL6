@@ -47,7 +47,10 @@ class ExecutionMetrics {
     record Comparison(String metricCode, String unit, String status, String target, String actual,
                       String variance, String attainmentPercent) {}
     record Report(String timeZone, LocalDate throughDate, String coverage, long expectedChannelDays,
-                  long reportedChannelDays, Long attributedPaidOrders, List<Comparison> items) {}
+                  long reportedChannelDays, Long attributedPaidOrders, AttributedPayments attributedPayments,
+                  List<Comparison> items) {}
+    record AttributedPayments(String currency, String paidAmount, String refundedAmount, String netCollectedAmount,
+                              long coveredOrders, String coverage) {}
     private record Totals(long days, BigDecimal impressions, BigDecimal clicks) {}
 
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
@@ -80,7 +83,26 @@ class ExecutionMetrics {
         Long paidOrders = orderAttributionEnabled ? jdbc.sql(
                 "SELECT count(*) FROM campaign_paid_orders WHERE campaign_id = :campaign")
                 .param("campaign", campaignId).query(Long.class).single() : null;
-        return new Report(plan.timeZone(), through, coverage, expected, totals.days(), paidOrders, comparisons);
+        AttributedPayments payments = paidOrders != null && actor.can("MARKETING_FINANCE_VIEW", campaign.departmentId())
+                ? attributedPayments(campaignId, paidOrders) : null;
+        return new Report(plan.timeZone(), through, coverage, expected, totals.days(), paidOrders, payments, comparisons);
+    }
+
+    private AttributedPayments attributedPayments(UUID campaignId, long paidOrders) {
+        return jdbc.sql("""
+                SELECT count(b.order_id) AS covered,
+                       COALESCE(sum(b.paid_amount), 0) AS paid,
+                       COALESCE(sum(b.refunded_amount), 0) AS refunded
+                FROM campaign_paid_orders p
+                JOIN campaign_payment_balances b ON b.order_id = p.order_id AND b.campaign_id = p.campaign_id
+                WHERE p.campaign_id = :campaign
+                """).param("campaign", campaignId).query((rs, row) -> {
+                    var paid = rs.getBigDecimal("paid");
+                    var refunded = rs.getBigDecimal("refunded");
+                    long covered = rs.getLong("covered");
+                    return new AttributedPayments("VND", paid.toPlainString(), refunded.toPlainString(),
+                            paid.subtract(refunded).toPlainString(), covered, covered == paidOrders ? "COMPLETE" : "PARTIAL");
+                }).single();
     }
 
     private Comparison compare(CampaignPlan.KpiTarget target, Totals totals, boolean complete) {

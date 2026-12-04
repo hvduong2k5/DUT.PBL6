@@ -31,3 +31,24 @@ Chromium mở link chiến dịch, thêm một sản phẩm qua Storefront, đi�
 Fixture SePay cung cấp giao dịch mô phỏng. Scanner Order đối soát giao dịch, xác nhận thanh toán và phát sự kiện qua outbox vào Kafka. Báo cáo Marketing trả 0 trước checkout, vẫn 0 sau khi đặt đơn và tăng lên 1 sau xác nhận. Phát lại đúng sự kiện outbox, đợi consumer đọc hết và xác nhận báo cáo vẫn là 1. Campaign 9f762d7a-f4c7-428e-8269-5c5082288ad7, Order 5cfac9e4-b5d0-45c6-825b-d64b1e07c881.
 
 Stack dùng Storefront, Order Core, Marketing, PostgreSQL, Redis và broker Kafka thật trong môi trường cô lập. Danh mục, kho, địa chỉ, quyền staff và sao kê dùng fixture. Lượt đầu gặp INVALID_CANONICAL_TERMS khi báo giá dùng đồng hồ ứng dụng song song với timestamp nguồn từ PostgreSQL. Order Core chuyển sang dùng đồng hồ PostgreSQL cho snapshot báo giá, cùng nguồn với lúc chấp nhận checkout và tạo đơn. Hồi quy Go cho app và transport đã qua với PostgreSQL test.
+
+## Tiền đã thu, đã hoàn và thu ròng theo chiến dịch
+
+Order Core lấy tiền đã thu từ khoản thanh toán đã phân bổ cho đơn trong `allocations`, sau mốc thanh toán xác nhận lần đầu. Tiền hoàn chỉ gồm các khoản `SUCCEEDED` trên chính biên nhận đã phân bổ. Quy trình hoàn thủ công ghi `SUCCEEDED` khi sao kê được xác minh là đã chuyển tiền. Khoản hoàn được đề nghị hoặc khoản trả lại một giao dịch nộp thừa chưa phân bổ không làm giảm tiền thu của đơn.
+
+Order phát snapshot tích lũy `vn.omama.order.campaign_payment_balance.v1` trong cùng transaction xác nhận thanh toán hoặc xác minh hoàn tiền. Marketing giữ phiên bản mới nhất theo order ID và tính tiền thu ròng bằng tiền đã thu trừ tiền đã hoàn. Báo cáo vẫn đếm một đơn từng đạt thanh toán dù sau đó có hoàn tiền.
+
+Trên dev tại e4cf34d3, schema Finance v1 có mặt nhưng chưa có nguồn cung cấp doanh thu kế toán đã đối soát theo order ID trong các service. Trường `attributedPayments` vì vậy trình bày số tiền từ Order Core bằng VND. Dữ liệu doanh thu theo kỳ kế toán vẫn cần hợp đồng với Finance. Nhân viên cần quyền `MARKETING_FINANCE_VIEW` theo phạm vi campaign cùng quyền xem KPI. Các đơn đã được đếm trước khi có sự kiện số dư có thể làm phần tiền trả `PARTIAL` cho tới khi có snapshot.
+
+### Nghiệm thu hoàn tiền một phần ngày 2026-12-04
+
+Dùng Order Core với sao kê giả lập và PostgreSQL. Order xác nhận thu 230.000đ rồi xác minh hoàn một phần 76.666đ. Đưa các payload thực tế đã ghi trong outbox Order vào Kafka cô lập và gọi API KPI của Marketing đang chạy.
+
+| Mốc | Đơn đã thanh toán | Đã thu | Đã hoàn | Thu ròng |
+| --- | ---: | ---: | ---: | ---: |
+| Trước thanh toán | 0 | 0đ | 0đ | 0đ |
+| Sau xác nhận thanh toán | 1 | 230.000đ | 0đ | 230.000đ |
+| Sau xác minh hoàn một phần | 1 | 230.000đ | 76.666đ | 153.334đ |
+| Sau phát lại bản hoàn và bản cũ | 1 | 230.000đ | 76.666đ | 153.334đ |
+
+Tài khoản chỉ có KPI_VIEW vẫn thấy số đơn và nhận null ở trường tiền. Các test Order về hoàn toàn phần, hoàn một phần và xác nhận thanh toán đạt. Test tích hợp Marketing với PostgreSQL và Redocly lint Admin draft cũng đạt.

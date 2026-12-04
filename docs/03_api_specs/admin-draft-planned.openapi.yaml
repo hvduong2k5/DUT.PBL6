@@ -2472,6 +2472,17 @@ components:
           type: [integer, 'null']
           minimum: 0
           description: Campaign-wide count of distinct orders that reached first confirmed payment. Null when the Order event consumer is disabled. Independent of CSV coverage and later refunds.
+        attributedPayments:
+          type: [object, 'null']
+          description: Campaign-wide Order Core payment projection. Null when attribution is disabled or the employee lacks MARKETING_FINANCE_VIEW in the campaign department. Amounts cover orders with available snapshots.
+          required: [currency, paidAmount, refundedAmount, netCollectedAmount, coveredOrders, coverage]
+          properties:
+            currency: {type: string, enum: [VND]}
+            paidAmount: {type: string, pattern: '^[0-9]+$'}
+            refundedAmount: {type: string, pattern: '^[0-9]+$'}
+            netCollectedAmount: {type: string, pattern: '^[0-9]+$'}
+            coveredOrders: {type: integer, minimum: 0}
+            coverage: {type: string, enum: [COMPLETE, PARTIAL]}
         items:
           type: array
           items:
