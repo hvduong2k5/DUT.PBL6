@@ -22,3 +22,12 @@ Doanh thu, hoàn tiền và quy tắc quy gán qua nhiều tab hoặc nhiều th
 - Order qua hồi quy app, persistence, transport và migration với PostgreSQL 16. Ca thanh toán mô phỏng xác nhận outbox có đúng một sự kiện quy gán cho đơn.
 - Marketing qua kiểm thử KPI report với PostgreSQL. Hai lần nhận cùng sự kiện làm số đếm tăng từ 0 lên 1. Smoke test Kafka thật đã đọc hai bản sao và lưu một order ID.
 - Redocly lint đạt cho Customer stable, Admin draft và hợp đồng Order. Cảnh báo nằm ở các phần contract sẵn có.
+
+
+## Kiểm thử xuyên suốt Storefront ngày 2026-12-04
+
+Chromium mở link chiến dịch, thêm một sản phẩm qua Storefront, điền địa chỉ và bấm xác nhận VietQR. Request checkout truyền đúng token. Order lưu đúng campaign ID cùng checkout operation và tạo đơn ở trạng thái chờ thanh toán.
+
+Fixture SePay cung cấp giao dịch mô phỏng. Scanner Order đối soát giao dịch, xác nhận thanh toán và phát sự kiện qua outbox vào Kafka. Báo cáo Marketing trả 0 trước checkout, vẫn 0 sau khi đặt đơn và tăng lên 1 sau xác nhận. Phát lại đúng sự kiện outbox, đợi consumer đọc hết và xác nhận báo cáo vẫn là 1. Campaign 9f762d7a-f4c7-428e-8269-5c5082288ad7, Order 5cfac9e4-b5d0-45c6-825b-d64b1e07c881.
+
+Stack dùng Storefront, Order Core, Marketing, PostgreSQL, Redis và broker Kafka thật trong môi trường cô lập. Danh mục, kho, địa chỉ, quyền staff và sao kê dùng fixture. Lượt đầu gặp INVALID_CANONICAL_TERMS khi báo giá dùng đồng hồ ứng dụng song song với timestamp nguồn từ PostgreSQL. Order Core chuyển sang dùng đồng hồ PostgreSQL cho snapshot báo giá, cùng nguồn với lúc chấp nhận checkout và tạo đơn. Hồi quy Go cho app và transport đã qua với PostgreSQL test.
