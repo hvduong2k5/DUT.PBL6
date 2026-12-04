@@ -39,3 +39,11 @@ Smoke test trên stack Docker cô lập đã đi qua Keycloak, Kong, Identity, C
 - [ ] **Vận hành.** Bổ sung metrics, cảnh báo và runbook cho job/kênh khi triển khai worker. Nối audit tập trung sau khi xác nhận consumer và contract. Lát 1 đã ghi audit nội bộ trong transaction.
 
 Ưu tiên nghiệm thu pilot và Web Admin, sau đó triển khai lập lịch và execution thủ công. Các tích hợp kênh, KPI và Finance theo thứ tự phụ thuộc nguồn.
+
+## Demo tổng thể qua API ngày 2026-12-04
+
+Chạy cùng một campaign trên bản 4a9ba033 với Marketing, PostgreSQL và Kafka cô lập. Dùng staff Identity fixture, kênh gửi giả lập, API KPI giả lập và sao kê test. Hai tài khoản tạo, gửi duyệt và duyệt campaign qua API. Đặt lịch cho kênh đang trong kỳ. Worker tự chuyển SCHEDULED sang ACTIVE và ghi một biên nhận.
+
+Runner poll định kỳ và cập nhật lượt click từ 80 lên 110 sau khi nguồn phát bản đính chính. Báo cáo trả PARTIAL vì ngày hiện tại chưa khép lại. Dùng các sự kiện thật trong outbox của ca Order Core thanh toán và hoàn tiền giả lập, đưa qua Kafka vào cùng campaign. Cùng báo cáo vẫn giữ 110 lượt click và một đơn đã thanh toán. Tiền thu ròng giảm từ 230.000đ xuống 153.334đ sau hoàn 76.666đ. Phát lại sự kiện hoàn và bản số dư cũ giữ nguyên kết quả. Tài khoản chỉ có KPI_VIEW vẫn thấy số đơn và không nhận dữ liệu tiền.
+
+Lượt này nghiệm thu qua REST. Admin UI và nguồn Finance kế toán chưa nằm trong phạm vi demo.
