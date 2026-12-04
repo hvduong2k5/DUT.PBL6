@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'services/inventory-service/**'
+      - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/go.mod'
+      - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'
       - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
       - 'scripts/test-return-examination-contract.py'
@@ -12,6 +15,9 @@ on:
     branches: [dev]
     paths:
       - 'services/inventory-service/**'
+      - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/go.mod'
+      - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'
       - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
       - 'scripts/test-return-examination-contract.py'

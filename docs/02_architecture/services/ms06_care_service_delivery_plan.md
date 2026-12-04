@@ -28,8 +28,50 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-052 - Care examination inbox, dedupe and scope-bound result projection: implemented locally, default off.**
+**Next: CARE-RETURN-053 - Audited, scope-bound staff read surface for the retained examination observation, then Identity/Web display.**
+
+052 adds Care migration 000012 (no historical SQL changes), durable canonical
+inbox, hash-only invalid/collision journal and separate immutable observation.
+CARE_RETURN_EXAMINATION_EVENTS_ENABLED=false gates both consumer and projector;
+explicit Kafka host:port configuration is required when enabled. Fixed topic/group,
+earliest replay for a new group, sequential fetch/store/ack and SKIP LOCKED
+projection support at-least-once delivery. Never fetch the next message while
+the current DB write or offset acknowledgement is uncertain.
+
+Strict closed CloudEvents validation rejects unknown/private fields, duplicate
+JSON keys, invalid identities/counts/trace and wrong partition keys before retaining
+content. Event ID/canonical hash dedupe survives replay; changed content is a
+retained collision, not an overwrite. Projection locks the case and exact decision's
+shipment, binds decision/version/order/line set/scope hash and approved ceilings,
+and rejects observations predating the decision. Inventory remains the physical
+custody/count authority; Care does not independently verify actual received totals
+or turn intact counts into food-safety approval. Broker producer ACL is mandatory.
+
+Observation + system audit + inbox completion commit atomically. Missing local
+scope retries with bounded 1/2/4/8/16/32/64-second backoff, maximum 8 persisted
+attempts, then retained rejection. Database failure rolls back and keeps the
+pending row; it is not converted into invalid business evidence. One observation
+per decision/request/receipt/inspection is accepted; conflicting aliases are
+retained rejected. No automatic terminal reset, deletion or arbitrary SQL redrive.
+No REST/IAM/Web change, case/goods tracking transition, stock write, disposition
+execution or refund request is introduced. 053 is observation display only;
+disposition/refund owner decisions and production acceptance remain separate.
+
+Local verification: complete Care Linux race suite and vet pass on disposable
+PostgreSQL 16 and real Kafka, including replay of pre-existing broker messages,
+duplicate publication and the actual inbox/projector. Focused regressions cover
+concurrent duplicate ingress/projection, changed event identity content,
+scope/quantity/time mismatches, hash-only invalid/key rejection, early shipment
+facts, bounded exhaustion, immutable evidence, atomic audit-failure rollback,
+disabled guards and populated rollback refusal. Shared contract runner validates
+actual Inventory SQL-backed/native HTTP output and passes that event to Care's
+decoder. CI now exercises the real Care broker test; no remote CI result is
+claimed. Order/Shipping facts in this broker test are synthetic, not a complete
+Return E2E. Disposable PostgreSQL fsync was disabled for test speed; these checks
+do not establish power-loss durability. No live DB or feature activation.
+
 **CARE-RETURN-051 - Separate delivery worker for retained Inventory return examination events: implemented locally, default off.**
-**Next: CARE-RETURN-052 - Care examination inbox, dedupe and scope-bound result projection.**
 
 051 adds Inventory migration 000013 and a separate mutable transport ledger keyed
 by immutable event ID. Older source events are enrolled as PENDING by migration;

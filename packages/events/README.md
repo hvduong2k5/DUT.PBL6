@@ -2,7 +2,7 @@
 
 # DANH MỤC SỰ KIỆN PHÂN TÁN & QUY CHUẨN KAFKA CLOUDEVENTS (EVENT CATALOG)
 
-### Return examination evidence and opt-in delivery (CARE-RETURN-047/051)
+### Return examination evidence and opt-in delivery (CARE-RETURN-047/051/052)
 
 [`return_examination_recorded.event.json`](schemas/inventory/v1/return_examination_recorded.event.json)
 defines `vn.omama.inventory.return.examination.recorded.v1`. Inventory retains one
@@ -17,7 +17,11 @@ failures apply. Crash/DB failure after broker acknowledgement may redeliver the
 exact original event ID/content; consumers must persist inbox dedupe before
 projection. There is no exactly-once claim, automatic topic creation, stock-topic
 fallback or log-only success. No dispatcher or Care consumer is activated by
-default, and Care's consumer/projection remains pending. Counts describe physical condition,
+default. Care's 052 consumer now persists canonical inbox dedupe and an immutable
+exact-decision/scope-bound observation with atomic system audit. New groups replay
+from earliest; offset acknowledgement follows durable ingress, not projection.
+Invalid records retain hashes/coordinates only; conflicts and exhausted retries
+remain retained. No new staff API/UI is implied. Counts describe physical condition,
 not food-safe stock or refundable quantities. Pending disposition/QUARANTINE only;
 no private reason, receiving/inspecting employee, retry keys or financial amounts.
 Actual SQL-backed producer and negative schema cases are checked by
@@ -37,7 +41,7 @@ Thư mục này chứa toàn bộ các bản hợp đồng sự kiện bất đ�
 
 | Topic Kafka | Partition Key | Publisher (Bên Bắn) | Danh Sách Consumers Cam Kết (Đầy Đủ 18 Services) | Rationale (Lý Do Kỹ Thuật) |
 | :--- | :---: | :--- | :--- | :--- |
-| **`inventory.return-examinations.v1`** | `case_id` | Inventory separate return examination delivery ledger (default off) | Care examination inbox/projection (next slice, not yet implemented) | Immutable `vn.omama.inventory.return.examination.recorded.v1`, at-least-once event ID dedupe required. Quarantine facts only; not stock/QC release or refund eligibility. Topic/ACL/consumer/historical acceptance required before activation. |
+| **`inventory.return-examinations.v1`** | `case_id` | Inventory separate return examination delivery ledger (default off) | Care canonical inbox and scope-bound observation (independently default off) | Immutable `vn.omama.inventory.return.examination.recorded.v1`, at-least-once event ID dedupe. Quarantine facts only; not stock/QC release or refund eligibility. Topic/ACL/consumer/historical acceptance required before activation. |
 | **`care.return-holds.v1`** | `order_id` | Care transactional outbox | Order dedicated verified hold adapter (default off) | `vn.omama.care.return.hold-changed.v1`; exact immutable revision readback; case-scoped monotonic state, OR across active cases. Not a refund/restock event. Topic provisioning, historical reconciliation and broker acceptance are required before rollout. |
 | **`order.events.v1`** | `order_id` | Order legacy cohort | Legacy deduction/packing consumers only | Giữ riêng cho Orders cũ; không phát cho cohort Order 3.2. |
 | **`order.events.v2`** | `order_id` | Order sandbox 3.1 | Sandbox consumers | Schema đóng băng; không thêm required proof của target. |

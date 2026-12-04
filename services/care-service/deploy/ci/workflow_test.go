@@ -103,6 +103,7 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 		}
 		if step.Directory == "services/care-service" && step.Env["CARE_CLAMAV_TEST_ADDRESS"] == "" {
 			suite = true
+			require.Equal(t, "127.0.0.1:19092", step.Env["CARE_TEST_KAFKA_BROKERS"], "the real examination consumer regression must not silently skip")
 			require.Contains(t, step.Run, "go test -count=1 -timeout=180s ./...")
 			require.Contains(t, step.Run, "go vet ./...")
 			require.Contains(t, step.Run, "go build ./...")

@@ -23,6 +23,22 @@ func TestStripTransactionWrapperRejectsUnwrappedMigration(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestExaminationRollbackRefusesRetainedEvidence(t *testing.T) {
+	ctx, pool, _, _ := verifyFixture(t, true)
+	_, err := pool.Exec(ctx, `INSERT INTO return_examination_rejections(topic,partition_id,offset_id,content_hash,failure_code) VALUES('inventory.return-examinations.v1',0,1,repeat('a',64),'INVALID_EVENT')`)
+	require.NoError(t, err)
+	raw, err := os.ReadFile("000012_return_examination_inbox.down.sql")
+	require.NoError(t, err)
+	body, err := stripTransactionWrapper(string(raw))
+	require.NoError(t, err)
+	tx, err := pool.Begin(ctx)
+	require.NoError(t, err)
+	_, err = tx.Exec(ctx, body)
+	require.ErrorContains(t, err, "prevent rollback")
+	require.NoError(t, tx.Rollback(ctx))
+	require.NoError(t, Verify(ctx, pool))
+}
+
 func TestIntegrationMigrationRunnerIsIdempotent(t *testing.T) {
 	databaseURL := os.Getenv("CARE_TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -69,7 +85,7 @@ func TestIntegrationMigrationRunnerIsIdempotent(t *testing.T) {
 		require.NoError(t, result.err)
 		totalApplied += len(result.applied)
 	}
-	require.Equal(t, 11, totalApplied)
+	require.Equal(t, 12, totalApplied)
 
 	applied, err := Apply(ctx, pool)
 	require.NoError(t, err)
@@ -78,7 +94,7 @@ func TestIntegrationMigrationRunnerIsIdempotent(t *testing.T) {
 	var migrationCount int
 	err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM care_schema_migrations`).Scan(&migrationCount)
 	require.NoError(t, err)
-	require.Equal(t, 11, migrationCount)
+	require.Equal(t, 12, migrationCount)
 
 	var alertColumns int
 	err = pool.QueryRow(ctx, `

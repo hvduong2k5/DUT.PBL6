@@ -52,6 +52,10 @@ func inspectionScope(value Case) (inspection.Request, error) {
 	return scope, nil
 }
 
+// ApprovedInspectionScope reuses canonical Care decision authority for private
+// Inventory event projection; it does not authorize employee APIs or stock writes.
+func ApprovedInspectionScope(value Case) (inspection.Request, error) { return inspectionScope(value) }
+
 // Registration cannot assert physical receipt, inspection, stock or refund state.
 func (s *Service) InspectionRequest(ctx context.Context, actor, caseID, decisionID uuid.UUID, key, requestID string, register bool) (inspection.Receipt, bool, error) {
 	if actor == uuid.Nil {

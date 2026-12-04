@@ -58,8 +58,24 @@ jobs:
             services/care-service/go.sum
             services/order-service/go.sum
             services/inventory-service/go.sum
+      - name: Start isolated examination contract broker
+        run: >-
+          docker run -d --rm --name care-contract-kafka -p 19092:19092
+          docker.redpanda.com/redpandadata/redpanda:v24.3.18
+          redpanda start --overprovisioned --smp 1 --memory 512M --reserve-memory 0M
+          --node-id 0 --check=false --kafka-addr plaintext://0.0.0.0:19092
+          --advertise-kafka-addr plaintext://127.0.0.1:19092
+      - name: Wait for examination contract broker
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker exec care-contract-kafka rpk cluster info --brokers 127.0.0.1:19092; then exit 0; fi
+            sleep 1
+          done
+          exit 1
       - name: Care unit, PostgreSQL and operator CLI regressions with race detector
         working-directory: services/care-service
+        env:
+          CARE_TEST_KAFKA_BROKERS: 127.0.0.1:19092
         run: |
           go test -count=1 -timeout=180s ./...
           go vet ./...

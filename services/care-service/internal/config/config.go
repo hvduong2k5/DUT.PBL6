@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	ReturnExaminationEventsEnabled  bool
 	ReturnCustodyReadEnabled        bool
 	ReturnInspectionRequestsEnabled bool
 	InventoryInspectionOrigin       string
@@ -78,6 +79,7 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
+		ReturnExaminationEventsEnabled:  os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED") == "true",
 		ReturnCustodyReadEnabled:        os.Getenv("CARE_RETURN_CUSTODY_READ_ENABLED") == "true",
 		ReturnInspectionRequestsEnabled: os.Getenv("CARE_RETURN_INSPECTION_REQUESTS_ENABLED") == "true",
 		InventoryInspectionOrigin:       strings.TrimSpace(os.Getenv("CARE_INVENTORY_INSPECTION_ORIGIN")),
@@ -142,6 +144,9 @@ func Load() (Config, error) {
 		OTelServiceName: getString("OTEL_SERVICE_NAME", "care-service"),
 	}
 
+	if err := validateExaminationEvents(os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED"), os.Getenv("KAFKA_BROKERS")); err != nil {
+		return cfg, err
+	}
 	return cfg, cfg.Validate()
 }
 

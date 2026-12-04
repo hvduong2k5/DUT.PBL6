@@ -1759,8 +1759,8 @@ Keep `IDENTITY_CARE_STAFF_RETURNS_ENABLED=false` until dedicated acceptance.
 Preparation, not an instruction to enable production now:
 
 1. Apply Identity V33 then V34 and V35 in order. Care seeds are additive; verify the complete
-   deployment migration stack first (Shipping V29/V30 is on dev; Promotion V27,
-   Procurement V28 are allocated on peer branches). Do not renumber migrations
+   deployment migration stack first (Shipping V29/V30, Procurement V31 and
+   Promotion V32 are on dev). Do not renumber migrations
    already applied to any database or enable Flyway out-of-order as a shortcut.
 2. V34 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
    It seeds but deliberately does not grant REFUND_WITHOUT_RETURN. Any waiver
@@ -1842,3 +1842,54 @@ Next: separately reviewed Identity/Web admitted-write allowlists and customer
 form with original-command retention and stale/uncertain response handling.
 Real browser and full Order/Care/recovery acceptance are still required. This
 does not implement refund execution, Inventory inspection/restock or new events.
+# Examination result consumer checkpoint - CARE-RETURN-052
+
+Current allocation after the 2026-12-04 dev merge is Identity V33/V34/V35/V36/V37
+for Care Ticket/Return/Evidence/Custody/Examination, after dev's Procurement V31
+and Promotion V32. This supersedes historical peer-allocation notes above.
+Care Order hold/admission/cancellation are 000015/000016/000017 after dev's
+Promotion 000014. Never apply this filename mapping blindly to an old persistent
+Care-only DB; reviewed history reconciliation is still required.
+
+This section is an opt-in release gate, not authorization to deploy or enable.
+Apply Care migration 000012 using the existing authorized migration job before
+starting the matching binary. Server Verify requires all three new tables and
+enabled retention/immutability guards. Existing SQL/checksums are unchanged.
+Down migration refuses any retained inbox/rejection/observation; never disable
+guards, delete evidence or alter migration history to force rollback.
+
+Keep `CARE_RETURN_EXAMINATION_EVENTS_ENABLED=false` until acceptance. Enabling
+requires explicit valid `KAFKA_BROKERS` host:port entries and the preprovisioned
+private `inventory.return-examinations.v1` topic. Group is fixed to
+`care.return-examinations.v1`; a new group starts at earliest, including retained
+history. Review replay capacity and existing group offsets before activation.
+Use broker/network ACLs restricting publication to Inventory and consumption to
+Care. Current adapter has no SASL/TLS configuration: use only an approved private
+network, or implement secure transport before an environment requiring it.
+CloudEvents source/type/key validation cannot replace broker authentication.
+Inventory dispatcher is independently gated; enabling Care does not enable it.
+
+Offset acknowledgement follows durable DB ingress, not successful projection.
+Ingress rejects invalid/private fields into `return_examination_rejections`
+(topic/partition/offset/content hash/fixed code only). Canonical event ID + hash
+dedupes retries; collisions never overwrite earlier evidence. Broker records are
+bounded by the reader's 1 MiB limit, valid events by 32 KiB. Provision topic and
+producer size limits; oversized/unreadable records must not be skipped silently.
+
+Use an authorized read-only DB role to inspect aggregate counts by
+`return_examination_inbox.status,failure_code`, oldest pending `received_at`,
+`attempts,next_attempt_at` and rejection counts, together with consumer-group lag.
+Do not export payloads, provider data or connection strings into logs/tickets.
+Pending missing scope retries 8 times with 1/2/4/8/16/32/64-second backoff.
+Database failure rolls back and retries without consuming a business attempt.
+Terminal REJECTED and source collision evidence remain immutable. Stop activation
+and reconcile against Inventory's retained request/receipt/event and Care's
+exact decision/shipment when scope is missing/stale/conflicting. An audited
+terminal-redrive tool and automated lag/backlog alerts are not implemented;
+do not reset statuses or group offsets manually as a substitute.
+
+One observation and system audit are committed atomically with APPLIED. This is
+Inventory's quarantined factual result, not independent Care verification of
+custody, food safety, stock disposition, case completion or refund authority.
+No new REST/UI surface exists in 052; scoped audited staff display is next.
+Real warehouse/provider/full Return acceptance remains required before enabling.

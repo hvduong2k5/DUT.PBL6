@@ -27,6 +27,12 @@ assert len(events) == 1, "The SQL-backed producer test must emit exactly one ret
 validator = Draft7Validator(schema, format_checker=FormatChecker())
 event = events[0]
 validator.validate(event)
+consumer_env = dict(os.environ, CARE_EXAMINATION_CONTRACT_JSON=json.dumps(event))
+subprocess.run(
+    ["go", "test", "-count=1", "-run", "^TestInventoryExaminationProducerContract$", "./internal/inspection"],
+    cwd=root / "services/care-service", env=consumer_env, timeout=180, check=True,
+)
+print("PASS: Care consumer decodes the actual retained Inventory event")
 for field, value in [("disposition", "RESTOCKABLE"), ("status", "REFUND_ELIGIBLE"), ("reason", "private"), ("inspected_by", event["id"]), ("scope_hash", "bad")]:
     bad = copy.deepcopy(event)
     bad["data"][field] = value

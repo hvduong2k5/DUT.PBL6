@@ -199,6 +199,14 @@ func main() {
 	outbox := worker.NewOutbox(pool, producer, cfg.OutboxPollInterval, cfg.OutboxBatchSize)
 	outbox.SetLagCallback(httpapi.OutboxLag.Set)
 	outbox.Start(rootCtx)
+	var examinationDone chan struct{}
+	if cfg.ReturnExaminationEventsEnabled {
+		examinationDone = make(chan struct{})
+		go func() {
+			defer close(examinationDone)
+			worker.RunReturnExaminations(rootCtx, cfg.KafkaBrokers, postgresrepo.NewReturnRepository(pool))
+		}()
+	}
 	slaAlerts := worker.NewSLAAlerts(
 		pool, cfg.KafkaCareTopic, cfg.SLAAlertPollInterval,
 		cfg.SLANearBreachWindow, cfg.SLAAlertBatchSize,
@@ -282,6 +290,9 @@ func main() {
 	}
 
 	cancelRoot()
+	if examinationDone != nil {
+		<-examinationDone
+	}
 	if pickupDone != nil {
 		select {
 		case <-pickupDone:

@@ -6,6 +6,27 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-052 - Durable private examination inbox and factual projection
+
+Accept additive Care migration 000012, independently default-off consumer and
+projector. A new consumer group explicitly starts at earliest; Kafka offsets are
+acknowledged only after a canonical inbox or hash-only rejection commits. Same
+event ID/content dedupes; changed content, malformed/private fields and key
+mismatch are durably quarantined without retaining invalid raw payloads.
+
+Bind immutable observations to the locked local approval/decision version,
+exact decision shipment, canonical scope hash and complete approved line set.
+The Inventory topic's reviewed producer ACL authenticates the service source;
+CloudEvents source/type strings alone are not authentication. Inventory owns
+actual custody totals. Care only bounds the observation by its approval and
+does not infer sellable stock, QC approval, disposition or refund eligibility.
+
+Projection/audit/inbox completion are one transaction; current case/goods/refund
+state is unchanged. Missing scope retries at most 8 persisted attempts; invalid
+scope/conflicts terminate with retained safe codes. Terminal redrive/retention
+and lag/operational alerting remain release work. No public/staff read surface
+is implicitly authorized; 053 must add audited permission/scope-bound reads.
+
 ### CARE-RETURN-051 - Separate at-least-once examination event transport
 
 Accept additive migration 000013 and a dedicated mutable delivery journal, never
