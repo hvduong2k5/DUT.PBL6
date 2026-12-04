@@ -12,8 +12,50 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
-**CARE-RETURN-048 - Dedicated warehouse inspection authorization and native API: implemented locally, default off.**
-**Next: CARE-RETURN-049 - Employee-session Identity relay for return examination.**
+**CARE-RETURN-049 - Employee-session Identity relay for return examination: implemented locally, default off.**
+**Next: CARE-RETURN-050 - Warehouse return examination Web workbench.**
+
+049 adds GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination`
+through the existing Identity employee cookie session/refresh or verified bearer.
+Independent IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false uses the same private
+Inventory origin and pinned warehouse; receiving gate is not required. Active DB
+EMPLOYEE/user_id binding plus signed RETURN_GOODS_INSPECTION_VIEW and POST
+RETURN_GOODS_INSPECT, each GLOBAL or matching WAREHOUSE, are mandatory. No new
+login, receiving/reviewer/QC/flat/ADMIN bypass or implicit IAM assignment.
+
+Strict closed 16 KiB UTF-8 command, original bytes/key, optional validated nonzero
+version-00 traceparent; no query, GET body, caller actor, cookies upstream, redirects
+or automatic retries. Closed 32 KiB context/result binds scope/request/warehouse,
+custody IDs, line partitions and POST actor/counts. Inventory remains the immutable
+transaction/audit authority. Null result is not proof of no prior commitment;
+lost acknowledgement requires retained read and exact original actor/key/body,
+never replacement keys or a GET-based assertion of private reason/key equality.
+Safe redacted Error, no-store and numeric Retry-After apply.
+
+Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE, not food safety,
+sellable stock or refund permission. No Web examination UI, public Kong route,
+Kafka publisher, Care result projection, stock/disposition/refund execution or
+live activation. 050 should extend the isolated warehouse returns workbench with
+the same original-command/employee-change/cross-tab/uncertain-outcome protections
+as receiving, not change the main warehouse workbench or existing receiving policy.
+
+Verification: full Identity suite with disposable PostgreSQL passes (190 tests,
+1 skipped, zero failures/errors), including real Spring security/BFF session
+refresh/revocation/Origin and exact route selection with local JWT/DB/HTTP provider
+fixtures. Dedicated-grant/active-principal/warehouse denials, unchanged receiving
+routes, strict UTF-8/closed counts/overflow/duplicate fields/key/trace/query/body,
+original bytes/replay, context bindings, partition mismatch, oversized/redirected
+responses and error redaction regressions pass. Actual relay pre/post context,
+command/result and shared Error validate against shared OpenAPI using
+`python scripts/test-return-examination-relay-contract.py` after Identity tests.
+Four OpenAPI lints pass (40 existing warnings). Inventory/Care/Web runtime code
+and SQL are unchanged; their full suites were not rerun. Real IdP/browser/native
+Inventory end-to-end and deployed acceptance remain unverified. No remote CI,
+live DB, deploy, feature activation or commit was performed by this task.
+
+### Native warehouse examination API - CARE-RETURN-048
+
+**Implemented locally; independently default off.**
 
 048 adds native private GET/POST
 `/api/v1/admin/inventory/return-inspections/{requestID}/examination`, independently
@@ -38,8 +80,8 @@ retry or fabricated employee identity. Shared safe errors and no-store apply.
 Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE; prior custody is never
 rewritten. Transactional result/audit/event evidence is preserved; no event
 publisher, Care projection, stock/disposition executor or financial effect. Native
-JWT validates signed employee claims; active DB session recheck is a future
-Identity relay requirement. No Web workbench/Gateway exposure or live flag enabled.
+JWT validates signed employee claims; 049 adds active DB session recheck at
+Identity. No Web examination workbench/Gateway exposure or live flag enabled.
 
 Verification: full Inventory Linux race suite, vet/build, final native-boundary
 race regressions and actual two-module Care/Inventory registration/custody contract
@@ -156,7 +198,7 @@ Current remaining delivery groups (supersede stale historical “next” notes b
    and Care read projection/session display are implemented in 043-045. Real browser
    and deployed native Inventory acceptance remain release gates, not new UI work.
 2. Inventory examination repository/event foundation and native scoped inspection
-   API are implemented in 047/048. Employee-session relay (049), workbench, disposition policy/
+   API and employee-session relay are implemented in 047-049. Workbench (050), disposition policy/
    execution, idempotent result/event consumption in Care and separate goods state
    remain. Commands/results must preserve explicit custody/scope binding.
    Existing stock receipt/QC flows must not be repurposed without owner review.

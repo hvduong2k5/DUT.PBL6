@@ -837,6 +837,33 @@ Real browser and full two-service cancellation acceptance remain pending.
   Hide, pagehide, unmount, employee change and guard change conceal data/invalidate late results.
   No automatic polling/retry. No cumulative receiving, QC judgment, restock or financial effects.
 
+## Employee-session examination relay — CARE-RETURN-049
+
+- GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination` reuses
+  existing Identity employee login/refresh; no Web UI or public Kong route yet.
+- Independent `IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false`; receiving gate
+  may remain off. Same origin-only private Inventory URL and pinned warehouse.
+- Known active DB EMPLOYEE + matching signed user_id; exact scoped
+  RETURN_GOODS_INSPECTION_VIEW and POST RETURN_GOODS_INSPECT, each GLOBAL or the
+  configured WAREHOUSE. Receiving/reviewer/QC/role/flat grants do not substitute.
+- Loading: caller must block duplicate actions and preserve original command.
+  No automatic retries, replacement key, polling or changed-actor replay.
+- Success: GET 200 approved scope + mandatory custody + null/retained examination;
+  POST 201 new / 200 original replay. Response IDs, warehouse, scope, line sets,
+  partition, status and POST actor/command counts are validated. QUARANTINE only.
+- Empty: null examination is an observation, not absence-of-commitment proof;
+  no custody 409, missing request/disabled 404. GET cannot prove reason/key equality.
+- Auth: absent/invalid/revoked session 401; inactive/mismatched employee or missing/
+  foreign warehouse grant 403. Cookie POST same-Origin policy still applies.
+- Error: malformed input/path/query/body/key/trace 400/404; JSON required 415;
+  body >16 KiB 413; native conflict 409; malformed/private/oversized/redirected
+  provider data 502; timeout/config/dependency unavailable 503. Safe redacted
+  shared Error + requestId, numeric Retry-After only (429 if upstream returns it).
+- All responses no-store. Trusted bearer, original POST bytes/key and validated
+  optional traceparent only; no browser cookies or caller identity upstream.
+  Lost acknowledgement requires retained read/exact original actor/key/body replay,
+  not an inferred successful inspection or a new command. No stock/refund effect.
+
 ## Native warehouse examination API — CARE-RETURN-048
 
 - GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`

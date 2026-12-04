@@ -394,6 +394,90 @@ paths:
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '502': {$ref: '#/components/responses/CareTicketError'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/return-goods-api/requests/{requestID}/examination:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnExaminationThroughEmployeeSession
+      summary: Read warehouse examination context through the existing employee session
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Independently default-off IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED; does
+        not require the receiving relay gate. Existing identity-bff session/refresh
+        or verified bearer, active DB EMPLOYEE bound to signed user_id, and signed
+        RETURN_GOODS_INSPECTION_VIEW GLOBAL or matching configured WAREHOUSE are
+        mandatory. No receiving/Care/legacy QC/flat permission/role bypass. Reuses
+        origin-only IDENTITY_RETURN_GOODS_API_URL and pinned warehouse UUID, which
+        must match Inventory. HTTPS preferred; private HTTP requires explicit opt-in.
+        Strict canonical UUID path; no query (including empty) or GET body. Only
+        trusted bearer forwarded; no cookie/actor/warehouse header, redirects or retry.
+        Closed UTF-8 response <=32 KiB binds registration, approved lines, custody,
+        warehouse, scope, IDs, quantities and optional immutable examination. No-store;
+        safe fixed errors and numeric Retry-After only. Inventory commits read audit.
+        409 no retained custody; null examination is not proof of no prior commitment.
+        No Web workbench/public Kong route, stock, disposition or financial execution.
+      responses:
+        '200':
+          description: Bound retained warehouse context; pending examination remains quarantined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnExaminationContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: recordReturnExaminationThroughEmployeeSession
+      summary: Relay one original factual examination without changing login or custody authority
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Same gate, VIEW scope and active employee checks; additionally signed
+        RETURN_GOODS_INSPECT GLOBAL or matching WAREHOUSE. Cookie mutations require
+        existing same-Origin protection. Strict closed UTF-8 JSON <=16 KiB; one
+        printable original Idempotency-Key of 16-128 characters without comma.
+        Original bytes/key forwarded unchanged, never replaced/retried automatically.
+        Optional single lowercase version-00 nonzero W3C traceparent is validated
+        and forwarded unchanged; omitted lets Inventory create a new trace root.
+        Closed result must match request, warehouse, actor, scope, custody ID and
+        every observation count. Inventory owns exact custody partition/transaction/
+        audit and immutable event evidence. 201 new / 200 original replay; uncertain
+        outcomes require retained read and exact original actor/key/body replay.
+        GET cannot prove private reason/key equality. No replacing a lost command.
+        RECORDED_PENDING_DISPOSITION / QUARANTINE is not food-safety approval,
+        sellable stock or refund eligibility. No publisher or financial mutation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+        - {name: traceparent, in: header, required: false, schema: {type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnExaminationCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '201': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/inventory/return-inspections/{requestID}/examination:
     servers: [{url: 'https://inventory.internal'}]
     parameters:
@@ -417,7 +501,8 @@ paths:
         keys, hashes of commands or money. Metadata read audit commits before disclosure.
         404 unknown registration; 409 no retained custody; 403 other warehouse.
         Null examination is an observation, not proof no earlier command committed.
-        No Identity/Web relay or public Gateway route is added in this slice.
+        Identity's separately gated employee relay is documented above. No Web
+        workbench or public Gateway route is added.
       responses:
         '200':
           description: One audited immutable scope/custody/result snapshot; no stock or refund eligibility.

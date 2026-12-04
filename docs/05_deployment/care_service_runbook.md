@@ -1,5 +1,41 @@
 # Care Service Operations Runbook
 
+## Employee-session examination relay (CARE-RETURN-049)
+
+Keep `IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false` until explicit acceptance.
+Uses existing employee login/session refresh, no new authentication flow. Separate
+from `IDENTITY_RETURN_GOODS_API_ENABLED`: receiving may stay disabled. Configure
+origin-only `IDENTITY_RETURN_GOODS_API_URL` for Inventory's private admin listener
+and `IDENTITY_RETURN_GOODS_WAREHOUSE_ID` identical to Inventory's pinned receiving
+UUID. HTTPS preferred; private HTTP requires the existing explicit opt-in and
+network isolation. Never target Care/public Web or expose Inventory's listener.
+
+Native `INVENTORY_RETURN_EXAMINATIONS_ENABLED` and staff issuer/audience/RSA must
+be configured independently. Identity V35 is catalogue-only: approved warehouse
+inspection assignments, PermissionSync and session refresh are activation steps,
+not supplied by ADMIN/receiving/reviewer privileges. Each VIEW/INSPECT grant must
+be GLOBAL or match the configured warehouse. Identity rechecks active DB employee
+and token user_id; native Inventory remains the transaction/audit authority.
+
+GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination` accept no
+query; GET no body. POST requires original key and exact closed command, no caller
+actor/warehouse. Optional single valid version-00 nonzero traceparent is forwarded.
+Preserve original actor/key/body before first send. Timeout/502/503 can follow a
+commit: read retained context, then replay only the identical original command.
+A GET cannot prove private reason/key equality; do not clear uncertain commands
+or invent a replacement key. Missing custody 409 does not authorize receiving by
+inspection. Results remain quarantined, never stock/refund execution.
+
+No Web examination UI/public Kong route is provided by 049. Native network,
+real IdP/browser and full Return acceptance remain release gates. No production
+flags, IAM assignments, migrations or live databases were changed by this task.
+
+Local check: run the Identity Gradle test suite against disposable PostgreSQL,
+then `python scripts/test-return-examination-relay-contract.py` with jsonschema
+and PyYAML available. The validator reads actual relay test output (fixture
+provider), not a separately maintained success example. This does not replace
+real Inventory/IdP/browser acceptance.
+
 ## Native warehouse examination API (CARE-RETURN-048)
 
 Keep INVENTORY_RETURN_EXAMINATIONS_ENABLED=false until reviewed acceptance.

@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(properties = {"app.return-goods-api.enabled=true", "app.return-goods-api.warehouse-id=" + WAREHOUSE,
+@WebMvcTest(properties = {"app.return-goods-api.enabled=true", "app.return-goods-api.examinations-enabled=true", "app.return-goods-api.warehouse-id=" + WAREHOUSE,
         "app.return-goods-api.allow-insecure-http=true", "app.frontend-url=https://web.test"})
 @ContextConfiguration(classes = {AdminReturnGoodsApiProxyController.class, SecurityConfig.class, PrincipalAccess.class, BffSessionAuthFilter.class})
 class AdminReturnGoodsSessionSecurityTest {
@@ -69,6 +69,13 @@ class AdminReturnGoodsSessionSecurityTest {
             if (post) { assertThat(body).isEqualTo(COMMAND); assertThat(exchange.getRequestHeaders().getFirst("Idempotency-Key")).isEqualTo("original-return-goods-key"); }
             byte[] raw = envelope(post ? receipt(actor.toString()) : context(actor.toString(), false)).getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json"); exchange.sendResponseHeaders(post ? 201 : 200, raw.length); exchange.getResponseBody().write(raw); exchange.close();
+        });
+        server.createContext(ReturnExaminationFixture.NATIVE, exchange -> {
+            calls.incrementAndGet(); assertThat(exchange.getRequestHeaders().getFirst("Authorization")).isEqualTo("Bearer trusted-session-token"); assertThat(exchange.getRequestHeaders().getFirst("Cookie")).isNull();
+            boolean post = exchange.getRequestMethod().equals("POST");
+            if (post) { assertThat(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(ReturnExaminationFixture.COMMAND); assertThat(exchange.getRequestHeaders().getFirst("Idempotency-Key")).isEqualTo("original-examination-key"); }
+            byte[] raw = envelope(post ? ReturnExaminationFixture.examination(actor.toString()) : ReturnExaminationFixture.context(actor.toString(), false)).getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json"); exchange.sendResponseHeaders(post ? 201 : 200, raw.length); exchange.getResponseBody().write(raw); exchange.close();
         }); server.start(); ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
     }
     @AfterEach void stop() { server.stop(0); }
@@ -94,5 +101,23 @@ class AdminReturnGoodsSessionSecurityTest {
         mvc.perform(get(PATH).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isUnauthorized());
         when(sessions.getSession(sessionID)).thenReturn(Optional.of(session(Instant.now().plusSeconds(900)))); when(principals.findByIssuerAndSubject("https://issuer.test/realm", "employee")).thenReturn(null);
         mvc.perform(get(PATH).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("FORBIDDEN")); assertThat(calls.get()).isEqualTo(1);
+    }
+    @Test void examinationUsesExistingSessionButNeverReceivingAuthorityOrGate() throws Exception {
+        String path = ReturnExaminationFixture.PATH;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mvc.perform(get(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isForbidden());
+        when(decoder.decode("trusted-session-token")).thenReturn(jwt("RETURN_GOODS_INSPECTION_VIEW#WAREHOUSE#" + WAREHOUSE, "RETURN_GOODS_INSPECT#GLOBAL"));
+        ReflectionTestUtils.setField(controller, "enabled", false);
+        try {
+            mvc.perform(get(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"));
+            mvc.perform(post(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString())).header("Origin", "https://evil.test").header("Idempotency-Key", "original-examination-key").contentType("application/json").content(ReturnExaminationFixture.COMMAND)).andExpect(status().isForbidden());
+            mvc.perform(post(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString())).header("Origin", "https://web.test").header("Idempotency-Key", "original-examination-key").contentType("application/json").content(ReturnExaminationFixture.COMMAND)).andExpect(status().isCreated());
+            when(sessions.getSession(sessionID)).thenReturn(Optional.of(session(Instant.now().minusSeconds(60))));
+            when(authentication.refreshSession(sessionID)).thenReturn(session(Instant.now().plusSeconds(900)));
+            mvc.perform(get(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isOk());
+            when(authentication.refreshSession(sessionID)).thenThrow(new IllegalArgumentException("revoked"));
+            mvc.perform(get(path).cookie(new Cookie("OMAMA_SESSION", sessionID.toString()))).andExpect(status().isUnauthorized());
+            assertThat(calls.get()).isEqualTo(3);
+        } finally { ReflectionTestUtils.setField(controller, "enabled", true); }
     }
 }

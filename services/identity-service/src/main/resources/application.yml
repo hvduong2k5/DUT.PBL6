@@ -4,6 +4,7 @@ server:
 app:
   return-goods-api:
     enabled: ${IDENTITY_RETURN_GOODS_API_ENABLED:false}
+    examinations-enabled: ${IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED:false}
     url: ${IDENTITY_RETURN_GOODS_API_URL:}
     warehouse-id: ${IDENTITY_RETURN_GOODS_WAREHOUSE_ID:}
     allow-insecure-http: ${IDENTITY_RETURN_GOODS_API_ALLOW_INSECURE_HTTP:false}

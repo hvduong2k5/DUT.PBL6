@@ -6,6 +6,24 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-049 - Existing employee session, independent examination relay
+
+Accept additive Identity GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination`
+behind IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false. Reuse the receiving relay's
+private origin/pinned warehouse/HTTPS policy and bounded transport, but not its
+gate or receiving permissions. Existing session/refresh and same-Origin mutation
+protection apply; active DB EMPLOYEE must match signed user_id. Dedicated scoped
+inspection VIEW/INSPECT only; no role/flat permission or reviewer/receiving bypass.
+
+Forward exact original bytes/key and optional validated nonzero version-00
+traceparent, never client actor/cookie or automatic retries. Closed result/context
+must bind warehouse, immutable scope/custody, line partition and POST actor/counts.
+GET is observation, not proof of original private reason/key. Inventory owns
+canonical commit/audit/event evidence; relay does not create a second journal or
+mint financial/stock authority. Receiving API semantics, IAM assignments and
+historical migrations stay unchanged. Web examination workbench is next (050),
+not part of this relay slice; no public Gateway/live flag was enabled.
+
 ### CARE-RETURN-048 - Dedicated native warehouse examination authority
 
 Accept additive GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`

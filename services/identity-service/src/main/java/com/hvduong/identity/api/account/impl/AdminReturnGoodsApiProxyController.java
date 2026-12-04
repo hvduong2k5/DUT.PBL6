@@ -43,6 +43,7 @@ public class AdminReturnGoodsApiProxyController {
     private final IdentityPrincipalMapper principals;
     private final ObjectMapper json = new ObjectMapper();
     @Value("${app.return-goods-api.enabled:false}") private boolean enabled;
+    @Value("${app.return-goods-api.examinations-enabled:false}") private boolean examinationsEnabled;
     @Value("${app.return-goods-api.url:}") private String upstreamUrl;
     @Value("${app.return-goods-api.warehouse-id:}") private String warehouseID;
     @Value("${app.return-goods-api.allow-insecure-http:false}") private boolean allowHttp;
@@ -51,7 +52,17 @@ public class AdminReturnGoodsApiProxyController {
     @RequestMapping(value = PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
     @PreAuthorize("hasAuthority('RETURN_GOODS_VIEW')")
     public ResponseEntity<byte[]> forward(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
-        if (!enabled) return error(404, "NOT_FOUND");
+        return relay(jwt, request, false);
+    }
+
+    @RequestMapping(value = PREFIX + "/requests/{requestID}/examination", method = {RequestMethod.GET, RequestMethod.POST})
+    @PreAuthorize("hasAuthority('RETURN_GOODS_INSPECTION_VIEW')")
+    public ResponseEntity<byte[]> forwardExamination(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
+        return relay(jwt, request, true);
+    }
+
+    private ResponseEntity<byte[]> relay(Jwt jwt, HttpServletRequest request, boolean examination) throws IOException {
+        if (!(examination ? examinationsEnabled : enabled)) return error(404, "NOT_FOUND");
         if (warehouseID == null || !warehouseID.matches(ReturnGoodsPayload.ID)) return error(503, "RETURN_GOODS_UNAVAILABLE");
         if (jwt == null || jwt.getIssuer() == null) return error(401, "UNAUTHENTICATED");
         var principal = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject());
@@ -59,12 +70,14 @@ public class AdminReturnGoodsApiProxyController {
                 || !"EMPLOYEE".equals(jwt.getClaimAsString("principal_type"))
                 || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
         String uri = request.getRequestURI();
-        if (!uri.matches(PREFIX + "/requests/" + ReturnGoodsPayload.ID + "/goods-receipt")) return error(404, "NOT_FOUND");
+        String suffix = examination ? "/examination" : "/goods-receipt";
+        if (!uri.matches(PREFIX + "/requests/" + ReturnGoodsPayload.ID + suffix)) return error(404, "NOT_FOUND");
         String requestID = uri.substring((PREFIX + "/requests/").length()).split("/")[0];
         boolean post = request.getMethod().equals("POST");
         if (!post && !request.getMethod().equals("GET")) return error(404, "NOT_FOUND");
         List<String> grants = jwt.getClaimAsStringList("permission_grants");
-        if (!grant(grants, "RETURN_GOODS_VIEW") || post && !grant(grants, "RETURN_GOODS_RECEIVE")) return error(403, "FORBIDDEN");
+        if (!grant(grants, examination ? "RETURN_GOODS_INSPECTION_VIEW" : "RETURN_GOODS_VIEW")
+                || post && !grant(grants, examination ? "RETURN_GOODS_INSPECT" : "RETURN_GOODS_RECEIVE")) return error(403, "FORBIDDEN");
         if (request.getQueryString() != null) return error(400, "INVALID_QUERY");
         byte[] body = new byte[0]; String key = null; JsonNode command = null;
         if (post) {
@@ -74,9 +87,15 @@ public class AdminReturnGoodsApiProxyController {
             if (Collections.list(request.getHeaders("Idempotency-Key")).size() != 1 || key == null || !key.matches("[!-~]{16,128}") || key.contains(",")) return error(400, "IDEMPOTENCY_KEY_REQUIRED");
             body = request.getInputStream().readNBytes(16385);
             if (body.length > 16384) return error(413, "REQUEST_TOO_LARGE");
-            try { command = parse(body); if (!ReturnGoodsPayload.command(command)) return error(400, "INVALID_ARGUMENT"); }
+            try { command = parse(body); if (!(examination ? ReturnExaminationPayload.command(command) : ReturnGoodsPayload.command(command))) return error(400, "INVALID_ARGUMENT"); }
             catch (IOException ex) { return error(400, "INVALID_ARGUMENT"); }
         } else if (request.getInputStream().readNBytes(1).length > 0) return error(400, "INVALID_ARGUMENT");
+        String traceparent = null;
+        if (examination && post && request.getHeader("traceparent") != null) {
+            traceparent = request.getHeader("traceparent");
+            if (Collections.list(request.getHeaders("traceparent")).size() != 1
+                    || !traceparent.matches("00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}")) return error(400, "INVALID_ARGUMENT");
+        }
         URI base;
         try {
             base = URI.create(upstreamUrl == null ? "" : upstreamUrl);
@@ -84,11 +103,12 @@ public class AdminReturnGoodsApiProxyController {
                     || !(base.getRawPath().isEmpty() || base.getRawPath().equals("/"))
                     || !("https".equals(base.getScheme()) || allowHttp && "http".equals(base.getScheme()))) throw new IllegalArgumentException();
         } catch (IllegalArgumentException ex) { return error(503, "RETURN_GOODS_UNAVAILABLE"); }
-        URI target = URI.create(base.toString().replaceAll("/$", "") + "/api/v1/admin/inventory/return-inspections/" + requestID + "/goods-receipt");
+        URI target = URI.create(base.toString().replaceAll("/$", "") + "/api/v1/admin/inventory/return-inspections/" + requestID + suffix);
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(8)).header("Accept", "application/json")
                 .header("Authorization", "Bearer " + jwt.getTokenValue());
         if (post) builder.header("Content-Type", "application/json").header("Idempotency-Key", key).POST(HttpRequest.BodyPublishers.ofByteArray(body));
         else builder.GET();
+        if (traceparent != null) builder.header("traceparent", traceparent);
         var pending = client.sendAsync(builder.build(), info -> new LimitedBody());
         try {
             var response = pending.get(8, TimeUnit.SECONDS); int status = response.statusCode();
@@ -104,7 +124,10 @@ public class AdminReturnGoodsApiProxyController {
             try { envelope = parse(response.body()); } catch (IOException ex) { return error(502, "RETURN_GOODS_INVALID_RESPONSE"); }
             if (!ReturnGoodsPayload.fields(envelope, "data")) return error(502, "RETURN_GOODS_INVALID_RESPONSE");
             JsonNode data = envelope.path("data");
-            if (post) {
+            if (examination) {
+                if (!(post ? ReturnExaminationPayload.recorded(data, requestID, warehouseID, principal.getPrincipalId().toString(), command)
+                        : ReturnExaminationPayload.context(data, requestID, warehouseID))) return error(502, "RETURN_GOODS_INVALID_RESPONSE");
+            } else if (post) {
                 if (!ReturnGoodsPayload.receipt(data, requestID, warehouseID)
                         || !data.path("received_by").asText().equals(principal.getPrincipalId().toString())
                         || !data.path("scope_hash").equals(command.path("scope_hash"))
@@ -124,7 +147,7 @@ public class AdminReturnGoodsApiProxyController {
     }
     private ResponseEntity<byte[]> error(int status, String code) {
         return ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json")
-                .body(("{\"code\":\"" + code + "\",\"message\":\"Return receiving could not be confirmed. Retain the original command.\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8));
+                .body(("{\"code\":\"" + code + "\",\"message\":\"Return goods operation could not be confirmed. Retain the original command.\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8));
     }
     private static final class LimitedBody implements HttpResponse.BodySubscriber<byte[]> {
         private final HttpResponse.BodySubscriber<byte[]> delegate = HttpResponse.BodySubscribers.ofByteArray();
