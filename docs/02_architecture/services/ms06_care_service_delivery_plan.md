@@ -10,18 +10,21 @@
 Cross-service session handover: [Care, Promotion, Procurement and Shipping](../../06_operations/handover/README.md).
 Read its branch snapshots and migration integration warnings before resuming after an account/thread change.
 
-### Current task and remaining scope - 2026-12-04
+### Current task and remaining scope - 2026-12-05
 
 ### Remaining task sequence agreed for planning - 2026-12-04
 
-055 is committed as 54536c68. 056 adds isolated HTTP-chain verification. Numbers 057-069 below
-are proposed planning allocations, not implemented capabilities or ratified peer
-contracts. Reassess the split after each integration checkpoint; do not interpret
+055 is committed as 54536c68 and 056 as 5c37dad0. 057 records the approved workflow;
+058-A is the current inactive foundation. Remaining numbers below are planning
+allocations, not implemented capabilities or ratified peer contracts. Reassess
+the split after each integration checkpoint; do not interpret
 this list as authorization to alter another service's existing business policy.
 
 - **056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads.**
 - **057 - Ratify the post-examination goods disposition contract with Inventory.**
-- **058 - Consume Inventory disposition results with deduplication and exact scope binding.**
+- **058-A - Add the inactive Inventory disposal journal foundation.**
+- **058-B - Add authenticated warehouse disposal APIs and dedicated scoped permissions.**
+- **058-C - Publish and consume Inventory disposition results with exact scope binding.**
 - **059 - Display returned-goods disposition progress in the Care workspace.**
 - **060 - Ratify refund ownership and contracts across Care, Order and Payment/Finance.**
 - **061 - Implement refund obligations bound to approved decisions and authoritative ceilings.**
@@ -62,8 +65,54 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-057 - Disposal workflow accepted on 2026-12-05; canonical API/event contracts remain to be defined.**
+**CARE-RETURN-058-A - Inactive Inventory disposal journal foundation: implemented and verified locally.**
+**Next: CARE-RETURN-058-B - Authenticated native disposal APIs and dedicated warehouse-scoped permissions.**
+
+User committed 056 as 5c37dad0. The 057 source review found that existing batch QC
+release cannot be reused for the separate returned-retail-unit journal. Care's
+legacy DISPOSE/RESTOCKABLE labels are not an implemented source contract. Technical
+design section 16 now records recommended quarantine/disposal-only MVP boundaries,
+proposal versus physical confirmation, candidate cumulative result/revision
+semantics, permissions/evidence choices, privacy/idempotency and acceptance tests.
+057 itself adds no REST route, event schema/topic, migration, IAM grant or runtime behavior.
+
+The user authorizes additive Inventory implementation and accepts the sequence
+warehouse worker proposes -> different manager approves/rejects -> warehouse
+records physical completion. Evidence is record/reference, reason, actor,
+timestamps and audit, without mandatory attachment. This is disposal handling,
+not another creator/approver of the customer's Return. Approval is not completion.
+
+058-A adds migration 000014 (dev maximum checked: 000009; branch previously 000013),
+five append-only command/proposal/decision/completion/audit tables and fail-closed
+startup verification. Scope, actor separation, request serialization, complete
+line sets, remaining received-quantity ceilings, revisions and atomic audit are
+enforced. Original proposer records whole-plan completion; reassignment and
+partial execution of an approved plan are not implemented. Uncertain execution
+requires reconciliation. No original examination, stock or QC rule is modified.
+The binary requires the authorized migration job first; retained evidence blocks
+rollback. PostgreSQL regression tests cover concurrent proposals, bad scope/actor/
+quantity/time, missing audit, immutability, disabled/altered guards, empty-only
+rollback and unchanged examination/stock/event state.
+
+058-B must define shared REST/state contracts before adding code, then authenticated
+permissions and warehouse checks, canonical command hashes, authorized replay and
+safe errors. The journal has no application write port yet; SQL actor fields are
+not authentication and unique keys alone do not provide an HTTP replay contract.
+058-C must add atomic result/outbox enrollment and gated delivery/Care projection;
+proposal revisions (including rejected plans) are not peer-result revisions.
+No API/UI, permission grants, result publication or production activation is added
+by 058-A. This does not make destruction a new refund prerequisite. Review Phase 2
+remains deferred, all runtime flags remain off, and 060 still gates refund work.
+
+Local 058-A verification: full Inventory `go test -count=1 ./...` with disposable
+PostgreSQL 16, `go vet ./...` and builds of server/migrate/seed-demo/qc-release PASS.
+Existing delivery backfill and canonical rollback fixtures now unwind 000014 before
+older migrations; no historical migration SQL is changed. No race-detector,
+HTTP-chain, broker transport, physical warehouse or live DB acceptance is claimed
+for disposal by this checkpoint.
+
 **CARE-RETURN-056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads: implemented and verified locally, runtime gates remain off.**
-**Next: CARE-RETURN-057 - Propose and ratify post-examination disposition ownership and contracts with Inventory.**
 
 056 adds an explicit opt-in runner `scripts/test-care-examination-http-chain.py`.
 It owns a Go fixture with a migrated random Care schema, actual Care router,

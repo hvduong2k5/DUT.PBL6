@@ -195,7 +195,12 @@ func TestReturnDeliveryLegacyEnrollmentAndMissingSchemaFailClosed(t *testing.T) 
 
 func TestReturnDeliveryMigrationBackfillsRetainedEvidenceWithoutPublishing(t *testing.T) {
 	s, _, id, raw := deliveryFixture(t)
-	_, err := s.DB.Exec(`DROP TABLE inventory_return_event_deliveries; DELETE FROM inventory_schema_migrations WHERE version='000013'`)
+	// Reconstruct the actual pre-000013 schema, not a gap below newer history.
+	down, err := os.ReadFile(filepath.Join("..", "..", "migrations", "000014_return_disposal_journal.down.sql"))
+	require.NoError(t, err)
+	_, err = s.DB.Exec(string(down))
+	require.NoError(t, err)
+	_, err = s.DB.Exec(`DELETE FROM inventory_schema_migrations WHERE version='000014'; DROP TABLE inventory_return_event_deliveries; DELETE FROM inventory_schema_migrations WHERE version='000013'`)
 	require.NoError(t, err)
 	require.NoError(t, migrations.Apply(context.Background(), s.DB))
 	require.NoError(t, migrations.Verify(context.Background(), s.DB))

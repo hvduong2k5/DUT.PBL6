@@ -6,6 +6,46 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-057/058-A - Approved disposal workflow; inactive journal foundation
+
+**Workflow accepted on 2026-12-05; 058-A implemented and verified locally.**
+Technical design section 16 records the Inventory boundary and approved sequence.
+Migration 000014 adds an inactive, immutable disposal journal with command/audit
+atomicity and startup guard verification. Existing return examination facts remain
+unchanged QUARANTINE/pending disposition. No runtime API, IAM grant, publisher,
+Care projection, sellable-stock write or financial gate is introduced.
+
+Inventory's existing privileged batch QC release is not a return-disposition API:
+it operates on a batch already linked to inventory_items, not the independent
+retail return custody/examination journal. Do not change/reuse that command or
+map a return line to a batch from SKU alone. Legacy Care disposition enum values
+are not evidence that an integration exists or that RESTOCKABLE is authorized.
+
+Keep returned food outside sellable stock. The user accepted warehouse worker
+proposal -> different manager-authorized employee approval/rejection -> separate
+attestation of physical completion. This is disposal handling after receipt and
+examination, not another customer Return-approval round. Approval alone is never
+completed disposal. Record/reference, reason, actor, timestamps and audit are
+required; verified file attachments are not mandatory. A human attestation is not
+independent system verification of the physical act.
+
+The foundation conservatively requires the original proposer to record completion
+of the whole approved proposal. It supports selecting a subset of received goods,
+not partial execution of an approved plan or executor reassignment; those need
+review before extension. Uncertain physical execution requires reconciliation,
+not another command that could double-count destruction. Rejected plans consume
+proposal revisions; these are not future peer-result revisions. Authenticated
+native permission/warehouse enforcement, replay responses and result/outbox remain
+058-B/C. Stored SQL actor IDs do not authenticate staff. Manager role names alone
+must not grant authority. User development authorization is not production acceptance.
+
+Source results belong to Inventory. Care stores only an audited, exact-scope,
+deduplicated projection and never issues stock writes or treats disposition as a
+refund certificate. CARE-RETURN-006/007/008 remain unchanged: this proposal does
+not impose destruction as a new refund prerequisite or ratify CARE-RETURN-012.
+058 must first cover the missing Inventory producer capability, not assume an
+existing disposition event. Review Phase 2 and production activation stay deferred.
+
 ### CARE-RETURN-056 - Actual HTTP handoffs with explicit authentication fixtures
 
 Use an opt-in multi-process proof instead of describing separate mocked relay

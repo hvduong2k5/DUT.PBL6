@@ -1,8 +1,9 @@
 # MS-06 Care Service - Technical Design Baseline
 
 > Status: **Accepted as implementation baseline for Care Service**  
-> Updated: 2026-10-10  
+> Updated: 2026-12-05
 > Scope: architecture and implementation direction; no runtime implementation is implied by this document alone.
+> Section 16 records the approved disposal workflow and inactive 058-A foundation; native authority and peer contracts remain unimplemented.
 
 ## 1. Purpose and source of truth
 
@@ -485,4 +486,222 @@ instances duplicate-safe; Notification remains responsible for delivering staff 
 ## 15. Conformance rule
 
 Any implementation that changes a boundary, lifecycle, ownership rule, public contract, event responsibility, persistence technology, or security policy must update the decision log first. Code and contracts must reference the relevant decision/work-item IDs in pull-request descriptions and tests.
+
+## 16. Post-examination disposition workflow - CARE-RETURN-057/058
+
+Status: **Workflow approved; CARE-RETURN-058-A foundation implemented locally**, 2026-12-05.
+Inventory migration 000014 adds private immutable disposal evidence and startup
+verification only. No REST endpoint, IAM grant, publisher, Care projection, stock
+write or financial rule is added. Candidate peer fields below are not a ratified
+wire contract. See the decision register and delivery checkpoint before 058-B.
+
+### 16.1 Verified starting point and integration gap
+
+| Existing capability | Current meaning | Not provided |
+| --- | --- | --- |
+| Inventory return registration/custody | Exact Care approval scope, warehouse, received retail-unit counts and immutable receipt | Sellable stock, batch allocation or disposition authority |
+| Inventory examination | Immutable counts partitioning that receipt into intact/damaged/undetermined; `RECORDED_PENDING_DISPOSITION`, `QUARANTINE` | Food-safety approval, execution of disposal or refund eligibility |
+| Inventory examination outbox and Care inbox | Retained factual examination event, scoped projection and audited employee reads | A disposition producer, disposition journal/consumer or completed-disposal evidence |
+| Existing `inventory-qc-release` | DB-operator-authorized release of a real quarantined batch, verified dates/version/warehouse, stock-related guards | An employee Return workflow or mapping from returned retail units to that batch |
+| Care `returned_goods_tracking` legacy schema | Contains disposition labels including DISPOSE/RETURN_TO_VENDOR/RESTOCKABLE | Authorization or integration merely because an enum value exists |
+
+Evidence: Inventory `internal/returninspection/{goods,examination,examination_store}.go`
+and `internal/qc/release.go`; Care migration 000003 and examination read/projection.
+Returned units have not been added to sellable inventory by these paths. Do not
+deduct them a second time from storefront stock when recording physical disposal.
+Matching SKU alone cannot prove original lot, custody chain, expiry or safety.
+
+### 16.2 Approved additive MVP, not automatic approval
+
+Keep the original custody/examination evidence unchanged. Add a separate Inventory
+handling journal for the exact inspection and warehouse. Approved sequence:
+
+1. Record a handling **proposal**; it has no physical or stock effect.
+2. A different manager-authorized employee approves or rejects that proposal.
+   Approval alone never records completed disposal.
+3. After approval and physical execution, warehouse staff records a completion
+   attestation with record/reference, reason, actor and timestamps. Attachments
+   are not mandatory; this is audited human evidence, not independently verified
+   destruction. The inactive foundation currently restricts completion to the
+   original proposer; reassignment is not implemented and must be reviewed before
+   supporting another executor.
+4. Later publish only Inventory's committed factual result. Care displays its source,
+   scope, revision, quantities and timestamp without claiming independent proof.
+
+No sellable restock, rework, vendor return, warehouse transfer, inventory batch
+creation, price/cost allocation or stock-ledger adjustment in this slice. An
+entirely held record remains pending handling, not a completed return. A disposal
+proposal/approval must never be presented as goods already destroyed.
+
+### 16.3 Recorded product decisions
+
+| Gate | Recommended proposal | Alternatives and impact | Current status |
+| --- | --- | --- | --- |
+| D57-A: scope | Additive Inventory quarantine/physical-disposition capability; no sellable restock in this proposed slice | Restock would require a separate batch/safety/stock-owner contract, not reuse of batch QC | User authorizes planning and implementing the Inventory addition; no restock expansion requested |
+| D57-B: authority | Warehouse worker proposes disposal; a different manager-authorized employee approves/rejects; warehouse separately attests physical completion | This is post-examination handling, not another customer Return approval | Accepted by user on 2026-12-05; authenticated permission implementation remains 058-B |
+| D57-C: evidence | Employee attestation with retained record/reference, actor, reason and occurrence time; attachments not mandatory | Arbitrary URLs or an unverified file ID are never proof; verified attachments can be a separate additive slice | Accepted by user on 2026-12-05; private journal implemented, authenticated runtime not implemented |
+| D57-D: development/release approval | User explicitly authorizes additive Inventory development in this branch | This does not authorize changes to existing QC/stock policy, deployment or physical acceptance | Development authorized; inactive foundation implemented; production acceptance remains separate |
+
+The customer's Return request and Care's approval are distinct from warehouse
+handling. The accepted maker/checker control applies to the disposal proposal,
+not a second person creating the customer's Return. Manager/worker are assignment
+bundles, not authorization checks: a Care approver does not inherit Inventory
+disposal authority. Dedicated permissions and exact warehouse checks are required
+before exposing commands. Actor IDs stored by SQL are not authentication.
+
+Intact is not a safety verdict. No examination category is relabelled. An explicit
+proposal may select physically received units, including undetermined ones, but
+never shortages. Only separately approved and attested execution counts as disposed;
+remaining quantities stay quarantined, not implicitly refundable or safe.
+
+### 16.4 Candidate invariants for an approved implementation
+
+- Inventory owns the handling command, physical-result journal and publisher.
+  Care cannot submit a restock/disposal instruction under its service read token.
+- Bind request, goods receipt, inspection ID/revision, case, immutable decision
+  ID/version, order, reverse shipment, scope hash and exact warehouse. Lock the
+  current retained scope/receipt/examination while committing a new handling fact.
+- Use a separate immutable proposal ID and confirmation/result ID. A proposal is
+  not a result. Record expected aggregate revision and authenticated actor; reject
+  stale scope, wrong warehouse or changed immutable examination evidence.
+- Quantities remain integer retail units, per unique case_line_id, at most int32,
+  with the complete original line set including zeros. Do not reuse kg/gram/raw
+  material conversions from Procurement.
+- Recommended result model is a **cumulative snapshot**, not a quantity delta:
+  `disposed_quantity + quarantined_quantity = received_quantity` for every line,
+  bounded by the immutable examination/receipt. Missing physical units are not
+  invented. Disposed counts may not decrease in later revisions; contradictory
+  corrections require an explicit reviewed exception procedure, not row edits.
+- Quantity categories must be reconciled against the inspection. Do not relabel
+  original intact/damaged/undetermined counts or dispose unspecified units merely
+  to make totals balance. If per-category disposition allocation is required by
+  Inventory, ratify that representation before stabilizing a schema.
+- Serialize by inspection/warehouse and actor/key command namespace. Normalize
+  before hashing; matching retry returns the frozen original result only after
+  current authorization. Changed command/actor/key ownership conflicts; no TTL on
+  evidence needed to prove replay. A timeout is not proof of no physical action.
+- Journal, private audit, immutable result, outbox identity and initial delivery
+  enrollment commit in one transaction. Publication acknowledgement never means
+  Care applied the result or that a refund occurred.
+- Hold/no-local-result is not proof that no warehouse action occurred. Source
+  reconciliation is required before repeating an uncertain irreversible action.
+
+### 16.5 Candidate peer result and Care ingestion
+
+Do not publish or reserve a canonical event name/topic/version before ratification.
+A future result should carry only these minimum categories:
+
+| Category | Candidate fields/meaning |
+| --- | --- |
+| Envelope | Versioned event ID, Inventory source/type, case partition/subject, committed timestamp and valid correlation/trace context |
+| Binding | request_id, goods_receipt_id, inspection_id, inspection_revision, case_id, decision_id/version, order_id, reverse_shipment_id, scope_hash, warehouse_id |
+| Source result | disposition_record_id, aggregate revision and previous revision, occurrence/recorded timestamps, completed factual outcome distinct from a proposal |
+| Quantity snapshot | Complete unique case_line_id set, cumulative disposed and remaining quarantined quantities, explicit unresolved categories if ratified |
+| Exclusions | No staff identity, private reason, command/idempotency evidence, attachment URL, credentials, customer contact, payment reference, approved/refundable amount or stock write instruction |
+
+The accepted employee attestation without mandatory verified files must be represented
+truthfully in Inventory's private retained evidence. Care must not report
+"system-verified destruction" from an operator attestation alone. The peer
+projection should identify the nature of the source assertion if product needs
+that distinction; do not invent an unsupported proof certificate.
+
+Care must use a new separately gated durable inbox and projection, not overwrite
+the examination observation or expand its v1 payload. Enforce exact source/scope,
+size/privacy/closed-field bounds, canonical event identity/hash and event-ID
+collision rejection. Same original event is idempotent; conflicting aliases are
+retained for investigation. A cumulative snapshot is replaced after validation,
+never added to the previous quantities. Enforce the agreed contiguous revision
+chain; missing prerequisites/revision gaps remain pending with bounded retry and
+safe reconciliation, not empty success or silent latest-wins skipping.
+
+Commit inbox APPLIED, source projection and minimal system audit atomically.
+Wrong/missing/stale scope, stock-release labels or financial claims are rejected,
+not interpreted as a new case status. Staff display later needs independent
+read permission, current employee checks and audited minimal reads. No attachment
+or staff-private details leak into customer-facing responses.
+
+### 16.6 Authority, contracts and rollout prerequisites
+
+Proposed new permission names are placeholders, not assigned grants:
+`RETURN_GOODS_DISPOSITION_VIEW`, `RETURN_GOODS_DISPOSITION_PROPOSE`,
+`RETURN_GOODS_DISPOSITION_APPROVE`, `RETURN_GOODS_DISPOSITION_COMPLETE`.
+Write checks must enforce the stored warehouse
+and the chosen maker/checker rule; whether GLOBAL write authority is allowed needs
+explicit owner approval. Existing receive/inspect/VIEW permissions and ADMIN role
+names must not automatically authorize destruction. Do not grant privileged writes
+to every ADMIN or reuse the batch QC database role as an employee permission.
+
+After approval, define native REST operations in admin-draft-planned and the admin
+state matrix **before implementation**, then promote only when authority, evidence,
+examples and contract tests are stable. Define versioned private peer schemas,
+topic ACLs, retention/immutability, independent default-off producer/consumer/read
+flags and reviewed migration allocations. Identity/Web allowlists must be added
+explicitly; never widen an existing generic proxy regex. No such operation or
+publisher is introduced by 057.
+
+### 16.7 Independence from refund and acceptance checklist
+
+This proposal does not change CARE-RETURN-007's inspection prerequisite or
+CARE-RETURN-008's authoritative ceiling. It does **not** add a new rule requiring
+physical destruction before a customer refund. Disposition alone does not create
+a refund obligation, determine refundable quantity, close a case or certify
+payment. Refund responsibility, reservation/amount/result and exception handling
+remain subject to 060 and CARE-RETURN-012 ratification.
+
+The D57-B choice is recorded above; implement the missing Inventory producer/journal
+separately from Care ingestion. Required
+future tests include wrong warehouse/actor/scope, maker/checker policy, absent or
+invalid evidence, concurrent confirmation, lost acknowledgement and exact replay,
+quantity overflow/partial/undetermined cases, unchanged examination/stock/refund
+state, atomic rollback on audit/outbox failure, event identity collisions,
+revision gaps/out-of-order delivery and audited read privacy. Staging/physical
+warehouse acceptance is separate from isolated contract tests.
+
+### 16.8 Authorized development sequence and current checkpoint
+
+1. **058-A - Inventory foundation:** allocate the next free migration after
+   checking current dev/branch history; add an independent immutable handling
+   journal, command evidence and audit. Bind current
+   receipt/examination/warehouse and quantities transactionally. Do not change
+   historical examination SQL, batches, stock balances or existing QC release.
+2. **058-B - Native authority and contract:** define the accepted staff-command
+   policy in shared API/state contracts before code, add dedicated permission
+   catalogue entries without automatic privileged role grants, and expose only
+   separately default-off authenticated scoped operations with original-command
+   idempotency, optimistic version and safe errors. No runtime authority is granted
+   simply by deploying the foundation.
+3. **058-C - Source transport and Care projection:** stabilize a private factual
+   result event, add separate gated outbox delivery and a durable Care inbox with
+   exact binding, identity/hash dedupe, revision checks and atomic audit. Do not
+   repurpose the examination v1 event or emit a refund command.
+4. **059 - Workbenches:** extend warehouse handling and Care read-only visibility
+   through explicit Identity/Web allowlists, using current sessions and dedicated
+   permissions. A confirmation records an attested physical act; it does not
+   physically destroy goods or prove the act independently.
+5. **Acceptance:** isolated PG concurrency/replay/audit/outbox/quantity tests,
+   producer-consumer contracts and HTTP chain, then separately authorized staging
+   and warehouse acceptance. Keep production gates off until that acceptance.
+
+**058-A implemented:** migration 000014 adds command/proposal/decision/completion/
+audit tables, append-only and no-truncate guards, atomic audit enrollment, exact
+receipt/examination/warehouse binding, sequential proposal revisions, actor/key
+uniqueness and cumulative completed-quantity ceilings. Only one unresolved proposal
+per inspection is permitted. Rejected proposals release the next revision.
+Completion attests the whole approved proposal; a proposal may select a subset of
+received units, but uncertain/partial physical execution must not be marked complete
+or resubmitted blindly. No partial-completion/reassignment operation exists yet.
+
+Startup Verify checks required columns, exact guard bodies and enabled trigger
+attributes; the matching migration job must precede binary startup even while
+features are inactive. Populated journals block rollback. PostgreSQL tests cover
+concurrency, missing audit rollback, actor separation, quantities, tampering and
+unchanged examination/stock/event state. No native repository/HTTP write port,
+permission catalogue/grant, frozen API replay response, result outbox, publisher
+or Care projection is implemented by this foundation. Those remain 058-B/C.
+Future result/outbox enrollment must be atomic before enabling completion APIs
+or publication. Proposal revisions include rejected plans and are **not** the
+contiguous future peer-result revision chain.
+
+These subdivisions add the missing Inventory side requested by the user; they do
+not silently change another service's existing QC, stock or refund policy.
 

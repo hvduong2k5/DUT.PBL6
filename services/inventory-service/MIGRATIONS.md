@@ -2,6 +2,30 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-05 (CARE-RETURN-058-A): additive 000014 creates inactive immutable
+return-disposal command, proposal, decision, completion and private audit journals.
+Run the authorized migration job before the matching binary: Verify requires all
+columns, exact guard function bodies and enabled trigger attributes even while
+there is no disposal API. SQL 000001-000013 remains unchanged. No startup migration,
+stock adjustment, batch QC change, event publisher or staff grant is introduced.
+
+Warehouse worker proposes; a different authorized manager approves/rejects;
+approval is not completed destruction. The foundation restricts whole-plan
+completion to the original proposer and requires record/reference, reason and
+times. Attachments are not required. A proposal may select a subset of received
+units; partial/uncertain execution of an approved plan or executor reassignment
+requires reviewed reconciliation, not a false completion or blind resubmission.
+Commands and audit commit atomically. Actor IDs are evidence, not authentication:
+do not expose direct SQL as an employee API. Scoped native authorization and
+canonical replay responses are next; no operator procedure for ad-hoc journal
+inserts is authorized by this migration. No disposal result/outbox is wired yet.
+
+All five tables reject UPDATE/DELETE/TRUNCATE; populated evidence blocks down
+migration. Empty disposable rollback order starts with 000014 before 000013.
+Never delete evidence, disable guards or edit migration history to downgrade.
+As usual, reusing an older binary against a newer schema is not a supported
+alternative to reviewed migration/release coordination.
+
 Addendum 2026-12-04 (CARE-RETURN-051): additive 000013 creates a separate mutable
 `inventory_return_event_deliveries` transport journal, keyed by immutable event ID.
 Run the migration job before the matching binary; Verify requires its columns even
