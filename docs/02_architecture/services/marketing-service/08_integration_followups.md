@@ -27,3 +27,13 @@ Kiểm tra origin/dev tại 668b33dc cho thấy Order v3 có paid, cancelled và
 ### Tin nhắn cho người phụ trách Finance
 
 > Mình đang làm doanh thu theo chiến dịch cho MS-14. Marketing sẽ xác định các orderId thuộc chiến dịch. Nhờ bạn xác nhận nguồn doanh thu ròng đã đối soát theo orderId và quy tắc tính chiết khấu, thuế/phí, hủy và hoàn tiền. Nếu chưa có nguồn được publish, mình muốn cùng chốt contract với orderId, số tiền, currency, kỳ, trạng thái đối soát và ID/version điều chỉnh. Cho mình biết có thể dùng snapshot net đã trừ hoàn hay cần nhận từng khoản hoàn để tránh tính hai lần.
+
+
+## Kiểm tra các service trên dev tại e4cf34d3
+
+| Luồng | Nguồn hiện có | Phần cần để tích hợp |
+| --- | --- | --- |
+| Gửi chiến dịch | Thư mục Notification chỉ có src/.gitkeep. Marketing có execution thủ công và ghi nhận dừng. | Dịch vụ gửi cần nhận yêu cầu có mã chống gửi trùng và trả kết quả gửi/dừng để worker Marketing đối soát. |
+| Nhập KPI định kỳ | Runner đọc thư mục CSV, chạy theo phiên bản và dùng checkpoint hiện có. | Môi trường cấp token staff theo phòng ban và cấu hình lịch. API nguồn trực tiếp cần provider có quyền đọc báo cáo. |
+| Đếm đơn theo chiến dịch | Order v3 có sự kiện trạng thái và hoàn tiền. Storefront và Order chưa có tham chiếu chiến dịch trong checkout đã kiểm tra. | Storefront chuyển tín hiệu và Order lưu, công bố liên kết theo orderId. |
+| Doanh thu theo chiến dịch | Có schema Finance và dữ liệu hoàn tiền từ Order. | Nguồn Finance hoặc nguồn thay thế đã được thống nhất cần cung cấp số ròng đã đối soát theo orderId. |

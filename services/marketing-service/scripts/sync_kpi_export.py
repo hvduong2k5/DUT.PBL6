@@ -1,4 +1,4 @@
-"""Submit one normalized Marketing KPI export to an already-bound execution."""
+"""Submit normalized Marketing KPI exports to an already-bound execution."""
 
 import argparse
 import csv
@@ -143,9 +143,31 @@ def sync(checkpoint, path, token, payload, key, version, expected):
     return status, digest
 
 
+def read_inbox(directory):
+    batches = {}
+    execution_key = None
+    for file in sorted(directory.iterdir()):
+        if file.suffix != ".csv" or not file.is_file():
+            continue
+        try:
+            batch = read_batch(file)
+            payload, key, version, _ = batch
+            if execution_key is not None and key != execution_key:
+                raise ValueError("Inbox must contain exports for one execution key")
+            execution_key = key
+            if version in batches and batches[version][0] != payload:
+                raise ValueError(f"Inbox contains different payloads for version {version}")
+            batches[version] = batch
+        except (OSError, ValueError, csv.Error) as error:
+            raise ValueError(f"{file.name}: {error}") from error
+    return [batches[version] for version in sorted(batches)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("csv", type=Path)
+    input_mode = parser.add_mutually_exclusive_group(required=True)
+    input_mode.add_argument("csv", type=Path, nargs="?")
+    input_mode.add_argument("--inbox", type=Path, help="Directory of normalized CSVs for this execution")
     parser.add_argument("--gateway", required=True, type=gateway)
     parser.add_argument("--checkpoint", required=True, type=Path)
     for field in ("campaign", "revision", "execution"):
@@ -159,17 +181,21 @@ def main():
         f"/executions/{args.execution}/metrics"
     )
     try:
-        payload, key, version, expected = read_batch(args.csv)
-        status, digest = sync(args.checkpoint, path, token, payload, key, version, expected)
-    except (OSError, ValueError, csv.Error, sqlite3.Error) as error:
+        batches = read_inbox(args.inbox) if args.inbox is not None else [read_batch(args.csv)]
+        for payload, key, version, expected in batches:
+            try:
+                status, digest = sync(args.checkpoint, path, token, payload, key, version, expected)
+            except (OSError, ValueError, sqlite3.Error) as error:
+                raise ValueError(f"Export version {version}: {error}") from error
+            print(json.dumps({
+                "status": status,
+                "executionId": str(args.execution),
+                "sourceVersion": version,
+                "sha256": digest,
+                "days": len(expected),
+            }), flush=True)
+    except (OSError, ValueError, csv.Error) as error:
         parser.exit(2, f"KPI sync failed: {error}\n")
-    print(json.dumps({
-        "status": status,
-        "executionId": str(args.execution),
-        "sourceVersion": version,
-        "sha256": digest,
-        "days": len(expected),
-    }))
 
 
 if __name__ == "__main__":

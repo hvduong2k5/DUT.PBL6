@@ -4,7 +4,7 @@ Pilot dùng export theo ngày của một tài khoản quảng cáo. Job phía n
 
 Script normalize_kpi_export.py lọc campaign được chọn, tạo key theo nguồn, tài khoản và campaign ngoài, rồi xuất định dạng CSV mà MS-14 đang nhận. Script giữ tổng tuyệt đối của ngày, phát hiện ngày trùng trong campaign, chặn số không hợp lệ và chia đầu vào theo lô tối đa 31 ngày bằng cách yêu cầu job nguồn cấp file theo kỳ. Job có thể gọi script bằng lịch riêng và chuyển kết quả vào PUT metrics/csv qua Kong. Mỗi lô giữ nguyên version và bytes khi retry. Lần nhập thử đầu tiên do operator xác nhận execution đích. Lần chạy sau kiểm GET metrics/source để xác nhận mapping trước khi ghi.
 
-Ở lát tiếp theo, cần thêm runner có danh tính IAM được cấp quyền theo DEPARTMENT và lịch do môi trường quản lý. Runner ghi mã batch và trạng thái theo từng execution, giữ checkpoint sau khi được 200, retry lỗi mạng/503 với backoff, và ghi nhận lỗi 409/422 để đối soát. Chạy lại file đã thành công dùng cùng source_version. Phiên bản thay thế phải do nguồn công bố. Khi xử lý nhiều bản export, runner chạy theo thứ tự version của từng execution. Tải export qua API provider và thông tin xác thực của tài khoản sẽ được triển khai khi có nguồn thật.
+Runner dùng danh tính IAM có quyền theo DEPARTMENT. Môi trường triển khai quản lý lịch chạy. Runner ghi mã batch và trạng thái theo từng execution, giữ checkpoint sau khi được 200, retry lỗi mạng/503 với backoff, và ghi nhận lỗi 409/422 để đối soát. Chạy lại file đã thành công dùng cùng source_version. Phiên bản thay thế phải do nguồn công bố. Khi xử lý nhiều bản export, runner chạy theo thứ tự version của từng execution. Tải export qua API provider và thông tin xác thực của tài khoản sẽ được triển khai khi có nguồn thật.
 
 Ví dụ chạy cho export đã chuẩn hóa từ tài khoản demo. Trên Windows, dùng Python có dữ liệu timezone IANA và ghi stdout ra file bằng PowerShell 7.
 
@@ -27,3 +27,13 @@ Runner giữ nguyên bytes trong tối đa ba lần thử khi gặp lỗi kết 
 Giữ file checkpoint trên ổ cục bộ bền vững, ngoài thư mục Git, và dùng cùng đường dẫn qua mọi lần chạy cho cùng gateway. SQLite cấp một khóa ghi cho mỗi file trong lúc gọi API, vì vậy scheduler chạy một runner tại một thời điểm trên mỗi checkpoint. Nếu process dừng sau khi Kong đã ghi nhưng trước khi SQLite commit, chạy lại đúng file. Marketing API sẽ trả snapshot hiện tại mà không ghi trùng. Các lần chạy FAILED không làm tăng version đã nhập thành công.
 
 Ca nghiệm thu cho Muse gồm lô đầu thành công, replay không gọi lại PUT, cùng version khác bytes, file cũ đến muộn, lỗi mapping được lưu FAILED, lỗi 503 thử lại cùng bytes, và mô phỏng dừng sau khi server ghi nhưng trước khi lưu checkpoint. Kiểm tra SQLite và số version trong PostgreSQL test ở từng ca.
+
+## Chạy định kỳ từ thư mục export
+
+Dùng một thư mục riêng cho mỗi execution. Chuẩn hóa file nguồn trước khi đưa vào thư mục. Ghi ra file tạm có đuôi `.tmp`, rồi đổi tên sang `.csv` trong cùng thư mục khi đã ghi xong. Runner đọc các file CSV đã công bố, sắp xếp theo version trong nội dung và in một dòng JSON cho mỗi lô. Thư mục rỗng chạy thành công mà không gọi API. Runner giữ nguyên file để đối soát.
+
+```powershell
+python services/marketing-service/scripts/sync_kpi_export.py --inbox kpi-inbox --gateway http://127.0.0.1:8000 --checkpoint kpi-sync.sqlite --campaign <uuid> --revision <uuid> --execution <uuid>
+```
+
+Cấu hình trình lập lịch chạy lệnh trên với token staff còn hạn trong biến môi trường và giữ cùng checkpoint. Runner dừng tại lỗi đầu tiên để các phiên bản sau chưa vượt qua lô lỗi. Sau khi xử lý lỗi, chạy lại cùng thư mục. Lô đã thành công sẽ được bỏ qua theo checkpoint. Thư mục chứa nhiều key hoặc hai nội dung khác nhau cho cùng version bị từ chối trước khi gọi API.
