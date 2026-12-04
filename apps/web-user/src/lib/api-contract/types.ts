@@ -146,6 +146,7 @@ export interface OrderQuote {
 }
 
 export interface AcceptCheckoutRequest {
+  campaign_token?: string;
   quote_id: string;
   cart_revision: number;
   payment_method: OrderPaymentMethod;

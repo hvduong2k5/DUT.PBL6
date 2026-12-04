@@ -132,9 +132,10 @@ type QuoteInput struct {
 	Voucher   string   `json:"voucher_code,omitempty"`
 }
 type CheckoutInput struct {
-	QuoteID  string `json:"quote_id"`
-	Revision int64  `json:"cart_revision"`
-	Method   string `json:"payment_method"`
+	CampaignToken string `json:"campaign_token,omitempty"`
+	QuoteID       string `json:"quote_id"`
+	Revision      int64  `json:"cart_revision"`
+	Method        string `json:"payment_method"`
 }
 type Quote struct {
 	Voucher             string    `json:"voucher_code,omitempty"`

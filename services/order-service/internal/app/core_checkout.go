@@ -124,7 +124,12 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 		return q, domain.E("INVALID_SELECTION", 422)
 	}
 	manifest, _ := core.HashManifest(lines)
-	now := time.Now().UTC()
+	// Use the checkout database clock, as acceptance and placement do.
+	var now time.Time
+	if e = s.DB.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&now); e != nil {
+		return q, e
+	}
+	now = now.UTC()
 	terms.SchemaVersion = "1.0"
 	terms.SnapshotID = uuid.NewString()
 	terms.OrderID = uuid.NewString()
@@ -257,7 +262,7 @@ func (s *Service) acceptCore(ctx context.Context, p domain.Principal, key string
 		}
 	}
 	raw, _ := json.Marshal(persistence.AcceptedCheckout{Terms: *stored.Core, QuoteExpires: stored.Quote.ExpiresAt})
-	a, e := s.Payment.Store.Accept(ctx, persistence.AcceptanceInput{GuestPendingLimit: s.guestPendingLimit(p), Owner: stored.Core.Owner, Method: in.Method, Key: key, RequestHash: hash, QuoteID: in.QuoteID, CartID: stored.Core.Provenance.CartID, CartRevision: in.Revision, SelectionDigest: selection, QuoteHash: stored.Core.Provenance.QuoteHash, QuoteExpiresAt: stored.Quote.ExpiresAt, AcceptedJSON: raw})
+	a, e := s.Payment.Store.Accept(ctx, persistence.AcceptanceInput{GuestPendingLimit: s.guestPendingLimit(p), CampaignID: verifiedCampaign(in.CampaignToken, time.Now()), Owner: stored.Core.Owner, Method: in.Method, Key: key, RequestHash: hash, QuoteID: in.QuoteID, CartID: stored.Core.Provenance.CartID, CartRevision: in.Revision, SelectionDigest: selection, QuoteHash: stored.Core.Provenance.QuoteHash, QuoteExpiresAt: stored.Quote.ExpiresAt, AcceptedJSON: raw})
 	if e != nil {
 		failure := coreFailure(e)
 		if errors.Is(e, persistence.ErrGuestPendingLimit) {

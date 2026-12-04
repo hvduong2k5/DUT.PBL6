@@ -76,12 +76,12 @@ export const checkoutService = {
     return mapMvpCheckoutQuote(response.data);
   },
 
-  async accept(quote: MvpCheckoutQuote, idempotencyKey: string, options: CheckoutRequestOptions = {}) {
+  async accept(quote: MvpCheckoutQuote, idempotencyKey: string, options: CheckoutRequestOptions & { campaignToken?: string } = {}) {
     const response = await requestPublicJson<CheckoutOperation>(endpoint("", options.mockScenario), {
       method: "POST",
       credentials: "include",
       idempotencyKey,
-      body: buildMvpAcceptRequest(quote)
+      body: { ...buildMvpAcceptRequest(quote), campaign_token: options.campaignToken }
     });
     return {
       operation: mapMvpCheckoutOperation(response.data),
