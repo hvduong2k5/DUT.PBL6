@@ -6,6 +6,23 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-054 - Existing employee session, read-only examination relay
+
+Accept additive GET allowlist under the existing staff Care Return proxy, with
+independent default-off IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED plus parent
+gates. Existing identity-bff/Bearer login, matching current ACTIVE DB EMPLOYEE and
+RETURN_CASE_VIEW#GLOBAL apply; recheck DB identity after network read. Fail closed
+on DB error/revocation; no new IAM seed or role/flat-grant bypass.
+
+Reject body/query/idempotency headers and all mutations/suffixes. Forward only
+Bearer and Accept, no redirect/automatic retry. Closed 128 KiB response validation
+checks scope IDs, path case, unique complete lines, int32/approved ceilings,
+quarantine status and timestamps. Care owns hash/audit/current approval authority;
+Identity does not fabricate Inventory employee evidence or financial eligibility.
+No-store and safe shared Error/numeric Retry-After only; strip cookies/Location.
+No private actor/reason/event fields. No migration, Web, stock/disposition/refund
+change. 055 adds gated Web BFF/display; full acceptance is not implied.
+
 ### CARE-RETURN-053 - Audited native read, no business transition
 
 Accept independently default-off CARE_RETURN_EXAMINATION_READ_ENABLED and native

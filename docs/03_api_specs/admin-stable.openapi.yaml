@@ -195,6 +195,51 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/examination:
+    servers: [{url: 'http://identity-service:8016'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareExaminationThroughEmployeeSession
+      summary: Relay the retained examination through the existing employee session
+      tags: [After-sales]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Existing identity-bff login or employee JWT; no new login. Independently
+        default-off IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED, plus existing
+        IDENTITY_CARE_API_ENABLED and IDENTITY_CARE_STAFF_RETURNS_ENABLED gates.
+        Requires active matching DB EMPLOYEE and RETURN_CASE_VIEW#GLOBAL, never
+        role/flat/other scope. Current DB identity is rechecked after the read.
+        Exact GET only, no query/body/idempotency header or arbitrary suffix.
+        Sends only employee Bearer token and Accept to Care, no cookie/spoofed
+        actor/warehouse/trace credentials; no redirect or automatic retry.
+        Closed duplicate-free bounded 128 KiB JSON validates canonical UUIDs,
+        path case, current approved scope, unique complete line set and observed
+        int32 counts bounded by approvals. Care remains authoritative for the
+        scope hash, retained inbox binding and committed read audit. Null is no
+        local projection at that read, not no physical examination. Only 200
+        minimal projection is disclosed; errors are sanitized shared Error with
+        bounded numeric Retry-After. No upstream cookie/location or private fields.
+        No stock/QC/disposition/refund authority or Web UI is added. No-store.
+      responses:
+        '200':
+          description: Validated minimal native Care projection
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/returns/cases/{caseID}/examination:
     servers: [{url: 'http://care-service:8006'}]
     parameters:

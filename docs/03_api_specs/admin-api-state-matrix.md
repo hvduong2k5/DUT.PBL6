@@ -1,5 +1,24 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-054 Identity examination read relay:
+GET `/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing
+identity-bff/Bearer employee authentication; independently default-off
+IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED plus parent Care/Return gates.
+
+- Success: strict minimal 128 KiB projection validation, matching active DB employee
+  before/after the read and RETURN_CASE_VIEW#GLOBAL; Care owns hash/evidence/audit.
+- Empty: 200 observation null only means no local projection at this read; never
+  physical absence, QC pass or permission to retry warehouse writes.
+- Loading: future Web must clear old data and discard late/actor-changed reads.
+- Error: reject query/body/key with 400; disabled/missing 404; scope 409; 429 with
+  bounded numeric Retry-After; malformed/private/oversized/redirect/wrong status
+  502; unavailable configuration/dependency 503. No raw upstream errors/cookies.
+- Auth: absent/invalid 401, inactive/mismatched/non-employee/insufficient GLOBAL
+  grant 403. Existing session refresh/revocation applies. No role/flat-scope bypass.
+
+No-store; exact GET-only allowlist, no redirects, auto retry or arbitrary headers.
+No Identity migration/permission assignment, Web UI, stock/disposition/refund change.
+
 CARE-RETURN-053 native retained examination read:
 GET `/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off
 CARE_RETURN_EXAMINATION_READ_ENABLED. Requires verified EMPLOYEE and

@@ -83,7 +83,7 @@ public class SecurityConfig {
     // Additive error envelope for inspection/custody relays, not legacy Care routes.
     private static boolean inspectionRelay(HttpServletRequest request) {
         return request.getRequestURI().startsWith("/api/v1/admin/return-goods-api/")
-                || request.getRequestURI().matches("/api/v1/admin/care-returns-api/cases/[0-9a-f-]{36}/(?:inspection-request|custody)");
+                || request.getRequestURI().matches("/api/v1/admin/care-returns-api/cases/[0-9a-f-]{36}/(?:inspection-request|custody|examination)");
     }
 
     private static void inspectionSecurityError(HttpServletResponse response, int status) throws IOException {

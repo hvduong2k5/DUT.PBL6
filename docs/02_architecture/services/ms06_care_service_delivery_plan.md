@@ -28,8 +28,53 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-054 - Independently gated Identity employee-session examination relay: implemented locally, default off.**
+**Next: CARE-RETURN-055 - Default-off Web BFF and staff display for the retained examination projection.**
+
+Before 054, fetched origin/dev and merged it into the clean Care branch. Remote
+and local dev still point to e4cf34d3 and are already ancestors; merge reports
+already up to date. User committed 053 as 5e402e3e. No merge conflict, migration
+renumbering or DB history operation is needed in this slice.
+
+054 adds exact GET `/api/v1/admin/care-returns-api/cases/{caseID}/examination`
+behind independent IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED=false and existing
+Care API/staff Return gates. Existing identity-bff cookie login or employee JWT
+is reused; current matching ACTIVE DB EMPLOYEE and RETURN_CASE_VIEW#GLOBAL are
+required. Principal identity is rechecked after upstream completion; DB outage
+or revocation cannot return previously fetched data. No new permission seed or
+login scheme. Reject body/query (including empty query), idempotency header,
+write routes and suffixes. Only Bearer/Accept go to Care; no cookies/spoofed actor,
+warehouse, retry or trace headers, redirects or automatic retry.
+
+Closed duplicate-free bounded 128 KiB JSON validates projection/scope identifiers,
+unique complete approved and observed line sets, UTF-8 field byte limits, int32
+counts and approved ceilings, quarantine/pending status and bounded timestamps.
+The larger bound accommodates all 50 approved lines plus result counts and escaped
+display labels; it is not an unbounded transport. Care remains authoritative for
+canonical scope hash, current approval, applied inbox evidence and committed audit.
+Null is only no local projection at that read, not absence of Inventory inspection.
+Unknown/private fields, redirects, wrong success statuses and invalid payloads
+fail with safe 502; safe error codes and bounded numeric Retry-After only. Responses
+are no-store; upstream cookies/Location/provider details are never returned.
+
+No Care/Inventory runtime, migration, IAM assignment, Web UI, stock/QC/disposition,
+case transition or refund eligibility changes. 055 should add an independently
+gated Web read/display with current-employee checks and stale-response invalidation;
+actual browser/full Return/provider/production acceptance remains separate.
+
+Verification: complete Identity test suite on disposable PostgreSQL, including
+explicit opt-in permission migration tests, and bootJar pass using cached Gradle
+9.2/JDK21 offline. Real Spring security/session/relay tests use fixture JWT decoding,
+session storage, DB identity and loopback Care; they verify existing cookie login,
+GLOBAL VIEW, independent gate, no cookie/key forwarding and inactive principal
+denial. Direct HTTP relay regressions cover closed/duplicate/oversized/private
+payloads, foreign scope/count bounds, wrong status/redirect, sanitized errors,
+numeric Retry-After and post-read revocation/DB outage. Four shared OpenAPI lints
+pass with unchanged 44 warnings. No live Keycloak, real browser/full Return,
+remote CI, deploy or runtime activation is claimed. Care/Inventory/Web suites
+were not rerun because their runtime code is unchanged.
+
 **CARE-RETURN-053 - Audited, scope-bound native staff read of retained examination: implemented locally, default off.**
-**Next: CARE-RETURN-054 - Independently gated Identity employee-session relay for the examination projection; Web display follows.**
 
 Before 053, fetched origin/dev and checked local dev: both remain e4cf34d3, already
 ancestors of Care HEAD. Merge was already up to date; no extra merge commit,

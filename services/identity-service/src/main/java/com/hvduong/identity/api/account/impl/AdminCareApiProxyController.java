@@ -4,10 +4,12 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hvduong.identity.domain.entity.IdentityPrincipalRow;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -50,6 +52,7 @@ public class AdminCareApiProxyController {
     @Value("${app.care-api.staff-pickup-recovery-enabled:false}") private boolean staffPickupRecoveryEnabled;
     @Value("${app.care-api.staff-inspection-requests-enabled:false}") private boolean staffInspectionRequestsEnabled;
     @Value("${app.care-api.staff-custody-read-enabled:false}") private boolean staffCustodyReadEnabled;
+    @Value("${app.care-api.staff-examination-read-enabled:false}") private boolean staffExaminationReadEnabled;
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
@@ -74,7 +77,10 @@ public class AdminCareApiProxyController {
     private ResponseEntity<byte[]> forwardScoped(Jwt jwt, HttpServletRequest request, boolean returns) throws IOException {
         if (!enabled || returns && !staffReturnsEnabled) return error(404, "NOT_FOUND");
         if (jwt == null || jwt.getIssuer() == null) return error(401, "UNAUTHENTICATED");
-        var principal = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject());
+        boolean examinationRoute = returns && request.getRequestURI().matches(RETURNS_PREFIX + "/cases/" + ID + "/examination");
+        IdentityPrincipalRow principal;
+        try { principal = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject()); }
+        catch (DataAccessException ex) { if (examinationRoute) return error(503,"CARE_IDENTITY_UNAVAILABLE"); throw ex; }
         if (!"EMPLOYEE".equals(jwt.getClaimAsString("principal_type")) || principal == null
                 || !"EMPLOYEE".equals(principal.getPrincipalType()) || !"ACTIVE".equals(principal.getProvisioningStatus())
                 || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
@@ -87,12 +93,16 @@ public class AdminCareApiProxyController {
         boolean pickup = returns && path.matches("cases/" + ID + "/pickup-recovery(?:/retry)?");
         boolean inspection = returns && path.matches("cases/" + ID + "/inspection-request");
         boolean custody = returns && path.matches("cases/" + ID + "/custody");
+        boolean examination = returns && path.matches("cases/" + ID + "/examination");
+        if (examination && !staffExaminationReadEnabled) return error(404, "NOT_FOUND");
         if (custody && !staffCustodyReadEnabled) return error(404, "NOT_FOUND");
         if (inspection && !staffInspectionRequestsEnabled) return error(404, "NOT_FOUND");
         if (pickup && !staffPickupRecoveryEnabled) return error(404, "NOT_FOUND");
         if (intake && !staffIntakeCancellationsEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
         if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
+        if (examination && (request.getInputStream().readNBytes(1).length > 0
+                || request.getQueryString() != null || !Collections.list(request.getHeaders("Idempotency-Key")).isEmpty())) return error(400, "INVALID_ARGUMENT");
         if (returns && path.contains("/evidence/") && !hasGrant(jwt, "RETURN_EVIDENCE_VIEW")) return error(403, "FORBIDDEN");
         if (intake && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_REVIEW")) return error(403, "FORBIDDEN");
         if (pickup && method.equals("POST") && !hasGrant(jwt, "RETURN_CASE_DECIDE")) return error(403, "FORBIDDEN");
@@ -135,10 +145,18 @@ public class AdminCareApiProxyController {
         var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
                 .header("Authorization", "Bearer " + jwt.getTokenValue()).header("Accept", "application/json");
         if (!method.equals("GET")) builder.header("Content-Type", "application/json").header("Idempotency-Key", key);
-        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(custody ? 16384 : inspection ? 8192 : 1 << 20));
+        var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(examination ? 131072 : custody ? 16384 : inspection ? 8192 : 1 << 20));
         try {
             var response = pending.get(10, TimeUnit.SECONDS);
             int status = response.statusCode();
+            if (examination) {
+                IdentityPrincipalRow current;
+                try { current = principals.findByIssuerAndSubject(jwt.getIssuer().toString(), jwt.getSubject()); }
+                catch (DataAccessException ex) { return error(503,"CARE_IDENTITY_UNAVAILABLE"); }
+                if (current == null || !"EMPLOYEE".equals(current.getPrincipalType()) || !"ACTIVE".equals(current.getProvisioningStatus())
+                        || !current.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
+                if (!Set.of(200,400,401,403,404,409,429,503).contains(status)) return error(502,"CARE_INVALID_RESPONSE");
+            }
             if (status == 401 || status == 403) return error(status, status == 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
             if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) return error(502, "CARE_INVALID_RESPONSE");
             try { if (!json.readTree(response.body()).isObject()) return error(502, "CARE_INVALID_RESPONSE"); }
@@ -147,6 +165,7 @@ public class AdminCareApiProxyController {
                 var payload = json.readTree(response.body());
                 String code = payload.path("error").path("code").asText(payload.path("code").asText("CARE_UPSTREAM_ERROR"));
                 if (!code.matches("[A-Z][A-Z0-9_]{0,99}")) code = "CARE_UPSTREAM_ERROR";
+                if (examination && !Set.of("INVALID_ARGUMENT","UNAUTHENTICATED","FORBIDDEN","NOT_FOUND","CONFLICT","RATE_LIMITED","DEPENDENCY_UNAVAILABLE").contains(code)) code = "CARE_UPSTREAM_ERROR";
                 var failure = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
                 response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> failure.header("Retry-After", value));
                 return failure.body(error(status, code).getBody());
@@ -158,6 +177,13 @@ public class AdminCareApiProxyController {
                     if (!(status == 200 || method.equals("POST") && status == 201)
                             || !validInspectionReceipt(payload, path.split("/")[1], inspectionDecision)) return error(502, "CARE_INVALID_RESPONSE");
                 } catch (IOException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
+            }
+            if (examination) {
+                try {
+                    JsonNode payload = json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(response.body());
+                    if (!CareExaminationProjection.valid(payload,path.split("/")[1])) return error(502,"CARE_INVALID_RESPONSE");
+                } catch (IOException ex) { return error(502,"CARE_INVALID_RESPONSE"); }
             }
             if (custody) {
                 try {
@@ -190,6 +216,7 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
+        if (path.matches("cases/" + ID + "/examination")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/custody")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/inspection-request")) return method.equals("GET") || method.equals("POST");
         if (path.matches("cases/" + ID + "/pickup-recovery")) return method.equals("GET");

@@ -1,5 +1,13 @@
 # MS-06 Care Service
 
+Identity examination relay (CARE-RETURN-054): read-only
+`/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing employee
+identity-bff/Bearer authentication, independently gated off via
+IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED. GLOBAL VIEW, active matching DB
+employee before/after read, strict minimal response and safe errors apply.
+No new login, IAM migration, Web UI or stock/refund behavior. Web display is next
+(055); see the delivery plan and operations runbook before activation.
+
 Audited retained examination read (CARE-RETURN-053): native employee GET
 `/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off
 `CARE_RETURN_EXAMINATION_READ_ENABLED=false`. Existing RETURN_CASE_VIEW#GLOBAL

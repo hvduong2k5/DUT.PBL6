@@ -1,5 +1,33 @@
 # Care Service Operations Runbook
 
+## Identity examination relay (CARE-RETURN-054)
+
+Keep `IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED=false` until acceptance.
+Existing `IDENTITY_CARE_API_ENABLED` and `IDENTITY_CARE_STAFF_RETURNS_ENABLED`
+must also be enabled before this relay can be used. Native Care
+`CARE_RETURN_EXAMINATION_READ_ENABLED` remains separately gated; configure the
+existing Identity Care origin (origin only, HTTPS preferred; private HTTP needs
+explicit opt-in). Do not enable these gates merely because code is merged.
+
+GET `/api/v1/admin/care-returns-api/cases/{caseID}/examination` uses the current
+employee identity-bff session or Bearer token. No new login, migration or grant
+seed. Existing RETURN_CASE_VIEW#GLOBAL must be present after ordinary sync/session
+refresh. Verify current ACTIVE DB employee and matching user_id; role/flat/other
+scope cannot authorize. Identity rechecks DB employee identity after the response.
+
+No query/body/idempotency header, writes, redirect or automatic retry. Upstream
+Bearer only; never forward browser cookies, actor/warehouse/internal-token/trace
+headers. Bounded closed 128 KiB response contains only approved scope and nullable
+minimal observation. Care remains hash/evidence/audit authority. Do not treat null
+as proof no inspection happened or quarantine counts as sellable/refundable stock.
+
+Acceptance: gate-off/missing 404, auth 401/403, malformed 400, Care conflict 409,
+429 with bounded numeric Retry-After, invalid/private/oversized/redirect/status
+502, unavailable identity/Care/configuration 503. No-store; sanitized shared
+errors, no upstream cookies/Location. Verify revocation during the read withholds
+the result. Web UI/BFF is 055; real browser/warehouse/financial/full Return and
+deployment acceptance remain open. No production flag is enabled by this change.
+
 ## Retained examination read (CARE-RETURN-053)
 
 Keep `CARE_RETURN_EXAMINATION_READ_ENABLED=false` until native acceptance. It is
