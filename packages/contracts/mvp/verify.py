@@ -235,7 +235,12 @@ def main():
         examples += 1
         bad = copy.deepcopy(payload)
         if '/order/v3/' in path.as_posix():
-            bad['data'].pop('ordinal')
+            # Campaign snapshots use a separate topic and payload from the Order lifecycle stream.
+            campaign_evidence = {
+                'campaign_paid.event.json': 'campaign_id',
+                'campaign_payment_balance.event.json': 'refunded_amount',
+            }
+            bad['data'].pop(campaign_evidence.get(path.name, 'ordinal'))
         elif 'packing_completed' in path.name:
             bad['data'].pop('package_id')
         else:
