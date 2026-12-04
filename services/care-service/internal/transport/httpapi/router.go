@@ -14,6 +14,7 @@ import (
 )
 
 type RouterConfig struct {
+	ReturnExaminationReadEnabled    bool
 	ReturnCustodyReadEnabled        bool
 	ReturnInspectionRequestsEnabled bool
 	CustomerReturnCreateEnabled     bool
@@ -61,6 +62,13 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	router.Get("/api/v1/internal/returns/{caseID}/intake-cancellation", returnCancellation(cfg))
 
 	router.Route("/api/v1", func(api chi.Router) {
+		if cfg.ReturnExaminationReadEnabled {
+			api.With(examinationStableErrors, GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware).Get("/admin/returns/cases/{caseID}/examination", cfg.ReturnHandler.Examination)
+		} else {
+			api.With(examinationStableErrors).Get("/admin/returns/cases/{caseID}/examination", func(w http.ResponseWriter, r *http.Request) {
+				writeDomainError(w, r, domain.ErrNotFound)
+			})
+		}
 		if cfg.CustomerReturnCreateEnabled {
 			api.With(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

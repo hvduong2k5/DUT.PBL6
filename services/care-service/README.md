@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Audited retained examination read (CARE-RETURN-053): native employee GET
+`/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off
+`CARE_RETURN_EXAMINATION_READ_ENABLED=false`. Existing RETURN_CASE_VIEW#GLOBAL
+and verified EMPLOYEE required. Locked current approval/shipment binding, applied
+inbox integrity validation and committed access audit protect empty and observed
+responses. No private employee/reason/event metadata. Null is no local projection,
+not no warehouse examination. Shared Error applies to this new route only; old
+routes are unchanged. Identity relay is next (054); no stock/refund effect.
+
 Examination result inbox (CARE-RETURN-052): additive migration 000012, default-off
 `CARE_RETURN_EXAMINATION_EVENTS_ENABLED=false`, fixed private Kafka topic/group
 and canonical event dedupe. Durable invalid/collision journal stores hashes only.

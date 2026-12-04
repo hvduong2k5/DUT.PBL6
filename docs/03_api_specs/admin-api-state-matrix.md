@@ -1,5 +1,24 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-053 native retained examination read:
+GET `/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off
+CARE_RETURN_EXAMINATION_READ_ENABLED. Requires verified EMPLOYEE and
+RETURN_CASE_VIEW#GLOBAL; non-global/role/customer/forwarded-header claims do not
+authorize this native operation. No Identity/Web display in this slice.
+
+- Success: locked current physical approval/shipment scope with a validated local
+  immutable observation; access audit commits before disclosure. Quarantine facts
+  are not disposition, stock, QC or refund authorization.
+- Empty: 200 with observation null means no locally projected result at this read,
+  not no Inventory examination, not safe permission to repeat a warehouse write.
+- Loading: future clients must clear old data and discard late/actor-changed reads.
+- Error: 400 forbidden query/body/idempotency header/encoded path; 404 missing case
+  or disabled route; 409 ineligible scope; 429 bounded manual retry; 503 unavailable
+  DB/audit or mismatched retained evidence. No stale/empty fallback on failure.
+- Auth: 401 absent/invalid credentials; 403 known employee without GLOBAL VIEW or
+  wrong principal type. No transport metadata, employee identity or private reason
+  in the projection. GET is no-store and has no automatic business side effects.
+
 CARE-RETURN-045 custody read through Identity and Web:
 GET `/api/v1/admin/care-returns-api/cases/{caseID}/custody` and
 GET `/api/admin/care-returns/cases/{caseID}/custody` add independently default-off

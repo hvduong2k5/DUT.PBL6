@@ -6,6 +6,24 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-053 - Audited native read, no business transition
+
+Accept independently default-off CARE_RETURN_EXAMINATION_READ_ENABLED and native
+GET `/api/v1/admin/returns/cases/{caseID}/examination`. Existing verified EMPLOYEE
+RETURN_CASE_VIEW#GLOBAL authorizes this case-bound factual read only. Lock current
+physical approval and exact decision shipment; validate stored observation against
+canonical APPLIED inbox evidence, scope/counts/time and all retained identities.
+Commit employee metadata audit before returning either nullable observation or
+result. Do not expose raw event/trace, private reason or inspecting employee.
+
+Null means no local projection at the read, not no physical examination or safety
+approval. Invalid evidence, DB or audit failure is 503, never null fallback.
+The additive route opts into shared flat Error before auth/rate limiting; preserve
+legacy endpoints/envelopes. No migration, Inventory credential, IAM grant seed,
+Identity/Web runtime, disposition, stock, case transition or refund authority.
+054 should add an independently gated employee-session relay with live-principal
+and minimal projection validation. Review Phase 2 remains deferred.
+
 ### CARE-RETURN-052 - Durable private examination inbox and factual projection
 
 Accept additive Care migration 000012, independently default-off consumer and

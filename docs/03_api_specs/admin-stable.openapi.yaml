@@ -195,6 +195,48 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/examination:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareRetainedReturnExamination
+      summary: Read an audited local Inventory examination observation
+      tags: [After-sales]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native Care only; no Identity/Web relay yet. Independently default-off
+        CARE_RETURN_EXAMINATION_READ_ENABLED requires verified EMPLOYEE with
+        RETURN_CASE_VIEW#GLOBAL. No query/body, encoded paths or Idempotency-Key;
+        no-store. Current approved physical decision and its exact reverse shipment
+        are locked and bound to the canonical scope. Local immutable observation
+        is checked against its applied canonical inbox evidence before disclosure.
+        Access audit must commit before either empty or observed data is returned.
+        Null observation means no locally projected result at this read, not proof
+        that Inventory has not examined the goods. No private reason, employee,
+        broker/event/trace metadata, stock mutation, QC/disposition approval or refund
+        eligibility. Ineligible current scope is 409; invalid retained evidence or
+        unavailable audit/database is 503, never an empty success.
+      responses:
+        '200':
+          description: Current scope with a nullable retained factual observation
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/returns/cases/{caseID}/custody:
     servers: [{url: 'http://care-service:8006'}]
     parameters:
@@ -20944,6 +20986,58 @@ components:
         type: string
         format: uuid
   schemas:
+    CareReturnExaminationProjectionV1:
+      type: object
+      additionalProperties: false
+      example:
+        contract_version: care-return-examination-projection.v1
+        approved_scope:
+          contract_version: inventory-return-inspection-request.v1
+          case_id: 11111111-1111-4111-8111-111111111111
+          decision_id: 22222222-2222-4222-8222-222222222222
+          decision_version: 1
+          order_id: 33333333-3333-4333-8333-333333333333
+          reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+          lines: [{case_line_id: 55555555-5555-4555-8555-555555555555, order_line_id: line-1, sku: OCOP-TEST, approved_quantity: 1}]
+        scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        observation: null
+      required: [contract_version, approved_scope, scope_hash, observation]
+      properties:
+        contract_version: {type: string, const: care-return-examination-projection.v1}
+        approved_scope: {$ref: '#/components/schemas/ReturnInspectionRequestV1'}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        observation:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/CareReturnExaminationObservationV1'}
+    CareReturnExaminationObservationV1:
+      type: object
+      additionalProperties: false
+      example:
+        inspection_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        request_id: 66666666-6666-4666-8666-666666666666
+        goods_receipt_id: 99999999-9999-4999-8999-999999999999
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        status: RECORDED_PENDING_DISPOSITION
+        disposition: QUARANTINE
+        revision: 1
+        recorded_at: '2026-12-04T08:00:00Z'
+        lines: [{case_line_id: 55555555-5555-4555-8555-555555555555, intact_quantity: 0, damaged_quantity: 1, undetermined_quantity: 0}]
+      required: [inspection_id, request_id, goods_receipt_id, warehouse_id, status, disposition, revision, recorded_at, lines]
+      properties:
+        inspection_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        goods_receipt_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        status: {type: string, const: RECORDED_PENDING_DISPOSITION}
+        disposition: {type: string, const: QUARANTINE}
+        revision: {type: integer, const: 1}
+        recorded_at: {type: string, format: date-time}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnExaminationLineV1'}
     ReturnExaminationLineV1:
       type: object
       additionalProperties: false

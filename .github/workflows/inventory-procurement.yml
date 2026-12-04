@@ -4,6 +4,9 @@ on:
     paths:
       - 'services/inventory-service/**'
       - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/internal/repository/postgres/return_examination*'
+      - 'services/care-service/internal/returns/examination.go'
+      - 'services/care-service/internal/transport/httpapi/return_examination*'
       - 'services/care-service/go.mod'
       - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'
@@ -16,6 +19,9 @@ on:
     paths:
       - 'services/inventory-service/**'
       - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/internal/repository/postgres/return_examination*'
+      - 'services/care-service/internal/returns/examination.go'
+      - 'services/care-service/internal/transport/httpapi/return_examination*'
       - 'services/care-service/go.mod'
       - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'

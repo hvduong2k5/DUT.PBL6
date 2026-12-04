@@ -70,3 +70,24 @@ for marker, (name, count) in markers.items():
     for payload in payloads:
         http_validator.validate(payload if name == "Error" else payload["data"])
 print("PASS: native HTTP pre/post context, original replay and shared Error match OpenAPI")
+
+# Exercise the real Care repository/HTTP projection against a fresh disposable
+# schema on the same test database, not a separately maintained response fixture.
+care_run = subprocess.run(
+    ["go", "test", "-json", "-count=1", "-timeout=90s", "-run", "^TestReturnExaminationReadAuditedHTTP$", "./internal/repository/postgres"],
+    cwd=root / "services/care-service",
+    env=dict(os.environ, CARE_TEST_DATABASE_URL=os.environ["INVENTORY_TEST_DB_URL"]),
+    capture_output=True, text=True, timeout=120, check=True,
+)
+care_text = "".join(json.loads(line).get("Output", "") for line in care_run.stdout.splitlines())
+for marker, name in [("CARE_EXAMINATION_EMPTY=", "CareReturnExaminationProjectionV1"),
+                     ("CARE_EXAMINATION_OBSERVED=", "CareReturnExaminationProjectionV1"),
+                     ("CARE_EXAMINATION_ERROR=", "Error")]:
+    payloads = [json.loads(line.partition(marker)[2]) for line in care_text.splitlines() if marker in line]
+    assert len(payloads) == 1, marker
+    projection_validator = Draft202012Validator(
+        {"components": api["components"], "$ref": "#/components/schemas/" + name},
+        format_checker=FormatChecker(),
+    )
+    projection_validator.validate(payloads[0] if name == "Error" else payloads[0]["data"])
+print("PASS: actual Care audited empty/observed/error HTTP responses match OpenAPI")

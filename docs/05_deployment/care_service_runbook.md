@@ -1,5 +1,31 @@
 # Care Service Operations Runbook
 
+## Retained examination read (CARE-RETURN-053)
+
+Keep `CARE_RETURN_EXAMINATION_READ_ENABLED=false` until native acceptance. It is
+independent from CARE_RETURN_EXAMINATION_EVENTS_ENABLED and Inventory request/read
+gates. Enabling requires valid employee OIDC configuration and existing
+RETURN_CASE_VIEW#GLOBAL; no new seed, Inventory token or migration is introduced.
+The current binary still requires the complete matching Care migration inventory.
+Native GET `/api/v1/admin/returns/cases/{caseID}/examination` is not exposed through
+Identity/Web by this change. Do not configure a public unauthenticated route.
+
+Test 401/403, disabled/missing 404, malformed query/body/key/encoded path 400,
+ineligible physical scope 409, 429 with Retry-After, empty and observed 200 and
+audit/database/evidence failure 503. All active-route responses are no-store and
+use shared Error for failures. Other Care endpoints retain their old envelopes.
+Audit action RETURN_EXAMINATION_READ records the requesting employee, current
+decision and observation-present flag only; it never claims warehouse employee
+inspection. Audit commit must succeed before data is disclosed.
+
+Observation null can mean source delivery/projector delay or retained rejection;
+inspect aggregate inbox status/lag with an authorized operator. Do not equate
+empty with no Inventory inspection, retry warehouse mutations with a new key,
+reset evidence or bypass quarantine. A populated observation is factual condition
+only, not disposition execution, food-safety/QC pass, sellable stock or financial
+authorization. 054 adds separately gated employee-session relay; actual browser,
+warehouse, financial and full Return acceptance remain open.
+
 ## Inventory examination event transport (CARE-RETURN-051)
 
 Keep `INVENTORY_RETURN_EVENT_DELIVERY_ENABLED=false` until reviewed activation.

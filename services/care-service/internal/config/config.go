@@ -12,6 +12,7 @@ import (
 )
 
 type Config struct {
+	ReturnExaminationReadEnabled    bool
 	ReturnExaminationEventsEnabled  bool
 	ReturnCustodyReadEnabled        bool
 	ReturnInspectionRequestsEnabled bool
@@ -79,6 +80,7 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
+		ReturnExaminationReadEnabled:    os.Getenv("CARE_RETURN_EXAMINATION_READ_ENABLED") == "true",
 		ReturnExaminationEventsEnabled:  os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED") == "true",
 		ReturnCustodyReadEnabled:        os.Getenv("CARE_RETURN_CUSTODY_READ_ENABLED") == "true",
 		ReturnInspectionRequestsEnabled: os.Getenv("CARE_RETURN_INSPECTION_REQUESTS_ENABLED") == "true",
@@ -152,6 +154,12 @@ func Load() (Config, error) {
 
 func (c Config) Validate() error {
 	var validationErrors []error
+	if v := os.Getenv("CARE_RETURN_EXAMINATION_READ_ENABLED"); v != "" && v != "true" && v != "false" {
+		validationErrors = append(validationErrors, errors.New("CARE_RETURN_EXAMINATION_READ_ENABLED must be true or false"))
+	}
+	if c.ReturnExaminationReadEnabled && c.OIDCIssuer == "" {
+		validationErrors = append(validationErrors, errors.New("examination reads require employee OIDC"))
+	}
 	for _, name := range []string{"CARE_RETURN_CUSTODY_READ_ENABLED", "CARE_RETURN_INSPECTION_REQUESTS_ENABLED", "CARE_INVENTORY_INSPECTION_ALLOW_INSECURE_HTTP"} {
 		if v := os.Getenv(name); v != "" && v != "true" && v != "false" {
 			validationErrors = append(validationErrors, fmt.Errorf("%s must be true or false", name))

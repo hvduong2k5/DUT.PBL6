@@ -28,6 +28,14 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 }
 
 func writeError(w http.ResponseWriter, r *http.Request, status int, code, message string, details map[string]any) {
+	if stable, _ := r.Context().Value(stableExaminationErrorsKey{}).(bool); stable {
+		out := map[string]any{"code": code, "message": message, "requestId": RequestID(r.Context())}
+		if len(details) > 0 {
+			out["details"] = details
+		}
+		writeJSON(w, status, out)
+		return
+	}
 	writeJSON(w, status, errorEnvelope{Error: apiError{
 		Code: code, Message: message, RequestID: RequestID(r.Context()), Details: details,
 	}})

@@ -28,8 +28,45 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-053 - Audited, scope-bound native staff read of retained examination: implemented locally, default off.**
+**Next: CARE-RETURN-054 - Independently gated Identity employee-session relay for the examination projection; Web display follows.**
+
+Before 053, fetched origin/dev and checked local dev: both remain e4cf34d3, already
+ancestors of Care HEAD. Merge was already up to date; no extra merge commit,
+renumbering or history repair was needed. User committed 052 as 2564e2d3.
+
+053 adds native GET `/api/v1/admin/returns/cases/{caseID}/examination`, separately
+default-off CARE_RETURN_EXAMINATION_READ_ENABLED. Verified EMPLOYEE plus existing
+RETURN_CASE_VIEW#GLOBAL is required; no new IAM seed or Inventory credential is
+needed. Reject query/body/idempotency headers and encoded paths; no-store.
+Read locks the current case and exact decision shipment, reconstructs canonical
+approval scope, validates retained observation against APPLIED inbox identity/hash,
+scope/counts/IDs/time and commits minimal employee access audit before disclosure.
+Audit/DB/mismatched evidence fails closed, never empty or stale success. A null
+observation is only no locally projected result at this read, not proof of absent
+Inventory examination. No private reason, employee identity, event/broker/trace
+metadata or financial data is included. Scope/warehouse IDs are binding metadata,
+not warehouse write permissions. Only the additive route uses the shared flat
+Error envelope before auth/rate limiting; legacy Care endpoints are unchanged.
+
+No migration, Identity/Web relay, case/goods transition, disposition/stock command
+or refund eligibility is introduced. Keep both event consumption and read flags
+off until reviewed production configuration and full acceptance. Contract/state
+matrix and the actual Inventory-event/Care HTTP schema runner are updated; 054
+must enforce live employee identity/permission checks and strict minimal output
+validation before exposing this projection through an employee session.
+
+Verification: complete Care Linux race suite and vet pass on disposable PostgreSQL
+16; final focused auth/rate/disabled-gate/legacy-envelope/config/service race tests
+also pass. Actual SQL-backed Inventory event and native HTTP contracts, Care's
+decoder, and actual Care empty/observed/503 HTTP response schemas pass the shared
+runner. All four OpenAPI files lint with the same 44 warnings. Tests cover audited
+reads, retained-evidence mismatch, missing/ineligible cases, no return-case mutation,
+no private transport/employee disclosure and audit failure without data fallback.
+No live DB, deploy or feature activation; browser/full Return acceptance remains
+open. Kafka/provider/Identity/Web opt-in acceptance is not claimed by this slice.
+
 **CARE-RETURN-052 - Care examination inbox, dedupe and scope-bound result projection: implemented locally, default off.**
-**Next: CARE-RETURN-053 - Audited, scope-bound staff read surface for the retained examination observation, then Identity/Web display.**
 
 052 adds Care migration 000012 (no historical SQL changes), durable canonical
 inbox, hash-only invalid/collision journal and separate immutable observation.
