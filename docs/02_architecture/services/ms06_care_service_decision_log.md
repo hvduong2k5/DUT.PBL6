@@ -6,6 +6,40 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-048 - Dedicated native warehouse examination authority
+
+Accept additive GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`
+behind independent INVENTORY_RETURN_EXAMINATIONS_ENABLED=false, using the existing
+private staff listener/RSA issuer/audience/key and explicit pinned receiving UUID.
+Receive gate is independent: a retained custody can be examined without enabling
+new receiving commands. No external route, peer-token bypass or new login flow.
+
+RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT are dedicated permissions,
+each GLOBAL or matching WAREHOUSE. Existing receiving, legacy QC and Care reviewer
+grants/role names do not imply inspection authority. Identity V35 seeds catalogue
+only, not roles/assignments/implicit ADMIN grants. Recheck migration versions across
+pending branches before merge; approved IAM policy plus PermissionSync/refreshed
+employee token is a later activation requirement. Native JWT validation reuses the
+existing strict parser with explicit permission parameters; receiving semantics
+are unchanged. DB-active employee/session validation remains the future Identity
+relay boundary; native Inventory verifies signed employee claims, not Identity DB.
+
+GET exposes one audited repeatable-read scope/custody/examination snapshot, including
+receiving/inspecting employee UUIDs only within the dedicated warehouse view scope.
+Private reasons, original keys, financial facts and command hashes are not exposed.
+Missing registration 404, no retained custody 409, other configured warehouse 403;
+nullable examination alone is never proof an earlier command did not commit.
+
+POST accepts only the 047 immutable command, strict UTF-8/unique closed JSON,
+16 KiB bound, one original key (no comma) and optional single valid W3C parent.
+Server derives actor/warehouse/time/correlation; no query, caller-selected identity,
+path-clean redirect, permissive body rewrite or automatic retry. Exact original
+replay returns retained 200; new 201; changed scope/receipt/count/reason/key/actor
+conflicts. Result/audit/one event stay atomic. HTTP loss/read/replay is not an
+independent new inspection. No stock/QC release, financial eligibility, disposition
+execution, event publication or Care projection is added. Result remains pending
+disposition and quarantine. Next 049 adds the reviewed employee-session relay.
+
 ### CARE-RETURN-047 - Inactive factual examination journal, quarantine only
 
 Accept an additive Inventory repository foundation after 043 custody/046 receiving.

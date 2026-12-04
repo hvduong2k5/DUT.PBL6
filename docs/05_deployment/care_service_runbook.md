@@ -1,12 +1,48 @@
 # Care Service Operations Runbook
 
+## Native warehouse examination API (CARE-RETURN-048)
+
+Keep INVENTORY_RETURN_EXAMINATIONS_ENABLED=false until reviewed acceptance.
+Same private INVENTORY_ADMIN_HTTP_ADDR, strong RSA key/issuer/audience and pinned
+INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID as custody. Missing/invalid enabled
+configuration fails startup; public-IP literal binds are rejected. Wildcard binds
+still require private-network/firewall isolation. Custody receiving gate is
+independent and may remain off when inspecting previously retained receipts.
+Migration 000012 must already be verified; no old Inventory SQL changes in 048.
+
+Native GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`
+requires signed employee RETURN_GOODS_INSPECTION_VIEW plus POST RETURN_GOODS_INSPECT,
+GLOBAL or matching WAREHOUSE. Receiving, Care reviewer, legacy stock/QC, role names
+and service token never grant this authority. Identity V35 only adds catalogue;
+no ADMIN/role/assignment is granted. Approve policy explicitly, recheck concurrent
+Identity migration versions, then PermissionSync and refresh staff sessions.
+No Identity relay/Web workbench/public Gateway route is activated by this slice.
+
+GET audits and reads one scope/custody/result snapshot. It contains staff UUIDs for
+authorized inspectors only, never private reason/key/financial data. Null result is
+not prior-command absence. 404 unknown registration; 409 no retained custody;
+403 wrong warehouse. POST records only immutable factual counts conserved against
+actual received lines, private reason and original idempotency key. Do not replace
+the key after timeout/503/409; read and replay original actor/key/body or reconcile.
+No query, GET body, unknown/case-aliased/duplicate fields or caller-supplied actor,
+warehouse/time/disposition. Keep valid traceparent separate from server correlation.
+
+Examination stays RECORDED_PENDING_DISPOSITION / QUARANTINE. Intact does not mean
+food-safe, sellable or refundable. Old custody receipt is unchanged; event is only
+retained, not published. No stock mutation, destruction/vendor return/restocking,
+Care projection or financial execution. Native signed JWT HTTP/PostgreSQL tests
+do not replace live warehouse/IdP/browser/full Return acceptance. The contract
+validator now checks actual native HTTP pre/post context, replay and shared Error
+against OpenAPI as well as the transactional event against JSON Schema.
+
 ## Inactive return examination foundation (CARE-RETURN-047)
 
 Inventory 000012 must be applied by the reviewed migration job before its matching
 binary starts; flags being off do not suppress Verify. Read MIGRATIONS.md for
 checksum/guard/down restrictions. No schema is applied to live DB by this task.
 
-There is no examination HTTP/gRPC route, CLI or workbench activation in this slice.
+At the 047 checkpoint there was no examination HTTP/gRPC route, CLI or workbench.
+048 adds only the separately gated native HTTP boundary described above.
 Repository UUID arguments are not authenticated principals. Before 048 exposure,
 ratify dedicated warehouse inspection grants and active-employee boundary; do not
 reuse RETURN_CASE_REVIEW or RETURN_GOODS_RECEIVE as inspection authorization.

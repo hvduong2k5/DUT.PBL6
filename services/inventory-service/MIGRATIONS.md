@@ -2,6 +2,15 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-048): no Inventory SQL/checksum changes. Separate
+default-off INVENTORY_RETURN_EXAMINATIONS_ENABLED exposes 047 via native private
+employee GET/POST only. RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT require
+GLOBAL or matching pinned receiving warehouse. Identity V35 is catalogue-only,
+no automatic role/assignment grants. Recheck Identity versions with concurrent
+branches before merge/deploy; later approve IAM policy, PermissionSync and refresh.
+No publisher, stock/disposition executor, Care projection or money movement.
+See shared admin contract and Care runbook. Do not enable from migration presence.
+
 Addendum 2026-12-04 (CARE-RETURN-047): additive 000012 creates inactive examination,
 access-audit and independent immutable return-event outbox tables. A repository
 transaction binds the approved registration, retained custody receipt, warehouse,

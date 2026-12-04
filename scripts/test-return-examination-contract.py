@@ -5,7 +5,8 @@ import os
 from pathlib import Path
 import subprocess
 
-from jsonschema import Draft7Validator, FormatChecker
+from jsonschema import Draft7Validator, Draft202012Validator, FormatChecker
+import yaml
 
 root = Path(__file__).resolve().parents[1]
 if not os.environ.get("INVENTORY_TEST_DB_URL"):
@@ -13,7 +14,7 @@ if not os.environ.get("INVENTORY_TEST_DB_URL"):
 schema = json.loads((root / "packages/events/schemas/inventory/v1/return_examination_recorded.event.json").read_text(encoding="utf-8"))
 Draft7Validator.check_schema(schema)
 run = subprocess.run(
-    ["go", "test", "-json", "-count=1", "-timeout=120s", "-run", "^TestExaminationAtomicJournalReplayAndNoStockOrFinancialEffects$", "./internal/returninspection"],
+    ["go", "test", "-json", "-count=1", "-timeout=120s", "-run", "^(TestExaminationAtomicJournalReplayAndNoStockOrFinancialEffects|TestExaminationHTTPRetainedReadLostAckReplayAndNoStockEffects)$", "./internal/returninspection"],
     cwd=root / "services/inventory-service", capture_output=True, text=True, timeout=180, check=True,
 )
 events = []
@@ -39,3 +40,16 @@ for value in ["00-" + "0" * 32 + "-" + "1" * 16 + "-01", "bad"]:
     bad["traceparent"] = value
     assert not validator.is_valid(bad), value
 print("PASS: actual PG examination event, privacy/quantity/quarantine/trace contract regressions")
+
+api = yaml.safe_load((root / "docs/03_api_specs/admin-stable.openapi.yaml").read_text(encoding="utf-8"))
+markers = {"EXAMINATION_HTTP_CONTEXT=": ("ReturnExaminationContextV1", 2),
+           "EXAMINATION_HTTP_RESULT=": ("ReturnExaminationV1", 1),
+           "EXAMINATION_HTTP_ERROR=": ("Error", 1)}
+for marker, (name, count) in markers.items():
+    payloads = [json.loads(line.partition(marker)[2]) for line in output_text.splitlines() if marker in line]
+    assert len(payloads) == count, marker
+    schema = {"components": api["components"], "$ref": "#/components/schemas/" + name}
+    http_validator = Draft202012Validator(schema, format_checker=FormatChecker())
+    for payload in payloads:
+        http_validator.validate(payload if name == "Error" else payload["data"])
+print("PASS: native HTTP pre/post context, original replay and shared Error match OpenAPI")

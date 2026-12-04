@@ -836,3 +836,34 @@ Real browser and full two-service cancellation acceptance remain pending.
   be proved by read, so original remains until exact POST acknowledgement or manual reconciliation.
   Hide, pagehide, unmount, employee change and guard change conceal data/invalidate late results.
   No automatic polling/retry. No cumulative receiving, QC judgment, restock or financial effects.
+
+## Native warehouse examination API — CARE-RETURN-048
+
+- GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`
+  on the existing private Inventory staff listener only. Separate default-off
+  INVENTORY_RETURN_EXAMINATIONS_ENABLED; pinned receiving warehouse UUID. Custody
+  gate may remain off for retained observations. No public Gateway/Identity/Web route.
+- Verified RS256 employee with scoped RETURN_GOODS_INSPECTION_VIEW; POST additionally
+  RETURN_GOODS_INSPECT. GLOBAL or matching configured WAREHOUSE for each grant.
+  Receiving/reviewer/QC/role/flat permissions and Care service token do not authorize.
+  Identity V35 catalogue only, no implicit ADMIN grant or assignment mutation.
+- GET success 200 includes one repeatable-read audited registration, approved retail
+  lines, retained custody (including receiving employee ID) and nullable examination.
+  Examination null means only the retained snapshot, not proof no command committed.
+  No custody 409, unknown registration 404, other warehouse 403, invalid auth 401.
+  No query/body, canonical unescaped UUID path and no path-clean redirect.
+- POST strict closed UTF-8 JSON <=16 KiB: immutable scope hash + receipt ID, every
+  actual line split into intact/damaged/undetermined counts and private reason.
+  Counts conserve actual receipt, not approval; zero shortage lines explicit and at
+  least one received unit. Intact is not food safety, stock release or refund eligibility.
+  201 created / 200 exact original actor/key/body replay; changed commands/actor/key
+  or inconsistent receipt/count/scope 409. No cumulative receipt or silent correction.
+- 400 invalid body/query/key/trace, 405 unsupported method, 413 too large, 415 wrong
+  JSON media type, 503 unavailable/config/corrupt retained evidence. Errors use shared
+  safe envelope, server requestId, no-store and never echo private reason/key/token.
+  Optional single nonzero valid W3C traceparent is separate from correlation ID.
+- Record + metadata audit + one retained event are atomic. No automatic retry,
+  Kafka publisher, Care result projection, stock/QC/disposition execution or money.
+  Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE. Lost acknowledgement
+  requires retained read and original replay/manual reconciliation, not new keys.
+  Native signed HTTP/SQL tests are not employee-browser/live IdP acceptance.

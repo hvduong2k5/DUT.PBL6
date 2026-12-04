@@ -394,6 +394,96 @@ paths:
         '429': {$ref: '#/components/responses/TooManyRequests'}
         '502': {$ref: '#/components/responses/CareTicketError'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/examination:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnExaminationContext
+      summary: Read retained custody and factual examination at the pinned warehouse
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private staff listener only, independently default-off
+        INVENTORY_RETURN_EXAMINATIONS_ENABLED. Verified RS256 EMPLOYEE JWT with
+        required exp/iat, configured issuer/audience/key and signed
+        RETURN_GOODS_INSPECTION_VIEW GLOBAL or matching WAREHOUSE grant. Receiving,
+        Care review, legacy QC, flat permissions, role names and service credentials
+        do not authorize this API. Same configured receiving warehouse UUID as custody.
+        No query, GET body, redirect, caller-selected warehouse or staff identity.
+        Repeatable-read snapshot includes approved retail labels/counts, immutable
+        custody receipt and nullable examination. Receiving/inspecting employee IDs
+        are disclosed only to the authorized warehouse viewer; no private reasons,
+        keys, hashes of commands or money. Metadata read audit commits before disclosure.
+        404 unknown registration; 409 no retained custody; 403 other warehouse.
+        Null examination is an observation, not proof no earlier command committed.
+        No Identity/Web relay or public Gateway route is added in this slice.
+      responses:
+        '200':
+          description: One audited immutable scope/custody/result snapshot; no stock or refund eligibility.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnExaminationContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: recordInventoryReturnExamination
+      summary: Record one immutable factual examination without disposition execution
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate/pinned warehouse and VIEW scope, plus RETURN_GOODS_INSPECT
+        GLOBAL or matching WAREHOUSE. V35 seeds catalogue only, no role grants.
+        Strict closed UTF-8 JSON <=16 KiB and original Idempotency-Key required (no comma).
+        Body binds stored scope_hash and goods_receipt_id. Every received case line
+        exactly once, including explicit zero shortages. Intact + damaged + undetermined
+        must equal actual received count, not approved quantity; at least one positive
+        unit across lines. Intact is not food safety or refund eligibility. Private
+        trimmed reason <=1000 UTF-8 bytes, no NUL, retained only in command journal.
+        One immutable result per request/receipt, 201 new or 200 original actor/key/body
+        replay; changed scope/count/reason/key/actor conflicts 409. No cumulative writes
+        or correction by new key. Optional single valid nonzero W3C traceparent is
+        propagated; absent starts a new root. Correlation is server generated.
+        Result/audit/one retained event commit atomically. No Kafka publication,
+        Care projection, stock/batch movement, disposal, restocking or money effects.
+        Result always RECORDED_PENDING_DISPOSITION and QUARANTINE; old custody is
+        not rewritten. A lost acknowledgement requires retained read/original replay,
+        never a replacement key. No automatic retry, Identity/Web relay or activation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+        - {name: traceparent, in: header, required: false, schema: {type: string, pattern: '^00-(?!00000000000000000000000000000000)[0-9a-f]{32}-(?!0000000000000000)[0-9a-f]{16}-[0-9a-f]{2}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnExaminationCommandV1'}
+            example:
+              scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              goods_receipt_id: 99999999-9999-4999-8999-999999999999
+              lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', intact_quantity: 0, damaged_quantity: 0, undetermined_quantity: 1}]
+              reason: Physical observation recorded; food-safety disposition remains pending
+      responses:
+        '200': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '201': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt:
     servers: [{url: 'https://inventory.internal'}]
     parameters:
@@ -15023,6 +15113,82 @@ components:
         type: string
         format: uuid
   schemas:
+    ReturnExaminationLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, intact_quantity, damaged_quantity, undetermined_quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        intact_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+        damaged_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+        undetermined_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnExaminationCommandV1:
+      type: object
+      additionalProperties: false
+      required: [scope_hash, goods_receipt_id, lines, reason]
+      properties:
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        goods_receipt_id: {type: string, format: uuid}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnExaminationLineV1'}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: 'Trimmed nonempty private reason <=1000 UTF-8 bytes; no NUL. Never echoed.'}
+    ReturnExaminationV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, inspection_id, request_id, goods_receipt_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, warehouse_id, inspected_by, status, disposition, revision, lines, recorded_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-examination.v1}
+        inspection_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        goods_receipt_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1, maximum: 2147483647}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        warehouse_id: {type: string, format: uuid}
+        inspected_by: {type: string, format: uuid}
+        status: {type: string, const: RECORDED_PENDING_DISPOSITION}
+        disposition: {type: string, const: QUARANTINE}
+        revision: {type: integer, const: 1}
+        lines: {$ref: '#/components/schemas/ReturnExaminationCommandV1/properties/lines'}
+        recorded_at: {type: string, format: date-time}
+      example:
+        contract_version: inventory-return-examination.v1
+        inspection_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        request_id: 66666666-6666-4666-8666-666666666666
+        goods_receipt_id: 99999999-9999-4999-8999-999999999999
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        inspected_by: 77777777-7777-4777-8777-777777777777
+        status: RECORDED_PENDING_DISPOSITION
+        disposition: QUARANTINE
+        revision: 1
+        lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', intact_quantity: 0, damaged_quantity: 0, undetermined_quantity: 1}]
+        recorded_at: '2026-12-04T00:00:00Z'
+    ReturnExaminationContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, warehouse_id, approved_lines, goods_receipt, examination]
+      properties:
+        contract_version: {type: string, const: inventory-return-examination-context.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        warehouse_id: {type: string, format: uuid}
+        approved_lines: {$ref: '#/components/schemas/ReturnInspectionRequestV1/properties/lines'}
+        goods_receipt: {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
+        examination:
+          oneOf:
+            - {$ref: '#/components/schemas/ReturnExaminationV1'}
+            - {type: 'null'}
     ReturnGoodsLineV1:
       type: object
       additionalProperties: false
@@ -16626,6 +16792,16 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    ReturnExaminationRecorded:
+      description: Immutable factual examination retained; pending disposition/quarantine only.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnExaminationV1'}
     ReturnGoodsReceived:
       description: Immutable custody observation only; no inspection, sellable stock or refund authority. No-store.
       content:

@@ -11,8 +11,7 @@ import (
 	"github.com/google/uuid"
 )
 
-// These are inactive repository ports, not employee/service APIs. A future adapter
-// must verify dedicated warehouse inspection grants; a receiving grant is not enough.
+// Repository ports require authenticated adapters; UUIDs alone are not authority.
 func examinationAudit(ctx context.Context, tx *sql.Tx, request, warehouse, actor, action, trace string) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO inventory_return_inspection_access(audit_id,request_id,warehouse_id,actor_id,action,trace_id) VALUES($1,$2,$3,$4,$5,$6)`, uuid.NewString(), request, warehouse, actor, action, trace)
 	return err
@@ -121,7 +120,8 @@ func (s Store) ReadExamination(ctx context.Context, request, warehouse, actor, t
 }
 
 // RecordExamination atomically retains factual observations, metadata audit and
-// one event. No publisher, external route or stock/disposition executor is wired.
+// one event. The separately gated native adapter enforces inspection grants;
+// no publisher or stock/disposition executor is wired.
 func (s Store) RecordExamination(ctx context.Context, request, warehouse, actor, key, trace string, c ExaminationCommand) (Examination, bool, error) {
 	raw, err := c.canonical()
 	if err != nil || !UUID(request) || !UUID(warehouse) || !UUID(actor) || !UUID(trace) || !Key(key) {

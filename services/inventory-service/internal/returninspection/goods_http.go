@@ -54,6 +54,11 @@ type goodsClaims struct {
 }
 
 func (o GoodsOptions) actor(r *http.Request) (string, int) {
+	return o.actorPermissions(r, "RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE")
+}
+
+// Reuse verified JWT parsing, not the receiving permissions, for additive APIs.
+func (o GoodsOptions) actorPermissions(r *http.Request, view, execute string) (string, int) {
 	header := r.Header.Get("Authorization")
 	if o.Key == nil || o.Key.N == nil || o.Key.N.BitLen() < 2048 || o.Key.E < 3 || o.Key.E%2 == 0 || o.Issuer == "" || o.Audience == "" || len(r.Header.Values("Authorization")) != 1 || !strings.HasPrefix(header, "Bearer ") || len(header) > 16384 {
 		return "", 401
@@ -101,7 +106,7 @@ func (o GoodsOptions) actor(r *http.Request) (string, int) {
 		}
 		return false
 	}
-	if !grant("RETURN_GOODS_VIEW") || r.Method == "POST" && !grant("RETURN_GOODS_RECEIVE") {
+	if !grant(view) || r.Method == "POST" && !grant(execute) {
 		return "", 403
 	}
 	return c.User, 0

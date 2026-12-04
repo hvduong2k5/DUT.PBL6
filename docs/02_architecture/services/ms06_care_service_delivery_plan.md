@@ -12,8 +12,53 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
-**CARE-RETURN-047 - Inventory examination contract and additive foundation: implemented locally, inactive.**
-**Next: CARE-RETURN-048 - Dedicated warehouse inspection authorization and native API.**
+**CARE-RETURN-048 - Dedicated warehouse inspection authorization and native API: implemented locally, default off.**
+**Next: CARE-RETURN-049 - Employee-session Identity relay for return examination.**
+
+048 adds native private GET/POST
+`/api/v1/admin/inventory/return-inspections/{requestID}/examination`, independently
+gated by INVENTORY_RETURN_EXAMINATIONS_ENABLED=false. Reuse pinned receiving
+warehouse and existing private admin listener/RSA issuer/audience/key, not Care
+peer credential. Receiving gate can remain off. Dedicated
+RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT require GLOBAL or matching
+WAREHOUSE; receiving, Care review, legacy QC, flat permissions/role names do not
+authorize. Identity V35 seeds catalogue only; no assignment/role/implicit ADMIN
+grant or Keycloak runtime change. Recheck migration numbering before integration.
+
+GET commits metadata audit with a repeatable-read registration/approved-retail/
+custody/result snapshot. No custody 409, unknown registration 404, other warehouse
+403; null examination is not proof no prior command committed. Authorized staff
+UUIDs are visible, private reasons/keys/command hashes/financial facts are not.
+POST accepts only the immutable 047 scope/receipt/count/reason command with
+bounded closed UTF-8 JSON, original key and optional valid traceparent. Actor,
+warehouse/time/correlation are server-derived. Exact replay 200/new 201; changed
+commands/actor/key conflicts. No queries/GET body/path-clean redirect/automatic
+retry or fabricated employee identity. Shared safe errors and no-store apply.
+
+Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE; prior custody is never
+rewritten. Transactional result/audit/event evidence is preserved; no event
+publisher, Care projection, stock/disposition executor or financial effect. Native
+JWT validates signed employee claims; active DB session recheck is a future
+Identity relay requirement. No Web workbench/Gateway exposure or live flag enabled.
+
+Verification: full Inventory Linux race suite, vet/build, final native-boundary
+race regressions and actual two-module Care/Inventory registration/custody contract
+pass on disposable PostgreSQL. Signed JWT tests cover audience arrays, unrelated
+scopes, invalid/missing/expired/duplicate claims, flat/role/receiving/reviewer grants,
+wrong warehouse, weak config, strict ingress, UTF-8/duplicate fields/trace/key and
+unchanged legacy/custody routing. Real HTTP/SQL tests cover pre/post context,
+committed-but-lost acknowledgement, original replay, changed command/actor/key,
+missing custody/foreign warehouse and safe dependency failure with no stock writes.
+Actual event/native HTTP pre/post context/replay/shared Error validate against
+canonical JSON Schema/OpenAPI; Inventory CI validator includes both. Identity full
+suite passes (185 tests, 1 skipped), including repeatable PostgreSQL V35 seed and
+no-implicit-grant checks. Four OpenAPI lints pass (40 existing warnings).
+No Inventory SQL migration changed; Web/full Care tests were not rerun, but the
+actual Care consumer contract was exercised. No remote CI/deploy/live acceptance.
+
+### Inventory examination foundation - CARE-RETURN-047
+
+**Repository/event foundation implemented; native exposure is gated separately in 048.**
 
 047 adds Inventory migration 000012, immutable factual examination/access journals
 and a separate transactional return-event outbox. Every approved case line is
@@ -110,8 +155,8 @@ Current remaining delivery groups (supersede stale historical “next” notes b
 1. Warehouse return receiving relay/workbench is implemented in 046; native custody
    and Care read projection/session display are implemented in 043-045. Real browser
    and deployed native Inventory acceptance remain release gates, not new UI work.
-2. Inventory examination repository/event foundation is implemented in 047.
-   Native scoped inspection API (048), session relay/workbench, disposition policy/
+2. Inventory examination repository/event foundation and native scoped inspection
+   API are implemented in 047/048. Employee-session relay (049), workbench, disposition policy/
    execution, idempotent result/event consumption in Care and separate goods state
    remain. Commands/results must preserve explicit custody/scope binding.
    Existing stock receipt/QC flows must not be repurposed without owner review.
