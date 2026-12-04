@@ -195,6 +195,51 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/examination:
+    servers: [{url: 'https://web.example.test'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareExaminationWebProjection
+      summary: Manually read a retained examination in the Care staff workspace
+      tags: [After-sales]
+      security: [{adminSession: []}]
+      description: >-
+        Independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED, plus parent
+        ADMIN_CARE_RETURNS_ENABLED. Existing identity-bff or OIDC cookie login and
+        explicit RETURN_CASE_VIEW projection; backend still enforces GLOBAL scope.
+        Exact GET, no query/body/idempotency header. Next may normalize a bare empty
+        question mark; no query is forwarded. Forwards only trusted session
+        or access-token cookie credentials to Identity, no browser-spoofed bearer,
+        actor/internal/trace headers. No redirect or automatic retry. Closed UTF-8
+        duplicate-free 128 KiB projection validates path case, approval/observation
+        identifiers, complete unique lines and approved int32 count ceilings.
+        Employee identity/permission is rechecked before disclosure. No-store;
+        safe shared errors and bounded numeric Retry-After only. Workbench at
+        /admin/care/returns performs manual lookup, clears data on input change,
+        employee/permission change, page hide/unmount and rejects late responses.
+        No browser persistence or automatic polling. Null means no local projected
+        observation at this read, not no Inventory examination. Quarantine facts
+        do not authorize disposition, food-safety/QC approval, stock or refund.
+      responses:
+        '200':
+          description: Validated minimal retained projection, including nullable observation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/care-returns-api/cases/{caseID}/examination:
     servers: [{url: 'http://identity-service:8016'}]
     parameters:

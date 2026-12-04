@@ -1,5 +1,32 @@
 # Care Service Operations Runbook
 
+## Staff examination display (CARE-RETURN-055)
+
+Keep `ADMIN_CARE_EXAMINATION_READ_ENABLED=false` until acceptance. The Web parent
+`ADMIN_CARE_RETURNS_ENABLED` gate, existing employee access gates, Identity parent
+Care/staff Return gates, `IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED` and native
+`CARE_RETURN_EXAMINATION_READ_ENABLED` must also permit the read. Event consumption
+is independently gated; enabling a display does not produce Inventory results.
+Use the existing trusted `IDENTITY_UPSTREAM_URL` and approved private upstream
+network; do not expose native Care or Inventory credentials to the browser.
+
+Panel: `/admin/care/returns`, manual case UUID lookup. BFF: GET
+`/api/admin/care-returns/cases/{caseID}/examination`. Existing employee login is
+unchanged. No query/body/key, redirect, retry or spoofed actor forwarding. Next
+may normalize an empty question mark; the upstream URL contains no query.
+Responses are no-store and schema-checked; current matching employee VIEW is
+rechecked after fetching. Data is memory-only and cleared on case/identity/
+permission changes, hide/pagehide and unmount. Numeric Retry-After only disables
+manual lookup temporarily, never schedules a request. Null/404/error does not
+prove that goods have not been physically inspected.
+
+Counts remain quarantined/pending disposition: intact is not a safety/QC verdict,
+stock release, refund quantity or financial authority. No buttons perform those
+operations. Disabling the flag requires the normal Web rollout; open pages must
+be closed/refreshed as part of access removal, not treated as remotely erasable
+screenshots. Local Web tests do not replace actual browser/session/HTTP-chain
+acceptance. Task 056 is isolated HTTP proof; keep all runtime gates off meanwhile.
+
 ## Identity examination relay (CARE-RETURN-054)
 
 Keep `IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED=false` until acceptance.

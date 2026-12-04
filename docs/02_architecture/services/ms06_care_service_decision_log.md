@@ -6,6 +6,21 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-055 - Memory-only staff examination display
+
+Accept additive read-only Web BFF and manual panel under the existing employee
+Care Return page, independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED.
+Reuse existing trusted session cookies; require the same employee and explicit
+VIEW before and after reads, with GLOBAL scope enforced by Identity/Care.
+Validate a closed bounded projection; never display private upstream errors or
+accept client actor headers. Clear on input, identity/permission, visibility or
+page lifetime changes and suppress late replies. No durable browser storage,
+polling, automatic retry or business mutation. Quarantine counts are factual
+projection data, not QC release, sellable inventory, disposition or refund
+authorization. Null means no local projection at that read only. Isolated actual
+HTTP handoff verification is next (056); deployment and real-browser acceptance
+remain separate. No new owner policy is ratified by this display.
+
 ### CARE-RETURN-054 - Existing employee session, read-only examination relay
 
 Accept additive GET allowlist under the existing staff Care Return proxy, with

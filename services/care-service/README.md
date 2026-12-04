@@ -1,12 +1,20 @@
 # MS-06 Care Service
 
+Staff examination display (CARE-RETURN-055): manual read-only panel at
+`/admin/care/returns` and Web GET `/api/admin/care-returns/cases/{caseID}/examination`.
+Independently default-off `ADMIN_CARE_EXAMINATION_READ_ENABLED`; existing employee
+login is unchanged. Closed minimal projection, pre/post employee checks, no-store
+and memory-only stale-response invalidation apply. Counts remain quarantine facts,
+not stock/QC/disposition/refund authority. Next is isolated HTTP-chain proof (056);
+all runtime flags remain off pending acceptance. See the delivery plan/runbook.
+
 Identity examination relay (CARE-RETURN-054): read-only
 `/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing employee
 identity-bff/Bearer authentication, independently gated off via
 IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED. GLOBAL VIEW, active matching DB
 employee before/after read, strict minimal response and safe errors apply.
-No new login, IAM migration, Web UI or stock/refund behavior. Web display is next
-(055); see the delivery plan and operations runbook before activation.
+No new login, IAM migration or stock/refund behavior. Web display is supplied by
+055; see the delivery plan and operations runbook before activation.
 
 Audited retained examination read (CARE-RETURN-053): native employee GET
 `/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off

@@ -1,5 +1,28 @@
 # Internal Employee API State Matrix
 
+CARE-RETURN-055 Web examination read/display:
+GET `/api/admin/care-returns/cases/{caseID}/examination` and manual panel on
+`/admin/care/returns`, independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED
+plus parent ADMIN_CARE_RETURNS_ENABLED. Existing employee session and explicit
+RETURN_CASE_VIEW; Identity/Care remain authoritative for GLOBAL scope/audit.
+
+- Success: display current approved quantities and intact/damaged/undetermined
+  factual counts with pending disposition/quarantine warning, never stock/refund
+  actions. Recheck current employee/permission before and after the network read.
+- Empty: nullable observation means no local projection at this read; do not infer
+  no warehouse examination or retry its write with a new key.
+- Loading: clear old result immediately, abort/invalidate on input, employee or
+  permission change, page hide/pagehide/unmount. Late responses cannot disclose.
+- Error: 400 invalid query/body/key, 404 unavailable/missing/gated data, 409 stale
+  or ineligible scope, 429 numeric Retry-After with manual cooldown, 502 malformed/
+  private/oversized/foreign response, 503 unavailable. No stale fallback or retry loop.
+- Auth: 401 reauthenticate, 403 insufficient/revoked permission. Changed employee
+  must not see an earlier result. No raw upstream error/cookie/token/actor metadata.
+
+No-store, bounded closed 128 KiB JSON, trusted credentials only, no redirect,
+polling or browser storage. No backend mutation, migration, IAM or financial change.
+Next may normalize a bare empty question mark; no query is ever forwarded.
+
 CARE-RETURN-054 Identity examination read relay:
 GET `/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing
 identity-bff/Bearer employee authentication; independently default-off

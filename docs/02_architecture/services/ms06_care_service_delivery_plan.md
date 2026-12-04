@@ -28,8 +28,42 @@ migration/app unit tests and actual PostgreSQL persistence suite pass. No live
 database, deployment or feature activation; merge integration commit is separate
 from CARE-RETURN-052 feature work.
 
+**CARE-RETURN-055 - Default-off Web BFF and staff display for the retained examination projection: implemented locally.**
+**Next: CARE-RETURN-056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads before activation.**
+
+Before 055, fetched origin/dev and merged into the clean feat/care-service branch.
+Local and remote dev remain e4cf34d3, already ancestors; merge is already up to
+date. User committed 054 as a68bd40e. No migration or DB history change is needed.
+
+055 adds GET `/api/admin/care-returns/cases/{caseID}/examination` and a manual
+read-only panel at `/admin/care/returns`. ADMIN_CARE_EXAMINATION_READ_ENABLED=false
+is independent of the parent Return gate. Existing identity-bff/OIDC cookies are
+reused; current employee identity and RETURN_CASE_VIEW are checked before and
+after fetching. Identity/Care remain authoritative for GLOBAL scope and audit.
+Closed bounded 128 KiB JSON rejects unknown/private fields, wrong case/line sets,
+invalid counts/status/time, duplicate keys and trailing content. No query/body/
+idempotency key, spoofed actor, redirect, automatic retry or upstream cookie is
+forwarded. Next may normalize a bare empty question mark; no query is forwarded.
+
+The panel displays approved and observed counts, quarantine/pending disposition
+and the difference from approval without inventing quantities or financial
+authority. Null is not proof that the warehouse has not inspected the goods.
+Intact does not mean food-safe, QC released or sellable. Input/employee/permission
+changes, hidden/pagehide and unmount invalidate memory-only results and abort
+pending reads; late replies cannot repopulate cleared data. Safe errors and a
+bounded numeric Retry-After support manual lookup only. No local storage, stock,
+disposition, case transition, refund command, migration or permission seed.
+
+Verification: Web 518 tests in 105 files pass, typecheck passes, lint has no
+errors and four existing dev warnings; four shared OpenAPI lints pass with
+unchanged 44 warnings. Production build passes after installing the existing dev
+font dependencies locally (no manifest/lockfile change). No real-browser, live
+Identity/Care, warehouse, financial, remote CI
+or full Return acceptance is claimed. Keep all gates off. Task 056 should prove
+actual HTTP handoffs with isolated fixtures, not claim production acceptance;
+stock disposition/refund ownership decisions remain separate and unratified.
+
 **CARE-RETURN-054 - Independently gated Identity employee-session examination relay: implemented locally, default off.**
-**Next: CARE-RETURN-055 - Default-off Web BFF and staff display for the retained examination projection.**
 
 Before 054, fetched origin/dev and merged it into the clean Care branch. Remote
 and local dev still point to e4cf34d3 and are already ancestors; merge reports
