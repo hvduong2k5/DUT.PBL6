@@ -5,9 +5,46 @@ import { requireEmployeeSession, EmployeeAuthorizationError } from "@/features/e
 import { handleStaffCareReturns } from "./server";
 import { handleStaffInspection } from "./inspection-server";
 import { handleStaffCustody } from "./custody-server";
+import { handleReturnGoods } from "../return-goods/server";
+import { contextFixture as goodsContext, receiptFixture as goodsReceipt, ownerID as goodsOwner, requestID as goodsID, lineID as goodsLine } from "../return-goods/fixture.test-data";
 import { returnFixture } from "./fixture";
 const id = returnFixture.case_id;
 const fetchMock = vi.fn();
+
+describe("dedicated warehouse receiving Web relay", () => {
+  const path = ["requests", goodsID, "goods-receipt"], url = `http://localhost:3000/api/admin/return-goods/requests/${goodsID}/goods-receipt`;
+  const command = { scope_hash: goodsContext.registration.scope_hash, lines: [{ case_line_id: goodsLine, received_quantity: 1 }], reason: "Counted" };
+  const req = (body?: string, suffix = "", origin = "http://localhost:3000") => new NextRequest(url + suffix, { method: body === undefined ? "GET" : "POST", headers: { Cookie: `OMAMA_SESSION=${goodsID}; private=secret`, Authorization: "Bearer forged", "X-User-Id": "forged", Origin: origin, "Content-Type": "application/json", "Idempotency-Key": "return-goods-original-key" }, ...(body === undefined ? {} : { body }) });
+  beforeEach(() => {
+    vi.clearAllMocks(); vi.stubEnv("ADMIN_RETURN_GOODS_ENABLED", "true"); vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1");
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ employee: { employeeId: goodsOwner }, permissions: ["RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE"] } as never); vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+  it("requires dedicated gate, employee, receiving permission, same origin and closed canonical route", async () => {
+    vi.stubEnv("ADMIN_RETURN_GOODS_ENABLED", "false"); expect((await handleReturnGoods(req(), path)).status).toBe(404); vi.stubEnv("ADMIN_RETURN_GOODS_ENABLED", "true");
+    expect((await handleReturnGoods(req(undefined, "?warehouse_id=forged"), path)).status).toBe(400);
+    expect((await handleReturnGoods(req("{}", "", "https://evil.test"), path)).status).toBe(403);
+    expect((await handleReturnGoods(req(), [...path, "retry"])).status).toBe(404);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] } as never); expect((await handleReturnGoods(req(), path)).status).toBe(403);
+    vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["RETURN_GOODS_VIEW"] } as never); expect((await handleReturnGoods(req(JSON.stringify(command)), path)).status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("preserves original bytes/key and trusted cookie only, validates response and strips cookies", async () => {
+    const body = `  ${JSON.stringify(command)}\n`; fetchMock.mockResolvedValue(Response.json({ data: goodsReceipt }, { status: 201, headers: { "Set-Cookie": "secret" } }));
+    const result = await handleReturnGoods(req(body), path); expect(result.status).toBe(201); expect(await result.json()).toEqual({ data: goodsReceipt }); expect(result.headers.get("set-cookie")).toBeNull();
+    const [target, init] = fetchMock.mock.calls[0]; expect(target).toBe(`http://identity.test/api/v1/admin/return-goods-api/${path.join("/")}`); expect(init.body).toBe(body); expect(init.headers.get("idempotency-key")).toBe("return-goods-original-key"); expect(init.headers.get("cookie")).toBe(`OMAMA_SESSION=${goodsID}`); expect(init.redirect).toBe("manual");
+    for (const name of ["authorization", "x-user-id", "x-internal-token"]) expect(init.headers.get(name)).toBeNull();
+    fetchMock.mockResolvedValue(Response.json({ data: goodsContext })); expect((await handleReturnGoods(req(), path)).status).toBe(200);
+  });
+  it("rejects forged/duplicate/oversized commands and foreign/private/malformed receipts", async () => {
+    for (const body of ["{}", JSON.stringify(command).replace('"reason":"Counted"', '"reason":"Counted","reason":"Changed"'), JSON.stringify({ ...command, warehouse_id: goodsID }), JSON.stringify({ ...command, lines: [{ case_line_id: goodsLine, received_quantity: -1 }] })]) expect((await handleReturnGoods(req(body), path)).status).toBe(400);
+    expect((await handleReturnGoods(req(" ".repeat(16385)), path)).status).toBe(413); expect(fetchMock).not.toHaveBeenCalled();
+    for (const data of [{ ...goodsReceipt, received_by: goodsID }, { ...goodsReceipt, private: "secret" }, { ...goodsReceipt, lines: [{ case_line_id: goodsLine, received_quantity: 2 }] }, { ...goodsReceipt, request_id: goodsOwner }]) { fetchMock.mockResolvedValue(Response.json({ data })); expect((await handleReturnGoods(req(JSON.stringify(command)), path)).status).toBe(502); }
+    for (const raw of [JSON.stringify({ data: goodsContext }) + "{}", JSON.stringify({ data: goodsContext }).replace('"revision":1', '"revision":1,"revision":1'), " ".repeat(32769)]) { fetchMock.mockResolvedValue(new Response(raw, { headers: { "Content-Type": "application/json" } })); expect((await handleReturnGoods(req(), path)).status).toBe(502); }
+    fetchMock.mockResolvedValue(new Response(null, { status: 307, headers: { Location: "https://evil.test" } })); expect((await handleReturnGoods(req(), path)).status).toBe(502);
+    fetchMock.mockResolvedValue(Response.json({ secret: "do not disclose" }, { status: 429, headers: { "Retry-After": "3" } })); const result = await handleReturnGoods(req(), path); expect(result.status).toBe(429); expect(result.headers.get("retry-after")).toBe("3"); expect(await result.text()).not.toContain("do not disclose");
+  });
+});
 
 describe("custody read Web boundary",()=>{
   const key="11111111-1111-4111-8111-111111111111",path=["cases",key,"custody"],url=`http://localhost:3000/api/admin/care-returns/${path.join("/")}`;

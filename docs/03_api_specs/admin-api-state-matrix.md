@@ -812,3 +812,27 @@ A 409 needs operator investigation, not blind new-key retries. Losing the page/k
 still needs the historical recovery policy. 202 displays pending, not release.
 No automatic browser mutations, money movement, stock action or case completion.
 Real browser and full two-service cancellation acceptance remain pending.
+
+## Warehouse return receiving workbench — CARE-RETURN-046
+
+- `/admin/work/warehouse/returns`, GET/POST `/api/admin/return-goods/requests/{requestID}/goods-receipt`
+  and Identity `/api/v1/admin/return-goods-api/requests/{requestID}/goods-receipt`
+  reuse Inventory's approved native custody contract. Independent gates default off.
+- Auth: existing employee session, active DB principal bound to signed user_id;
+  VIEW and (POST) RECEIVE grants GLOBAL or matching configured warehouse UUID.
+  Flat Web projection is navigation only, not warehouse authorization. No role/Care-review bypass.
+- Loading clears prior context and prevents concurrent commands. Unknown UUID/404/disabled
+  never enables receiving. Success GET shows immutable approved retail counts and nullable receipt;
+  empty custody is not proof an earlier command never committed. Read-only staff cannot write.
+- New command requires fresh successful lookup, every actual count explicitly entered (including
+  zero shortages), at least one positive, approved ceilings, private reason and manual confirmation.
+  201 first receipt / 200 original replay; received means pending inspection, never stock or refund.
+- Errors 400/413/415 are safe and bounded; 401 login, 403 insufficient scope/active employee,
+  409 reconcile original command, 429 respect numeric Retry-After; 502/503/timeout remain uncertain.
+  No provider body/cookie/actor/key/reason is echoed in errors. Same-Origin required on POST.
+- Original actor/key/body retained only in memory. Cross-tab Web Lock and random storage guard
+  fail closed; reload/lost-original permits lookup only, no reset/replacement-key bypass.
+  Retained read must match approval, warehouse, actor and every count; private reason/key cannot
+  be proved by read, so original remains until exact POST acknowledgement or manual reconciliation.
+  Hide, pagehide, unmount, employee change and guard change conceal data/invalidate late results.
+  No automatic polling/retry. No cumulative receiving, QC judgment, restock or financial effects.

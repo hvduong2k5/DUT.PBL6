@@ -2,6 +2,11 @@ server:
   port: 8016
 
 app:
+  return-goods-api:
+    enabled: ${IDENTITY_RETURN_GOODS_API_ENABLED:false}
+    url: ${IDENTITY_RETURN_GOODS_API_URL:}
+    warehouse-id: ${IDENTITY_RETURN_GOODS_WAREHOUSE_ID:}
+    allow-insecure-http: ${IDENTITY_RETURN_GOODS_API_ALLOW_INSECURE_HTTP:false}
   care-api:
     staff-inspection-requests-enabled: ${IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED:false}
     staff-custody-read-enabled: ${IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED:false}

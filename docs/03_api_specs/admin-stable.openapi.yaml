@@ -262,6 +262,138 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '404': {$ref: '#/components/responses/NotFound'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/return-goods-api/requests/{requestID}/goods-receipt:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnGoodsThroughEmployeeSession
+      summary: Read warehouse return receiving context through Identity
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Default-off IDENTITY_RETURN_GOODS_API_ENABLED. Active DB EMPLOYEE bound to
+        signed user_id. RETURN_GOODS_VIEW GLOBAL or WAREHOUSE matching the configured
+        receiving warehouse UUID is required. Identity forwards only trusted bearer
+        to the private Inventory origin; no query/body, redirects or cookies upstream.
+        Strict 32 KiB context, warehouse/request/scope binding, safe errors, no-store.
+        No Care case grant, role bypass, stock update or financial action.
+      responses:
+        '200':
+          description: Approved retail lines and optional immutable receiving observation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveReturnGoodsThroughEmployeeSession
+      summary: Relay an original warehouse receiving command without automatic retries
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Same gate and VIEW scope, additionally RETURN_GOODS_RECEIVE GLOBAL or matching
+        WAREHOUSE. Existing BFF session same-Origin mutation protection is mandatory.
+        Exact closed command <=16 KiB, one original Idempotency-Key; forwards original
+        bytes and key unchanged. Inventory owns immutable scope/quantity authorization,
+        transaction and audit. Closed receipt must match request, warehouse and command.
+        Unknown result requires retained read or exact original replay, never new key.
+        200 replay / 201 created; RECEIVED_PENDING_INSPECTION only, never QC or refund.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/return-goods/requests/{requestID}/goods-receipt:
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnGoodsWebWorkbench
+      summary: Read return receiving context in the employee Web BFF
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Default-off ADMIN_RETURN_GOODS_ENABLED, trusted employee cookie only.
+        Web permission projection is navigation only; Identity/Inventory enforce
+        signed warehouse scope. No query/body. A bare empty query may be normalized
+        by Next.js and is never forwarded. Bound 32 KiB closed context; no-store.
+        Receipt null is only the retained observation, not proof no command was sent.
+      responses:
+        '200':
+          description: Context validated against the requested registration.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveReturnGoodsWebWorkbench
+      summary: Submit or exactly replay the original receiving command
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Same Web gate and VIEW, plus RECEIVE and exact configured public Origin.
+        Relays only validated original JSON bytes/key to Identity. Same 16 KiB
+        command and receiving semantics as native Inventory. Workbench retains
+        actor/key/body in memory, non-sensitive cross-tab guard only in storage;
+        reload/lost original blocks new commands until operator reconciliation.
+        Read recovery must match retained scope, actor, warehouse and every quantity;
+        no polling/automatic retry/new keys to bypass conflicts. No stock/QC/refund.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt:
     servers: [{url: 'https://inventory.internal'}]
     parameters:
@@ -320,7 +452,8 @@ paths:
         evidence is denied 403. Receipt and metadata
         audit commit together. Status RECEIVED_PENDING_INSPECTION is not inspection,
         batch allocation, sellable stock, Shipping delivery or refund/completion.
-        No automatic retry, backfill, public route, Web/Identity relay or Care projection.
+        No automatic retry, backfill or stock mutation. Separately gated Identity/Web
+        relays expose this contract without widening native permissions.
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
       requestBody:
@@ -14857,6 +14990,11 @@ paths:
           minLength: 1
 components:
   securitySchemes:
+    employeeIdentitySession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+      description: Existing HttpOnly Identity BFF session; server refreshes and validates the employee token. Same-Origin required on mutations.
     careServiceToken:
       type: http
       scheme: bearer

@@ -7,6 +7,93 @@
 
 ## 1. How to use this document
 
+Cross-service session handover: [Care, Promotion, Procurement and Shipping](../../06_operations/handover/README.md).
+Read its branch snapshots and migration integration warnings before resuming after an account/thread change.
+
+### Current task and remaining scope - 2026-12-04
+
+**CARE-RETURN-046 - Warehouse return-case receiving workbench: implemented locally.**
+**Next: CARE-RETURN-047 - Inventory inspection/disposition contract and additive foundation.**
+
+046 adds an isolated `/admin/work/warehouse/returns` module, reachable by an optional
+permission-filtered link from the existing warehouse page. Normal receipts/issues/
+damage/loss/count operations are unchanged; their legacy Inventory facade is not
+proof of live native integration. Receiving uses Inventory 043's existing native
+GET/POST via dedicated Identity `/api/v1/admin/return-goods-api/requests/{requestID}/goods-receipt`
+and Web `/api/admin/return-goods/requests/{requestID}/goods-receipt` relays.
+
+Active DB employee/user_id binding and signed RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE
+GLOBAL or matching WAREHOUSE grants are mandatory. Care grants/role names do not
+authorize custody; V34 remains catalogue-only with no assignment changes. The
+Identity receiving warehouse UUID must match Inventory's pinned UUID. Web's flat
+permission projection only controls navigation, never authoritative warehouse scope.
+
+Closed bounded UTF-8 payloads, original POST bytes/key, no queries/GET bodies,
+no redirects, trusted credential-only forwarding, same-Origin mutation protection,
+no-store and safe errors protect both relays. Context/receipt validation binds
+request, warehouse, approved scope and quantities; native Inventory remains the
+canonical command/transaction/audit authority. Actual counts must be explicit for
+all lines, 0..approved with at least one positive, plus a private reason and fresh
+manual confirmation. One immutable receipt, never cumulative receiving/correction.
+
+The browser retains original actor/key/body only in memory; a random cross-tab
+storage guard and Web Lock prevent replacement commands. Hide/pagehide/unmount,
+employee/guard change invalidate stale disclosure; lost original stays read-only
+for reconciliation. Read recovery verifies scope/actor/counts but cannot prove a
+private reason/key, so the original remains until exact POST acknowledgement or
+manual reconciliation. No polling or automatic retry; numeric Retry-After applies.
+
+All gates remain default off: ADMIN_RETURN_GOODS_ENABLED,
+IDENTITY_RETURN_GOODS_API_ENABLED and INVENTORY_RETURN_GOODS_ENABLED. Identity's
+origin-only URL targets Inventory's private admin listener, HTTPS preferred;
+private HTTP requires explicit opt-in. Staff JWT issuer/audience/key must match,
+with IAM assignment/PermissionSync/session refresh performed only at activation.
+No Care/Inventory runtime, migration, stock, event or financial behavior changed.
+Status stays RECEIVED_PENDING_INSPECTION, never QC pass, sellable stock or refund.
+
+Verification: full Identity suite on disposable PostgreSQL passes (183 tests,
+1 skipped); real Spring security/session/relay tests cover refresh/revoked session,
+Origin and warehouse permissions with fixture JWT/DB principal/Inventory HTTP.
+Full Web suite passes (438 tests across 92 files), typecheck/lint/build pass;
+one existing payment navigation warning remains. Four shared OpenAPI files lint
+successfully with 40 existing warnings. Model/state/SSR/BFF tests cover actual
+counts, explicit zero shortages, lost acknowledgement/original replay, read
+recovery, conflict/reload/cross-tab guards, employee changes, late responses and
+cooldowns. These are not browser/real IdP/native Inventory/full Return acceptance.
+No remote CI, live DB change, deployment or feature activation is claimed.
+
+Current remaining delivery groups (supersede stale historical “next” notes below):
+
+1. Warehouse return receiving relay/workbench is implemented in 046; native custody
+   and Care read projection/session display are implemented in 043-045. Real browser
+   and deployed native Inventory acceptance remain release gates, not new UI work.
+2. Inventory inspection and disposition: commands/results, explicit custody/scope
+   binding, idempotent result/event consumption in Care and separate goods state.
+   Existing stock receipt/QC flows must not be repurposed without owner review.
+   Retained shortage/excess/unknown-goods/correction policy needs reconciliation.
+3. Ratify versioned return-decision/inspection/disposition event contracts and
+   publish/consume with transactional outbox/inbox, dedupe, retries/DLQ and replay.
+   Shipping reverse reference/status reads and pickup recovery exist; full provider
+   lifecycle and goods/inspection synchronization still require acceptance.
+4. Refund integration after CARE-RETURN-012/013 agreement with Order/Payment/Finance:
+   one obligation per approved decision scope, authoritative ceiling/reservation,
+   canonical outcome projection, controlled retry, reconciliation and metrics.
+   Care still does not execute or confirm refunds; schema presence is not delivery.
+5. Fulfillment packing-video evidence access/audit; Ticket assignment/reassignment
+   to another staff member/queue with target authorization and mutation audit;
+   Notification email/push delivery for replies and SLA alerts. Return appeal policy
+   is documented but not implemented by the terminal rejected-case closure.
+6. Phase 2 product reviews: verified eligibility, create/edit/media, moderation,
+   official reply, published-only rating aggregates/rebuild and integration events.
+   Guest/AI support and exchange/resend remain explicitly outside current MVP.
+7. Release/operations acceptance: actual scanner/private storage (ClamAV adapter
+   already exists), IAM policy/sync/session refresh, Gateway/distributed limits,
+   deployment/network configuration, backup/restore, runbooks/retention and
+   browser plus real-service Order/Shipping/Inventory/refund E2E. No flags enabled.
+
+Safe additive follow-up remains encouraged. Changes to another service's existing
+business semantics/ownership/contracts require explicit review, not silent reuse.
+
 ### Session-backed Care custody display - 2026-12-04
 
 CARE-RETURN-045 adds read-only Identity/Web relays and a manual lookup panel at
