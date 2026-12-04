@@ -220,6 +220,19 @@ SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FRO
 	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_goods_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return goods custody evidence is immutable'; END" {
 		return fmt.Errorf("Inventory return goods immutable function incomplete or changed")
 	}
+	if _, err = tx.ExecContext(ctx, `SELECT inspection_id,request_id,receipt_id,warehouse_id,actor_id,key_hash,command_hash,payload,recorded_at FROM inventory_return_examinations LIMIT 0;
+SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_inspection_access LIMIT 0;
+SELECT event_id,inspection_id,payload,created_at FROM inventory_return_inspection_outbox LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return examination schema incomplete: %w", err)
+	}
+	for _, g := range []struct{ table, trigger string }{{"inventory_return_examinations", "inventory_return_examination_guard"}, {"inventory_return_inspection_access", "inventory_return_inspection_access_guard"}, {"inventory_return_inspection_outbox", "inventory_return_inspection_outbox_guard"}} {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_return_examination_immutable()') AND tgtype=27)`, g.table, g.trigger).Scan(&guard); err != nil || !guard {
+			return fmt.Errorf("Inventory return examination immutable guard missing or disabled: %s", g.table)
+		}
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_examination_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return examination and event evidence is immutable'; END" {
+		return fmt.Errorf("Inventory return examination immutable function incomplete or changed")
+	}
 	return tx.Commit()
 }
 

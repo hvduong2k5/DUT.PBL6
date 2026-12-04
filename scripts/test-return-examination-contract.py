@@ -1,0 +1,41 @@
+"""Validate an actual disposable-PG outbox event, not a separately maintained example."""
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from jsonschema import Draft7Validator, FormatChecker
+
+root = Path(__file__).resolve().parents[1]
+if not os.environ.get("INVENTORY_TEST_DB_URL"):
+    raise SystemExit("Requires a disposable INVENTORY_TEST_DB_URL; never use a live database")
+schema = json.loads((root / "packages/events/schemas/inventory/v1/return_examination_recorded.event.json").read_text(encoding="utf-8"))
+Draft7Validator.check_schema(schema)
+run = subprocess.run(
+    ["go", "test", "-json", "-count=1", "-timeout=120s", "-run", "^TestExaminationAtomicJournalReplayAndNoStockOrFinancialEffects$", "./internal/returninspection"],
+    cwd=root / "services/inventory-service", capture_output=True, text=True, timeout=180, check=True,
+)
+events = []
+# test2json can split one long log line across Output records; reassemble first.
+output_text = "".join(json.loads(line).get("Output", "") for line in run.stdout.splitlines())
+for output in output_text.splitlines():
+    if "EXAMINATION_CONTRACT=" in output:
+        events.append(json.loads(output.partition("EXAMINATION_CONTRACT=")[2]))
+assert len(events) == 1, "The SQL-backed producer test must emit exactly one retained event"
+validator = Draft7Validator(schema, format_checker=FormatChecker())
+event = events[0]
+validator.validate(event)
+for field, value in [("disposition", "RESTOCKABLE"), ("status", "REFUND_ELIGIBLE"), ("reason", "private"), ("inspected_by", event["id"]), ("scope_hash", "bad")]:
+    bad = copy.deepcopy(event)
+    bad["data"][field] = value
+    assert not validator.is_valid(bad), field
+for value in [-1, 2147483648, None, 1.5]:
+    bad = copy.deepcopy(event)
+    bad["data"]["lines"][0]["intact_quantity"] = value
+    assert not validator.is_valid(bad), value
+for value in ["00-" + "0" * 32 + "-" + "1" * 16 + "-01", "bad"]:
+    bad = copy.deepcopy(event)
+    bad["traceparent"] = value
+    assert not validator.is_valid(bad), value
+print("PASS: actual PG examination event, privacy/quantity/quarantine/trace contract regressions")

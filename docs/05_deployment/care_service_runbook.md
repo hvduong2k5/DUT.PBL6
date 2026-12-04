@@ -1,5 +1,33 @@
 # Care Service Operations Runbook
 
+## Inactive return examination foundation (CARE-RETURN-047)
+
+Inventory 000012 must be applied by the reviewed migration job before its matching
+binary starts; flags being off do not suppress Verify. Read MIGRATIONS.md for
+checksum/guard/down restrictions. No schema is applied to live DB by this task.
+
+There is no examination HTTP/gRPC route, CLI or workbench activation in this slice.
+Repository UUID arguments are not authenticated principals. Before 048 exposure,
+ratify dedicated warehouse inspection grants and active-employee boundary; do not
+reuse RETURN_CASE_REVIEW or RETURN_GOODS_RECEIVE as inspection authorization.
+
+New factual observations conserve every received retail line count, keep private
+reason in the journal and retain result/audit/event atomically. A lost ack requires
+original actor/key/command replay or retained read/manual reconciliation, never a
+replacement key. One immutable observation only; corrections/unknown/excess goods
+require a separate policy, not changing old records. Result is pending disposition
+and quarantine, not food-safe/stock release/refund eligibility. Old custody receipt
+does not change status; current observation belongs to its separate journal.
+
+The new immutable event outbox is NOT wired to stock publisher workers. Before
+delivery, agree topic/partition routing and implement a separate delivery ledger,
+bounded retry, canonical evidence validation and Care inbox/dedupe/DLQ/replay.
+No offsets/publication/refund completion can be inferred from an outbox row. Event
+contains scope/line counts, no private reason, staff identity, retry key or amount.
+Run scripts/test-return-examination-contract.py with only a disposable test DB to
+validate the actual SQL-backed producer payload against canonical JSON Schema.
+Browser/real warehouse/provider/financial E2E acceptance remains pending.
+
 ## Session-backed custody display (CARE-RETURN-045)
 
 Keep IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED=false and

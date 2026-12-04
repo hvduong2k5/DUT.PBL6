@@ -1,6 +1,20 @@
 > **MVP event routing:** xem [migration](../contracts/mvp/MIGRATION.md#events-và-ingress-adapter). Packing v1 giữ nguyên; package/parcel required dùng fulfillment.events.v2. Shipping proof dùng shipping.events.v2, key shipment_id; current Shipping v1 provider cũng key shipment_id. Các producer/consumer mới vẫn pending. Không coi normalized Order ingress là cùng schema với producer CloudEvents.
 
 # DANH MỤC SỰ KIỆN PHÂN TÁN & QUY CHUẨN KAFKA CLOUDEVENTS (EVENT CATALOG)
+
+### Inactive return examination evidence (CARE-RETURN-047)
+
+[`return_examination_recorded.event.json`](schemas/inventory/v1/return_examination_recorded.event.json)
+defines `vn.omama.inventory.return.examination.recorded.v1`. Inventory retains one
+event atomically with an immutable factual examination and access audit in its
+separate return outbox. This is not a stock event: no stock topic/publisher is
+reused, and topic/partition/consumer routing remains pending before publication.
+No dispatcher or Care consumer is activated. Counts describe physical condition,
+not food-safe stock or refundable quantities. Pending disposition/QUARANTINE only;
+no private reason, receiving/inspecting employee, retry keys or financial amounts.
+Actual SQL-backed producer and negative schema cases are checked by
+`scripts/test-return-examination-contract.py`; breaking changes require a new version.
+
 ## HỆ SINH THÁI THƯƠNG MẠI ĐIỆN TỬ & CHUỖI CUNG ỨNG ĐẶC SẢN OCOP HUẾ (MÈ XỬNG O MẠ)
 
 Thư mục này chứa toàn bộ các bản hợp đồng sự kiện bất đồng bộ (Asynchronous Event Schemas) của hệ thống, được chuẩn hóa theo định dạng **CNCF CloudEvents 1.0** và lưu trữ dưới dạng **JSON Schema (Draft-07)**.

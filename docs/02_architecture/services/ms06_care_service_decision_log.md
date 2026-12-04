@@ -6,6 +6,43 @@
 
 ## 1. Status meanings
 
+### CARE-RETURN-047 - Inactive factual examination journal, quarantine only
+
+Accept an additive Inventory repository foundation after 043 custody/046 receiving.
+An observation partitions every retained retail case-line count into intact,
+damaged and undetermined quantities; their exact sum equals actual received count,
+including explicit zero-shortage lines. Intact is a physical observation, not food
+safety, sellability, final QC or refund eligibility. At least one received unit is
+required. One immutable observation per custody receipt, original actor/key/body
+replay, pinned warehouse and canonical approved scope are enforced transactionally.
+Private reason is retained only in the examination command journal, never result,
+metadata audit or peer event. Changed commands/actors/keys require reconciliation.
+
+Result stays RECORDED_PENDING_DISPOSITION and QUARANTINE. No DISPOSE,
+RETURN_TO_VENDOR or RESTOCKABLE execution/policy, material/batch mapping, stock
+movement, replacement receipt, Care/refund transition or payment is introduced.
+The previous immutable custody receipt remains RECEIVED_PENDING_INSPECTION; do not
+rewrite historical evidence to pretend it is the latest aggregate status.
+
+Migration 000012 adds examination, access audit and a separate immutable event
+outbox. Record, audit and one closed versioned CloudEvent commit atomically;
+original replay validates retained event/result integrity and does not duplicate
+the event. Correlation ID is separate from valid nonzero W3C traceparent; propagate
+provided parent or start a new trace root, never an all-zero placeholder. A future
+delivery journal/worker must not update/delete event evidence or reuse stock
+projection workers. Topic routing, publisher, inbox/dedupe/DLQ and Care projection
+remain a separate delivery slice, not something enabled by the schema file.
+
+No REST/gRPC route, runtime caller, operator CLI, IAM grant or UI is wired here.
+These repository methods assume a future authenticated adapter; caller-provided
+actor UUID alone is never authentication. 048 must add dedicated inspection
+authorization, closed contracts and default-off native boundary before exposure.
+Existing receiving/reviewer grants are not implicit inspection authority. Changes
+to existing stock/QC/financial semantics still require owner review. Prior SQL
+checksums remain unchanged; Verify requires new tables/enabled guards and matching
+raise-only function, down refuses retained examination/audit/event evidence.
+Restricted runtime DB ownership/TRUNCATE privileges remain operational controls.
+
 ### CARE-RETURN-045 - Display custody through the existing employee session
 
 Accept additive GET-only Identity/Web relay plus manual Care custody lookup.

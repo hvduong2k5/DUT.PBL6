@@ -12,8 +12,51 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
-**CARE-RETURN-046 - Warehouse return-case receiving workbench: implemented locally.**
-**Next: CARE-RETURN-047 - Inventory inspection/disposition contract and additive foundation.**
+**CARE-RETURN-047 - Inventory examination contract and additive foundation: implemented locally, inactive.**
+**Next: CARE-RETURN-048 - Dedicated warehouse inspection authorization and native API.**
+
+047 adds Inventory migration 000012, immutable factual examination/access journals
+and a separate transactional return-event outbox. Every approved case line is
+bound to the retained custody receipt and warehouse. Intact/damaged/undetermined
+counts must exactly partition actual received counts, including explicit zero
+shortages. At least one actual unit is required. One observation per receipt,
+canonical scope and original actor/key/body protect replay/concurrency; changed
+scope/count/reason/key/actor conflicts. Retained reads validate result/event evidence.
+
+Result stays RECORDED_PENDING_DISPOSITION / QUARANTINE. Intact does not establish
+food safety, sellable stock or refund eligibility. Existing custody evidence is
+not rewritten; stock/batches/reservations, existing stock outbox, Care states and
+financial flows are unchanged. There is no API/gRPC route, runtime caller, CLI,
+new grant, UI or publisher wired to these repository methods. 048 must establish
+dedicated scoped inspection authority before exposing them; receiving/reviewer
+grants are not implicit inspection authorization. Disposition execution and goods
+corrections still need explicit policy/mapping review, not silent stock-flow reuse.
+
+One closed versioned CloudEvent is retained atomically with examination and audit;
+original replay cannot append another event. No private reason, staff identity,
+raw key or amounts reach peers. Valid nonzero W3C parent is propagated or a new
+root is generated, independently of correlation ID. JSON Schema and actual SQL
+producer validator are added to Inventory CI. Publication/topic routing, separate
+delivery ledger, Care inbox/dedupe/DLQ/projection and financial authority remain
+pending, not implied by an outbox row. Prior migration SQL/checksums stay unchanged;
+Verify checks new tables/guards/function, down refuses any retained evidence.
+
+Verification: full Inventory Linux Go race suite on disposable PostgreSQL,
+vet/build and the explicit two-module Care/Inventory registration/custody contract
+pass. New regressions cover exact count partition/overflow/zero shortages,
+original-key concurrent replay, foreign scope/warehouse/key/actor, immutable guards,
+populated rollback refusal, transactional event/audit failure rollback, corrupted
+event denial, trace propagation and unchanged physical/reserved stock plus stock
+outbox baselines. Actual SQL outbox payload and negative privacy/status/count/trace
+cases pass canonical Draft-07 validation. Four shared OpenAPI lints pass (40 existing
+warnings); no REST operations changed. Identity/Web and the full Care suite were
+not rerun for this Inventory-only runtime addition; the actual Care consumer
+contract was exercised. CI wiring is local, not a claimed remote check result.
+No live DB, deployment, feature activation or real warehouse/financial acceptance.
+
+### Warehouse return-case receiving workbench - CARE-RETURN-046
+
+**Implemented locally; release/browser acceptance remains pending.**
 
 046 adds an isolated `/admin/work/warehouse/returns` module, reachable by an optional
 permission-filtered link from the existing warehouse page. Normal receipts/issues/
@@ -67,8 +110,10 @@ Current remaining delivery groups (supersede stale historical “next” notes b
 1. Warehouse return receiving relay/workbench is implemented in 046; native custody
    and Care read projection/session display are implemented in 043-045. Real browser
    and deployed native Inventory acceptance remain release gates, not new UI work.
-2. Inventory inspection and disposition: commands/results, explicit custody/scope
-   binding, idempotent result/event consumption in Care and separate goods state.
+2. Inventory examination repository/event foundation is implemented in 047.
+   Native scoped inspection API (048), session relay/workbench, disposition policy/
+   execution, idempotent result/event consumption in Care and separate goods state
+   remain. Commands/results must preserve explicit custody/scope binding.
    Existing stock receipt/QC flows must not be repurposed without owner review.
    Retained shortage/excess/unknown-goods/correction policy needs reconciliation.
 3. Ratify versioned return-decision/inspection/disposition event contracts and

@@ -81,7 +81,11 @@ func TestRunnerFreshDatabaseAndChecksum(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM inventory_schema_migrations").Scan(&count); err != nil || count != 10 {
+	all, loadErr := load()
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	if err := db.QueryRow("SELECT count(*) FROM inventory_schema_migrations").Scan(&count); err != nil || count != len(all) {
 		t.Fatal(count, err)
 	}
 	if _, err := db.Exec("UPDATE inventory_schema_migrations SET checksum='tampered' WHERE version='000003'"); err != nil {
@@ -197,6 +201,16 @@ func TestCanonicalMigrationRoundTripWithoutBusinessData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
+	examinationDown, readErr := os.ReadFile("000012_return_examinations.down.sql")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, err = tx.Exec(string(examinationDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000012'"); err != nil {
+		t.Fatal(err)
+	}
 	goodsDown, readErr := os.ReadFile("000011_return_goods_receipts.down.sql")
 	if readErr != nil {
 		t.Fatal(readErr)

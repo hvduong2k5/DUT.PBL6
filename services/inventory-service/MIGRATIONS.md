@@ -2,6 +2,24 @@
 
 Updated: 2026-11-21.
 
+Addendum 2026-12-04 (CARE-RETURN-047): additive 000012 creates inactive examination,
+access-audit and independent immutable return-event outbox tables. A repository
+transaction binds the approved registration, retained custody receipt, warehouse,
+actor and original command; factual category counts exactly partition received
+retail counts. Status RECORDED_PENDING_DISPOSITION / QUARANTINE never authorizes
+stock, food-safety release or refunds. No runtime route/caller/CLI, publisher or
+Care projection is wired; do not expose repository methods without 048 inspection
+permission/scope review. Existing stock outbox workers must not consume this journal.
+
+Use the matching inventory-migrate binary before the matching server release;
+Verify checks new tables, enabled immutable triggers and raise-only function body.
+000001-000011 SQL files/checksums remain unchanged. Down refuses any examination,
+access audit OR event evidence; never delete evidence/history to bypass rollback.
+Default-off feature flags do not bypass startup schema verification. The migration
+round-trip test removes 000012 before 000011/000010 in a disposable empty schema.
+Runtime roles must not own these objects or hold DDL/TRUNCATE bypass privileges.
+No live migration/deployment is performed by implementation/testing.
+
 Addendum 2026-12-04 (CARE-RETURN-044): no schema/history/checksum change. Separately
 default-off custody service projection reads 000010/000011 with a read-only
 repeatable-read transaction. Only minimal receipt/count/location/time is disclosed;
