@@ -19,13 +19,16 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-@SpringBootTest
+@SpringBootTest(properties = {
+        "marketing.order-attribution-enabled=true", "spring.kafka.listener.auto-startup=false"
+})
 @org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 @EnabledIfEnvironmentVariable(named = "MARKETING_DB_URL", matches = ".+")
 class CampaignCommandsIntegrationTest {
     @Autowired CampaignCommands commands;
     @Autowired ObjectMapper json;
     @Autowired JdbcClient jdbc;
+    @Autowired CampaignPaidOrders paidOrders;
     @Autowired org.springframework.test.web.servlet.MockMvc http;
     @org.springframework.boot.test.mock.mockito.MockBean MarketingPeers peers;
 
@@ -178,6 +181,22 @@ class CampaignCommandsIntegrationTest {
                 .andExpect(status().isNotFound());
         String report = path.substring(0, path.lastIndexOf('/')) + "/kpi-report";
         http.perform(get(report).header("Authorization", "Bearer operator"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.attributedPaidOrders").value(0));
+        UUID paidOrder = UUID.randomUUID();
+        String paid = """
+                {
+                  "specversion":"1.0",
+                  "source":"https://omama.vn/services/order-service",
+                  "type":"vn.omama.order.campaign_paid.v1",
+                  "subject":"order:%s",
+                  "time":"2026-12-01T00:00:00Z",
+                  "data":{"order_id":"%s","campaign_id":"%s"}
+                }
+                """.formatted(paidOrder, paidOrder, campaign);
+        paidOrders.consume(paid);
+        paidOrders.consume(paid);
+        http.perform(get(report).header("Authorization", "Bearer operator"))
+                .andExpect(jsonPath("$.attributedPaidOrders").value(1))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.coverage").value("PARTIAL"))
                 .andExpect(jsonPath("$.reportedChannelDays").value(1))
                 .andExpect(jsonPath("$.items[0].metricCode").value("CLICKS"))

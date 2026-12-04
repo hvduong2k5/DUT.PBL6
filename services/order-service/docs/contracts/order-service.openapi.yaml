@@ -377,6 +377,10 @@ paths:
               - cart_revision
               - payment_method
               properties:
+                campaign_token:
+                  type: string
+                  maxLength: 128
+                  description: Optional signed campaign reference. Unknown, expired or invalid signatures are ignored for attribution.
                 quote_id:
                   type: string
                   format: uuid

@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -32,18 +33,21 @@ class ExecutionMetrics {
     private final CampaignStore campaigns;
     private final ManualExecutions executions;
     private final ReviewStore reviews;
+    private final boolean orderAttributionEnabled;
 
-    ExecutionMetrics(JdbcClient jdbc, CampaignStore campaigns, ManualExecutions executions, ReviewStore reviews) {
+    ExecutionMetrics(JdbcClient jdbc, CampaignStore campaigns, ManualExecutions executions, ReviewStore reviews,
+                     @Value("${marketing.order-attribution-enabled:false}") boolean orderAttributionEnabled) {
         this.jdbc = jdbc;
         this.campaigns = campaigns;
         this.executions = executions;
         this.reviews = reviews;
+        this.orderAttributionEnabled = orderAttributionEnabled;
     }
 
     record Comparison(String metricCode, String unit, String status, String target, String actual,
                       String variance, String attainmentPercent) {}
     record Report(String timeZone, LocalDate throughDate, String coverage, long expectedChannelDays,
-                  long reportedChannelDays, List<Comparison> items) {}
+                  long reportedChannelDays, Long attributedPaidOrders, List<Comparison> items) {}
     private record Totals(long days, BigDecimal impressions, BigDecimal clicks) {}
 
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
@@ -73,7 +77,10 @@ class ExecutionMetrics {
         boolean complete = totals.days() != 0 && totals.days() == expected;
         String coverage = totals.days() == 0 ? "NOT_SYNCED" : complete ? "COMPLETE" : "PARTIAL";
         var comparisons = plan.kpiTargets().stream().map(target -> compare(target, totals, complete)).toList();
-        return new Report(plan.timeZone(), through, coverage, expected, totals.days(), comparisons);
+        Long paidOrders = orderAttributionEnabled ? jdbc.sql(
+                "SELECT count(*) FROM campaign_paid_orders WHERE campaign_id = :campaign")
+                .param("campaign", campaignId).query(Long.class).single() : null;
+        return new Report(plan.timeZone(), through, coverage, expected, totals.days(), paidOrders, comparisons);
     }
 
     private Comparison compare(CampaignPlan.KpiTarget target, Totals totals, boolean complete) {

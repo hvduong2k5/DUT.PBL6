@@ -2468,6 +2468,10 @@ components:
         coverage: {type: string, enum: [NOT_SYNCED, PARTIAL, COMPLETE]}
         expectedChannelDays: {type: integer, minimum: 0}
         reportedChannelDays: {type: integer, minimum: 0}
+        attributedPaidOrders:
+          type: [integer, 'null']
+          minimum: 0
+          description: Campaign-wide count of distinct orders that reached first confirmed payment. Null when the Order event consumer is disabled. Independent of CSV coverage and later refunds.
         items:
           type: array
           items:

@@ -624,7 +624,7 @@ Paths are relative to the campaign revision. Cookie clients use the matching Ide
 
 | Operation | Success / empty | Error handling |
 |---|---|---|
-| GET revision/kpi-report | 200 with target metrics and channel-day coverage. No reported days gives NOT_SYNCED and null actuals. PARTIAL suppresses variance and attainment | 400 malformed IDs, 401 renew session, 404 hidden or missing revision, 409 revision has no approved snapshot, 500/503 retry |
+| GET revision/kpi-report | 200 with target metrics and channel-day coverage. No reported days gives NOT_SYNCED and null CSV actuals. attributedPaidOrders counts distinct first-paid orders across the campaign, independently of CSV coverage, and is null when the Order event consumer is disabled. PARTIAL suppresses variance and attainment | 400 malformed IDs, 401 renew session, 404 hidden or missing revision, 409 revision has no approved snapshot, 500/503 retry |
 
 ### Marketing CSV metrics import (draft)
 

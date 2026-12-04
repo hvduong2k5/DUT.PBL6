@@ -37,3 +37,5 @@ Kiểm tra origin/dev tại 668b33dc cho thấy Order v3 có paid, cancelled và
 | Nhập KPI định kỳ | Runner đọc thư mục CSV, chạy theo phiên bản và dùng checkpoint hiện có. | Môi trường cấp token staff theo phòng ban và cấu hình lịch. API nguồn trực tiếp cần provider có quyền đọc báo cáo. |
 | Đếm đơn theo chiến dịch | Order v3 có sự kiện trạng thái và hoàn tiền. Storefront và Order chưa có tham chiếu chiến dịch trong checkout đã kiểm tra. | Storefront chuyển tín hiệu và Order lưu, công bố liên kết theo orderId. |
 | Doanh thu theo chiến dịch | Có schema Finance và dữ liệu hoàn tiền từ Order. | Nguồn Finance hoặc nguồn thay thế đã được thống nhất cần cung cấp số ròng đã đối soát theo orderId. |
+
+Luồng ghi nhận đơn đã thanh toán trên Order Core đã được triển khai. Xem cấu hình và giới hạn trong [hướng dẫn đếm đơn](09_paid_order_attribution.md).

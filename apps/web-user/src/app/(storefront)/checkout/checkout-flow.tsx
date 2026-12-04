@@ -21,6 +21,7 @@ import type {
 import { getCheckoutFormErrors, validateShippingAddress } from "@/lib/checkout/validation";
 import { userErrorCodeMessage, userErrorMessage } from "@/lib/checkout/error-messages";
 import { checkoutService } from "@/services/checkout-service";
+import { checkoutCampaignToken } from "@/lib/checkout/campaign";
 import { LocationCombobox } from "@/components/location-combobox";
 import { recordGuestOrder } from "@/lib/orders/guest-orders";
 
@@ -77,7 +78,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
   const mockScenario = searchParams.get("mockScenario") ?? undefined;
   const cartScenario = searchParams.get("cartScenario") ?? undefined;
   const requestOptions = useMemo(() => ({ mockScenario, cartScenario, guest }), [mockScenario, cartScenario, guest]);
-  const commandRef = useRef<{ quoteId: string; key: string } | undefined>(undefined);
+  const commandRef = useRef<{ quoteId: string; key: string; campaignToken?: string } | undefined>(undefined);
 
   const [preparation, setPreparation] = useState<MvpCheckoutPreparation | null>(null);
   const [recipient, setRecipient] = useState<CheckoutRecipient>(EMPTY_RECIPIENT);
@@ -256,9 +257,16 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
     setSubmitting(true);
     try {
       if (!commandRef.current || commandRef.current.quoteId !== quote.quoteId) {
-        commandRef.current = { quoteId: quote.quoteId, key: createIdempotencyKey("checkout") };
+        commandRef.current = {
+          quoteId: quote.quoteId,
+          key: createIdempotencyKey("checkout"),
+          campaignToken: checkoutCampaignToken()
+        };
       }
-      const accepted = await checkoutService.accept(quote, commandRef.current.key, requestOptions);
+      const accepted = await checkoutService.accept(quote, commandRef.current.key, {
+        ...requestOptions,
+        campaignToken: commandRef.current.campaignToken
+      });
       setOperation(accepted.operation);
       await continuePolling(accepted.operation, accepted.retryAfterSeconds);
     } catch (cause) {
