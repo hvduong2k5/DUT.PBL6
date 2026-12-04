@@ -12,6 +12,40 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
+### Remaining task sequence agreed for planning - 2026-12-04
+
+055 is committed as 54536c68. 056 is the current next task. Numbers 057-069 below
+are proposed planning allocations, not implemented capabilities or ratified peer
+contracts. Reassess the split after each integration checkpoint; do not interpret
+this list as authorization to alter another service's existing business policy.
+
+- **056 - Isolated HTTP integration proof of Web -> Identity -> Care examination reads.**
+- **057 - Ratify the post-examination goods disposition contract with Inventory.**
+- **058 - Consume Inventory disposition results with deduplication and exact scope binding.**
+- **059 - Display returned-goods disposition progress in the Care workspace.**
+- **060 - Ratify refund ownership and contracts across Care, Order and Payment/Finance.**
+- **061 - Implement refund obligations bound to approved decisions and authoritative ceilings.**
+- **062 - Publish refund requests through outbox with idempotency and safe recovery.**
+- **063 - Consume canonical refund success/failure results from the authoritative owner.**
+- **064 - Add reconciliation, controlled retry and pending/failed refund tracking.**
+- **065 - Complete staff visibility of refund obligations and canonical results.**
+- **066 - Verify receiving -> examination -> disposition -> refund on an isolated stack.**
+- **067 - Complete monitoring, alerts and safe event/inbox recovery tooling.**
+- **068 - Verify real scanning, private storage and production security prerequisites.**
+- **069 - Deploy staging and perform real browser/service end-to-end acceptance.**
+
+057 gates disposition implementation; 060 gates integrated financial work. Care
+must never directly restock or treat a local projection as proof of refund
+execution. Scanner/storage verification includes actual infrastructure and is not
+satisfied by toggling environment variables. No rollout is authorized here.
+
+Additional backlog after the main Return flow: authorized Fulfillment packing-video
+access, Ticket reassignment to an employee/queue, Notification email/push, and
+Review Phase 2 (verified review, moderation/reply and rating aggregation). Review
+Phase 2 remains deferred; it is not a prerequisite for the Return MVP sequence.
+
+### Integration and latest implementation checkpoint
+
 Integration checkpoint (local dev e4cf34d3): preserve dev's Order 000014 Promotion
 and Identity V31 Procurement/V32 Promotion. Care-only Order holds/admission/
 cancellation filenames move to 000015/000016/000017; Identity Ticket/Return/

@@ -40,7 +40,8 @@ class CareTicketPermissionMigrationTest {
     @Test void realPostgresSeedIsRepeatableAndOnlyGrantsActiveAdmins() throws Exception {
         String url = System.getenv("IDENTITY_TEST_JDBC_URL");
         assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for migration integration tests");
-        try (var connection = DriverManager.getConnection(url)) {
+        try (var connection = DriverManager.getConnection(url, System.getenv("IDENTITY_TEST_DB_USER"),
+                System.getenv("IDENTITY_TEST_DB_PASSWORD"))) {
             connection.setAutoCommit(false);
             try {
                 try (var statement = connection.createStatement()) {
@@ -74,7 +75,8 @@ class CareTicketPermissionMigrationTest {
     @Test void realPostgresReturnSeedIsRepeatableAndDoesNotGrantWaiver() throws Exception {
         String url = System.getenv("IDENTITY_TEST_JDBC_URL");
         assumeTrue(url != null && !url.isBlank(), "Set IDENTITY_TEST_JDBC_URL for migration integration tests");
-        try (var connection = DriverManager.getConnection(url)) {
+        try (var connection = DriverManager.getConnection(url, System.getenv("IDENTITY_TEST_DB_USER"),
+                System.getenv("IDENTITY_TEST_DB_PASSWORD"))) {
             connection.setAutoCommit(false);
             try {
                 try (var statement = connection.createStatement()) {

@@ -118,3 +118,4 @@ jobs:
             .system_generated/web-identity/catalog-build.log
             .system_generated/web-identity/catalog.log
             .system_generated/web-identity/mobile-live.log
+            services/identity-service/build/test-results/test/TEST-*.xml

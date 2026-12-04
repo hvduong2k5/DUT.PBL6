@@ -22,7 +22,8 @@ class ReturnExaminationPermissionMigrationTest {
     @Test void postgresSeedIsRepeatableAndDoesNotGiveReceiversReviewersOrAdminInspectionAuthority() throws Exception {
         String url = System.getenv("IDENTITY_TEST_JDBC_URL");
         assumeTrue(url != null && !url.isBlank(), "Requires disposable PostgreSQL");
-        try (var connection = DriverManager.getConnection(url)) {
+        try (var connection = DriverManager.getConnection(url, System.getenv("IDENTITY_TEST_DB_USER"),
+                System.getenv("IDENTITY_TEST_DB_PASSWORD"))) {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 String schema = "examination_permissions_" + UUID.randomUUID().toString().replace("-", "");
