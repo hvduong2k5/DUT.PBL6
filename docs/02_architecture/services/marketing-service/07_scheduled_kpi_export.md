@@ -22,7 +22,7 @@ Runner sync_kpi_export.py dùng bearer staff do môi trường cấp qua MARKETI
 python services/marketing-service/scripts/sync_kpi_export.py ms14-kpi.csv --gateway http://127.0.0.1:8000 --checkpoint kpi-sync.sqlite --campaign <uuid> --revision <uuid> --execution <uuid>
 ```
 
-Runner giữ nguyên bytes trong tối đa ba lần thử khi gặp lỗi kết nối hoặc HTTP 502/503/504. Các lỗi còn lại trả mã thoát 2 với status và mã lỗi an toàn. Runner lưu checkpoint SQLite theo origin, Campaign, revision, execution và phiên bản export. Chỉ lưu IMPORTED khi HTTP 200 trả đúng các snapshot đã gửi. Replay cùng version và SHA-256 trả ALREADY_IMPORTED. Cùng version khác bytes và version cũ chưa nhập đều bị chặn. Lỗi mapping, lỗi 409/422 và lỗi mạng hết lượt retry lưu FAILED để chạy lại đúng lô hoặc đối soát. Export sửa bytes phải dùng version mới. Scheduler bên ngoài cấp token mới và cung cấp file theo thứ tự version. Provider API và scheduler cụ thể vẫn cần tích hợp riêng.
+Runner giữ nguyên bytes trong tối đa ba lần thử khi gặp lỗi kết nối hoặc HTTP 502/503/504. Các lỗi còn lại trả mã thoát 2 với status và mã lỗi an toàn. Runner lưu checkpoint SQLite theo origin, Campaign, revision, execution và phiên bản export. Chỉ lưu IMPORTED khi HTTP 200 trả đúng các snapshot đã gửi. Replay cùng version và SHA-256 trả ALREADY_IMPORTED. Cùng version khác bytes và version cũ chưa nhập đều bị chặn. Lỗi mapping, lỗi 409/422 và lỗi mạng hết lượt retry lưu FAILED để chạy lại đúng lô hoặc đối soát. Export sửa bytes phải dùng version mới. Scheduler bên ngoài cấp token mới và cung cấp file theo thứ tự version. API provider thật và lịch triển khai do môi trường cấu hình.
 
 Giữ file checkpoint trên ổ cục bộ bền vững, ngoài thư mục Git, và dùng cùng đường dẫn qua mọi lần chạy cho cùng gateway. SQLite cấp một khóa ghi cho mỗi file trong lúc gọi API, vì vậy scheduler chạy một runner tại một thời điểm trên mỗi checkpoint. Nếu process dừng sau khi Kong đã ghi nhưng trước khi SQLite commit, chạy lại đúng file. Marketing API sẽ trả snapshot hiện tại mà không ghi trùng. Các lần chạy FAILED không làm tăng version đã nhập thành công.
 
@@ -37,3 +37,33 @@ python services/marketing-service/scripts/sync_kpi_export.py --inbox kpi-inbox -
 ```
 
 Cấu hình trình lập lịch chạy lệnh trên với token staff còn hạn trong biến môi trường và giữ cùng checkpoint. Runner dừng tại lỗi đầu tiên để các phiên bản sau chưa vượt qua lô lỗi. Sau khi xử lý lỗi, chạy lại cùng thư mục. Lô đã thành công sẽ được bỏ qua theo checkpoint. Thư mục chứa nhiều key hoặc hai nội dung khác nhau cho cùng version bị từ chối trước khi gọi API.
+
+## Tự lấy số liệu từ API nguồn giả lập
+
+Chạy mock_kpi_source.py với file snapshot JSON. Mock chỉ lắng nghe loopback và đọc lại file ở mỗi GET /kpi. Có thể thay file bằng thao tác đổi tên nguyên tử để mô phỏng nguồn công bố bản đính chính. Xem [contract nguồn giả lập](../../../03_api_specs/marketing-kpi-source-simulator.openapi.yaml).
+
+```powershell
+python services/marketing-service/scripts/mock_kpi_source.py snapshot.json --port 58090
+```
+
+Runner đọc ngay khi khởi động và đợi số giây cấu hình giữa các lượt. Khi triển khai bằng scheduler bên ngoài để mỗi lượt nhận token mới, chạy lệnh một lần với cùng SQLite checkpoint và bỏ tùy chọn poll-seconds.
+
+```powershell
+python services/marketing-service/scripts/sync_kpi_export.py --source-api http://127.0.0.1:58090/kpi --execution-timezone Asia/Ho_Chi_Minh --poll-seconds 60 --gateway http://127.0.0.1:8000 --checkpoint kpi-sync.sqlite --campaign <uuid> --revision <uuid> --execution <uuid>
+```
+
+Người vận hành bind externalExecutionKey vào execution trước qua lần nhập CSV đầu tiên. Runner kiểm timezone, sắp dòng theo ngày để tạo CSV nhất quán và dùng lại API nhập cùng checkpoint. Phiên bản đã nhập có cùng nội dung trả ALREADY_IMPORTED. Nếu nội dung thay đổi, nguồn phải tăng sourceVersion. Polling tiếp tục sau lỗi và thử lại ở chu kỳ tiếp theo. Token staff do môi trường cấp chỉ dùng cho API Marketing, còn API nguồn giả lập nhận GET công khai trên loopback.
+
+### Nghiệm thu API nguồn giả lập ngày 2026-12-04
+
+Chạy mock GET /kpi, runner poll mỗi giây, Marketing và PostgreSQL thật trên môi trường cô lập với Identity fixture. Runner gọi trực tiếp API REST Marketing. Dùng lịch sử execution test cho ngày đã khép lại và import v1 qua API để bind source key. Sau đó giữ nguyên tiến trình runner và chỉ thay file nguồn.
+
+| Tình huống | Báo cáo và snapshot |
+| --- | --- |
+| Nguồn trả v2 với 80 click | Báo cáo 80% mục tiêu. PostgreSQL có một snapshot v2. |
+| Runner tự poll lại cùng v2 | ALREADY_IMPORTED. Snapshot v2 vẫn chỉ có một dòng. |
+| Nguồn đổi nội dung v2 hoặc trả sai timezone | Runner từ chối, KPI giữ 80%. |
+| Nguồn công bố bản đính chính v3 với 110 click | Báo cáo cập nhật thành 110%. Snapshot mới nhất là v3. |
+| Chạy lại v3 với SQLite mới để gửi lại qua REST | Marketing trả thành công và PostgreSQL vẫn chỉ có một snapshot v3. |
+
+PostgreSQL cuối lượt giữ đúng một dòng cho mỗi version v1, v2 và v3. SQLite của runner dài hạn ghi IMPORTED cho v2 và v3. Redocly lint contract mock đạt, với cảnh báo thiếu khai báo license.

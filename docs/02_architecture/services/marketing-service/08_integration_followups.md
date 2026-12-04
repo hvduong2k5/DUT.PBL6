@@ -43,3 +43,5 @@ Luồng ghi nhận đơn đã thanh toán trên Order Core đã được triển
 Marketing đã có [báo cáo tiền thu ròng từ Order Core](09_paid_order_attribution.md). Doanh thu theo sổ kế toán vẫn cần hợp đồng nguồn Finance.
 
 Marketing đã có [worker khởi chạy theo lịch với kênh giả lập](10_scheduled_campaign_dispatch.md). Adapter gửi thật phụ thuộc vào hợp đồng với dịch vụ cung cấp kênh.
+
+Runner đã hỗ trợ [đọc KPI theo lịch từ API nguồn giả lập](07_scheduled_kpi_export.md). Provider thật vẫn cần hợp đồng và quyền đọc phù hợp.
