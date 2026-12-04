@@ -74,7 +74,7 @@ func TestCareCancellationReleasesOnlyExactPendingAdmission(t *testing.T) {
 	if err := h.store.ApplyCareReturnHold(h.ctx, uuid.NewString(), CareReturnHold{ContractVersion: "care-return-hold.v1", CaseID: p.CaseID, OrderID: p.OrderID, Revision: 1, Active: true, OccurredAt: time.Now().Add(-time.Second)}); !errors.Is(err, ErrIntegrity) {
 		t.Fatal("cancelled case resurrected", err)
 	}
-	down, err := os.ReadFile("../../migrations/000016_care_return_cancellations.down.sql")
+	down, err := os.ReadFile("../../migrations/000017_care_return_cancellations.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestCareCancellationRollbackOnDerivedBarrierFailure(t *testing.T) {
 
 func TestCareCancellationUpgradePreservesPendingAdmission(t *testing.T) {
 	h, p := cancellationFixture(t)
-	down, err := os.ReadFile("../../migrations/000016_care_return_cancellations.down.sql")
+	down, err := os.ReadFile("../../migrations/000017_care_return_cancellations.down.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestCareCancellationUpgradePreservesPendingAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	insertCancellationAdmission(t, h, p)
-	up, err := os.ReadFile("../../migrations/000016_care_return_cancellations.up.sql")
+	up, err := os.ReadFile("../../migrations/000017_care_return_cancellations.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

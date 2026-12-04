@@ -69,6 +69,7 @@ public class AuthenticationController implements AuthenticationApi {
             log.warn("OAuth2 callback received error from IdP: {} - {}", error, errorDescription);
             String errorRedirect = authenticationService.resolveErrorRedirectUri(state, error, errorDescription);
             return ResponseEntity.status(HttpStatus.FOUND)
+                    .header(HttpHeaders.SET_COOKIE, buildCookie("OMAMA_AUTH_STATE", "", Duration.ZERO).toString())
                     .location(URI.create(errorRedirect))
                     .build();
         }

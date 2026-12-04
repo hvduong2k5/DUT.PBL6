@@ -22,6 +22,10 @@ app:
     enabled: ${IDENTITY_CARE_API_ENABLED:false}
     url: ${IDENTITY_CARE_API_URL:}
     allow-insecure-http: ${IDENTITY_CARE_API_ALLOW_INSECURE_HTTP:false}
+  procurement-api:
+    enabled: ${IDENTITY_PROCUREMENT_API_ENABLED:false}
+    url: ${IDENTITY_PROCUREMENT_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROCUREMENT_API_ALLOW_INSECURE_HTTP:false}
   shipping-api:
     enabled: ${IDENTITY_SHIPPING_API_ENABLED:false}
     url: ${IDENTITY_SHIPPING_API_URL:}

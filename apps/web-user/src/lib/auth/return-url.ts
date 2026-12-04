@@ -22,3 +22,8 @@ export function getSafeReturnUrl(value: string | string[] | undefined, fallback 
 
   return candidate;
 }
+
+export function isStaffReturnUrl(returnUrl: string): boolean {
+  const pathname = new URL(getSafeReturnUrl(returnUrl), "http://localhost").pathname;
+  return /^\/admin(?:\/|$)/u.test(decodeURIComponent(pathname));
+}

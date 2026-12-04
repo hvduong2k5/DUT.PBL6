@@ -22,6 +22,7 @@ import (
 	"github.com/omamx/order-service/internal/fulfillmentprovider"
 	"github.com/omamx/order-service/internal/mediaprovider"
 	"github.com/omamx/order-service/internal/persistence"
+	"github.com/omamx/order-service/internal/promotionprovider"
 	"github.com/omamx/order-service/internal/sepay"
 	"github.com/omamx/order-service/internal/shippingprovider"
 	"github.com/prometheus/client_golang/prometheus"
@@ -134,6 +135,7 @@ func LoadConfig() (Config, error) {
 
 type Service struct {
 	CareHolds            *careprovider.HoldClient
+	Promotion            *promotionprovider.Adapter
 	GuestStore           *persistence.Payment
 	Catalog              *catalogprovider.Adapter
 	Media                *mediaprovider.Adapter

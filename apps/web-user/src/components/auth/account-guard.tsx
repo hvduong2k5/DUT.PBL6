@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import type { CustomerCapability } from "@/lib/auth/capabilities";
 import { useCustomerSession } from "./customer-session-provider";
 
@@ -15,12 +15,11 @@ function capabilityFor(pathname: string): CustomerCapability {
 
 export function AccountGuard({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { status, customerAccess, capabilityStatus, hasCapability, reload } = useCustomerSession();
 
   useEffect(() => {
-    if (status === "guest") router.replace(`/login?returnUrl=${encodeURIComponent(pathname)}`);
-  }, [pathname, router, status]);
+    if (status === "guest") window.location.assign(`/login?returnUrl=${encodeURIComponent(pathname)}`);
+  }, [pathname, status]);
 
   if (status === "authenticated" && customerAccess && capabilityStatus === "ready" && hasCapability(capabilityFor(pathname))) return children;
   if (status === "authenticated" && capabilityStatus === "forbidden") return <main className="session-state"><span>!</span><h1>Không đủ quyền truy cập</h1><p>Backend đã từ chối capability cần thiết cho chức năng này.</p><Link className="primary-link" href="/">Về trang chủ</Link></main>;

@@ -1,13 +1,13 @@
 # Ma trận phân quyền IAM — Identity Service
 
-## Return goods custody catalogue extension (V34)
+## Return goods custody catalogue extension (V36)
 
 | Permission | Native enforcement | Default grants |
 |---|---|---|
 | RETURN_GOODS_VIEW | GLOBAL or WAREHOUSE with the configured receiving warehouse UUID | None |
 | RETURN_GOODS_RECEIVE | Same scope and VIEW required; immutable physical custody only | None |
 
-V34 adds catalogue entries only, preserving all existing role permissions and
+V36 adds catalogue entries only, preserving all existing role permissions and
 assignments. No ADMIN, Care reviewer or legacy INVENTORY_RECEIPT_CREATE bypass.
 Approve the warehouse role policy explicitly, then use PermissionSyncService
 and refresh employee JWTs. Do not reinterpret retail quantities as stock units.
@@ -47,11 +47,38 @@ PermissionSyncService and refresh JWTs after migration. Seed SQL alone does not 
 
 ## 2. Danh sách Permission
 
+### Procurement (V31)
+
+| Permission Code | Resource | Action | Risk | Enforced scope in Procurement |
+|---|---|---|---|---|
+| `PROCUREMENT_VIEW` | PROCUREMENT | VIEW | LOW | GLOBAL |
+| `PROCUREMENT_MANAGE` | PROCUREMENT | MANAGE | HIGH | GLOBAL; includes contract reads |
+| `PROCUREMENT_APPROVE` | PROCUREMENT | APPROVE | HIGH | GLOBAL; maker-checker still applies |
+| `PROCUREMENT_RECEIVE` | PROCUREMENT | RECEIVE | HIGH | Matching WAREHOUSE or GLOBAL |
+| `PROCUREMENT_VARIANCE_RESOLVE` | PROCUREMENT | VARIANCE_RESOLVE | HIGH | Matching WAREHOUSE or GLOBAL |
+
+All five have `scope_required=true`. V31 only adds grants to enabled,
+non-archived ADMIN roles; it creates no roles, principals or assignments.
+The role is an assignment bundle, not an authorization bypass. Other employee
+roles require explicit IAM assignment; warehouse grants do not imply GLOBAL.
+V31 follows the deployed Shipping seeds V29 and V30.
+Run PermissionSync for affected employees (`forceRelogin=false` for additions),
+then refresh/login; existing signed tokens are not rewritten. This seed does
+not enable Procurement gateway/BFF routes or Web UI.
+
+### Catalog
+
 | Permission Code | Resource | Action | Risk Level | Scope Required | Mô tả |
 |-----------------|----------|--------|------------|----------------|-------|
 | `CATALOG_VIEW` | CATALOG | VIEW | LOW | FALSE | Xem danh mục và chi tiết sản phẩm trong hệ thống quản trị |
 | `CATALOG_MANAGE` | CATALOG | MANAGE | HIGH | TRUE | Tạo/cập nhật/xóa sản phẩm, biến thể, bảng giá, ảnh |
 | `CATALOG_APPROVE` | CATALOG | APPROVE | HIGH | TRUE | Phê duyệt/từ chối sản phẩm (chuyển trạng thái vòng đời) |
+| `PROMOTION_VIEW` | PROMOTION | VIEW | LOW | TRUE | Đọc quản trị coupon; Promotion yêu cầu grant GLOBAL |
+| `PROMOTION_MANAGE` | PROMOTION | MANAGE | HIGH | TRUE | Tạo/sửa/phát hành/tạm dừng coupon; Promotion yêu cầu grant GLOBAL |
+
+Promotion được seed bởi `V32__seed_promotion_permissions.sql`, sau V31 của Procurement.
+Migration gán hai quyền cho role ADMIN đang bật và chưa archive. Đồng bộ gán quyền và refresh
+token cho nhân viên bị ảnh hưởng sau khi deploy.
 
 > **Quy tắc:** Danh sách permission trên được seed trong migration `V7__seed_identity_roles_and_permissions.sql` và `V8__seed_catalog_permissions.sql` của `identity-service`.
 >
@@ -110,7 +137,7 @@ PermissionSyncService and refresh JWTs after migration. Seed SQL alone does not 
 
 ## 7. Quy tắc JWT claims (chốt trước PR #71 / #73)
 
-Migration ordering: V22 (FINANCE, PR #163) must precede V23/V24 (Shipping) in the shared release stream. Dev also occupies V25/V26 with payment seeds; Promotion must coordinate a fresh version rather than assume V25 is free. Inspect the target Flyway history before rollout. Do not rewrite applied migration history or silently rely on out-of-order execution.
+Migration ordering: Promotion V32 follows Shipping V29/V30 and Procurement V31. Verify the target Flyway history before rollout.
 
 Shipping rollout (V23): `SHIPMENT_VIEW` is seeded and assigned to enabled, non-archived ADMIN roles. Direct Shipping reads require `SHIPMENT_VIEW#GLOBAL` in a JWT for `omama-api`; warehouse/department-only assignments do not grant global access. After deploying this additive migration, sync affected principals through `PermissionSyncService` with `forceRelogin=false`, then refresh JWTs. V22 is the prerequisite FINANCE seed from PR #163. The seed does not create principals, widen assignment scope or bypass permission checks with an ADMIN role.
 
@@ -123,11 +150,11 @@ Shipping rollout (V23): `SHIPMENT_VIEW` is seeded and assigned to enabled, non-a
 - `realm_access.roles` chỉ dùng để sinh authority `ROLE_*` (ví dụ `ROLE_ADMIN`), không làm bypass kiểm tra permission chi tiết.
 - `amr` / `auth_time` phục vụ kiểm tra MFA gần đây cho thao tác rủi cao (6-B) — consumer nào cần thì kiểm, không phải mọi request.
 
-## 8. Care Return evidence extension (V33)
+## 8. Care Return evidence extension (V35)
 
 `RETURN_EVIDENCE_VIEW` is a HIGH-risk scoped grant for private evidence bound to
 a Care Return case. It is additive to enabled/non-archived ADMIN bundles, not an
 ADMIN role bypass. Issuance also requires `RETURN_CASE_VIEW`, both with exact
 `#GLOBAL` grants. It does not grant decisions, return waivers or financial actions.
-After V33 run PermissionSync for affected principals and refresh employee sessions.
+After V35 run PermissionSync for affected principals and refresh employee sessions.
 Existing Return relay/Web gates remain default-off until acceptance.

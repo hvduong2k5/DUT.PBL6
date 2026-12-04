@@ -68,7 +68,8 @@ function detailsErrors(error: PublicApiError): Record<string, string> {
 }
 
 export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestCOD?: boolean; guestVietQR?: boolean }) {
-  const guest = useAuth().status === "guest";
+  const { status: authStatus } = useAuth();
+  const guest = authStatus === "guest";
   const [orderCode, setOrderCode] = useState("");
   const { reload: reloadCartSummary } = useCartSummary();
   const searchParams = useSearchParams();
@@ -94,6 +95,12 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
   const [quoting, setQuoting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+
+  const canUseVoucher = MVP_FEATURE_GATES.voucher
+    && authStatus === "authenticated"
+    && preparation?.customerMode === "REGISTERED"
+    && paymentMethod === "VIETQR";
+  const voucherForQuote = canUseVoucher ? voucherCode.trim().toUpperCase() : "";
 
   // A VietQR order goes straight to its payment page: the customer pays right away, and an unpaid order can be resumed from "Đơn hàng của tôi".
   const vietQrPaymentPath = operation?.succeeded && operation.orderId && paymentMethod === "VIETQR"
@@ -134,8 +141,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
       setQuote(null);
       return;
     }
-    const normalizedVoucher = MVP_FEATURE_GATES.voucher ? voucherCode.trim().toUpperCase() : "";
-    if (normalizedVoucher && !VOUCHER_PATTERN.test(normalizedVoucher)) {
+    if (voucherForQuote && !VOUCHER_PATTERN.test(voucherForQuote)) {
       setQuote(null);
       setQuoteError("Mã ưu đãi cần từ 3 đến 50 ký tự hợp lệ.");
       return;
@@ -150,7 +156,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
         selectedAddressId: selectedAddressId || undefined,
         recipient,
         address,
-        voucherCode: normalizedVoucher || undefined
+        voucherCode: voucherForQuote || undefined
       }, requestOptions).then((result) => {
         if (!active) return;
         setQuote(result);
@@ -167,7 +173,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
       active = false;
       globalThis.clearTimeout(timer);
     };
-  }, [address, paymentMethod, preparation, recipient, requestOptions, selectedAddressId, voucherCode]);
+  }, [address, paymentMethod, preparation, recipient, requestOptions, selectedAddressId, voucherForQuote]);
 
   useEffect(() => {
     if (!operation?.succeeded || !operation.orderId) return;
@@ -237,7 +243,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
   async function confirmCheckout() {
     if (!preparation || !quote) return;
     const errors = getCheckoutFormErrors(recipient, address);
-    if (MVP_FEATURE_GATES.voucher && voucherCode.trim() && !VOUCHER_PATTERN.test(voucherCode.trim().toUpperCase())) errors.voucherCode = "Mã ưu đãi không hợp lệ.";
+    if (voucherForQuote && !VOUCHER_PATTERN.test(voucherForQuote)) errors.voucherCode = "Mã ưu đãi không hợp lệ.";
     setFieldErrors(errors);
     setSubmitError("");
     if (Object.keys(errors).length) return;
@@ -330,8 +336,8 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
             const lineTotal = item.unitPriceVnd === undefined ? undefined : item.unitPriceVnd * item.quantity;
             return <article key={`${item.skuCode}-${index}`}><div className="checkout-summary-image">{cartItem ? <ProductImage src={cartItem.imageUrl} alt={cartItem.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /> : <span className="gh-emblem" aria-hidden="true" />}</div><div><strong>{item.productName}</strong><small>{item.skuCode} · ×{item.quantity}</small></div><b>{lineTotal === undefined ? "Theo quote" : VND.format(lineTotal)}</b></article>;
           }) : preparation.items.map((item, index) => <article key={item.itemId}><div className="checkout-summary-image"><ProductImage src={item.imageUrl} alt={item.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /></div><div><strong>{item.productName}</strong><small>{item.skuLabel} · ×{item.quantity}</small></div><b>{preparation.pricingComplete ? VND.format(item.lineSubtotalVnd) : "Chờ quote"}</b></article>)}</div>
-          {MVP_FEATURE_GATES.voucher ? <section className="checkout-voucher"><div><strong>Mã ưu đãi</strong><small>Được backend xét khi tạo quote</small></div><div className="checkout-voucher-entry"><input value={voucherCode} onChange={(event) => { setVoucherCode(event.currentTarget.value.toUpperCase()); setQuote(null); setFieldErrors((current) => ({ ...current, voucherCode: "" })); }} placeholder="Nhập mã voucher" /></div><p className="checkout-field-error field-error-slot" role={fieldErrors.voucherCode ? "alert" : undefined}>{fieldErrors.voucherCode ?? ""}</p></section> : null}
-          <dl className="checkout-totals"><div><dt>Tạm tính</dt><dd>{quote ? VND.format(quote.subtotalVnd) : preparation.pricingComplete ? VND.format(preparation.subtotalVnd) : "Chờ quote"}</dd></div><div><dt>Phí vận chuyển</dt><dd>{quote ? VND.format(quote.shippingFeeVnd) : "Chưa có quote"}</dd></div><div className="grand-total"><dt><strong>Tổng thanh toán</strong><small>{quote ? `Quote hết hạn ${new Date(quote.expiresAt).toLocaleString("vi-VN")}` : "Được server chốt"}</small></dt><dd>{quote ? VND.format(quote.totalVnd) : "—"}</dd></div></dl>
+          {canUseVoucher ? <section className="checkout-voucher"><div><strong>Mã ưu đãi</strong><small>Được backend xét khi tạo quote</small></div><div className="checkout-voucher-entry"><input value={voucherCode} onChange={(event) => { setVoucherCode(event.currentTarget.value.toUpperCase()); setQuote(null); setFieldErrors((current) => ({ ...current, voucherCode: "" })); }} placeholder="Nhập mã voucher" /></div><p className="checkout-field-error field-error-slot" role={fieldErrors.voucherCode ? "alert" : undefined}>{fieldErrors.voucherCode ?? ""}</p></section> : null}
+          <dl className="checkout-totals"><div><dt>Tạm tính</dt><dd>{quote ? VND.format(quote.subtotalVnd) : preparation.pricingComplete ? VND.format(preparation.subtotalVnd) : "Chờ quote"}</dd></div><div><dt>Phí vận chuyển</dt><dd>{quote ? VND.format(quote.shippingFeeVnd) : "Chưa có quote"}</dd></div>{quote && quote.merchandiseDiscountVnd + quote.shippingDiscountVnd > 0 ? <div><dt>Ưu đãi {quote.voucherCode}</dt><dd>−{VND.format(quote.merchandiseDiscountVnd + quote.shippingDiscountVnd)}</dd></div> : null}<div className="grand-total"><dt><strong>Tổng thanh toán</strong><small>{quote ? `Quote hết hạn ${new Date(quote.expiresAt).toLocaleString("vi-VN")}` : "Được server chốt"}</small></dt><dd>{quote ? VND.format(quote.totalVnd) : "—"}</dd></div></dl>
           {quoting ? <p className="cart-checkout-note" role="status">Đang tạo quote từ Cart revision {preparation.cartRevision}…</p> : null}
           {quoteError ? <div className="checkout-submit-error" role="alert">{quoteError}</div> : null}
           {operation ? <div className="checkout-payment-boundary" role="status"><strong>Operation: {operation.status}</strong><p>{operation.operationId} · stage {operation.stage}</p>{!operation.terminal && !submitting ? <button type="button" className="secondary-button" onClick={() => void continuePolling(operation)}>Kiểm tra lại</button> : null}</div> : null}

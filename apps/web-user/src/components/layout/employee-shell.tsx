@@ -8,7 +8,7 @@ import { EMPLOYEE_NAVIGATION } from "@/features/employee/shared/navigation";
 import { canUseFulfillment } from "@/features/employee/packing/fulfillment-types";
 import { GridIcon, SearchIcon } from "@/components/layout/icons";
 
-export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false }: { children: ReactNode; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean }) {
+export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
   const pathname = usePathname() ?? "/admin";
   const { session, employee, hasPermission, logout } = useEmployeeSession();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -35,6 +35,7 @@ export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentE
       <nav>{EMPLOYEE_NAVIGATION.map((section) => {
         const visible = section.items.filter((item) => {
           if (item.href === "/admin/care/returns" && !careReturnsEnabled) return false;
+          if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);
           const analyticsVisible = item.href !== "/admin/analytics" || (analyticsEnabled && hasPermission("BATCH_VIEW"));
           const baseVisible = (!item.permission || hasPermission(item.permission)) && analyticsVisible;
           const fulfillmentVisible = fulfillmentEnabled && ["/admin/packing", "/admin/work/packing"].includes(item.href) && canUseFulfillment(employee);

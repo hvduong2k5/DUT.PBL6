@@ -27,7 +27,7 @@ change IDs/content or treat transport PUBLISHED as Care application/refund proof
 Addendum 2026-12-04 (CARE-RETURN-048): no Inventory SQL/checksum changes. Separate
 default-off INVENTORY_RETURN_EXAMINATIONS_ENABLED exposes 047 via native private
 employee GET/POST only. RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT require
-GLOBAL or matching pinned receiving warehouse. Identity V35 is catalogue-only,
+GLOBAL or matching pinned receiving warehouse. Identity V37 is catalogue-only,
 no automatic role/assignment grants. Recheck Identity versions with concurrent
 branches before merge/deploy; later approve IAM policy, PermissionSync and refresh.
 No publisher, stock/disposition executor, Care projection or money movement.
@@ -66,7 +66,7 @@ custody OR access audit. Prior SQL files/checksums remain unchanged. Coordinate
 matching migrate/binary rollout and rollback; never delete evidence/history.
 Native employee receiving is independently disabled by INVENTORY_RETURN_GOODS_ENABLED.
 Explicit pinned receiving warehouse/RSA staff config and new scoped catalogue
-permissions (Identity V34, no role grants) are required before activation. See
+permissions (Identity V36, no role grants) are required before activation. See
 the Care runbook for custody/retry limits, DB privilege restrictions and acceptance.
 
 Addendum 2026-12-04 (CARE-RETURN-040): additive 000010 creates only
@@ -197,9 +197,11 @@ go test -race -count=1 ./...
 CI provisions PostgreSQL, validates the canonical fixture with JSON Schema, runs
 migrate twice, confirms default seed inserts nothing, runs explicit seed twice,
 and executes race/integration tests. Tests create isolated schemas. DB tests
-skip when INVENTORY_TEST_DB_URL is absent; CI always supplies it. Live Procurement
-producer integration remains a deployment check because that service is absent
-from this repository.
+skip when INVENTORY_TEST_DB_URL is absent; CI always supplies it. Procurement is
+now present in this repository. Run its isolated producer-to-consumer check with
+`services/procurement-service/scripts/run-receiving-integration.ps1` (see the
+Procurement README for revision selection and prerequisites). This local check
+does not replace deployment acceptance with live warehouse and SKU mappings.
 
 Monitoring: set INVENTORY_METRICS_ADDR to a private listener, scrape /metrics and
 check /readyz. Group lag polls committed versus end offsets every 15 seconds;

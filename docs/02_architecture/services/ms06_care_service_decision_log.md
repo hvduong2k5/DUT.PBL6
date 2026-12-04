@@ -79,7 +79,7 @@ new receiving commands. No external route, peer-token bypass or new login flow.
 
 RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT are dedicated permissions,
 each GLOBAL or matching WAREHOUSE. Existing receiving, legacy QC and Care reviewer
-grants/role names do not imply inspection authority. Identity V35 seeds catalogue
+grants/role names do not imply inspection authority. Identity V37 seeds catalogue
 only, not roles/assignments/implicit ADMIN grants. Recheck migration versions across
 pending branches before merge; approved IAM policy plus PermissionSync/refreshed
 employee token is a later activation requirement. Native JWT validation reuses the
@@ -179,7 +179,7 @@ custody; this is not a warehouse catalogue lookup or proof of Shipping delivery.
 Do not enable until the warehouse owner verifies that location/network routing.
 Caller-supplied warehouse/actor/time are rejected. JWT EMPLOYEE and dedicated
 RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE GLOBAL or matching WAREHOUSE grants apply;
-Care reviewers/legacy stock-receipt staff gain no implicit authority. V34 seeds
+Care reviewers/legacy stock-receipt staff gain no implicit authority. V36 seeds
 catalogue only and leaves all role policy/assignments unchanged. PermissionSync
 and refreshed short-lived tokens follow any later approved IAM assignment.
 
@@ -583,7 +583,7 @@ employee identity is accepted. Identity/Web relay support remains a next slice.
 Care 000010 atomically queues release with the existing terminal cancellation
 and audit. Retain the job; do not delete it or backfill historical fences silently.
 Order's dedicated command fetches the private exact Care proof before applying
-its existing 000016 tombstone/reconciliation under the Order lock. Require the
+its existing 000017 tombstone/reconciliation under the Order lock. Require the
 verified-hold mode with legacy writers disabled and auto-completion off.
 
 PENDING is uncertainty, not release. Only an exact version/case/order/CONFIRMED
@@ -615,7 +615,7 @@ bodies, redirects and unavailable responses. HTTPS is preferred; private clearte
 needs explicit opt-in. The Care proof token must differ from gateway, hold and
 Order read/write credentials. Both runtime rollout and public creation stay off.
 
-Order migration 000016 retains an immutable cancellation tombstone even when no
+Order migration 000017 retains an immutable cancellation tombstone even when no
 admission arrived. Under the same Order row lock used by admission/completion,
 bind owner/key/request/case, reject known case proofs or CONFIRMED admissions,
 transition only the matching PENDING admission to CANCELLED and recompute the OR

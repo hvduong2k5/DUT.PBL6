@@ -2,7 +2,7 @@
 
 ## Gated Care return admission foundation
 
-Migration 000015 and default-off private POST
+Migration 000016 and default-off private POST
 `/api/v1/internal/orders/{orderID}/care-return-admissions` reserve a durable
 completion barrier under the Order lock, using the same authenticated eligibility
 checks as the context reader. Configure a distinct >=32-character
@@ -18,7 +18,7 @@ claimed. See the Care runbook before rollout; never clear the barrier manually.
 
 ## Gated Care return-context MVP
 
-Case-scoped hold integration adds migration 000014 and the default-off
+Case-scoped hold integration adds migration 000015 and the default-off
 ORDER_CARE_RETURN_HOLDS_ENABLED consumer for care.return-holds.v1. It verifies
 immutable Care revisions using a separate private credential, preserves replay
 identity and computes has_active_case across ALL active cases. Unknown legacy

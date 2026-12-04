@@ -18,7 +18,7 @@ class ReturnGoodsPermissionMigrationTest {
     }
 
     @Test void addsOnlyScopedCataloguePermissionsWithoutImplicitExecutionGrants() throws Exception {
-        String migration = sql("V34__seed_return_goods_custody_permissions.sql");
+        String migration = sql("V36__seed_return_goods_custody_permissions.sql");
         assertThat(migration).contains("RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE", "ON CONFLICT", "PermissionSync", "WAREHOUSE", "true");
         assertThat(migration).doesNotContain("INSERT INTO iam_role_permissions", "INSERT INTO iam_roles", "INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
     }
@@ -37,8 +37,8 @@ class ReturnGoodsPermissionMigrationTest {
                     statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled) VALUES ('" + UUID.randomUUID() + "','ADMIN','Existing Admin',true)");
                     statement.execute("INSERT INTO iam_permissions(permission_code,resource_code,action_code,risk_level,scope_required) VALUES('EXISTING_VIEW','EXISTING','VIEW','MEDIUM',true)");
                     statement.execute("INSERT INTO iam_role_permissions(role_id,permission_code) SELECT role_id,'EXISTING_VIEW' FROM iam_roles");
-                    statement.execute(sql("V34__seed_return_goods_custody_permissions.sql"));
-                    statement.execute(sql("V34__seed_return_goods_custody_permissions.sql"));
+                    statement.execute(sql("V36__seed_return_goods_custody_permissions.sql"));
+                    statement.execute(sql("V36__seed_return_goods_custody_permissions.sql"));
                     try (var rows = statement.executeQuery("SELECT count(*) FROM iam_permissions WHERE permission_code IN ('RETURN_GOODS_VIEW','RETURN_GOODS_RECEIVE') AND scope_required=true")) {
                         assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(2);
                     }

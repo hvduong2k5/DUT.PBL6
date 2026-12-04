@@ -12,6 +12,22 @@ Read its branch snapshots and migration integration warnings before resuming aft
 
 ### Current task and remaining scope - 2026-12-04
 
+Integration checkpoint (local dev e4cf34d3): preserve dev's Order 000014 Promotion
+and Identity V31 Procurement/V32 Promotion. Care-only Order holds/admission/
+cancellation filenames move to 000015/000016/000017; Identity Ticket/Return/
+Evidence/Custody/Examination move to V33/V34/V35/V36/V37. SQL bodies are unchanged.
+User confirmed Care should yield to dev; no live history/DB is modified. Disposable
+pre-merge schemas must use fresh matching fixtures. Any persistent pre-merge Care
+database requires explicit reviewed history reconciliation, never Flyway repair,
+out-of-order, blind DDL replay or manual ledger edits. Order refuses a recorded
+version 14 without Promotion's table. Historical SQL comments may reference older
+branch allocations; current filenames and this mapping are authoritative.
+Post-merge local verification: Identity full suite 206 tests (1 skipped), Web
+509 tests/typecheck/lint (4 warnings), four OpenAPI lints (44 warnings), Order
+migration/app unit tests and actual PostgreSQL persistence suite pass. No live
+database, deployment or feature activation; merge integration commit is separate
+from CARE-RETURN-052 feature work.
+
 **CARE-RETURN-051 - Separate delivery worker for retained Inventory return examination events: implemented locally, default off.**
 **Next: CARE-RETURN-052 - Care examination inbox, dedupe and scope-bound result projection.**
 
@@ -162,7 +178,7 @@ warehouse and existing private admin listener/RSA issuer/audience/key, not Care
 peer credential. Receiving gate can remain off. Dedicated
 RETURN_GOODS_INSPECTION_VIEW and RETURN_GOODS_INSPECT require GLOBAL or matching
 WAREHOUSE; receiving, Care review, legacy QC, flat permissions/role names do not
-authorize. Identity V35 seeds catalogue only; no assignment/role/implicit ADMIN
+authorize. Identity V37 seeds catalogue only; no assignment/role/implicit ADMIN
 grant or Keycloak runtime change. Recheck migration numbering before integration.
 
 GET commits metadata audit with a repeatable-read registration/approved-retail/
@@ -191,7 +207,7 @@ committed-but-lost acknowledgement, original replay, changed command/actor/key,
 missing custody/foreign warehouse and safe dependency failure with no stock writes.
 Actual event/native HTTP pre/post context/replay/shared Error validate against
 canonical JSON Schema/OpenAPI; Inventory CI validator includes both. Identity full
-suite passes (185 tests, 1 skipped), including repeatable PostgreSQL V35 seed and
+suite passes (185 tests, 1 skipped), including repeatable PostgreSQL V37 seed and
 no-implicit-grant checks. Four OpenAPI lints pass (40 existing warnings).
 No Inventory SQL migration changed; Web/full Care tests were not rerun, but the
 actual Care consumer contract was exercised. No remote CI/deploy/live acceptance.
@@ -252,7 +268,7 @@ and Web `/api/admin/return-goods/requests/{requestID}/goods-receipt` relays.
 
 Active DB employee/user_id binding and signed RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE
 GLOBAL or matching WAREHOUSE grants are mandatory. Care grants/role names do not
-authorize custody; V34 remains catalogue-only with no assignment changes. The
+authorize custody; V36 remains catalogue-only with no assignment changes. The
 Identity receiving warehouse UUID must match Inventory's pinned UUID. Web's flat
 permission projection only controls navigation, never authoritative warehouse scope.
 
@@ -398,7 +414,7 @@ and metadata access audit (000011), plus default-off private employee GET/POST
 warehouse UUID is explicitly pinned by deployment, not inferred from retail SKU
 or selected by the command. Existing Inventory staff RSA issuer/audience/key are
 reused, but new scoped RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE grants are mandatory.
-Identity V34 adds catalogue entries only: no role/assignment or existing grant
+Identity V36 adds catalogue entries only: no role/assignment or existing grant
 changes, including ADMIN. Runtime does not inspect role names or flat permissions.
 
 All approved lines must report actual retail counts explicitly, including zero
@@ -427,7 +443,7 @@ Legacy routing comparison uses an unwrapped control rather than hardcoding a Go
 version's redirect status. Existing runtime receipt/routing behavior is preserved.
 
 Full Identity suite passes: 173 tests, 1 skipped, including PostgreSQL repeatability
-and no-implicit-grant checks for V34. Care CI wiring unit test passes; four OpenAPI
+and no-implicit-grant checks for V36. Care CI wiring unit test passes; four OpenAPI
 files lint successfully with 40 existing warnings and git diff --check passes.
 No live IdP/browser/physical warehouse, scanner, broker or financial acceptance is
 claimed. Web and the full Care suite were not rerun; the actual registration
@@ -1111,7 +1127,7 @@ admission header identity, rejects missing/inconsistent local evidence and omits
 private reasons/actors/snapshots. Order strictly reads proof over the configured
 private origin; 404/timeout/redirect/malformed proof never releases anything.
 
-Additive Order 000016 stores immutable cancellation evidence and terminal CANCELLED
+Additive Order 000017 stores immutable cancellation evidence and terminal CANCELLED
 admissions. Admission, cancellation and completion serialize on the Order row;
 the exact pending barrier is released only after authenticated proof, with other
 tracked holds preserved and unexplained legacy flag drift rejected. Cancellation
@@ -1130,7 +1146,7 @@ HTTP admission -> Care subprocess persistence -> verified hold bridge. New tests
 cover actual Care DB/HTTP cancellation projection, double-hash identity, private
 auth/default-off reads, malformed/duplicate/redirect proof rejection, exact pending
 release, other active/pending and unexplained legacy holds, concurrent replay and
-late/pre-admission races, atomic rollback, retained guards and 000015-to-000016
+late/pre-admission races, atomic rollback, retained guards and 000016-to-000017
 upgrade/guarded downgrade. The cancellation reconciliation HTTP provider in Order
 tests is controlled; this is not a full real cross-service cancellation command
 E2E, broker or browser acceptance. New CI step/workflow-shape checks PASS locally;
@@ -1346,7 +1362,7 @@ a historical checkpoint, superseded for Care wiring by CARE-RETURN-020.
 
 ### Order-side Return admission foundation - 2026-12-02
 
-Order migration 000015 adds a retained, non-expiring PENDING admission journal,
+Order migration 000016 adds a retained, non-expiring PENDING admission journal,
 pinning the case/order/customer and canonical Care request hash to a hashed retry
 key. A dedicated private default-off POST revalidates the existing authenticated
 core Order, payment allocation, packing and 48-hour eligibility under the SAME
@@ -1378,7 +1394,7 @@ No broker, browser, Care admission caller, live DB or deployment acceptance clai
 
 Merged current dev, retaining both Care and Shipping session/grant configuration
 and API security schemes. Dev Shipping owns Identity V29/V30, so the unmerged Care
-Ticket/Return/Evidence seed filenames now use V31/V32/V33. SQL bodies are unchanged;
+Ticket/Return/Evidence seed filenames now use V33/V34/V35. SQL bodies are unchanged;
 test and deployment references follow the new allocation. A classpath regression
 rejects duplicate Flyway versions. See the runbook before reusing any local DB
 that applied the old Care numbers; no live history repair or automatic enablement
@@ -1415,7 +1431,7 @@ dedicated topic is `care.return-holds.v1`, keyed by order ID; event type is
 Private proof reads require a distinct >=32-byte credential and are default off.
 No synthetic historical revisions are generated.
 
-Order migration 000014 adds a durable inbox and per-case versioned hold projection.
+Order migration 000015 adds a durable inbox and per-case versioned hold projection.
 The new default-off consumer reads back the exact immutable revision over private
 HTTP(S), rejects redirects/missing or null booleans/mismatched identities, and
 updates `has_active_case` under the Order lock using OR across all active cases.
@@ -1618,8 +1634,8 @@ under row locks, commits metadata-only authorization audit, then rechecks media
 before signing. Audit failure never reaches the object storage signer. Initial and
 supplemental evidence use the same immutable association. No Care schema migration.
 
-Additive Identity V33 seeds scoped evidence permission to active ADMIN bundles;
-V32 and earlier migrations are unchanged. PermissionSync/session refresh is needed.
+Additive Identity V35 seeds scoped evidence permission to active ADMIN bundles;
+V34 and earlier migrations are unchanged. PermissionSync/session refresh is needed.
 Existing default-off parent/staff/Web Return gates remain unchanged. No direct
 customer impersonation, arbitrary owner/object-key/URL API or finance action.
 
@@ -1633,7 +1649,7 @@ Verification: full Care PostgreSQL suite/vet/build PASS, including initial and
 supplemental evidence, same-owner cross-case denial, missing reference, wrong
 owner/purpose/attachment/scan, audit failure before signing and provider-error
 redaction. Full Identity suite PASS (141 tests, one external integration skip),
-including repeatable V33 seed and exact GLOBAL evidence relay. Full Web suite
+including repeatable V35 seed and exact GLOBAL evidence relay. Full Web suite
 PASS (76 files / 318 tests), typecheck and targeted lint PASS, including safe URL
 handling and on-demand initial rendering. All four shared contracts and native
 Care spec lint PASS (40 existing warnings across shared contracts). Real signed
@@ -1680,8 +1696,8 @@ No arbitrary paths, query/body fields, browser identity headers or private media
 access are forwarded. The validated employee bearer is used; Care retains its
 own JWT checks and transactional decision/idempotency/ceiling validation.
 
-Additive V32 seeds four permissions, grants VIEW/REVIEW/DECIDE only to active
-ADMIN bundles and leaves the waiver permission unassigned. V32 was checked
+Additive V34 seeds four permissions, grants VIEW/REVIEW/DECIDE only to active
+ADMIN bundles and leaves the waiver permission unassigned. V34 was checked
 against local Shipping/Promotion/Procurement migration allocations, not against
 unfetched remote branches. PermissionSync plus session refresh is required after
 seed. Existing Ticket/customer relay flags and legacy Order Return UI are unchanged.
@@ -1794,7 +1810,7 @@ checkpoint does not enable refunds, inspection, or live carrier operations.
 Implemented: registered customer live queue/create/detail/reply pages, direct
 upload/complete/file references, ticket-bound staff attachment access, employee
 queue/claim/note/reply/transition forms, Identity customer and employee relays,
-V31 permission seed and exact GLOBAL staff grants. Dedicated Order ownership proof
+V33 permission seed and exact GLOBAL staff grants. Dedicated Order ownership proof
 uses immutable Identity principal ID, not Profile customer ID. Customer reply
 activity, pause/resume/reopen SLA, revision, audit/history and outbox are atomic.
 
