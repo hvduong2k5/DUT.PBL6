@@ -158,7 +158,7 @@ contracts:
       - Preserve original event evidence and reject missing authority; latest state is insufficient for replay.
   - id: shipping-events
     owner: shipping-service
-    consumers: [order-source-adapter, finance-service, notification-service]
+    consumers: [order-source-adapter, notification-service]
     artifact: packages/events/schemas/shipping/v2/shipment_delivered.event.json
     state: producer-and-consumer-required
     tasks:
