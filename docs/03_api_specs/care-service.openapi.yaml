@@ -1,0 +1,1461 @@
+openapi: 3.0.3
+info:
+  title: O Ma Mai Care Service API
+  version: 0.1.0
+  license:
+    name: Proprietary
+    url: urn:license:proprietary
+  description: >-
+    Backend contract for the implemented Care Service foundation, internal Media Module,
+    registered-customer Ticket MVP, and staff queue, self-claim, internal-note, public-reply,
+    and state-transition operations. Public clients authenticate at API Gateway; the gateway
+    forwards trusted identity headers to Care Service. X-Request-ID identifies one HTTP
+    request while X-Correlation-ID links calls, audit records, outbox rows, and CloudEvents
+    in the same business flow; missing or unsafe values are replaced by the service.
+    Authenticated operations may return 429 with Retry-After when the per-actor
+    service safeguard is exhausted; the Gateway also owns distributed edge limits.
+    Employee JWT grant validation accepts Identity GLOBAL, WAREHOUSE, BRANCH and
+    CHANNEL scope shapes (and legacy DEPARTMENT). Only exact GLOBAL Care grants
+    authorize current staff operations; valid non-global grants for other services
+    do not invalidate the token or elevate Care permission. Missing/malformed scope
+    identity is 401; a valid employee without the required GLOBAL Care grant is 403.
+servers:
+  - url: /api/v1
+tags:
+  - name: Customer Returns
+    description: Owner-only registered-customer Return preparation and case operations.
+  - name: Media
+    description: Direct-to-object-storage sessions and authorized media access.
+  - name: Tickets
+    description: Registered-customer support ticket and public-message operations.
+  - name: Internal Return proofs
+    description: Private versioned Care return hold verification for Order.
+  - name: Agent Tickets
+    description: Permission-scoped staff queue and ticket context operations.
+security:
+  - bearerAuth: []
+paths:
+  /api/v1/returns/intakes:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: createNativeAdmittedCustomerReturnIntake
+      x-lifecycle: draft
+      summary: Create an admitted customer Return with a durable retry identity
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Private verified customer ingress only, never a browser/Kong route.
+        CARE_CUSTOMER_RETURN_CREATE_ENABLED is independently default off and requires
+        admission, local intake history, staff OIDC, intake cancellation recovery and
+        cancellation proof gates. No legacy fallback without an admission writer and
+        durable intent repository. Identity comes only from verified X-User-ID.
+        JSON only, at most 65536 bytes, no query, unknown fields, duplicate JSON keys
+        or null fields. UUIDs are canonical lowercase and nonzero. Reason/note/line
+        identifiers also enforce UTF-8 byte limits of 50/2000/100 respectively.
+        Persist the original command and Idempotency-Key together before submitting.
+        Retry only that same command/key. A lost response, dependency error or case
+        receipt reload failure can follow a committed admission or local case.
+        Do not interpret any error or empty history as absence or permission to use
+        a new key; uncertain/lost-key cases require recovery review. Durable intent
+        identity survives ordinary idempotency expiry. A terminal case is replayed,
+        never reopened. The receipt proves only local case commitment, not eligibility
+        for another request, financial completion, release, pickup or sellable stock.
+        Existing evidence ownership/READY scanning and Order admission rules apply.
+        Public relay, customer form and rollout acceptance remain separate gates.
+      parameters:
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Customer UUID verified by the private trusted ingress
+          schema: {type: string, format: uuid}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Exactly one original retry key; retain with the unchanged command
+          schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CustomerReturnIntakeCommand'}
+      responses:
+        '201':
+          description: Local case committed; no refund or release confirmation
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}
+        '200':
+          description: Original local case receipt replayed, including terminal cases
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Request exceeds 65536 bytes
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '415':
+          description: Exactly one valid application/json Content-Type is required
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500':
+          description: Unexpected failure; preserve the original command and key
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Dependency or receipt unavailable; outcome may be uncertain
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /api/v1/returns/orders/{orderID}/intakes:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: readNativeCustomerReturnIntakeHistory
+      x-lifecycle: draft
+      summary: Observe the customer's retained local intake records without retrying
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Independently default off via CARE_CUSTOMER_INTAKE_HISTORY_ENABLED. Private
+        verified customer ingress only, not a public browser/Kong route. Identity
+        comes exclusively from the trusted ingress; no customer ID parameter.
+        SQL is owner/order-scoped, bounded and repeatable-read READ ONLY. No private
+        payload, key/hash, note, contact, evidence, provider detail, money or staff
+        reason is returned. Canonical nonzero UUIDs only, no body, and only optional
+        after_intake_id query. At most 50 observations with a cursor sentinel.
+        CASE_COMMITTED includes an owned case link; PENDING_LOCAL is an uncertain
+        local intake; CANCELLED_LOCAL is local cancellation only. Order admission
+        is always NOT_QUERIED, including cancelled and empty results. No observation
+        proves remote absence/release, financial completion, eligibility or safety
+        to use a replacement key. Missing/foreign orders and owners with no retained
+        intents all return identical empty collections. This does not cover legacy
+        cases without retained intents. Pages are local observations, not an atomic
+        multi-page history or authority to retry/cancel/create. No writes, provider
+        calls, automatic retries, mutations or feature activation. Browser relay/UI
+        and customer create/recovery policy remain separate release gates.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: after_intake_id
+          in: query
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Verified customer UUID supplied by trusted private ingress only
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Bounded local observations; an empty array proves no remote state
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CustomerReturnIntakeHistory'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: Local storage unavailable or retained identity inconsistent; no private details
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /api/v1/returns/orders/{orderID}/intake-options:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Customer Returns]
+      operationId: readNativeCustomerReturnIntakeOptions
+      x-lifecycle: draft
+      summary: Read owner-only minimal Return preparation options without a reservation
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Native/internal only, CARE_RETURN_INTAKE_OPTIONS_ENABLED=false by default.
+        The trusted ingress validates the customer and supplies X-User-ID with its
+        private X-Internal-Token; browser bearer or caller-supplied identity headers
+        alone are not accepted. Order ID is a canonical nonzero UUID. No query or
+        body. Care fetches the existing authoritative Order return-context, checks
+        owner before private eligibility/line validation and returns only a minimal
+        no-store preparation projection. Unknown/foreign/ineligible-before-owner
+        provider responses all return 404, not existence or ownership details.
+        Infrastructure/invalid/stale snapshots fail 503; a known owner's expired
+        window may return 409. No customer/contact/address/warehouse/parcel, money
+        ceiling/currency or raw snapshot leaves Care. Omit fully committed lines;
+        200 with lines=[] means no Order-reported quantity remains. Quantities are
+        advisory and may be stale relative to Care/local or in-flight admissions.
+        This performs no reservation, evidence attachment, intent, admission, case,
+        refund, stock or outbox write. Real creation MUST revalidate the source,
+        concurrent quantities and admission. It is not a refund quote or promise.
+        No public Identity/Web create relay/UI is enabled by this native read gate.
+      parameters:
+        - name: orderID
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: X-User-ID
+          in: header
+          required: true
+          description: Verified customer UUID supplied by trusted ingress, never browser input
+          schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Minimal fresh preparation data, including an empty lines array when exhausted
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnIntakeOptions'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '503':
+          description: Order context unavailable or invalid; no private provider details
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: readNativeReturnPickupRecovery
+      x-lifecycle: draft
+      summary: Read the retained reverse pickup recovery job
+      security: [{bearerAuth: []}]
+      description: >-
+        Native-only, independently default-off CARE_RETURN_PICKUP_OPERATIONS_ENABLED;
+        requires OIDC and pickup recovery enabled. EMPLOYEE with exact
+        RETURN_CASE_VIEW#GLOBAL required; gateway identity headers alone are not
+        accepted. Audited metadata-only no-store projection, no lease token,
+        customer/address, raw key/reason or provider error details. No job is 404,
+        including historical approvals not enqueued. Queries and request bodies
+        are rejected. CONFIRMED means shipment reference attached, not collected,
+        inspected, restocked or refunded. Identity/Web relay is separately gated
+        under CARE-RETURN-030; native routes are not exposed directly through Kong.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses: &PickupReadResponses
+        '200': {$ref: '#/components/responses/PickupRecoveryStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: retryNativeReturnPickupRecovery
+      x-lifecycle: draft
+      summary: Resume a reviewed pickup job without changing its decision or identity
+      security: [{bearerAuth: []}]
+      description: >-
+        Same default-off native gate, EMPLOYEE with RETURN_CASE_VIEW#GLOBAL and
+        RETURN_CASE_DECIDE#GLOBAL. Required reason (nonblank, up to 2000 Unicode
+        characters) confirms operator reconciliation, never client-supplied
+        shipping success. Only REVIEW_REQUIRED with expected job revision and
+        a still-approved physical-return case can resume. Reason, actor, audit,
+        hashed retry key and budget reset commit atomically. No remote call in
+        the command transaction. Reset renews eight automatic attempts using
+        the original immutable decision/package/address/Shipping key. A 202
+        means durable acceptance, not pickup confirmation. Exact actor/key/body
+        replay returns current state (200 if CONFIRMED, otherwise 202); changed
+        body is 409. After 24-hour key expiry a stale revision still prevents
+        reset. New commands cannot reopen PENDING or CONFIRMED jobs. Reject
+        queries, duplicate/unknown fields, trailing JSON, missing/multiple keys,
+        invalid JSON content type and bodies over 8 KiB. No historical enqueue,
+        money movement, disposition or direct public Kong exposure.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483646}
+      responses:
+        <<: *PickupReadResponses
+        '202': {$ref: '#/components/responses/PickupRecoveryStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
+  /api/v1/admin/returns/intakes/{caseID}/cancellation:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: getNativeIntakeCancellationStatus
+      x-lifecycle: draft
+      summary: Read durable cancellation release status
+      security: [{bearerAuth: []}]
+      description: >-
+        Default-off native EMPLOYEE API. RETURN_CASE_VIEW#GLOBAL required. Not
+        exposed directly through public Kong. Identity/Web provide independently
+        default-off employee relays. No job is 404, not release
+        evidence. PENDING is uncertain/in-flight; CONFIRMED is exact Order
+        cancellation acknowledgement, not completion/refund. REVIEW_REQUIRED needs
+        explicit reviewed retry. Queries are rejected. No customer/reason/raw errors.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses:
+        '200': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: requestNativeIntakeCancellation
+      x-lifecycle: draft
+      summary: Fence intake and durably queue exact Order release
+      security: [{bearerAuth: []}]
+      description: >-
+        Default off. EMPLOYEE and RETURN_CASE_VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL
+        required, matching rejection-closure authority. Reason/actor/hashed key,
+        local fence, audit and job commit atomically. Committed cases cannot be
+        cancelled. Identical actor/reason/key replay returns current state; changed
+        replay is 409. A 202 is locally durable, NEVER Order release. Worker uses
+        eight leased attempts with backoff; conflict/exhaustion needs review.
+        No historical fences auto-enqueue. Duplicate/unknown fields, queries and
+        bodies over 8 KiB are rejected. Identity/Web/customer creation remain off.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses: &IntakeMutationResponses
+        '202': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '200': {$ref: '#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: retryNativeIntakeCancellation
+      x-lifecycle: draft
+      summary: Explicitly resume a reviewed release job
+      security: [{bearerAuth: []}]
+      description: >-
+        Default-off native EMPLOYEE API with GLOBAL VIEW and REVIEW, required reason
+        and expected revision. Only REVIEW_REQUIRED can resume. Audit and reset are
+        atomic. Retry key/body is retained 24 hours; after expiry stale revision
+        prevents duplicate reset. Replay returns current state, never reopens
+        CONFIRMED or rewrites the original cancellation. Reject duplicate/unknown
+        fields, queries and bodies over 8 KiB. Identity/Web relay gates remain off.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}, {$ref: '#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1}
+      responses: *IntakeMutationResponses
+  /internal/returns/{caseID}/intake-cancellation:
+    get:
+      servers: [{url: 'https://care.internal/api/v1'}]
+      tags: [Internal Return proofs]
+      operationId: readInternalCareIntakeCancellation
+      summary: Read a retained terminal intake cancellation for Order
+      security: [{orderCancellationToken: []}]
+      description: >-
+        Private read only, default off under CARE_RETURN_CANCELLATION_PROOFS_ENABLED.
+        Dedicated >=32-byte credential distinct from gateway and hold reader tokens.
+        Returns only a retained cancellation whose local fence is CANCELLED and
+        which has no committed Care case. Missing proof/disabled route is 404,
+        never authority to release. Query parameters are rejected with 404.
+        idempotency_hash is SHA256 of the ASCII Care key hash sent as the Order
+        admission Idempotency-Key, matching Order's stored journal value. No actor,
+        reason, snapshot, evidence or raw key is returned. This read does not cancel
+        intake, mutate Order or authorize public/staff cancellation commands.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store immutable cancellation binding
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, customer_id, idempotency_hash, request_hash, cancelled_at]
+                    properties:
+                      contract_version: {type: string, enum: [care-return-intake-cancellation.v1]}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      customer_id: {type: string, format: uuid}
+                      idempotency_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+                      request_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+                      cancelled_at: {type: string, format: date-time}
+        '401':
+          description: Missing, duplicate or invalid dedicated service credential
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: Proof reader unavailable or inconsistent retained evidence
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /admin/returns/cases/{caseID}/reverse-shipment:
+    get:
+      tags: [Agent Tickets]
+      operationId: readNativeCareReverseShipment
+      security: [{bearerAuth: []}]
+      summary: Read a case-bound reverse shipment creation status
+      description: >-
+        Employee RETURN_CASE_VIEW#GLOBAL required. Reads only the persisted shipment
+        reference of an approved physical-return decision. Returns data null when
+        the case exists without a reference; a missing case returns 404. Provider
+        404, mismatched identities, unknown statuses or unavailable Shipping return
+        503, never null. Only creation states are supported, not pickup/delivery or
+        warehouse inspection. No case, hold, stock or refund mutation. No addresses,
+        phone numbers, tracking URLs, raw provider failures or financial data.
+        Also available through separate opt-in Identity and Web staff relays.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store creation status, or null when no shipment is attached
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    nullable: true
+                    additionalProperties: false
+                    required: [return_shipment_id, status, revision]
+                    properties:
+                      return_shipment_id: {type: string, format: uuid}
+                      status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                      revision: {type: integer, format: int64, minimum: 1}
+              examples:
+                noReference: {value: {data: null}}
+                created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 1}}}
+        '401':
+          description: Missing or invalid authentication
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '403':
+          description: Employee permission or GLOBAL scope required
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404':
+          description: Case missing or invalid case ID
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '429':
+          description: Per-actor rate limit exceeded
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '500':
+          description: Internal repository failure
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Shipping unavailable or persisted/provider context is inconsistent
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /internal/returns/{caseId}/hold-revisions/{revision}:
+    get:
+      tags: [Internal Return proofs]
+      operationId: readInternalCareReturnHoldRevision
+      summary: Read an exact immutable Return hold revision for Order
+      security: [{orderHoldToken: []}]
+      description: >-
+        Private service-to-service read, default off. Dedicated >=32-byte token;
+        no customer identity or employee grants are accepted. Case mutation,
+        revision and outbox are atomic. Rejected cases remain active until explicit
+        closure; only COMPLETED/CLOSED release. Does not expose evidence, notes,
+        addresses or money, and never closes a case. Historical baselines and
+        closure/completion commands are not created by this operation.
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+      responses:
+        '200':
+          description: No-store immutable revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, revision, active, occurred_at]
+                    properties:
+                      contract_version: {type: string, enum: [care-return-hold.v1]}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      revision: {type: integer, minimum: 1, maximum: 2147483647}
+                      active: {type: boolean}
+                      occurred_at: {type: string, format: date-time}
+        '401':
+          description: Missing or invalid dedicated service credential
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503':
+          description: Proof repository unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /admin/returns/cases/{caseID}/evidence/{fileId}/access:
+    get:
+      tags: [Media]
+      operationId: accessNativeCareReturnEvidence
+      summary: Verify and audit employee access to attached Return evidence
+      description: >-
+        Internal employee JWT requires RETURN_CASE_VIEW#GLOBAL and RETURN_EVIDENCE_VIEW#GLOBAL.
+        The trusted gateway path is supported only on the private service boundary.
+        Verifies case/evidence/reference/owner/purpose/ATTACHED/CLEAN state in one
+        transaction and commits metadata-only RETURN_EVIDENCE_ACCESS_AUTHORIZED audit
+        before presigning; media state is rechecked immediately before signing.
+        Unknown or unrelated files return 404; no owner or object key supplied by client.
+        Configured MEDIA_ACCESS_URL_TTL defaults to ten minutes. This authorization audit
+        does not claim a successful download. Identity/Web relays normalize native errors
+        into the shared employee Error envelope. No refund or stock effect.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/FileId'}
+      responses:
+        '200':
+          description: Short-lived case-bound evidence URL
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, access_url, access_url_expires_at]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      access_url: {type: string, format: uri}
+                      access_url_expires_at: {type: string, format: date-time}
+        '401':
+          description: Missing or invalid trusted authentication
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500':
+          description: Audit or signing failed; no link returned
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '503':
+          description: Media dependency unavailable
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+  /media/upload-sessions:
+    post:
+      tags: [Media]
+      operationId: createCareMediaUploadSession
+      summary: Create a direct-to-storage upload session
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUploadSessionRequest'
+      responses:
+        '201':
+          description: New upload session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSessionResponse'
+        '200':
+          description: Replayed idempotent upload session with a newly signed URL bounded by the original session deadline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSessionResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /media/upload-sessions/{fileId}/complete:
+    post:
+      tags: [Media]
+      operationId: completeCareMediaUpload
+      summary: Verify a direct upload and mark the file ready
+      description: >-
+        For a new completion, capture actual bytes into a durably registered,
+        server-only candidate, validate size, sniffed MIME and optional SHA-256,
+        scan that exact candidate, then atomically publish its reference and scan
+        result. Replaying completion returns the committed READY/ATTACHED record.
+        Upload URLs cannot overwrite the published candidate. Legacy completed
+        records are preserved without automatic re-verification. The development
+        noop scanner is not malware verification and is prohibited in production.
+        Opt-in clamav mode streams the conditional-ETag candidate read through
+        INSTREAM and independently matches its actual size and SHA-256. Only an
+        exact clean reply may publish READY; detection, timeout, unavailable engine,
+        malformed reply or candidate mismatch never publishes new readiness.
+        Scanner failures remain the existing safe 503; no signature/object details
+        are exposed and no INFECTED status transition is claimed by this slice.
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: Verified media record
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '503':
+          description: Snapshot storage or configured scanner is unavailable; no new readiness is published.
+          content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /media/{fileId}/access:
+    get:
+      tags: [Media]
+      operationId: createCareMediaAccessUrl
+      summary: Create a short-lived authorized access URL
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '200':
+          description: Short-lived access capability
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, access_url, access_url_expires_at]
+                    properties:
+                      file_id: { type: string, format: uuid }
+                      access_url: { type: string, format: uri, writeOnly: true }
+                      access_url_expires_at: { type: string, format: date-time }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /media/{fileId}:
+    delete:
+      tags: [Media]
+      operationId: deleteUnattachedCareMedia
+      summary: Tombstone and delete an unattached upload
+      parameters:
+        - $ref: '#/components/parameters/FileId'
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tickets:
+    post:
+      tags: [Tickets]
+      operationId: createSupportTicket
+      summary: Create a registered-customer support ticket
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTicketRequest'
+      responses:
+        '201':
+          description: Ticket created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetailResponse'
+        '200':
+          description: Existing result returned for an idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetailResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Tickets]
+      operationId: listOwnedSupportTickets
+      summary: List tickets owned by the authenticated customer
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Ticket page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketListResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tickets/{ticketId}:
+    get:
+      tags: [Tickets]
+      operationId: getOwnedSupportTicket
+      summary: Read a ticket and its public messages
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200':
+          description: Ticket detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TicketDetailResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /tickets/{ticketId}/messages:
+    post:
+      tags: [Tickets]
+      operationId: addCustomerTicketMessage
+      summary: Add a public customer message to an owned ticket
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddMessageRequest'
+      responses:
+        '201':
+          description: Message created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '200':
+          description: Existing result returned for an idempotent replay
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets:
+    get:
+      tags: [Agent Tickets]
+      operationId: listStaffSupportTickets
+      summary: List the staff ticket queue
+      description: Requires the trusted `care.tickets.read` permission.
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string, maxLength: 200 }
+          description: Case-insensitive search over ticket code, subject, and linked order ID.
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/TicketStatus' }
+        - name: priority
+          in: query
+          schema: { $ref: '#/components/schemas/TicketPriority' }
+        - name: category
+          in: query
+          schema: { $ref: '#/components/schemas/TicketCategory' }
+        - name: assigned_staff_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: assigned_queue
+          in: query
+          schema: { type: string, maxLength: 100 }
+        - name: unassigned
+          in: query
+          schema: { type: boolean, default: false }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Staff ticket queue page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffTicketListResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}:
+    get:
+      tags: [Agent Tickets]
+      operationId: getStaffSupportTicket
+      summary: Read staff ticket context
+      description: >-
+        Requires the trusted `care.tickets.read` permission. Returns public messages and
+        internal notes as separate collections and records an access audit entry.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+      responses:
+        '200':
+          description: Staff ticket detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffTicketDetailResponse' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}/claim:
+    post:
+      tags: [Agent Tickets]
+      operationId: claimStaffSupportTicket
+      summary: Claim an unassigned ticket for the authenticated staff member
+      description: >-
+        Requires the trusted `care.tickets.claim` permission. Only NEW or TRIAGED tickets
+        without an assigned staff member may be claimed. `expected_version` provides
+        optimistic concurrency, and a successful claim preserves any existing queue.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimTicketRequest' }
+      responses:
+        '200':
+          description: Ticket claimed, or the existing result returned for an idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffTicketResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}/internal-notes:
+    post:
+      tags: [Agent Tickets]
+      operationId: addStaffTicketInternalNote
+      summary: Add a staff-only note to a ticket
+      description: >-
+        Requires the trusted `care.tickets.notes.write` permission. Internal-note content
+        is stored separately from public messages and is never returned by customer APIs
+        or placed in a notification/outbox payload.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddInternalNoteRequest' }
+      responses:
+        '201':
+          description: Internal note created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalNoteResponse' }
+        '200':
+          description: Existing note returned for an idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InternalNoteResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}/messages:
+    post:
+      tags: [Agent Tickets]
+      operationId: addStaffTicketPublicReply
+      summary: Add an in-app public reply to an assigned ticket
+      description: >-
+        Requires the trusted `care.tickets.reply` permission and assignment to the
+        authenticated staff member. The durable `STORED` reply is immediately visible in
+        customer ticket detail and completes the first-response SLA. Audit and outbox records
+        contain metadata only; email and push delivery await the Notification Service contract.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddStaffReplyRequest' }
+      responses:
+        '201':
+          description: Public reply created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '200':
+          description: Existing reply returned for an idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}/transitions:
+    post:
+      tags: [Agent Tickets]
+      operationId: transitionStaffSupportTicket
+      summary: Apply an allowed ticket state transition
+      description: >-
+        Requires `care.tickets.transition`, a matching `expected_version`, and a reason.
+        Except for NEW to TRIAGED, the authenticated staff member must own the ticket.
+        WAITING_CUSTOMER pauses the resolution SLA, WAITING_INTERNAL does not, and a
+        RESOLVED ticket may reopen only within `TICKET_REOPEN_WINDOW`.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransitionTicketRequest' }
+      responses:
+        '200':
+          description: Ticket transitioned, or the current ticket returned for an idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffTicketResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+components:
+  securitySchemes:
+    trustedCustomerGateway:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Private trusted customer ingress credential; never forwarded from a browser
+    orderCancellationToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private cancellation proof reader; never a browser credential.
+    orderHoldToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IntakeCaseID: {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    IntakeCommandKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, minLength: 1, maxLength: 200 }
+    FileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TicketId:
+      name: ticketId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    PickupRecoveryStatus:
+      description: Current no-store metadata-only recovery projection; not collection/refund proof
+      headers:
+        Cache-Control: {schema: {type: string, enum: [no-store]}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/PickupRecoveryStatus'}
+    Unauthorized:
+      description: Missing or invalid employee authentication
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+    IntakeReleaseStatus:
+      description: Current no-store durable job projection; acceptance is not release
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            additionalProperties: false
+            properties:
+              data: {$ref: '#/components/schemas/IntakeReleaseStatus'}
+    IntakeReleaseFailure:
+      description: Persistence unavailable; retry identical command, never infer rollback
+      content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    NotFound:
+      description: Resource not found or not owned by the caller
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Forbidden:
+      description: The authenticated actor lacks the required permission or scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    Conflict:
+      description: State or idempotency conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+    RateLimited:
+      description: Per-actor service safeguard is exhausted; retry after the indicated delay
+      headers:
+        Retry-After:
+          description: Minimum delay in seconds before retrying
+          schema: { type: integer, minimum: 1 }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+  schemas:
+    CustomerReturnIntakeCommand:
+      type: object
+      additionalProperties: false
+      required: [order_id, requested_resolution, reason_code, customer_note, lines, evidence_file_ids]
+      properties:
+        order_id:
+          type: string
+          format: uuid
+          pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
+        requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+        reason_code: {type: string, minLength: 1, maxLength: 50, description: 'Nonblank, no NUL, at most 50 UTF-8 bytes; no new reason taxonomy'}
+        customer_note: {type: string, maxLength: 2000, description: Explicit empty string allowed; no NUL and at most 2000 UTF-8 bytes}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          description: Distinct order_line_id values; quantities are positive int32
+          items:
+            type: object
+            additionalProperties: false
+            required: [order_line_id, quantity]
+            properties:
+              order_line_id: {type: string, minLength: 1, maxLength: 100, description: 'Nonblank, no NUL, at most 100 UTF-8 bytes'}
+              quantity: {type: integer, minimum: 1, maximum: 2147483647}
+        evidence_file_ids:
+          type: array
+          minItems: 0
+          maxItems: 6
+          uniqueItems: true
+          description: Explicit empty array allowed; immutable owned verified media IDs only
+          items:
+            type: string
+            format: uuid
+            pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
+    CustomerReturnIntakeReceiptEnvelope:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [contract_version, case_id, order_id, created_at]
+          properties:
+            contract_version: {type: string, enum: [care-return-intake-receipt.v1]}
+            case_id: {type: string, format: uuid}
+            order_id: {type: string, format: uuid}
+            created_at: {type: string, format: date-time, description: 'Persisted UTC case creation timestamp, stable on replay'}
+    CustomerReturnIntakeHistory:
+      type: object
+      additionalProperties: false
+      required: [contract_version, order_id, observed_at, order_admission_state, items, has_more]
+      properties:
+        contract_version: {type: string, enum: [care-customer-intakes.v1]}
+        order_id: {type: string, format: uuid}
+        observed_at: {type: string, format: date-time}
+        order_admission_state: {type: string, enum: [NOT_QUERIED]}
+        has_more: {type: boolean}
+        next_after_intake_id: {type: string, format: uuid, description: Present only when has_more is true; last returned intake ID}
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [intake_id, created_at, local_state]
+            properties:
+              intake_id: {type: string, format: uuid}
+              created_at: {type: string, format: date-time}
+              local_state: {type: string, enum: [PENDING_LOCAL, CASE_COMMITTED, CANCELLED_LOCAL]}
+              case_id: {type: string, format: uuid, description: Present only for CASE_COMMITTED; must match intake_id and verified local owner/order}
+    ReturnIntakeOptions:
+      type: object
+      additionalProperties: false
+      required: [contract_version, order_id, captured_at, eligibility_expires_at, resolution, max_requested_lines, max_evidence_files, lines]
+      properties:
+        contract_version: {type: string, enum: [care-return-options.v1]}
+        order_id: {type: string, format: uuid}
+        captured_at: {type: string, format: date-time}
+        eligibility_expires_at: {type: string, format: date-time}
+        resolution: {type: string, enum: [RETURN_AND_REFUND]}
+        max_requested_lines: {type: integer, enum: [50]}
+        max_evidence_files: {type: integer, enum: [6]}
+        lines:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            additionalProperties: false
+            required: [order_line_id, sku, product_name, purchased_quantity, order_reported_available_quantity]
+            properties:
+              order_line_id: {type: string, minLength: 1, maxLength: 100}
+              sku: {type: string, maxLength: 100}
+              product_name: {type: string, maxLength: 255}
+              purchased_quantity: {type: integer, minimum: 1}
+              order_reported_available_quantity: {type: integer, minimum: 1}
+    PickupRecoveryStatus:
+      type: object
+      additionalProperties: false
+      required: [case_id, decision_id, status, revision, attempts, next_attempt_at]
+      properties:
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, CONFIRMED, REVIEW_REQUIRED]}
+        revision: {type: integer, minimum: 1}
+        attempts: {type: integer, minimum: 0, maximum: 8}
+        next_attempt_at: {type: string, format: date-time}
+        confirmed_at: {type: string, format: date-time}
+        failure_code: {type: string, enum: [SHIPPING_UNAVAILABLE, SHIPPING_CONFLICT, RETRY_EXHAUSTED]}
+    IntakeReleaseStatus:
+      type: object
+      additionalProperties: false
+      required: [case_id, status, revision, attempts, next_attempt_at]
+      properties:
+        case_id: {type: string, format: uuid}
+        status: {type: string, enum: [PENDING, CONFIRMED, REVIEW_REQUIRED]}
+        revision: {type: integer, minimum: 1}
+        attempts: {type: integer, minimum: 0, maximum: 8}
+        next_attempt_at: {type: string, format: date-time}
+        confirmed_at: {type: string, format: date-time}
+        failure_code: {type: string, enum: [ORDER_UNAVAILABLE, ORDER_CONFLICT, RETRY_EXHAUSTED]}
+    MediaPurpose:
+      type: string
+      enum: [RETURN_EVIDENCE, TICKET_ATTACHMENT, REVIEW_MEDIA]
+    CreateUploadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [purpose, filename, mime_type, size_bytes]
+      properties:
+        purpose: { $ref: '#/components/schemas/MediaPurpose' }
+        filename: { type: string, minLength: 1, maxLength: 255 }
+        mime_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp, video/mp4, application/pdf]
+        size_bytes: { type: integer, format: int64, minimum: 1, maximum: 104857600 }
+        checksum_sha256: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
+    UploadSessionResponse:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [file_id, purpose, status, upload_url, method, required_headers, upload_url_expires_at]
+          properties:
+            file_id: { type: string, format: uuid }
+            purpose: { $ref: '#/components/schemas/MediaPurpose' }
+            status: { type: string, enum: [PENDING_UPLOAD] }
+            upload_url: { type: string, format: uri, writeOnly: true }
+            method: { type: string, enum: [PUT] }
+            required_headers:
+              type: object
+              additionalProperties: { type: string }
+            upload_url_expires_at: { type: string, format: date-time }
+    Media:
+      type: object
+      required: [file_id, purpose, filename, status, scan_status, created_at]
+      properties:
+        file_id: { type: string, format: uuid }
+        purpose: { $ref: '#/components/schemas/MediaPurpose' }
+        filename: { type: string }
+        mime_type: { type: string }
+        size_bytes: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING_UPLOAD, UPLOADED, SCANNING, READY, ATTACHED, REJECTED, EXPIRED, DELETED] }
+        scan_status: { type: string, enum: [PENDING, CLEAN, INFECTED, FAILED] }
+        created_at: { type: string, format: date-time }
+        uploaded_at: { type: string, format: date-time, nullable: true }
+    MediaResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/Media' }
+    TicketCategory:
+      type: string
+      enum: [ORDER, PAYMENT, SHIPPING, PRODUCT_QUALITY, RETURN_REFUND, ACCOUNT, OTHER]
+    TicketPriority:
+      type: string
+      enum: [LOW, NORMAL, HIGH, URGENT]
+    TicketStatus:
+      type: string
+      enum: [NEW, TRIAGED, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, WAITING_INTERNAL, RESOLVED, CLOSED]
+    CreateTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [subject, category, message]
+      properties:
+        subject: { type: string, minLength: 3, maxLength: 200 }
+        category: { $ref: '#/components/schemas/TicketCategory' }
+        message: { type: string, minLength: 1, maxLength: 10000 }
+        order_id:
+          type: string
+          description: Rejected until the Order ownership-verification contract is connected.
+        file_ids:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    AddMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 10000 }
+        file_ids:
+          type: array
+          maxItems: 5
+          uniqueItems: true
+          items: { type: string, format: uuid }
+    Ticket:
+      type: object
+      required: [id, code, subject, category, priority, status, version, first_response_due_at, resolution_due_at, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        code: { type: string }
+        subject: { type: string }
+        category: { $ref: '#/components/schemas/TicketCategory' }
+        priority: { $ref: '#/components/schemas/TicketPriority' }
+        status: { $ref: '#/components/schemas/TicketStatus' }
+        order_id: { type: string }
+        version: { type: integer, minimum: 1 }
+        first_response_due_at: { type: string, format: date-time }
+        resolution_due_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TicketMessage:
+      type: object
+      required: [id, sender_type, direction, delivery_status, content, file_ids, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        sender_type: { type: string, enum: [CUSTOMER, STAFF, SYSTEM] }
+        direction: { type: string, enum: [INBOUND, OUTBOUND] }
+        delivery_status: { type: string, enum: [STORED, PENDING, SENT, FAILED] }
+        content: { type: string }
+        file_ids:
+          type: array
+          items: { type: string, format: uuid }
+        created_at: { type: string, format: date-time }
+    TicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/Ticket'
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              items: { $ref: '#/components/schemas/TicketMessage' }
+    TicketDetailResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/TicketDetail' }
+    TicketListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Ticket' }
+        meta:
+          type: object
+          required: [next_cursor]
+          properties:
+            next_cursor: { type: string }
+    StaffTicket:
+      allOf:
+        - $ref: '#/components/schemas/Ticket'
+        - type: object
+          required: [customer_id, assigned_staff_id, assigned_queue]
+          properties:
+            customer_id: { type: string, format: uuid }
+            assigned_staff_id: { type: string, format: uuid, nullable: true }
+            assigned_queue: { type: string, nullable: true }
+            first_responded_at: { type: string, format: date-time, nullable: true }
+            resolved_at: { type: string, format: date-time, nullable: true }
+            closed_at: { type: string, format: date-time, nullable: true }
+    ClaimTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, reason]
+      properties:
+        expected_version: { type: integer, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    AddInternalNoteRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 10000 }
+    AddStaffReplyRequest:
+      type: object
+      additionalProperties: false
+      required: [content]
+      properties:
+        content: { type: string, minLength: 1, maxLength: 10000 }
+    TransitionTicketRequest:
+      type: object
+      additionalProperties: false
+      required: [expected_version, to_status, reason]
+      properties:
+        expected_version: { type: integer, minimum: 1 }
+        to_status:
+          type: string
+          enum: [TRIAGED, IN_PROGRESS, WAITING_CUSTOMER, WAITING_INTERNAL, RESOLVED, CLOSED]
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    TicketInternalNote:
+      type: object
+      required: [id, author_id, content, created_at, updated_at]
+      properties:
+        id: { type: string, format: uuid }
+        author_id: { type: string, format: uuid }
+        content: { type: string }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    TicketAssignment:
+      type: object
+      required: [id, staff_id, queue, assigned_by, reason, assigned_at, ended_at]
+      properties:
+        id: { type: string, format: uuid }
+        staff_id: { type: string, format: uuid, nullable: true }
+        queue: { type: string, nullable: true }
+        assigned_by: { type: string, format: uuid }
+        reason: { type: string, nullable: true }
+        assigned_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time, nullable: true }
+    TicketStatusChange:
+      type: object
+      required: [id, from_status, to_status, actor_id, reason, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        from_status:
+          type: string
+          enum: [NEW, TRIAGED, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, WAITING_INTERNAL, RESOLVED, CLOSED]
+          nullable: true
+        to_status: { $ref: '#/components/schemas/TicketStatus' }
+        actor_id: { type: string, format: uuid }
+        reason: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
+    StaffTicketDetail:
+      allOf:
+        - $ref: '#/components/schemas/StaffTicket'
+        - type: object
+          required: [messages, internal_notes, assignments, status_history]
+          properties:
+            messages:
+              type: array
+              items: { $ref: '#/components/schemas/TicketMessage' }
+            internal_notes:
+              type: array
+              items: { $ref: '#/components/schemas/TicketInternalNote' }
+            assignments:
+              type: array
+              items: { $ref: '#/components/schemas/TicketAssignment' }
+            status_history:
+              type: array
+              items: { $ref: '#/components/schemas/TicketStatusChange' }
+    StaffTicketListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/StaffTicket' }
+        meta:
+          type: object
+          required: [next_cursor]
+          properties:
+            next_cursor: { type: string }
+    StaffTicketDetailResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/StaffTicketDetail' }
+    StaffTicketResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/StaffTicket' }
+    InternalNoteResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/TicketInternalNote' }
+    MessageResponse:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/TicketMessage' }
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            request_id: { type: string }
+            details:
+              type: object
+              additionalProperties: true
+

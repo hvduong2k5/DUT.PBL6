@@ -41,6 +41,583 @@ tags:
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
 paths:
+  /returns/intakes:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [After-sales]
+      operationId: relayAdmittedCustomerReturnIntake
+      summary: Forward exactly one admitted customer intake command, never a legacy create
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}, {careWebOidcSession: []}]
+      description: >-
+        Independently default off via IDENTITY_CARE_RETURN_CREATE_ENABLED and
+        CARE_RETURN_CREATE_ENABLED. Existing Care/Return and intake-history read
+        flags are also required in their respective relay. Native
+        CARE_CUSTOMER_RETURN_CREATE_ENABLED and admission/recovery acceptance remain
+        separate prerequisites. The first-intake form at /care/returns/create
+        has its own default-off CARE_RETURN_CREATE_FORM_ENABLED gate and conservative
+        lost-original recovery policy. No persistent browser retry envelope is
+        stored; only an opaque browser coordination marker is used. Identity accepts existing OIDC JWT or
+        identity-bff session and rechecks ACTIVE CUSTOMER in DB. Web accepts only
+        its existing verified session cookies, not arbitrary caller identity,
+        Authorization or private gateway headers; Web requires the pinned Origin.
+        The same original UTF-8 JSON bytes and single original retry key are sent
+        once to the exact admitted Care path, without serialization, automatic
+        retry, redirect following, generated/replacement keys or legacy fallback.
+        No query parameters, unknown/duplicate/null fields, client
+        identity, amount or snapshot is allowed. Content-Type is application/json
+        with optional UTF-8 charset only. Body and success receipt are bounded to
+        65536 bytes. Reason/note/line byte bounds and positive int32 quantities
+        match native validation; lexical fractional/exponent quantities are rejected.
+        Success accepts only 200/201 and a closed receipt bound to the requested
+        Order. Private fields, wrong Order, malformed/ambiguous receipt or unexpected
+        success are safe 502 failures, which may follow commitment. Error text and
+        provider headers never pass through; only bounded numeric Retry-After may.
+        Every failure may be uncertain. Retain original command/key and retry only
+        that identical pair; do not infer rollback/absence from an error or empty
+        history. Lost original identity requires recovery review. A receipt proves
+        only a committed local Care case, never a refund, pickup, release or stock.
+        Real browser/full-service acceptance and rollout remain outstanding.
+      parameters:
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+        - name: Origin
+          in: header
+          description: Required pinned public Web origin for browser writes; existing Identity session CSRF policy also applies
+          schema: {type: string, format: uri}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeCommand'}
+      responses:
+        '201':
+          description: Minimal committed local case receipt, not financial completion
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}}}
+        '200':
+          description: Original committed receipt replay; no case reopening
+          headers: {Cache-Control: {schema: {type: string, enum: [no-store]}}}
+          content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeReceiptEnvelope'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Command exceeds 65536 bytes; preserve the original command/key
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '415':
+          description: Unsupported JSON media type or charset
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/returns/intakes:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1returns~1intakes'
+  /api/v1/returns/orders/{orderID}/intake-options:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1returns~1orders~1{orderID}~1intake-options'
+  /api/v1/returns/orders/{orderID}/intakes:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1returns~1orders~1{orderID}~1intakes'
+  /api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}:
+    post:
+      servers: [{url: 'https://order.internal'}]
+      tags: [After-sales]
+      operationId: reconcilePrivateCareCancellation
+      x-lifecycle: draft
+      security: [{orderCareCancellationCommandToken: []}]
+      summary: Verify cancellation and reconcile exact Order admission
+      description: >-
+        Default off. Dedicated command credential separate from admission, gateway,
+        hold and cancellation-proof reader tokens. Verified Care hold mode required;
+        auto-completion stays off. Empty body only; no supplied proof or queries.
+        Reads exact proof from configured Care private origin and checks path
+        Order/case before mutation. A 200 confirms only this cancellation, never
+        no-other-holds, completion/refund/stock movement. Missing proof/timeout never
+        releases. Identical retries remain safe after lost acknowledgement.
+      parameters:
+        - {name: orderID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, description: 'Exactly intake-release:{caseID}', schema: {type: string, pattern: '^intake-release:[0-9a-f-]{36}$'}}
+      responses:
+        '200':
+          description: Stable exact cancellation acknowledgement
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, order_id, case_id, status]
+                    properties:
+                      contract_version: {type: string, const: care-return-intake-release.v1}
+                      order_id: {type: string, format: uuid}
+                      case_id: {type: string, format: uuid}
+                      status: {type: string, const: CONFIRMED}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/orders/{orderId}/care-return-admissions:
+    servers: [{url: 'https://order.internal'}]
+    post:
+      tags: [Orders]
+      operationId: reserveOrderCareReturnAdmission
+      summary: Reserve a durable Order completion barrier for a future Care case
+      x-lifecycle: draft
+      security: [{orderCareAdmissionToken: []}]
+      description: >-
+        Care intake calls this only when CARE_RETURN_ADMISSIONS_ENABLED is enabled,
+        after durably pinning its validated create intent in Care migration 000008.
+        Default off via ORDER_CARE_RETURN_ADMISSIONS_ENABLED. Dedicated >=32-byte
+        ORDER_CARE_RETURN_ADMISSION_TOKEN must differ from ownership/context credentials.
+        Internal private network only; never a customer or employee API or gateway route.
+        Revalidates the same authenticated Order/payment/packing/48-hour eligibility
+        under the Order row lock shared with completion. Customer must match the
+        Order principal. Case UUID and canonical Care create-request SHA-256 are pinned
+        to the customer and hashed retry key. Identical retries return the same receipt;
+        changed identity/hash conflicts. PENDING has NO automatic expiry, cancel or
+        release endpoint. Only the existing exact verified Care hold proof confirms
+        the matching case/Order; other pending admissions and active cases retain
+        the barrier. Unknown commits must retry the identical payload/key, never assume
+        failure. The journal stores internal IDs and hashes, not customer names,
+        addresses, notes, evidence, raw retry keys or money.
+        Auto-completion remains disabled. Orphan reconciliation,
+        browser/broker acceptance and production rollout are still required.
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [case_id, customer_id, request_hash]
+              properties:
+                case_id: {type: string, format: uuid}
+                customer_id: {type: string, format: uuid}
+                request_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+            example: {case_id: '10000000-0000-4000-8000-000000000001', customer_id: '20000000-0000-4000-8000-000000000001', request_hash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'}
+      responses:
+        '200':
+          description: Stable admission receipt, including exact replay; no-store. This does not prove a Care case exists.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    required: [contract_version, case_id, order_id, created_at]
+                    properties:
+                      contract_version: {type: string, const: care-return-admission.v1}
+                      case_id: {type: string, format: uuid}
+                      order_id: {type: string, format: uuid}
+                      created_at: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/returns/{caseId}/hold-revisions/{revision}:
+    servers: [{url: 'https://care.internal'}]
+    get:
+      tags: [After-sales]
+      operationId: readCareReturnHoldRevision
+      summary: Verify an immutable case-scoped Order hold revision (internal only)
+      x-lifecycle: draft
+      security: [{careOrderHoldReaderToken: []}]
+      description: >-
+        Default off via CARE_RETURN_HOLD_REVISIONS_ENABLED. Dedicated >=32-byte
+        CARE_ORDER_HOLD_READER_TOKEN, never customer/staff JWT or gateway token.
+        Returns an exact immutable care-return-hold.v1 revision persisted in the
+        same transaction as case mutation and its outbox event. It never creates,
+        closes, approves or refunds a case. ACTIVE includes rejected cases while
+        they await explicit closure/appeal. Only COMPLETED/CLOSED release the hold.
+        Current close/completion command workflows remain separate gated work.
+        No PII, evidence URLs, notes or money fields are returned. No-store.
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: revision, in: path, required: true, schema: {type: integer, minimum: 1, maximum: 2147483647}}
+      responses:
+        '200':
+          description: Exact case revision; no synthetic historical baseline
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnHoldRevision'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/orders/{orderId}/care-return-context:
+    servers: [{url: 'https://order.internal'}]
+    get:
+      tags: [Orders]
+      operationId: getOrderCareReturnContext
+      summary: Read the Order-owned return intake snapshot (internal MVP)
+      x-lifecycle: draft
+      security: [{orderCareReturnToken: []}]
+      description: >-
+        Server-to-server only, never routed to browsers or the public gateway.
+        Default off via ORDER_CARE_RETURN_CONTEXT_ENABLED. Dedicated >=32-byte
+        ORDER_CARE_RETURN_TOKEN matches Care CARE_ORDER_INTERNAL_TOKEN.
+        Supports authenticated core D2C customer VIETQR orders only, with verified
+        payment allocation, DELIVERED proof and a half-open 48-hour window.
+        Discounts, COD, holds, active cases, any prior refund and open payment
+        reconciliation fail closed. Money ceilings are merchandise unit prices,
+        excluding shipping. No financial execution or return reservation occurs.
+        Pickup names come from the immutable Order address; warehouse destinations
+        must be configured by exact warehouse ID. Measurements come from the
+        hash-checked encrypted original packing handoff, not constants or clients.
+        No product_id is invented when absent from the commercial snapshot.
+        Previously committed return quantity is zero for the Order ledger in this
+        MVP; Care remains the sole return-quantity ledger and must atomically
+        enforce its own reservations. Do not connect a second intake writer.
+        Cross-service case holds/events, UI creation and integrated release remain gated.
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Consistent authenticated Order snapshot, Cache-Control no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/OrderCareReturnContext'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/orders/{orderId}/intakes:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: readCustomerOwnedLocalReturnIntakes
+      summary: Observe owned retained local Return intakes without retrying
+      description: >-
+        Default off independently via IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED
+        and CARE_RETURN_INTAKE_HISTORY_ENABLED in addition to existing customer
+        Return gates and native CARE_CUSTOMER_INTAKE_HISTORY_ENABLED. Existing
+        OIDC/identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in
+        DB, derives private Care identity/token and never forwards caller actor,
+        cookie or bearer to Care. Exact GET only, no body; optional single canonical
+        nonzero after_intake_id, raw query at most 128 characters. Responses are
+        no-store, at most 64 KiB, duplicate-free closed projections bound to order
+        and cursor. Strict ascending nonzero IDs, conditional matching committed
+        case links and conditional last-item cursor are verified at both relays.
+        PENDING_LOCAL and CANCELLED_LOCAL are not remote admission/release proof;
+        order_admission_state is always NOT_QUERIED. Empty/foreign/absent orders all
+        return an empty collection without an existence claim. Legacy cases without
+        retained intents are outside coverage. The separately gated page
+        /care/returns/intakes supports only manual lookup/refresh/pagination and
+        discards superseded/aged results. Pages are separate local observations,
+        never a refund receipt, eligibility guarantee, new-key authorization or
+        retry/cancel/create command. No financial/stock effects or production
+        activation. Real browser and full service acceptance remain release gates.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+        - name: after_intake_id
+          in: query
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+      responses:
+        '200':
+          description: Bounded local observations, including successful empty collections
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: './care-service.openapi.yaml#/components/schemas/CustomerReturnIntakeHistory'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/orders/{orderId}/intake-options:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: readCustomerReturnPreparationOptions
+      summary: Read minimal owner-only Return preparation information
+      description: >-
+        Independently default off: Identity requires IDENTITY_CARE_API_ENABLED,
+        IDENTITY_CARE_RETURNS_ENABLED and IDENTITY_CARE_RETURN_OPTIONS_ENABLED;
+        Web requires CARE_RETURNS_ENABLED and CARE_RETURN_OPTIONS_ENABLED;
+        Care requires CARE_RETURN_INTAKE_OPTIONS_ENABLED. Existing OIDC or
+        identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in DB,
+        derives X-User-ID and uses its private internal token. No caller actor,
+        token or cookie is forwarded to Care. Exact GET only; no query or body.
+        Returns no-store, strict bounded closed projection bound to orderId;
+        rejects duplicate/unknown fields and unsafe numeric quantities.
+        Order-reported quantities are advisory, not reservations, quotes or
+        acceptance; local/in-flight requests may reduce availability. Empty lines
+        is successful. Foreign/missing/ineligible-before-ownership is opaque 404.
+        The separately gated /care/returns/prepare view performs manual lookup,
+        discards changed/expired/stale results and never creates a Return or
+        financial obligation. Browser acceptance remains a release gate.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - name: orderId
+          in: path
+          required: true
+          schema: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+      responses:
+        '200':
+          description: Advisory owner-only preparation options; empty lines is valid
+          headers:
+            Cache-Control: {schema: {type: string, enum: [no-store]}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CustomerReturnPreparationOptions'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: listNativeCareReturns
+      summary: List the authenticated customer's existing Care Return cases
+      description: "Both gates default off: IDENTITY_CARE_API_ENABLED + IDENTITY_CARE_RETURNS_ENABLED in Identity; CARE_RETURNS_ENABLED in Web. Identity rechecks the active CUSTOMER principal in its database and supplies immutable user identity. No Order legacy Return fallback. Legacy creation and staff actions are not allowlisted; admitted /returns/intakes requires separate create/history gates."
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - name: status
+          in: query
+          schema: {type: string, enum: [REQUESTED, NEEDS_INFORMATION, REVIEWING, APPROVED, PARTIALLY_APPROVED, REJECTED, IN_FULFILLMENT, COMPLETED, CLOSED]}
+      responses:
+        '200':
+          description: Owned cases, or an empty list with zero total
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/NativeCareReturnCase'}}
+                  total: {type: integer}
+                  page: {type: integer}
+                  pageSize: {type: integer}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/{caseId}:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [After-sales]
+      operationId: getNativeCareReturn
+      summary: Read an owned Care Return and its supplement history
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{name: caseId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200':
+          description: Native customer-safe Care DTO; no Order snapshot or staff identity
+          content: {application/json: {schema: {$ref: '#/components/schemas/NativeCareReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /returns/{caseId}/supplements:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [After-sales]
+      operationId: supplementNativeCareReturn
+      summary: Submit requested information through the customer session relay
+      description: "Requires NEEDS_INFORMATION and expected revision. Message/evidence + resume REVIEWING are atomic in Care. Same payload/key replay returns 200, changed payload/key reuse or stale state returns 409. Browser writes require a trusted Origin. Requests are JSON <=64 KiB; responses <=1 MiB; redirects are rejected. Evidence accepts immutable verified file IDs, never URLs/bank details."
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: caseId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision]
+              additionalProperties: false
+              properties:
+                expected_revision: {type: integer, minimum: 1}
+                message: {type: string, maxLength: 2000}
+                fileIds: {type: array, maxItems: 6, uniqueItems: true, items: {type: string, format: uuid}}
+              anyOf:
+                - required: [message]
+                  properties: {message: {type: string, pattern: '\S'}}
+                - required: [fileIds]
+                  properties: {fileIds: {type: array, minItems: 1}}
+      responses:
+        '201':
+          description: Supplement appended
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareReturnSupplement'}}}
+        '200':
+          description: Original supplement returned on replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareReturnSupplement'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/upload-sessions:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [Media]
+      operationId: createCareReturnEvidenceUpload
+      summary: Create a RETURN_EVIDENCE direct upload session
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{$ref: '#/components/parameters/CareReturnIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - {$ref: './care-service.openapi.yaml#/components/schemas/CreateUploadSessionRequest'}
+                - type: object
+                  properties: {purpose: {const: RETURN_EVIDENCE}}
+      responses:
+        '201': {description: Presigned upload session, content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/UploadSessionResponse'}}}}
+        '200': {description: Original upload session on replay, content: {application/json: {schema: {$ref: './care-service.openapi.yaml#/components/schemas/UploadSessionResponse'}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/upload-sessions/{fileId}/complete:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      tags: [Media]
+      operationId: completeCareReturnEvidenceUpload
+      summary: Verify a stored evidence object before attachment
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters:
+        - {name: fileId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/CareReturnIdempotencyKey'}
+      requestBody: {required: true, content: {application/json: {schema: {type: object, additionalProperties: false}}}}
+      responses:
+        '413': {description: Request exceeds 64 KiB}
+        '415': {description: application/json is required}
+        '200':
+          description: Verified media
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, status, scan_status]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      status: {type: string}
+                      scan_status: {type: string}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /media/{fileId}/access:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    get:
+      tags: [Media]
+      operationId: accessCareReturnEvidence
+      summary: Obtain a short-lived URL for an owned verified media file
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}]
+      parameters: [{name: fileId, in: path, required: true, schema: {type: string, format: uuid}}]
+      responses:
+        '200':
+          description: Short-lived authorized media access
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [file_id, access_url, access_url_expires_at]
+                    properties:
+                      file_id: {type: string, format: uuid}
+                      access_url: {type: string, format: uri}
+                      access_url_expires_at: {type: string, format: date-time}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/ServiceUnavailable'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   "/api/v1/orders/{orderId}/returns/eligibility":
     get:
       tags:
@@ -155,6 +732,83 @@ paths:
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   "/api/v1/returns":
+    post:
+      servers: [{url: 'https://care.internal'}]
+      tags: [After-sales]
+      operationId: createNativeCareReturnWithAdmission
+      summary: Create a native Care Return through the private customer boundary
+      x-lifecycle: draft
+      x-decision-required: true
+      security: [{careGatewayToken: []}]
+      description: >-
+        Native Care backend only, not allowlisted in Identity/Web or public Kong.
+        Trusted server supplies X-User-ID for the authenticated CUSTOMER; browser
+        identity headers and arbitrary Order snapshots are never accepted.
+        CARE_RETURN_ADMISSIONS_ENABLED defaults false. When enabled, Care validates
+        Order context, lines and evidence readiness, retains an immutable proposed
+        case and request digest, calls Order with a distinct writer credential and
+        commits case, evidence, audit, hold revision and outbox atomically. Exact
+        key/body retries recover the frozen identity without a fresh context read;
+        committed cases replay even after ordinary idempotency expiry or closure.
+        Changed body conflicts. Pending intents remain fail-closed when the flag
+        is disabled and have no automatic expiry/release. Timeouts are uncertain
+        writes: keep identical key/body and retry, never substitute a new key.
+        Invalidated evidence or local quantity conflicts can retain a blocking
+        Order admission and need the authorized cross-service recovery workflow.
+        A retained local cancellation permanently rejects replay with 409 CONFLICT;
+        do not replace its key/body to bypass cancellation. The local fence is an
+        internal persistence primitive, not a public cancellation operation or
+        proof that Order has released its admission. Staff authorization and the
+        staff command remain unimplemented; public creation stays gated. Order's
+        internal reconciliation primitive reads an exact authenticated Care
+        cancellation, retains a terminal tombstone and preserves other tracked
+        holds. Unexplained legacy barrier drift fails closed; historical baseline
+        reconciliation and verified-hold cutover remain required. This is not a
+        public release API or an automatic recovery worker.
+        This is not refund execution, inventory restocking or public acceptance.
+      parameters:
+        - {name: X-User-ID, in: header, required: true, schema: {type: string, format: uuid}, description: Trusted server identity only}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 1, maxLength: 200, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, requested_resolution, reason_code, lines]
+              properties:
+                order_id: {type: string, minLength: 1, maxLength: 100}
+                requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+                reason_code: {type: string, minLength: 1, maxLength: 50}
+                customer_note: {type: string, maxLength: 2000}
+                evidence_file_ids: {type: array, maxItems: 6, uniqueItems: true, items: {type: string, format: uuid}}
+                lines:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [order_line_id, quantity]
+                    properties:
+                      order_line_id: {type: string, minLength: 1, maxLength: 100}
+                      quantity: {type: integer, minimum: 1}
+      responses:
+        '201':
+          description: New Care case and initial hold outbox committed
+          content: {application/json: {schema: {$ref: '#/components/schemas/NativeCareReturnCase'}}}
+        '200':
+          description: Current owned case for an identical committed create intent
+          content: {application/json: {schema: {$ref: '#/components/schemas/NativeCareReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
     get:
       tags:
         - "After-sales"
@@ -224,7 +878,23 @@ paths:
                 properties:
                   items:
                     type: "array"
-                    items: {}
+                    items:
+                      type: "object"
+                      required: ["case_id", "case_number", "order_id", "status", "revision"]
+                      properties:
+                        case_id: {type: "string", format: "uuid"}
+                        case_number: {type: "string"}
+                        order_id: {type: "string"}
+                        status: {type: "string"}
+                        requested_resolution: {type: "string"}
+                        reason_code: {type: "string"}
+                        supplements:
+                          type: array
+                          items: {$ref: '#/components/schemas/CareReturnSupplement'}
+                        revision: {type: "integer"}
+                        created_at: {type: "string", format: "date-time"}
+                        updated_at: {type: "string", format: "date-time"}
+                      additionalProperties: true
                   total:
                     type: "integer"
                   page:
@@ -259,10 +929,12 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
   "/api/v1/returns/{returnId}/supplements":
     post:
+      servers: [{url: "https://care.internal"}]
       tags:
         - "After-sales"
       operationId: "postReturnsReturnIdSupplements"
       summary: "Add requested information or approved evidence to an after-sales case."
+      description: "Registered owner only. Requires NEEDS_INFORMATION and expected_revision; appends an immutable message and optional ready, clean, unexpired RETURN_EVIDENCE files, then resumes REVIEWING atomically. At most six evidence files per case. Order lines, quantities and decision amounts cannot be changed. Same-key replay returns 200 even after the case advances; changed payload returns 409. Provider acceptance and browser relay remain release gates."
       x-lifecycle: "draft"
       x-decision-required: true
       x-backlog:
@@ -274,11 +946,17 @@ paths:
         - "unauthorized"
         - "forbidden"
       security:
-        -
-          bearerAuth: []
-        -
-          customerSession: []
+        - careGatewayToken: []
       parameters:
+        - name: X-User-ID
+          in: header
+          required: true
+          description: "Immutable customer Identity principal UUID forwarded by a trusted gateway/BFF; never trust a browser-supplied value. Browser relay is not implemented by this slice."
+          schema: {type: string, format: uuid}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 1, maxLength: 200}
         -
           name: "returnId"
           in: "path"
@@ -286,8 +964,7 @@ paths:
           schema:
             type: "string"
             minLength: 1
-        -
-          $ref: "#/components/parameters/IdempotencyKey"
+            format: uuid
       responses:
         "201":
           description: "Proposed successful response."
@@ -297,10 +974,20 @@ paths:
                 type: "object"
                 required:
                   - "messageId"
+                  - "message"
+                  - "fileIds"
                   - "occurredAt"
                 properties:
                   messageId:
                     type: "string"
+                    format: "uuid"
+                  message:
+                    type: "string"
+                  fileIds:
+                    type: "array"
+                    items:
+                      type: "string"
+                      format: "uuid"
                   occurredAt:
                     type: "string"
                     format: "date-time"
@@ -308,8 +995,33 @@ paths:
               examples:
                 success:
                   value:
-                    messageId: "MSG-01"
+                    messageId: "123e4567-e89b-42d3-a456-426614174000"
+                    message: "Bo sung anh kien hang"
+                    fileIds: []
                     occurredAt: "2026-10-05T09:00:00Z"
+        "200":
+          description: "Previously stored supplement returned on same-key replay."
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [messageId, message, fileIds, occurredAt]
+                properties:
+                  messageId:
+                    type: string
+                    format: uuid
+                  message:
+                    type: string
+                  fileIds:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                  occurredAt:
+                    type: string
+                    format: date-time
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -333,24 +1045,34 @@ paths:
             schema:
               type: "object"
               required:
-                - "message"
-                - "fileIds"
-                - "idempotencyKey"
+                - "expected_revision"
+              anyOf:
+                - required: [message]
+                  properties:
+                    message: {type: string, pattern: '\S'}
+                - required: [fileIds]
+                  properties:
+                    fileIds: {type: array, minItems: 1}
               properties:
                 message:
                   type: "string"
+                  maxLength: 2000
                 fileIds:
                   type: "array"
+                  maxItems: 6
+                  uniqueItems: true
                   items:
                     type: "string"
-                idempotencyKey:
-                  type: "string"
+                    format: "uuid"
+                expected_revision:
+                  type: integer
+                  minimum: 1
               additionalProperties: false
             example:
               message: "Bo sung anh kien hang"
               fileIds:
-                - "FILE-01"
-              idempotencyKey: "64b31cce-a68c-41ef-aa43-99a1b0150ed9"
+                - "123e4567-e89b-42d3-a456-426614174000"
+              expected_revision: 3
   "/api/v1/support/tickets":
     get:
       tags:
@@ -1225,6 +1947,42 @@ paths:
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
 components:
   securitySchemes:
+    careWebOidcSession:
+      type: apiKey
+      in: cookie
+      name: oma_access_token
+      description: Web-managed verified sealed OIDC session cookies; refresh and forwarding stay server-side, never caller Authorization
+    trustedCustomerGateway:
+      $ref: './care-service.openapi.yaml#/components/securitySchemes/trustedCustomerGateway'
+    orderCareCancellationCommandToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated Care-to-Order cancellation command, never a browser/staff token.
+    orderCareAdmissionToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private Care-to-Order admission writer; separate from read-only ownership/context secrets.
+    careOrderHoldReaderToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated private Care hold proof reader credential; no browser or employee authorization.
+    orderCareReturnToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: Dedicated internal Order return-context reader, not a customer/staff JWT or Care gateway credential.
+    careIdentitySession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+    careGatewayToken:
+      type: apiKey
+      in: header
+      name: X-Internal-Token
+      description: "Server-only Care shared token plus trusted X-User-ID. Not a browser credential."
     bearerAuth:
       type: "http"
       scheme: "bearer"
@@ -1238,6 +1996,11 @@ components:
       in: "cookie"
       name: "guest_session"
   parameters:
+    CareReturnIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
     IdempotencyKey:
       name: "Idempotency-Key"
       in: "header"
@@ -1263,6 +2026,53 @@ components:
         type: "string"
         format: "uuid"
   schemas:
+    CustomerReturnPreparationOptions:
+      allOf:
+        - $ref: './care-service.openapi.yaml#/components/schemas/ReturnIntakeOptions'
+        - type: object
+          properties:
+            lines:
+              type: array
+              items:
+                type: object
+                properties:
+                  purchased_quantity: {type: integer, minimum: 1, maximum: 9007199254740991}
+                  order_reported_available_quantity: {type: integer, minimum: 1, maximum: 9007199254740991}
+    NativeCareReturnCase:
+      type: object
+      required: [case_id, case_number, order_id, status, revision, lines, supplements]
+      properties:
+        case_id: {type: string, format: uuid}
+        case_number: {type: string}
+        order_id: {type: string}
+        status: {type: string}
+        revision: {type: integer}
+        customer_note: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              case_line_id: {type: string, format: uuid}
+              order_line_id: {type: string}
+              product_name: {type: string}
+              requested_quantity: {type: integer}
+        evidence_file_ids: {type: [array, 'null'], items: {type: string, format: uuid}}
+        supplements: {type: array, items: {$ref: '#/components/schemas/CareReturnSupplement'}}
+    CareReturnSupplement:
+      type: object
+      required: [messageId, message, fileIds, occurredAt]
+      properties:
+        messageId: {type: string, format: uuid}
+        message: {type: string, maxLength: 2000}
+        fileIds:
+          type: array
+          maxItems: 6
+          items: {type: string, format: uuid}
+        occurredAt: {type: string, format: date-time}
+      additionalProperties: false
     AiConversationCreated:
       type: "object"
       required: ["conversation_id", "owner_type", "expires_at", "guest_token"]
@@ -1307,6 +2117,66 @@ components:
       properties:
         history_use: {type: "boolean"}
       additionalProperties: false
+    CareReturnHoldRevision:
+      type: object
+      additionalProperties: false
+      required: [contract_version, case_id, order_id, revision, active, occurred_at]
+      properties:
+        contract_version: {type: string, const: care-return-hold.v1}
+        case_id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1, maximum: 2147483647}
+        active: {type: boolean}
+        occurred_at: {type: string, format: date-time}
+    OrderCareReturnAddress:
+      type: object
+      required: [name, phone, street, ward, province, country_code]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 255}
+        phone: {type: string, minLength: 1, maxLength: 255}
+        street: {type: string, minLength: 1, maxLength: 255}
+        ward: {type: string, minLength: 1, maxLength: 255, description: 'Human-readable ward name, never its administrative code'}
+        province: {type: string, minLength: 1, maxLength: 255, description: Human-readable province name}
+        country_code: {type: string, const: VN}
+    OrderCareReturnContext:
+      type: object
+      required: [order_id, order_number, customer_id, channel, status, contract_version, captured_at, return_eligible_at, eligibility_expires_at, pickup_address, destination, parcel, lines]
+      properties:
+        order_id: {type: string, format: uuid}
+        order_number: {type: string}
+        customer_id: {type: string, format: uuid, description: 'Current Identity principal UUID, not the Profile customer UUID'}
+        channel: {type: string, const: D2C_WEB}
+        status: {type: string, const: DELIVERED}
+        contract_version: {type: string, const: care-return-context.v1}
+        captured_at: {type: string, format: date-time}
+        return_eligible_at: {type: string, format: date-time}
+        eligibility_expires_at: {type: string, format: date-time, description: Exactly delivery proof time plus 48 hours; exclusive end}
+        pickup_address: {$ref: '#/components/schemas/OrderCareReturnAddress'}
+        destination: {$ref: '#/components/schemas/OrderCareReturnAddress'}
+        parcel:
+          type: object
+          required: [weight_grams, length_cm, width_cm, height_cm, fragile]
+          properties:
+            weight_grams: {type: integer, minimum: 1, maximum: 1000000000}
+            length_cm: {type: integer, minimum: 1}
+            width_cm: {type: integer, minimum: 1}
+            height_cm: {type: integer, minimum: 1}
+            fragile: {type: boolean}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [order_line_id, sku, product_name, purchased_quantity, previously_committed_return_quantity, refundable_unit_ceiling_minor, currency]
+            properties:
+              order_line_id: {type: string, format: uuid}
+              sku: {type: string}
+              product_name: {type: string}
+              purchased_quantity: {type: integer, minimum: 1, maximum: 2147483647}
+              previously_committed_return_quantity: {type: integer, const: 0}
+              refundable_unit_ceiling_minor: {type: integer, minimum: 0, description: VND merchandise-only ceiling; never a refund execution certificate}
+              currency: {type: string, const: VND}
     Error:
       type: "object"
       required:

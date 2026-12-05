@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"database/sql"
 	"dut-pbl6/inventory-service/internal/presentation/httpapi"
+	"dut-pbl6/inventory-service/internal/returninspection"
 	"errors"
 	"fmt"
 	"github.com/golang-jwt/jwt/v5"
@@ -89,11 +90,42 @@ func recoveryStreamServerInterceptor() grpc.StreamServerInterceptor {
 }
 
 func main() {
+	disposalEnabled, disposalConfigError := returninspection.DisposalSettings(os.Getenv("INVENTORY_RETURN_DISPOSAL_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
+	if disposalConfigError != nil {
+		log.Fatal(disposalConfigError)
+	}
+	goodsEnabled, goodsConfigError := returninspection.GoodsSettings(os.Getenv("INVENTORY_RETURN_GOODS_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
+	if goodsConfigError != nil {
+		log.Fatal(goodsConfigError)
+	}
+	examinationsEnabled, examinationsError := returninspection.ExaminationSettings(os.Getenv("INVENTORY_RETURN_EXAMINATIONS_ENABLED"), os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"))
+	if examinationsError != nil {
+		log.Fatal(examinationsError)
+	}
+	inspectionConfig, inspectionErr := returninspection.Listener(os.Getenv("INVENTORY_RETURN_INSPECTIONS_ENABLED"), os.Getenv("INVENTORY_RETURN_INSPECTION_HTTP_ADDR"), os.Getenv("INVENTORY_CARE_INSPECTION_TOKEN"))
+	if inspectionErr != nil {
+		log.Fatal(inspectionErr)
+	}
+	custodyFlag := os.Getenv("INVENTORY_RETURN_CUSTODY_READ_ENABLED")
+	if (custodyFlag != "" && custodyFlag != "true" && custodyFlag != "false") || (custodyFlag == "true" && !inspectionConfig.Enabled) {
+		log.Fatal("custody reads require a valid flag and the private inspection listener")
+	}
+	if inspectionConfig.Enabled {
+		for _, name := range []string{"INVENTORY_ORDER_TOKEN", "INVENTORY_CATALOG_TOKEN", "INVENTORY_TRACEABILITY_TOKEN"} {
+			if inspectionConfig.Token == os.Getenv(name) {
+				log.Fatal("inspection listener requires a separate Care credential")
+			}
+		}
+	}
 	portStr := getEnv("PORT", "8001")
 	dbURL := getEnv("DB_URL", "postgres://postgres:postgrespassword@localhost:5432/om_inventory_db?sslmode=disable")
 	redisAddr := getEnv("REDIS_ADDR", "localhost:6379")
 	redisPassword := getEnv("REDIS_PASSWORD", "redispassword")
 	kafkaBrokersStr := getEnv("KAFKA_BROKERS", "") // e.g. "localhost:9092"
+	returnDeliveryEnabled, deliveryConfigError := returninspection.DeliveryEnabled(os.Getenv("INVENTORY_RETURN_EVENT_DELIVERY_ENABLED"), kafkaBrokersStr)
+	if deliveryConfigError != nil {
+		log.Fatal(deliveryConfigError)
+	}
 	procurementEnabled := getEnv("INVENTORY_PROCUREMENT_ENABLED", "false") == "true"
 	procurementWarehouseMap := os.Getenv("INVENTORY_PROCUREMENT_WAREHOUSE_MAP")
 	if procurementEnabled && kafkaBrokersStr == "" {
@@ -158,6 +190,16 @@ func main() {
 	// 6. Launch Background Workers
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 	defer workerCancel()
+	var returnDeliveryDone chan struct{}
+	if returnDeliveryEnabled {
+		producer := kafkainfra.NewReturnExaminationProducer(strings.Split(kafkaBrokersStr, ","))
+		defer producer.Close()
+		returnDeliveryDone = make(chan struct{})
+		go func() {
+			defer close(returnDeliveryDone)
+			returninspection.ExaminationDelivery{Store: returninspection.Store{DB: db}, Publisher: producer}.Run(workerCtx)
+		}()
+	}
 
 	if procurementEnabled {
 		mappings, err := presentationkafka.ProcurementWarehouseMap(procurementWarehouseMap)
@@ -310,6 +352,19 @@ func main() {
 		}
 	}()
 
+	var inspectionHTTP *http.Server
+	if inspectionConfig.Enabled {
+		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.HandlerWithCustody(returninspection.Store{DB: db}, inspectionConfig.Token, custodyFlag == "true"), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+		listener, err := net.Listen("tcp", inspectionConfig.Address)
+		if err != nil {
+			log.Fatal("start private inspection request listener failed")
+		}
+		go func() {
+			if err := inspectionHTTP.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Fatal("serve private inspection request listener failed")
+			}
+		}()
+	}
 	var adminHTTP *http.Server
 	if address := os.Getenv("INVENTORY_ADMIN_HTTP_ADDR"); address != "" {
 		issuer := os.Getenv("INVENTORY_STAFF_ISSUER")
@@ -328,7 +383,18 @@ func main() {
 		}
 		mux := http.NewServeMux()
 		mux.Handle("POST "+httpapi.ReceiptPath, httpapi.ReceiptHandler{DB: db, Key: publicKey, Issuer: issuer, Audience: audience})
-		adminHTTP = &http.Server{Addr: address, Handler: mux, ReadHeaderTimeout: 5 * time.Second,
+		if goodsEnabled || examinationsEnabled || disposalEnabled {
+			if publicKey.N.BitLen() < 2048 || audience == "" {
+				log.Fatal("return goods require a strong staff RSA key and audience")
+			}
+		}
+		goodsHandler := returninspection.GoodsHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: goodsEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
+		adminRoot := adminWithReturnGoods(mux, goodsHandler)
+		examinationHandler := returninspection.ExaminationHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: examinationsEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
+		adminRoot = adminWithReturnExaminations(adminRoot, examinationHandler)
+		disposalHandler := returninspection.DisposalHandler(returninspection.Store{DB: db}, returninspection.GoodsOptions{Enabled: disposalEnabled, WarehouseID: os.Getenv("INVENTORY_RETURN_RECEIVING_WAREHOUSE_ID"), Key: publicKey, Issuer: issuer, Audience: audience})
+		adminRoot = adminWithReturnDisposal(adminRoot, disposalHandler)
+		adminHTTP = &http.Server{Addr: address, Handler: adminRoot, ReadHeaderTimeout: 5 * time.Second,
 			ReadTimeout: 10 * time.Second, WriteTimeout: 15 * time.Second}
 		listener, err := net.Listen("tcp", address)
 		if err != nil {
@@ -350,6 +416,9 @@ func main() {
 
 	// Stop workers
 	workerCancel()
+	if returnDeliveryDone != nil {
+		<-returnDeliveryDone
+	}
 	_ = outboxWorker.Stop(3 * time.Second)
 	_ = cleanupWorker.Stop(3 * time.Second)
 	_ = expiryWorker.Stop(3 * time.Second)
@@ -360,6 +429,11 @@ func main() {
 	if adminHTTP != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		_ = adminHTTP.Shutdown(ctx)
+		cancel()
+	}
+	if inspectionHTTP != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = inspectionHTTP.Shutdown(ctx)
 		cancel()
 	}
 
@@ -379,4 +453,36 @@ func main() {
 	}
 
 	log.Println("[InventoryService] Service shutdown complete.")
+}
+
+func adminWithReturnGoods(legacy, goods http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The additive strict route must not inherit ServeMux path-clean redirects.
+		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) {
+			goods.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
+}
+
+func adminWithReturnExaminations(legacy, examination http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) && strings.HasSuffix(r.URL.Path, "/examination") {
+			examination.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
+}
+
+func adminWithReturnDisposal(legacy, disposal http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Keep malformed disposal paths away from ServeMux cleaning redirects too.
+		if strings.HasPrefix(r.URL.Path, returninspection.GoodsPath) && strings.Contains(r.URL.Path, "/disposal") {
+			disposal.ServeHTTP(w, r)
+			return
+		}
+		legacy.ServeHTTP(w, r)
+	})
 }

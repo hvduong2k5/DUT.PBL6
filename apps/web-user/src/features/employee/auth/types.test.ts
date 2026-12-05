@@ -5,6 +5,14 @@ import type { IdentityProfile } from "@/lib/auth/identity";
 const employee = { employeeId: "EMP-001", displayName: "Lê Thị Đoan Trang", email: "trang@oma.vn", jobTitle: "Sales Manager", department: "Kinh doanh B2B" };
 
 describe("admin session projection", () => {
+  it("projects explicit warehouse custody permissions without deriving them from Care or role names", () => {
+    const profile: IdentityProfile = { principalId: "77777777-7777-4777-8777-777777777777", principalType: "EMPLOYEE", email: "warehouse@example.test", displayName: "Receiving employee", provisioningStatus: "ACTIVE", roles: [{ roleCode: "ADMIN", roleName: "Admin", scopeType: "GLOBAL" }], permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] };
+    expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_VIEW");
+    expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_RECEIVE");
+    expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_INSPECTION_VIEW");
+    expect(toEmployeeSession({ ...profile, permissions: ["RETURN_GOODS_INSPECTION_VIEW", "RETURN_GOODS_INSPECT"] })?.permissions).toEqual(["RETURN_GOODS_INSPECTION_VIEW", "RETURN_GOODS_INSPECT"]);
+    expect(toEmployeeSession({ ...profile, permissions: ["RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE"] })?.permissions).toEqual(["RETURN_GOODS_VIEW", "RETURN_GOODS_RECEIVE"]);
+  });
   it("keeps roles and effective permissions separate", () => {
     expect(parseAdminSession({ authenticated: true, employee, roles: ["SALES_MANAGER"], permissions: ["B2B_REQUEST_VIEW", "B2B_QUOTE_ISSUE", "PRODUCT_VIEW"], scopes: [{ resource: "B2B_REQUEST", level: "ALL" }], version: 1 }))
       .toMatchObject({ roles: ["SALES_MANAGER"], permissions: ["B2B_REQUEST_VIEW", "B2B_QUOTE_ISSUE", "PRODUCT_VIEW"] });
@@ -107,6 +115,11 @@ describe("employee session projection from identity profiles", () => {
     const session = toEmployeeSession(profileWith(["ORDER_VIEW"]));
     expect(session?.permissions).not.toContain("PRODUCT_VIEW");
     expect(session?.permissions).not.toContain("PRODUCT_MANAGE");
+  });
+  it("projects return action permissions without inventing a waiver from ADMIN", () => {
+    const session = toEmployeeSession(profileWith(["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW", "RETURN_CASE_DECIDE"]));
+    expect(session?.permissions).toEqual(expect.arrayContaining(["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW", "RETURN_CASE_DECIDE"]));
+    expect(session?.permissions).not.toContain("RETURN_CASE_REFUND_WITHOUT_RETURN");
   });
 
   it("projects company execution for navigation without inventing management access",()=>{

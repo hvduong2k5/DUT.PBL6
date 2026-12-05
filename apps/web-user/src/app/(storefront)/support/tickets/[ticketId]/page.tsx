@@ -3,10 +3,11 @@ import { Suspense } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { SupportTicketFlow } from "./support-ticket-flow";
+import { CustomerTicketWorkspace } from "@/features/support/customer-ticket-workspace";
 
 export const metadata: Metadata = { title: "Chi tiết Ticket hỗ trợ", description: "Theo dõi Ticket và trao đổi cùng Ban Chăm Sóc Tri Kỷ Gói Huế." };
 
 export default async function SupportTicketPage({ params }: { params: Promise<{ ticketId: string }> }) {
   const { ticketId } = await params;
-  return <><SiteHeader /><Suspense fallback={null}><SupportTicketFlow ticketId={ticketId} /></Suspense><SiteFooter /></>;
+  return <><SiteHeader /><Suspense fallback={null}>{process.env.CUSTOMER_SUPPORT_API_MODE === "mock" && process.env.NODE_ENV !== "production" ? <SupportTicketFlow ticketId={ticketId} /> : <CustomerTicketWorkspace ticketId={ticketId} />}</Suspense><SiteFooter /></>;
 }

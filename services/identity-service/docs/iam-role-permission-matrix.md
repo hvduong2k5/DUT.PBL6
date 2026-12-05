@@ -1,5 +1,33 @@
 # Ma trận phân quyền IAM — Identity Service
 
+## Return disposal planning catalogue extension (V38)
+
+| Permission | Native Inventory enforcement | Default grants |
+|---|---|---|
+| RETURN_GOODS_DISPOSITION_VIEW | GLOBAL or exact configured WAREHOUSE | None |
+| RETURN_GOODS_DISPOSITION_PROPOSE | VIEW plus exact WAREHOUSE; GLOBAL write denied | None |
+| RETURN_GOODS_DISPOSITION_APPROVE | VIEW plus exact WAREHOUSE; different actor from proposer, approval/rejection only | None |
+
+Manager and warehouse worker are assignment bundles, never hardcoded role checks.
+V38 is additive catalogue only: no automatic ADMIN, Care approver, inspector or
+receiver authority. Deployment requires reviewed assignments, PermissionSync and
+refreshed employee sessions; no assignment is changed by this work. No completion
+permission, Identity relay, physical-execution attestation or stock/refund policy
+is implemented here. Native planning remains default-off until acceptance.
+
+## Return goods custody catalogue extension (V36)
+
+| Permission | Native enforcement | Default grants |
+|---|---|---|
+| RETURN_GOODS_VIEW | GLOBAL or WAREHOUSE with the configured receiving warehouse UUID | None |
+| RETURN_GOODS_RECEIVE | Same scope and VIEW required; immutable physical custody only | None |
+
+V36 adds catalogue entries only, preserving all existing role permissions and
+assignments. No ADMIN, Care reviewer or legacy INVENTORY_RECEIPT_CREATE bypass.
+Approve the warehouse role policy explicitly, then use PermissionSyncService
+and refresh employee JWTs. Do not reinterpret retail quantities as stock units.
+No new Identity relay exists for custody; native Inventory feature stays off.
+
 ## Shipping company delivery extension (V24)
 
 | Permission | Required scope | Enforcement |
@@ -136,3 +164,12 @@ Shipping rollout (V23): `SHIPMENT_VIEW` is seeded and assigned to enabled, non-a
 - `permissions` (flat list) chỉ giữ cho consumer cũ (Catalog, Identity tự kiểm) trong giai đoạn chuyển tiếp. Consumer mới **không được** dùng danh sách phẳng để kiểm phạm vi; phải dùng `permission_grants`.
 - `realm_access.roles` chỉ dùng để sinh authority `ROLE_*` (ví dụ `ROLE_ADMIN`), không làm bypass kiểm tra permission chi tiết.
 - `amr` / `auth_time` phục vụ kiểm tra MFA gần đây cho thao tác rủi cao (6-B) — consumer nào cần thì kiểm, không phải mọi request.
+
+## 8. Care Return evidence extension (V35)
+
+`RETURN_EVIDENCE_VIEW` is a HIGH-risk scoped grant for private evidence bound to
+a Care Return case. It is additive to enabled/non-archived ADMIN bundles, not an
+ADMIN role bypass. Issuance also requires `RETURN_CASE_VIEW`, both with exact
+`#GLOBAL` grants. It does not grant decisions, return waivers or financial actions.
+After V35 run PermissionSync for affected principals and refresh employee sessions.
+Existing Return relay/Web gates remain default-off until acceptance.

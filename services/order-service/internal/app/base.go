@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/omamx/order-service/internal/careprovider"
 	"github.com/omamx/order-service/internal/catalogprovider"
 	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/fulfillmentprovider"
@@ -133,6 +134,7 @@ func LoadConfig() (Config, error) {
 }
 
 type Service struct {
+	CareHolds            *careprovider.HoldClient
 	Promotion            *promotionprovider.Adapter
 	GuestStore           *persistence.Payment
 	Catalog              *catalogprovider.Adapter
