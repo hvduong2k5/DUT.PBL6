@@ -12,20 +12,19 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 
 | Topic Tên | Partition Key | Publisher (Bên Bắn) | Danh Sách Consumers Cam Kết (Khớp 100% HLD 3.6) | Mục Đích Nghiệp Vụ |
 | :--- | :---: | :--- | :--- | :--- |
-| **`order.events.v1`** | `order_id` | `order-service` (MS-04) | • `fulfillment-service` (MS-02 - tạo Picking Task)<br/>• `inventory-service` (MS-01 - trừ kho vật lý FEFO)<br/>• `promotion-service` (MS-07 - ghi nhận voucher đã dùng, tích điểm 1% loyalty)<br/>• `finance-service` (MS-09 - ghi nhận doanh thu, xuất hóa đơn VAT điện tử)<br/>• `care-service` (MS-06 - mở quyền viết review sau khi OrderCompleted)<br/>• `notification-service` (MS-17 - bắn Zalo ZNS / Push App)<br/>• `analytics-service` (MS-11 - cập nhật GMV real-time) | Vòng đời đơn hàng D2C & POS (`OrderPlaced`, `OrderPaid`, `OrderCancelled`, `OrderCompleted`, `MarketplaceOrderStockFailed`). |
+| **`order.events.v1`** | `order_id` | `order-service` (MS-04) | • `fulfillment-service` (MS-02 - tạo Picking Task)<br/>• `inventory-service` (MS-01 - trừ kho vật lý FEFO)<br/>• `promotion-service` (MS-07 - ghi nhận voucher đã dùng, tích điểm 1% loyalty)<br/>• `care-service` (MS-06 - mở quyền viết review sau khi OrderCompleted)<br/>• `notification-service` (MS-17 - bắn Zalo ZNS / Push App)<br/>• `analytics-service` (MS-11 - cập nhật GMV real-time) | Vòng đời đơn hàng D2C & POS (`OrderPlaced`, `OrderPaid`, `OrderCancelled`, `OrderCompleted`, `MarketplaceOrderStockFailed`). |
 | **`inventory.events.v1`** | `sku_code` | `inventory-service` (MS-01) | • `catalog-service` (MS-05 - làm mới cache tồn Redis)<br/>• `channel-service` (MS-13 - đồng bộ tồn khả dụng lên Shopee/TikTok)<br/>• `procurement-service` (MS-08 - tự động dự thảo PO khi nguyên liệu dưới ngưỡng)<br/>• `marketing-service` (MS-14 - phát động chiến dịch xả hàng cận date)<br/>• `promotion-service` (MS-07 - tạo Flash Sale xả hàng cận date)<br/>• `notification-service` (MS-17 - cảnh báo thủ kho)<br/>• `analytics-service` (MS-11) | Biến động số lượng tồn kho (`StockLevelChanged`, `StockReserved`, `StockReleased`), cảnh báo kẹo cận date 45 ngày (`ExpiryWarningEvent`). |
 | **`inventory.stock-changed.v1`** | `sku_code` | `inventory-service` (MS-01) | • `catalog-service` (MS-05 - cập nhật durable stock projection) | Snapshot số lượng có thể bán theo SKU (`StockChangedEvent`). |
 | **`fulfillment.events.v1`** | `order_id` | `fulfillment-service` (MS-02) | • `shipping-service` (MS-12 - tạo vận đơn 3PL lấy hàng)<br/>• `order-service` (MS-04 - chuyển trạng thái PACKED)<br/>• `traceability-service` (MS-03 - kích hoạt mã tem QR OCOP)<br/>• `notification-service` (MS-17) | Thợ xưởng Huế hoàn tất đóng gói, dán tem Seal O Mạ và nạp video kiểm định lên S3 (`PackingCompleted`). |
-| **`shipping.events.v1`** | `tracking_code` | `shipping-service` (MS-12) | • `order-service` (MS-04 - chuyển trạng thái SHIPPED/DELIVERED)<br/>• `finance-service` (MS-09 - đối soát công nợ COD và cước 3PL)<br/>• `notification-service` (MS-17) | Cập nhật tiến độ giao vận từ bưu tá 3PL (`ShipmentCreated`, `ShipmentDelivered`, `ShipmentFailed`). |
+| **`shipping.events.v1`** | `tracking_code` | `shipping-service` (MS-12) | • `order-service` (MS-04 - chuyển trạng thái SHIPPED/DELIVERED)<br/>• `notification-service` (MS-17) | Cập nhật tiến độ giao vận từ bưu tá 3PL (`ShipmentCreated`, `ShipmentDelivered`, `ShipmentFailed`). |
 | **`shipping.return.events.v1`** | `return_shipment_id` | `shipping-service` (MS-12) | `care-service` (MS-06 - adapter đọc trạng thái chuyến hoàn; pending integration acceptance) | Vòng đời chuyến lấy hàng hoàn khách → kho sau khi Care đã duyệt case; tách khỏi luồng giao đi và luồng refund. Schemas: [`return_shipment_created`](../../packages/events/schemas/shipping/return/v1/return_shipment_created.event.json), [`return_shipment_creation_failed`](../../packages/events/schemas/shipping/return/v1/return_shipment_creation_failed.event.json). |
 | **`channel.events.v1`** | `marketplace_order_id` | `channel-service` (MS-13) | • `order-service` (MS-04 - Saga Orchestrator độc quyền tiêu thụ để khóa tồn và tạo đơn nội bộ)<br/>• `analytics-service` (MS-11) | Tiếp nhận đơn sàn Shopee/TikTok Shop từ Webhook đối tác, bảo đảm nguyên tắc Centralized Compensation. |
-| **`finance.events.v1`** | `order_id` | `finance-service` (MS-09) | • `care-service` (MS-06 - xác nhận tiền hoàn về thành công cho khách)<br/>• `notification-service` (MS-17 - gửi hóa đơn VAT PDF) | Thông báo tài chính (`InvoiceIssued`, `RefundProcessed`). |
 | **`promotion.events.v1`** | `customer_id` | `promotion-service` (MS-07) | • `analytics-service` (MS-11 - phân tích hiệu quả ROI voucher)<br/>• `notification-service` (MS-17 - thông báo cộng điểm thưởng) | Ghi nhận voucher đã dùng (`VoucherUsed`) và tích điểm loyalty (`LoyaltyPointsEarned`). |
-| **`care.events.v1`** | `order_id` | `care-service` (MS-06) | • `finance-service` (MS-09 - kích hoạt hoàn tiền sau đối soát)<br/>• `inventory-service` (MS-01 - nhập lại kho hàng đổi trả còn nguyên vẹn)<br/>• `notification-service` (MS-17) | CSKH xử lý khiếu nại kẹo vỡ/đổi trả (`ReturnTicketApproved`, `ReturnInspected`, `ReviewSubmitted`). |
-| **`procurement.events.v1`** | `sku_code` | `procurement-service` (MS-08) | • `inventory-service` (MS-01 - tạo Lô hàng FEFO mới)<br/>• `finance-service` (MS-09 - ghi nhận công nợ AP với HTX mè Huế)<br/>• `traceability-service` (MS-03 - ghi nhận vùng nguyên liệu mè cát Quảng Điền) | Quản lý thu mua nguyên liệu mè/đậu Huế (`GoodsReceived`, `PurchaseOrderApproved`). |
+| **`care.events.v1`** | `order_id` | `care-service` (MS-06) | • `inventory-service` (MS-01 - nhập lại kho hàng đổi trả còn nguyên vẹn)<br/>• `notification-service` (MS-17) | CSKH xử lý khiếu nại kẹo vỡ/đổi trả (`ReturnTicketApproved`, `ReturnInspected`, `ReviewSubmitted`). |
+| **`procurement.events.v1`** | `sku_code` | `procurement-service` (MS-08) | • `inventory-service` (MS-01 - tạo Lô hàng FEFO mới)<br/>• `traceability-service` (MS-03 - ghi nhận vùng nguyên liệu mè cát Quảng Điền) | Quản lý thu mua nguyên liệu mè/đậu Huế (`GoodsReceived`, `PurchaseOrderApproved`). |
 | **`profile.events.v1`** | `customer_id` / `employee_id` | `profile-service` (MS-15) | • `analytics-service` (MS-11 - đồng bộ nhân khẩu học)<br/>• `marketing-service` (MS-14 - cập nhật sở thích kẹo)<br/>• `notification-service` (MS-17 - cảnh báo chứng chỉ VSATTP cho quản đốc)<br/>• `fulfillment-service` (MS-02 - phân quyền nhân sự đóng gói mới) | Vòng đời hồ sơ khách hàng & nhân sự (`ProfileUpdated`, `DefaultAddressSwitched`, `EmployeeOnboarded`, `StaffComplianceWarningEvent`). |
 | **`identity.events.v1`** | `user_id` | `identity-service` (MS-16) | • `profile-service` (MS-15 - tự động tạo hồ sơ rỗng ban đầu)<br/>• `marketing-service` (MS-14 - kích hoạt chiến dịch chào mừng khách mới) | Quản lý tài khoản định danh (`UserRegistered`, `UserDeactivated`, `PasswordChanged`). |
-| **`audit.events.v1`** | `entity_id` | Tất cả 18 Services | • `audit-service` (MS-18 - Audit Plane) | Ghi nhận chứng cứ kiểm toán pháp lý không thể chối bỏ bằng Hash Chain SHA-256 (`AuditRecordEvent`). |
+| **`audit.events.v1`** | `entity_id` | Tất cả Services | • `audit-service` (MS-18 - Audit Plane) | Ghi nhận chứng cứ kiểm toán pháp lý không thể chối bỏ bằng Hash Chain SHA-256 (`AuditRecordEvent`). |
 
 ---
 
@@ -39,7 +38,6 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
   - `fulfillment-service`: Nhận đơn, tạo phiếu bốc hàng (Picking Task) cho thợ xưởng Hương Thủy.
   - `inventory-service`: Trừ kho vật lý vĩnh viễn theo nguyên tắc FEFO (lấy kẹo trong lô có hạn dùng gần nhất).
   - `promotion-service`: Đánh dấu voucher đã sử dụng chính thức.
-  - `finance-service`: Ghi nhận doanh thu và kích hoạt quy trình xuất hóa đơn VAT điện tử.
   - `notification-service`: Bắn thông báo Zalo ZNS / SMS / Push App: *"O Mạ đã nhận được thanh toán, xưởng đang chuẩn bị kẹo cho bạn!"*.
   - `analytics-service`: Cập nhật chỉ số doanh thu thời gian thực (Real-time GMV).
 
@@ -50,14 +48,7 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 - **Tác vụ của các Consumer:**
   - `order-service` (Saga Orchestrator): Tiêu thụ sự kiện, tạo đơn hàng nội bộ và độc quyền gọi gRPC `ReserveStock` sang Inventory. Nếu kho hết hàng, bắn sự kiện `MarketplaceOrderStockFailedEvent` để Channel Service báo hủy đơn lên sàn, đảm bảo **100% Centralized Compensation**.
 
-### 2.3. Sự Kiện `InvoiceIssuedEvent` & `RefundProcessedEvent`
-- **Tệp Schema:** [`packages/events/schemas/finance/v1/invoice_issued.event.json`](../../packages/events/schemas/finance/v1/invoice_issued.event.json) & [`refund_processed.event.json`](../../packages/events/schemas/finance/v1/refund_processed.event.json)
-- **Topic:** `finance.events.v1` | **Partition Key:** `order_id`
-- **Tác vụ của các Consumer:**
-  - `care-service`: Đóng ticket khiếu nại sau khi tiền hoàn đã về tài khoản khách hàng.
-  - `notification-service`: Gửi đường link file PDF hóa đơn VAT điện tử qua Email cho khách hàng doanh nghiệp B2B.
-
-### 2.4. Sự Kiện `ExpiryWarningEvent` (`vn.omama.inventory.batch.expiry.warning.v1`)
+### 2.3. Sự Kiện `ExpiryWarningEvent` (`vn.omama.inventory.batch.expiry.warning.v1`)
 - **Tệp Schema:** [`packages/events/schemas/inventory/v1/expiry_warning.event.json`](../../packages/events/schemas/inventory/v1/expiry_warning.event.json)
 - **Topic:** `inventory.events.v1` | **Partition Key:** `sku_code`
 - **Thời điểm bắn:** Định kỳ 01:00 AM hằng ngày, Scheduled Job quét thấy lô kẹo mè xửng còn dưới 45 ngày hạn sử dụng (FEFO Rule).
@@ -74,7 +65,6 @@ Tất cả các sự kiện bất đồng bộ được quản lý trong thư m�
 - Producer luôn gửi các trường bổ sung `receipt_line_id`, `purchase_order_id`, `purchase_order_line_id`, `quantity_accepted`, `quantity_rejected`, `batch_code`, `quality_status` và `inspected_at`; các trường này là optional trong JSON Schema v1 để payload producer cũ vẫn hợp lệ. Event giữ `supplier_id` dạng UUID, `warehouse_id` là mã kho Procurement để Inventory ánh xạ, `sku_code` là mã vật liệu Procurement. `batch_code` được tạo xác định từ receipt/receipt-line; mã lô nhà cung cấp được truyền riêng. Ngày sản xuất/hết hạn được truyền khi có.
 - **Tác vụ của các Consumer:**
   - `inventory-service`: Tạo lô nhận hàng QUARANTINE, ngày chưa xác minh để NULL; không gộp lô tùy đoán hoặc cho bán ngay.
-  - `finance-service`: Ghi nhận khoản phải trả người bán (Accounts Payable - AP) cho Hợp tác xã mè/đậu Huế.
   - `traceability-service`: Ghi nhận tọa độ và thông tin nông hộ trồng mè sạch phục vụ tem QR OCOP.
 
 ### 2.6. Sự Kiện Kiểm Toán `AuditRecordEvent` (`vn.omama.audit.record.v1`)

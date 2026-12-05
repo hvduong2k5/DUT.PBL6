@@ -95,7 +95,7 @@ CI chạy tự động tại `.github/workflows/ci.yml` trên mỗi PR — xem b
             ┌───────────────────────┼───────────────────────┐
             ▼                       ▼                       ▼
    MS-02: fulfillment      MS-11: analytics      MS-17: notification
-   MS-08: procurement      MS-09: finance        MS-18: audit
+   MS-08: procurement      MS-18: audit
 ```
 
 > **POS offline (Quầy Hương Thủy):** MS-13 gọi gRPC sync `CreatePOSOrder` → MS-04 để in hóa đơn tức thời.

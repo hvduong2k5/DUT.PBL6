@@ -151,7 +151,6 @@ flowchart TB
         MS13["<b>MS-13: channel-service</b><br/>Port: 8013 | DB: PostgreSQL"]
         MS06["<b>MS-06: care-service</b><br/>Port: 8006 | DB: MongoDB"]
         MS08["<b>MS-08: procurement-service</b><br/>Port: 8008 | DB: PostgreSQL"]
-        MS09["<b>MS-09: finance-service</b><br/>Port: 8009 | DB: PostgreSQL"]
         MS10["<b>MS-10: content-service</b><br/>Port: 8010 | DB: PostgreSQL"]
         MS11["<b>MS-11: analytics-service</b><br/>Port: 8011 | DB: ClickHouse + MongoDB"]
         MS14["<b>MS-14: marketing-service</b><br/>Port: 8014 | DB: PostgreSQL"]
@@ -429,9 +428,9 @@ Khách đặt hàng
 4. ReleaseReservation (gRPC) ────► Inventory Service (Mở khóa tồn ngay lập tức!)
 ```
 
-#### Hai điều CẤM KỴ TUYỆT ĐỐI trong cơ chế đền bù:
+#### Điều CẤM KỴ TUYỆT ĐỐI trong cơ chế đền bù:
 1. **CẤM** để `inventory-service` tự "nghe lỏm" sự kiện Payment thất bại rồi tự động nhả hàng.
-2. **CẤM** để `finance-service` tự gọi sang `inventory-service` để giải phóng kho.
+2. **CẤM** các dịch vụ khác tự gọi sang `inventory-service` để giải phóng kho ngoài Saga Orchestrator (`order-service`).
 
 *Lý do:* Nếu để các dịch vụ tự ý giao tiếp chéo để đền bù, luồng nghiệp vụ sẽ bị phân mảnh (Scattered Business Logic), phá vỡ nguyên tắc Bounded Context và gây ra các tranh chấp dữ liệu (Race Conditions) cực kỳ nguy hiểm (ví dụ: Kho tự nhả hàng đúng vào tích tắc khách hàng vừa kịp quét tiền thành công).
 
@@ -478,7 +477,6 @@ Khách đặt hàng
 | **MS-06**<br/>`care-service` | Port: 8006<br/>DB: MongoDB | **Nhận:** Không<br/>**Gọi (Consumer):**<br/>• MS-02 (`GetPackingVideoUrl` - Query video khiếu nại) | **Nghe (Consume):**<br/>• `OrderCompletedEvent` (MS-04 - mở quyền viết review xác thực)<br/>**Bắn (Publish):**<br/>• `ReturnTicketApprovedEvent`<br/>• `ReturnInspectedEvent`<br/>• `ReviewSubmittedEvent` | • `/api/v1/tickets/*` (Gửi khiếu nại vỡ kẹo)<br/>• `/api/v1/returns/*` (Yêu cầu đổi trả)<br/>• `/api/v1/reviews/*` (Đánh giá kèm ảnh) |
 | **MS-07**<br/>`promotion-service` | Port: 8007<br/>DB: PostgreSQL + Redis | **Nhận (Provider):**<br/>• `ValidateVoucher` (từ MS-04)<br/>**Gọi (Consumer):** Không | **Nghe (Consume):**<br/>• `OrderPaidEvent` (MS-04 - ghi nhận dùng voucher)<br/>• `OrderCompletedEvent` (MS-04 - tích điểm 1%)<br/>• `ExpiryWarningEvent` (MS-01 - tạo Flash Sale xả hàng cận date)<br/>**Bắn (Publish):**<br/>• `VoucherUsedEvent`<br/>• `LoyaltyPointsEarnedEvent` | • `/api/v1/promotions/*`<br/>• `/api/v1/coupons/*`<br/>• `/api/v1/loyalty/*` |
 | **MS-08**<br/>`procurement-service`| Port: 8008<br/>DB: PostgreSQL | **Nhận:** Không<br/>**Gọi (Consumer):**<br/>• MS-01 (`GetStockLevel` - Query số lượng tồn trước khi lập PO) | **Nghe (Consume):**<br/>• `StockLevelChangedEvent` (MS-01 - kích hoạt dự thảo PO khi nguyên liệu dưới ngưỡng an toàn)<br/>**Bắn (Publish):**<br/>• `GoodsReceivedEvent`<br/>• `PurchaseOrderApprovedEvent` | • `/api/v1/admin/procurement/*`<br/>• `/api/v1/admin/suppliers/*` (Quản lý hồ sơ Hợp tác xã Huế) |
-| **MS-09**<br/>`finance-service` | Port: 8009<br/>DB: PostgreSQL | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume - Async Event Only):**<br/>• `OrderPaidEvent` (MS-04 - ghi nhận doanh thu)<br/>• `GoodsReceivedEvent` (MS-08 - ghi nhận công nợ AP)<br/>• `ReturnInspectedEvent` (MS-06 - kích hoạt hoàn tiền)<br/>**Bắn (Publish):**<br/>• `InvoiceIssuedEvent`<br/>• `RefundProcessedEvent` | • `/api/v1/admin/finance/*`<br/>• `/api/v1/admin/invoices/*` (Xuất hóa đơn VAT điện tử) |
 | **MS-10**<br/>`content-service` | Port: 8010<br/>DB: PostgreSQL | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume):**<br/>• `ProductCreatedEvent` (MS-05 - sinh bản nháp bài viết SEO làng nghề)<br/>**Bắn (Publish):**<br/>• `ArticlePublishedEvent` | • `/api/v1/articles/*`<br/>• `/api/v1/blog/*`<br/>• `/api/v1/seo/*` (Metadata chuẩn Schema.org) |
 | **MS-11**<br/>`analytics-service` | Port: 8011<br/>DB: ClickHouse + MongoDB | **Nhận:** Không<br/>**Gọi (Consumer):**<br/>• MS-05 (`GetProductDetail`) | **Nghe (Consume ĐÚNG TOPIC):**<br/>• `order.paid`, `order.completed`<br/>• `inventory.stock_level_changed`<br/>• `marketplace.order_imported`<br/>• `voucher.used`<br/>*(CẤM Wildcard nghe bừa bãi mọi topic)*<br/>**Bắn (Publish):**<br/>• `DssForecastCompletedEvent` | • `/api/v1/admin/analytics/*` (Dashboard GMV real-time)<br/>• `/api/v1/ai/recommendations` (AI giỏ quà Tết) |
 | **MS-12**<br/>`shipping-service` | Port: 8012<br/>DB: PostgreSQL | **Nhận (Provider):**<br/>• `CalculateShippingFee` (từ MS-04)<br/>**Gọi (Consumer):** Không | **Nghe (Consume):**<br/>• `PackingCompletedEvent` (MS-02 - gọi API 3PL tạo vận đơn)<br/>**Bắn (Publish):**<br/>• `ShipmentCreatedEvent`<br/>• `ShipmentDeliveredEvent`<br/>• `ShipmentFailedEvent` | • `/api/v1/webhooks/logistics/ghn`<br/>• `/api/v1/webhooks/logistics/viettelpost` (Đồng bộ lộ trình bưu tá) |
@@ -486,8 +484,8 @@ Khách đặt hàng
 | **MS-14**<br/>`marketing-service` | Port: 8014<br/>DB: PostgreSQL | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume):**<br/>• `UserRegisteredEvent` (MS-16)<br/>• `ExpiryWarningEvent` (MS-01 - phát động chiến dịch xả hàng cận date)<br/>**Bắn (Publish):**<br/>• `CampaignLaunchedEvent` | • `/api/v1/admin/marketing/*`<br/>• `/api/v1/admin/campaigns/*` (Phân bổ ngân sách quảng cáo) |
 | **MS-15**<br/>`profile-service` | Port: 8015<br/>DB: PostgreSQL | **Nhận (Provider):**<br/>• `GetCustomerProfile` (Query từ MS-04, MS-06)<br/>• `GetDeliveryAddress` (Query từ MS-04, MS-02)<br/>**Gọi (Consumer):** Không | **Nghe (Consume):**<br/>• `UserRegisteredEvent` (MS-16 - tạo hồ sơ trống)<br/>**Bắn (Publish):**<br/>• `ProfileUpdatedEvent` | • `/api/v1/profile/*`<br/>• `/api/v1/profile/addresses/*` (Sổ địa chỉ nhận kẹo) |
 | **MS-16**<br/>`identity-service` | Port: 8016<br/>DB: PostgreSQL + Redis | **Nhận (Provider):**<br/>• `GetJwksPublicKey` (Gateway nạp cache)<br/>• `CheckSpecializedPermission` (Quyết định động)<br/>**Gọi (Consumer):** Không | **Nghe:** Không<br/>**Bắn (Publish):**<br/>• `UserRegisteredEvent`<br/>• `UserDeactivatedEvent`<br/>• `PasswordChangedEvent` | • `/api/v1/auth/login`<br/>• `/api/v1/auth/register`<br/>• `/api/v1/auth/refresh`<br/>• `/api/v1/auth/logout` |
-| **MS-17**<br/>`notification-service`| Port: 8017<br/>DB: Redis Queue | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume - Bất đồng bộ):**<br/>• `OrderPaidEvent` (MS-04)<br/>• `ShipmentDeliveredEvent` (MS-12)<br/>• `ExpiryWarningEvent` (MS-01)<br/>• `ReturnApprovedEvent` (MS-06)<br/>• `RefundProcessedEvent` (MS-09)<br/>**Bắn (Publish):**<br/>• `NotificationSentEvent` | • WebSocket `/ws/notifications` (Bắn thông báo đẩy thời gian thực lên Web/App qua Zalo ZNS/Email/SMS) |
-| **MS-18**<br/>`audit-service` | Port: 8018<br/>DB: PostgreSQL Append-Only | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume - Topic Riêng Biệt):**<br/>• `audit.events.v1` (từ **TOÀN BỘ 17 service** còn lại)<br/>**Bắn (Publish):**<br/>• `AuditTamperDetectedEvent` (bắn cảnh báo đỏ nếu phát hiện can thiệp băm) | • `/api/v1/admin/audit/*` (Tra cứu vết kiểm toán và đối soát Merkle Root Checkpoint) |
+| **MS-17**<br/>`notification-service`| Port: 8017<br/>DB: Redis Queue | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume - Bất đồng bộ):**<br/>• `OrderPaidEvent` (MS-04)<br/>• `ShipmentDeliveredEvent` (MS-12)<br/>• `ExpiryWarningEvent` (MS-01)<br/>• `ReturnApprovedEvent` (MS-06)<br/>**Bắn (Publish):**<br/>• `NotificationSentEvent` | • WebSocket `/ws/notifications` (Bắn thông báo đẩy thời gian thực lên Web/App qua Zalo ZNS/Email/SMS) |
+| **MS-18**<br/>`audit-service` | Port: 8018<br/>DB: PostgreSQL Append-Only | **Nhận:** Không<br/>**Gọi (Consumer):** Không | **Nghe (Consume - Topic Riêng Biệt):**<br/>• `audit.events.v1` (từ **TOÀN BỘ 16 service** còn lại)<br/>**Bắn (Publish):**<br/>• `AuditTamperDetectedEvent` (bắn cảnh báo đỏ nếu phát hiện can thiệp băm) | • `/api/v1/admin/audit/*` (Tra cứu vết kiểm toán và đối soát Merkle Root Checkpoint) |
 
 ---
 
@@ -683,7 +681,7 @@ Các hợp đồng này sử dụng công nghệ **gRPC trên nền tảng HTTP/
 ---
 
 #### 5.1.7. Hợp Đồng Thẩm Duyệt Đặc Quyền Động (`CheckSpecializedPermission`)
-- **Bên Tiêu Thụ (Consumer):** `order-service`, `finance-service`.
+- **Bên Tiêu Thụ (Consumer):** `order-service`.
 - **Bên Cung Cấp (Provider):** `identity-service` (Dịch vụ Định danh & Phân quyền IAM).
 - **Giao thức:** gRPC qua cổng nội bộ 8016.
 - **Bản chất nghiệp vụ:** Chỉ gọi khi cần quyết định thẩm quyền theo điều kiện động (Dynamic Policy), tuyệt đối không gọi cho các request thông thường.
@@ -703,7 +701,7 @@ Các sự kiện này đại diện cho sự thay đổi trạng thái bất bi�
 #### 5.2.1. Tối Thiểu Hóa PII Trong Sự Kiện "Đơn Hàng Đã Thanh Toán" (`OrderPaidEvent`)
 Một nguyên tắc bảo mật thông tin (Data Privacy) cốt lõi là: **Sự kiện bắn qua Message Broker càng ít dữ liệu cá nhân nhạy cảm (PII) càng tốt**.
 
-Trong thiết kế cũ, `OrderPaidEvent` chứa cả tên khách hàng, số điện thoại và địa chỉ nhà chi tiết. Khi bắn lên Kafka, sự kiện này được tiêu thụ bởi cả `inventory-service`, `finance-service`, `analytics-service` → Vô hình trung làm rò rỉ dữ liệu cá nhân của khách hàng đến các service hoàn toàn không cần địa chỉ nhà (như kho chỉ cần trừ số lượng, kế toán chỉ cần số tiền, analytics chỉ cần kênh bán)!
+Trong thiết kế cũ, `OrderPaidEvent` chứa cả tên khách hàng, số điện thoại và địa chỉ nhà chi tiết. Khi bắn lên Kafka, sự kiện này được tiêu thụ bởi cả `inventory-service`, `analytics-service` → Vô hình trung làm rò rỉ dữ liệu cá nhân của khách hàng đến các service hoàn toàn không cần địa chỉ nhà (như kho chỉ cần trừ số lượng, analytics chỉ cần kênh bán)!
 
 **Giải Pháp Thiết Kế Chuẩn:**
 `OrderPaidEvent` được tinh gọn tối đa, thay thế toàn bộ địa chỉ bằng **`shipping_address_id`**:
@@ -742,7 +740,7 @@ Trong thiết kế cũ, `OrderPaidEvent` chứa cả tên khách hàng, số đi
 ```
 
 *Quy tắc truy xuất địa chỉ:*
-- `inventory-service`, `finance-service`, `analytics-service` đọc trực tiếp payload trên, **không hề chạm tới PII của khách**.
+- `inventory-service`, `analytics-service` đọc trực tiếp payload trên, **không hề chạm tới PII của khách**.
 - Riêng `fulfillment-service` (đóng gói) và `shipping-service` (in phiếu bưu cục) cần địa chỉ giao: Dùng `shipping_address_id` để lấy snapshot địa chỉ nhận hàng được `order-service` bảo lưu riêng biệt khi checkout.
 
 ---
@@ -798,7 +796,7 @@ Trong thiết kế sơ khởi, `analytics-service` được ghi là *"Lắng ngh
 - **Nội dung:** `po_number`, `supplier_id`, số lượng cân thực nhận, ngày thu hoạch, hạn dùng.
 - **Người tiêu thụ:**
   - `inventory-service`: Tự tạo mã Lô nguyên liệu mới trong kho.
-  - `finance-service`: Ghi nhận công nợ phải trả nhà cung cấp (Accounts Payable).
+  - `traceability-service`: Ghi nhận nguồn gốc lô nguyên liệu.
 
 ---
 
@@ -1128,7 +1126,7 @@ MS-02: fulfillment-service                MS-13: channel-service
 4. **Kiểm định kho hoàn:** Khách gửi kẹo về xưởng Huế. Thủ kho (`inventory-service`) kiểm định:
    - Nếu hàng còn nguyên vẹn: Nhập lại kho (Restock) → Tăng tồn khả dụng.
    - Nếu hàng vỡ nát: Đưa vào khu cách ly tiêu hủy (Quarantine) → Ghi nhận tổn thất.
-5. **Kích hoạt hoàn tiền:** Thủ kho xác nhận → Phát sự kiện `ReturnInspectedEvent`. `order-service` (Saga Orchestrator) ra lệnh cho `finance-service` kích hoạt Refund Engine gọi Napas/VietQR hoàn tiền trực tiếp về tài khoản ngân hàng gốc của khách hàng.
+5. **Kích hoạt hoàn tiền:** Thủ kho xác nhận → Phát sự kiện `ReturnInspectedEvent`. `order-service` (Saga Orchestrator) xử lý phê duyệt, đối soát chứng từ và điều phối hoàn tiền qua Payment module nội bộ.
 
 ---
 
@@ -1147,7 +1145,7 @@ MS-02: fulfillment-service                MS-13: channel-service
 - Doanh nghiệp tạo yêu cầu báo giá số lượng lớn (ví dụ: 500 hộp) và tải lên file Vector Logo công ty.
 - Phân hệ B2B trong `order-service` tạo bản ghi `Quotation`.
 - Giám đốc Kinh doanh thẩm duyệt chiết khấu trên Web Admin → Phát sự kiện `QuotationApprovedEvent`.
-- Doanh nghiệp chấp thuận → Chuyển thành Đơn B2B chính thức, quản lý công nợ phải thu (A/R) và xuất hóa đơn VAT tại `finance-service`.
+- Doanh nghiệp chấp thuận → Chuyển thành Đơn B2B chính thức tại `order-service`.
 
 ---
 
@@ -1183,7 +1181,7 @@ MS-02: fulfillment-service                MS-13: channel-service
 | **FR-03** | Role & Permission | MS-16 `identity-service` | Gateway Inject, Dynamic gRPC | PostgreSQL + Redis | RBAC Matrix (19 vai trò), Header Sanitization tại Gateway |
 | **FR-04** | Product & SKU | MS-05 `catalog-service` | REST, gRPC `ValidatePriceAndSKU` | PostgreSQL + ES | Quản lý Product, Variant, SKU, duyệt giá bán đa kênh |
 | **FR-05** | Cart & Checkout | MS-04 `order-service` | REST, GraphQL BFF, gRPC | PostgreSQL + Redis | Saga Orchestrator, Khóa tồn 15m, Session Cart trên Redis |
-| **FR-06** | Payment & Refund | MS-04 `order` & MS-09 `finance` | Webhook REST, Kafka | PostgreSQL | VietQR tự động, chữ ký HMAC, Saga Refund Engine, hoàn tiền qua Napas |
+| **FR-06** | Payment & Refund | MS-04 `order-service` | Webhook REST, Kafka | PostgreSQL | VietQR/SePay tự động, chữ ký HMAC, Refund approval & evidence vault nội bộ |
 | **FR-07** | Order Management | MS-04 `order-service` | REST, Kafka Events | PostgreSQL | Vòng đời đơn hàng đầy đủ, State Machine trong bảng `saga_states` |
 | **FR-08** | Inventory | MS-01 `inventory-service` | gRPC `ReserveStock`, Kafka | PostgreSQL + Redis | Quản lý tồn SKU & Batch, `SELECT FOR UPDATE`, Redis Redlock |
 | **FR-09** | Expiry | MS-01 `inventory-service` | Kafka `ExpiryWarningEvent` | PostgreSQL | Quản lý NSX, HSD, thuật toán xuất kho FEFO, Scheduled Job 01:00 AM |
@@ -1196,12 +1194,11 @@ MS-02: fulfillment-service                MS-13: channel-service
 | **FR-16** | Review | MS-06 `care-service` | REST API | MongoDB | Đánh giá mua hàng xác thực (Verified Buyer), kiểm duyệt, seller reply |
 | **FR-17** | Promotion | MS-07 `promotion-service` | gRPC `ValidateVoucher` | PostgreSQL + Redis | Mã giảm giá, voucher freeship, combo giảm giá, giới hạn ngân sách |
 | **FR-18** | Loyalty | MS-07 `promotion` & MS-15 `profile`| REST, Kafka | PostgreSQL | Tích điểm thành viên (1%), nâng hạng thẻ, tính năng 1-Click Reorder |
-| **FR-19** | B2B | MS-04 `order` & MS-09 `finance` | REST, Kafka | PostgreSQL | Báo giá sỉ Quotation, tải logo thương hiệu, quản lý công nợ A/R |
+| **FR-19** | B2B | MS-04 `order-service` | REST, Kafka | PostgreSQL | Báo giá sỉ Quotation, tải logo thương hiệu |
 | **FR-20** | OCOP Traceability | MS-03 `traceability-service`| REST Scan QR, Kafka | PostgreSQL | Mã QR Story OCOP trên từng hộp kẹo, minh bạch nguồn nguyên liệu Huế |
 | **FR-21** | Content | MS-10 `content-service` | REST API | PostgreSQL | Quản lý bài viết văn hóa Huế, công thức làng nghề, hình ảnh xưởng kẹo |
 | **FR-22** | SEO | MS-10 `content` & Next.js D2C | Next.js SSR | PostgreSQL | Cấu trúc Schema.org, Open Graph, Server-Side Rendering chuẩn SEO |
 | **FR-23** | Marketing | MS-14 `marketing-service` | REST API | PostgreSQL | Lập kế hoạch chiến dịch, phân bổ ngân sách, theo dõi chỉ số ROI |
-| **FR-24** | Finance | MS-09 `finance-service` | REST, Kafka | PostgreSQL | Xuất hóa đơn VAT điện tử, đối soát tiền về tài khoản, báo cáo P&L |
 | **FR-25** | Analytics | MS-11 `analytics-service` | Kafka Specific Topic, OLAP | ClickHouse + MongoDB | Phân tích hành vi clickstream, doanh thu real-time, sản phẩm bán chạy |
 | **FR-26** | DSS | MS-11 `analytics-service` | Batch Job Analytics | ClickHouse | Phân nhóm khách RFM, dự báo nhu cầu vụ Tết, đề xuất chiến lược giá |
 | **FR-27** | Audit | MS-18 `audit-service` | Kafka `audit.events.v1` | PostgreSQL Append-Only | Lưu vết Tamper-Evident Entity Hash Chain + Periodic Merkle Checkpoint |

@@ -43,7 +43,7 @@ C4Container
     Container_Boundary(tier_domains, "3. Tầng Miền Microservices (East - West Bounded Contexts)") {
         Container(bc_commerce, "Cụm Bán Hàng & Đa Kênh", "MS-04, MS-05, MS-07, MS-13", "Order Saga, Catalog, Khuyến mại, Sàn TMĐT")
         Container(bc_supply, "Cụm Kho Vận & Cung Ứng", "MS-01, MS-02, MS-03, MS-08, MS-12", "Tồn kho đa kho, Đóng gói seal, 3PL, Nguồn gốc OCOP")
-        Container(bc_finance_hr, "Cụm Tài Chính, Nhân Sự & IAM", "MS-06, MS-09, MS-15, MS-16, MS-17", "Hóa đơn VAT, CSKH, Phân quyền RBAC, Zalo ZNS")
+        Container(bc_finance_hr, "Cụm CSKH, Nhân Sự & IAM", "MS-06, MS-15, MS-16, MS-17", "CSKH, Phân quyền RBAC, Zalo ZNS")
         Container(bc_audit, "Audit Plane (Bất Khả Xâm)", "MS-18: audit-service", "Kiểm toán Tamper-Evident Hash Chain, WORM S3")
     }
 
@@ -184,12 +184,9 @@ C4Container
     ContainerQueue(kafka_core, "Apache Kafka", "Broker", "Kênh sự kiện nghiệp vụ và kiểm toán")
     System_Ext(ext_s3_worm, "AWS S3 Object Lock (WORM)", "Lưu trữ Merkle Root Checkpoint kiểm toán chống sửa đổi")
 
-    Container_Boundary(crm_finance_boundary, "Miền Khách Hàng & Tài Chính (CRM & Finance)") {
+    Container_Boundary(crm_finance_boundary, "Miền Khách Hàng, Nhân Sự & IAM (CRM & IAM)") {
         Container(ms_care, "MS-06: care-service", "Node.js, Port: 8006", "Quản lý vé khiếu nại kẹo vỡ, đánh giá Verified Reviews")
         ContainerDb(db_care, "Care DB", "MongoDB 7", "Collections tickets, reviews, inspection_logs")
-
-        Container(ms_fin, "MS-09: finance-service", "Go, Port: 8009", "Sổ cái kế toán A/R, xuất hóa đơn VAT điện tử, hoàn tiền refund")
-        ContainerDb(db_fin, "Finance DB", "PostgreSQL 16", "Bảng general_ledger, vat_invoices, refund_vouchers")
 
         Container(ms_not, "MS-17: notification-service", "Node.js, Port: 8017", "Gửi tin nhắn đa kênh: Zalo ZNS, SMS Brandname, Email")
         ContainerDb(db_not, "Notification Queue", "Redis Queue", "Hàng đợi gửi tin đa kênh theo độ ưu tiên")

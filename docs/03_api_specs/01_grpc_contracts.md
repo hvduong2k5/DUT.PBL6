@@ -135,7 +135,7 @@ Các hợp đồng này được định nghĩa bằng **Protocol Buffers v3** �
 ### 2.8. MS-16: `IdentityService` (Port nội bộ: HTTP 8016 / gRPC 9016)
 - **Tệp định nghĩa:** [`packages/proto/identity/v1/identity.proto`](../../packages/proto/identity/v1/identity.proto)
 - **Bên Cung Cấp (Provider):** `identity-service`
-- **Bên Tiêu Thụ (Consumer):** `finance-service` (MS-09), `order-service` (MS-04)
+- **Bên Tiêu Thụ (Consumer):** `order-service` (MS-04)
 
 #### Chi tiết các RPC Methods:
 1. `CheckSpecializedPermission(SpecializedPermissionRequest) returns (SpecializedPermissionResponse)`:
