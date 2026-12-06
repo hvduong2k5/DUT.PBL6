@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const externalLogin = usesOidc() || usesIdentityBff();
   const returnQuery = `?returnUrl=${encodeURIComponent(returnUrl)}`;
   const loginHref = `/api/auth/oidc/login${returnQuery}`;
-  if (externalLogin && !params.error && process.env.WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED === "true") {
+  if (externalLogin && !params.error) {
     redirect(loginHref);
   }
   return (

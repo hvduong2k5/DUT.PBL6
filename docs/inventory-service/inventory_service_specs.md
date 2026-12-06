@@ -186,7 +186,7 @@ service InventoryService {
 #### B. Events phát hành (Publish) — Topic `inventory.events.v1`
 Mọi payload sự kiện đều **TUYỆT ĐỐI KHÔNG CHỨA PII** (Không có tên, địa chỉ, SĐT người mua):
 - `StockReservedEvent`: Phát ra khi tạm giữ thành công -> Báo cho Saga Orchestrator của Order.
-- `StockDeductedEvent`: Phát ra khi trừ kho thực tế hoàn tất -> Gửi cho `MS-09: finance-service` ghi nhận giá vốn (COGS) và `MS-11: analytics-service`.
+- `StockDeductedEvent`: Phát ra khi trừ kho thực tế hoàn tất -> Gửi cho `MS-11: analytics-service`.
 - `StockReservationExpiredEvent`: Phát ra khi worker phát hiện reservation quá 15 phút chưa commit -> Báo cho `MS-04` để hủy đơn hàng quá hạn.
 - `StockLevelChangedEvent`: Phát ra mỗi khi $Q_{avail}$ thay đổi -> Báo cho `MS-13: channel-service` đồng bộ tồn sang Shopee/TikTok Shop và `MS-05: catalog-service` cập nhật trạng thái còn/hết hàng.
 - `ExpiryWarningEvent`: Phát ra từ Cron Job hàng ngày lúc 01:00 AM khi phát hiện các Batch có $ExpiryDate - CurrentDate < 45\text{ ngày}$ -> Gửi cho `MS-17: notification-service` và `MS-07: promotion-service` để xả hàng cận date.

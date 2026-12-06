@@ -75,7 +75,6 @@ Bounded Context (BC)  ──1:1──►  Microservice (MS)
 | MS-06 | `care-service` | BC-06 Customer Care & Review | 🟡 Supporting | MVP/P2 | 8006 |
 | MS-07 | `promotion-service` | BC-07 Promotion & Loyalty | 🟡 Supporting | Phase 2 | 8007 |
 | MS-08 | `procurement-service` | BC-08 Procurement & Supplier | 🟡 Supporting | Phase 3 | 8008 |
-| MS-09 | `finance-service` | BC-09 Finance & Accounting | 🟢 Generic | Phase 3 | 8009 |
 | MS-10 | `content-service` | BC-10 Content & SEO | 🟡 Supporting | MVP | 8010 |
 | MS-11 | `analytics-service` | BC-11 Analytics & DSS | 🟢 Generic | Phase 3 | 8011 |
 | MS-12 | `shipping-service` | BC-12 Shipping & Logistics | 🟡 Supporting | MVP | 8012 |
@@ -147,12 +146,12 @@ service InventoryService {
 | Topic | Event | Trigger | Consumers |
 | :--- | :--- | :--- | :--- |
 | `inventory.stock.reserved` | `StockReservedEvent` | Tạm giữ thành công | MS-04 Order |
-| `inventory.stock.deducted` | `StockDeductedEvent` | Trừ kho chính thức FEFO | MS-04, MS-09, MS-11 |
+| `inventory.stock.deducted` | `StockDeductedEvent` | Trừ kho chính thức FEFO | MS-04, MS-11 |
 | `inventory.reservation.expired` | `StockReservationExpiredEvent` | TTL 15' hết hạn | MS-04 Order |
 | `inventory.stock.changed` | `StockLevelChangedEvent` | Bất kỳ biến động tồn | MS-13 Channel, MS-11 Analytics |
 | `inventory.expiry.warning` | `ExpiryWarningEvent` | Cron: lô cận HSD < 45 ngày | MS-17 Notification, MS-07 Promotion |
-| `inventory.stock.adjusted` | `StockAdjustedEvent` | Điều chỉnh thủ công | MS-18 Audit, MS-09 Finance |
-| `inventory.goods.inspected` | `GoodsInspectedEvent` | Kiểm định hàng hoàn | MS-09 Finance, MS-04 Order (refund trigger) |
+| `inventory.stock.adjusted` | `StockAdjustedEvent` | Điều chỉnh thủ công | MS-18 Audit |
+| `inventory.goods.inspected` | `GoodsInspectedEvent` | Kiểm định hàng hoàn | MS-04 Order (refund trigger) |
 
 #### Events/Commands Consumed (Kafka)
 
@@ -400,11 +399,11 @@ rpc TriggerRefund(RefundRequest) returns (RefundResponse);        # From MS-06
 | `order.stock.commit` | `CommitStockDeductionCommand` | Sau PAID | MS-01 Inventory |
 | `order.stock.release` | `ReleaseStockReservationCommand` | Timeout / cancel | MS-01 Inventory |
 | `order.packing.create` | `CreatePackingJobCommand` | Sau PAID + stock committed | MS-02 Fulfillment |
-| `order.completed` | `OrderCompletedEvent` | Giao hàng thành công | MS-07 Promotion, MS-09 Finance, MS-11 Analytics |
-| `order.cancelled` | `OrderCancelledEvent` | Hủy đơn | MS-01, MS-09, MS-17 |
-| `order.quotation.approved` | `QuotationApprovedEvent` | Sales Manager duyệt B2B | MS-09 Finance, MS-17 Notification |
+| `order.completed` | `OrderCompletedEvent` | Giao hàng thành công | MS-07 Promotion, MS-11 Analytics |
+| `order.cancelled` | `OrderCancelledEvent` | Hủy đơn | MS-01, MS-17 |
+| `order.quotation.approved` | `QuotationApprovedEvent` | Sales Manager duyệt B2B | MS-17 Notification |
 | `payment.confirmed` | `PaymentConfirmedEvent` | Webhook ngân hàng verified | MS-01, MS-02, MS-17 |
-| `payment.refund.completed` | `RefundCompletedEvent` | Refund API thành công | MS-09 Finance, MS-17 Notification |
+| `payment.refund.completed` | `RefundCompletedEvent` | Refund API thành công | MS-17 Notification |
 | `order.*` (audit) | Tất cả state changes | Mọi chuyển trạng thái | MS-18 Audit Trail |
 
 #### Events/Commands Consumed (Kafka)
@@ -717,7 +716,7 @@ Quản lý quan hệ nhà cung cấp, lập kế hoạch và phát hành đơn �
 
 | Topic | Event | Trigger | Consumers |
 | :--- | :--- | :--- | :--- |
-| `procurement.goods.received` | `GoodsReceivedEvent` | Nghiệm thu xong, xác nhận nhập kho | MS-01 Inventory (tạo Batch mới), MS-09 Finance (ghi A/P), MS-18 Audit |
+| `procurement.goods.received` | `GoodsReceivedEvent` | Nghiệm thu xong, xác nhận nhập kho | MS-01 Inventory (tạo Batch mới), MS-18 Audit |
 
 #### Service Dependencies
 
@@ -725,51 +724,6 @@ Quản lý quan hệ nhà cung cấp, lập kế hoạch và phát hành đơn �
 | :--- | :--- | :--- |
 | MS-11 `analytics-service` | Read-only REST | Xem Sales Velocity, Demand Forecast để lập kế hoạch PO |
 | MS-01 `inventory-service` | gRPC Sync | Xem tồn kho hiện tại trước khi lập PO |
-
----
-
-### MS-09: `finance-service`
-
-#### Thông tin cơ bản
-
-| Thuộc tính | Chi tiết |
-| :--- | :--- |
-| **Service Name** | `finance-service` |
-| **Bounded Context** | BC-09: Finance & Accounting |
-| **Domain Type** | 🟢 Generic Domain |
-| **Phase** | Phase 3 |
-| **Team Owner** | Finance Team |
-
-#### Business Responsibility
-
-Ghi nhận và quản lý toàn bộ giao dịch tài chính doanh nghiệp: doanh thu, chi phí, hoàn tiền, đối soát sao kê, công nợ B2B và NCC, kết xuất hóa đơn điện tử VAT.
-
-#### Data sở hữu
-
-| Bảng/Collection | Mô tả | Ghi chú |
-| :--- | :--- | :--- |
-| `financial_transactions` | Giao dịch tài chính: revenue, COGS, commission | Aggregate Root |
-| `reconciliations` | Đối soát: Bank, 3PL, Marketplace | Period-based |
-| `vat_invoices` | Hóa đơn điện tử VAT | External: EXT-11 |
-| `accounts_receivable` | Công nợ phải thu (B2B) | |
-| `accounts_payable` | Công nợ phải trả (NCC) | |
-| `profit_loss_reports` | Báo cáo L&P | Aggregated views |
-
-#### Database / Schema
-
-| Loại | Công nghệ | Schema | Mục đích |
-| :--- | :--- | :--- | :--- |
-| Primary | PostgreSQL | `finance_db` | ACID cho accounting entries |
-
-#### Events/Commands Consumed (Kafka — Conformist Pattern)
-
-| Topic | Event | Source | Action |
-| :--- | :--- | :--- | :--- |
-| `order.completed` | `OrderCompletedEvent` | MS-04 | Ghi nhận doanh thu (Revenue Recognition) |
-| `payment.refund.completed` | `RefundCompletedEvent` | MS-04 | Ghi bút toán giảm trừ doanh thu + hoàn VAT |
-| `procurement.goods.received` | `GoodsReceivedEvent` | MS-08 | Ghi nhận Accounts Payable |
-| `shipping.delivered` | `ShipmentDeliveredEvent` | MS-12 | Đối soát cước phí 3PL |
-| `inventory.stock.adjusted` | `StockAdjustedEvent` | MS-01 | Ghi COGS adjustment |
 
 ---
 
@@ -912,7 +866,7 @@ GET  /api/v1/shipments/{order_id}/tracking  # Khách theo dõi lộ trình
 | Topic | Event | Trigger | Consumers |
 | :--- | :--- | :--- | :--- |
 | `shipping.dispatched` | `ShipmentDispatchedEvent` | Bàn giao shipper/3PL | MS-04 (→ SHIPPED), MS-17 Notification |
-| `shipping.delivered` | `ShipmentDeliveredEvent` | Giao hàng thành công | MS-04 (→ COMPLETED), MS-07 Promotion, MS-09 Finance |
+| `shipping.delivered` | `ShipmentDeliveredEvent` | Giao hàng thành công | MS-04 (→ COMPLETED), MS-07 Promotion |
 | `shipping.failed` | `ShipmentFailedEvent` | Giao hàng thất bại | MS-04, MS-17 Notification, MS-06 Care |
 
 #### Events/Commands Consumed (Kafka)
@@ -1287,7 +1241,6 @@ graph TB
         IDN["MS-16<br/>identity-service"]
         NTF["MS-17<br/>notification-service"]
         AUD["MS-18<br/>audit-service"]
-        FIN["MS-09<br/>finance-service"]
         ANA["MS-11<br/>analytics-service"]
     end
 
@@ -1358,7 +1311,6 @@ graph TB
 | MS-06 `care-service` | Ticket, return, review | Verified purchase for review, Sales Mgr+ for refund | 🟡 Medium | 99% |
 | MS-07 `promotion-service` | Coupon, Loyalty, Combo | Points ≥ 0, voucher conditions enforced | 🟡 Medium | 99% |
 | MS-08 `procurement-service` | PO, supplier, goods receipt | Inspection required before batch creation | 🟢 Low | 99% |
-| MS-09 `finance-service` | Accounting entries, reconciliation, VAT | Double-entry accounting, ACID | 🟢 Low | 99% |
 | MS-10 `content-service` | Article CMS, SEO metadata | Review before publish | 🟢 Low-Medium | 99% |
 | MS-11 `analytics-service` | BI Dashboard, RFM, Forecasting | Read-only consumer, no write to other services | 🟢 Low | 99% |
 | MS-12 `shipping-service` | Waybill, 3PL integration, tracking | Waybill created after PackageSealed | 🟡 Medium | 99.5% |
@@ -1393,8 +1345,6 @@ graph TB
 | **Điểm tích lũy (loyalty_accounts)** | MS-07 | Tất cả | REST API |
 | **Nhà cung cấp (suppliers)** | MS-08 `procurement-service` | Tất cả | REST API |
 | **Purchase Order (purchase_orders)** | MS-08 | Tất cả | REST API |
-| **Giao dịch tài chính (financial_transactions)** | MS-09 `finance-service` | Tất cả | REST Admin API |
-| **Hóa đơn VAT (vat_invoices)** | MS-09 | Tất cả | REST Admin API |
 | **Bài viết (articles)** | MS-10 `content-service` | Tất cả | REST API |
 | **Dashboard & Forecasts** | MS-11 `analytics-service` | Tất cả | REST API |
 | **Vận đơn (shipments, waybills)** | MS-12 `shipping-service` | Tất cả | REST API, Kafka Event |
@@ -1420,7 +1370,6 @@ graph TB
 | MS-06 `care-service` | MongoDB | `care_db` | — | Flexible ticket schema |
 | MS-07 `promotion-service` | PostgreSQL | `promotion_db` | Redis (coupon cache) | |
 | MS-08 `procurement-service` | PostgreSQL | `procurement_db` | — | |
-| MS-09 `finance-service` | PostgreSQL | `finance_db` | — | ACID critical |
 | MS-10 `content-service` | PostgreSQL | `content_db` | Elasticsearch | |
 | MS-11 `analytics-service` | ClickHouse | `analytics_db` | Redis (dashboard) | OLAP only |
 | MS-12 `shipping-service` | PostgreSQL | `shipping_db` | — | |
@@ -1476,7 +1425,6 @@ graph TD
     CHN["MS-13 channel"]
     CAT["MS-05 catalog"]
     TRC["MS-03 traceability"]
-    FIN["MS-09 finance"]
     ANA["MS-11 analytics"]
     NTF["MS-17 notification"]
     AUD["MS-18 audit"]
@@ -1484,7 +1432,6 @@ graph TD
     ORD -->|OrderPlaced, OrderPaid<br/>OrderCompleted| INV
     ORD -->|OrderPaid| FUL
     ORD -->|OrderCompleted| PRO
-    ORD -->|OrderCompleted| FIN
     ORD -->|OrderCompleted| ANA
     ORD -->|All state changes| NTF
     ORD -->|All state changes| AUD
@@ -1502,7 +1449,6 @@ graph TD
 
     SHP -->|Dispatched, Delivered| ORD
     SHP -->|Delivered| PRO
-    SHP -->|Delivered| FIN
     SHP -->|All events| NTF
 
     CRE -->|ReturnApproved| ORD
@@ -1511,7 +1457,6 @@ graph TD
     CRE -->|ReviewSubmitted| ANA
 
     PCR -->|GoodsReceived| INV
-    PCR -->|GoodsReceived| FIN
     PCR -->|GoodsReceived| AUD
 
     CHN -->|MarketplaceOrderImported| ORD
@@ -1528,7 +1473,7 @@ graph TD
 | :--- | :--- | :--- |
 | MS-16 `identity-service` | **TẤT CẢ** (mọi request đều cần auth) | 🔴 CRITICAL |
 | MS-01 `inventory-service` | MS-04 (checkout blocked), MS-13 (marketplace sync) | 🔴 CRITICAL |
-| MS-04 `order-service` | MS-02, MS-12, MS-07, MS-09, MS-13 | 🔴 CRITICAL |
+| MS-04 `order-service` | MS-02, MS-12, MS-07, MS-13 | 🔴 CRITICAL |
 | MS-05 `catalog-service` | MS-04 (cart validation), MS-13 (listing sync) | 🟡 HIGH |
 | MS-02 `fulfillment-service` | MS-04 (order stuck at PAID), MS-06 (no dispute video) | 🟡 HIGH |
 | MS-12 `shipping-service` | MS-04 (order stuck at PACKED) | 🟡 HIGH |
@@ -1628,7 +1573,6 @@ flowchart LR
 | Service | Deliverable Phase 3 |
 | :--- | :--- |
 | MS-08 | Supplier Management, Purchase Order, Goods Receipt |
-| MS-09 | Finance Reports, Reconciliation, VAT Invoice |
 | MS-11 | BI Dashboard, RFM, Demand Forecasting, DSS |
 | AI Features | Product Recommendation, Content Assistant, Customer Support AI |
 
