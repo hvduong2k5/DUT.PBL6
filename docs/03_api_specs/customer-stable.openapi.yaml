@@ -1,4 +1,27 @@
 openapi: 3.1.0
+x-care-ticket-rollout:
+  web-feature-flag: CARE_TICKETS_ENABLED
+  default-enabled: false
+  description: >-
+    Customer Care Ticket pages and /api/support Care dispatch require exact true.
+    Otherwise /support/request, existing ticket detail and legacy support/context,
+    create/detail/reply contracts remain on the existing support upstream. The new
+    Care-only list/media routes are unavailable in legacy mode. Explicit local mock
+    mode stays on legacy and is forbidden in production. Never fallback to legacy
+    after a dispatched Care write fails. Enable only after Care deployment, private
+    storage/scanner and Identity IDENTITY_CARE_API_ENABLED/session connectivity
+    are verified; current CD does not deploy Care automatically.
+  media-completion: >-
+    Completion is synchronous and idempotent for the same owned file_id, not a new
+    upload. Care operation budget is 120 seconds, route context budget 125 seconds, response budget
+    130 seconds (normal routes unchanged), Identity complete timeout defaults to
+    150 seconds (configurable 135..155), and Web complete relay budget is 180 seconds
+    (other requests retain 10/12 seconds). External ingress timeouts must exceed
+    these budgets before activation. Browser keeps the original session, file_id,
+    phase keys and successful PUT marker in RAM after ambiguous completion. Manual
+    retry verifies the same file without another session/PUT; never attach until
+    matching purpose/size/MIME and READY/CLEAN. Unverified files block submission
+    until verified or explicitly removed. No automatic retry or browser persistence.
 x-shipping-address-canonicalization:
   model: Post-2025 two-tier national province and ward codes
   source: Order embedded administrative dataset, consistency-tested against Profile

@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { withCustomerAuth } from "@/lib/auth/customer-auth";
 import { credentialHeaders } from "@/lib/auth/server-credential";
 import { hasTrustedOrigin } from "@/lib/auth/request-origin";
+import { careTicketsEnabled } from "@/lib/support/care-rollout";
 
 const id = "[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const getPath = new RegExp(`^(?:tickets(?:/${id})?|media/${id}/access)$`, "u");
 const postPath = new RegExp(`^(?:tickets(?:/${id}/messages)?|media/upload-sessions(?:/${id}/complete)?)$`, "u");
 function failure(status: number, code: string) { return NextResponse.json({ code, message: "Không thể xử lý Ticket. Kiểm tra đăng nhập, quyền sở hữu hoặc thử lại.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } }); }
 export async function handleLiveSupport(request: NextRequest, path: string[]) {
+  if (!careTicketsEnabled()) return failure(404, "NOT_FOUND");
   const joined = path.join("/");
   if (request.method === "POST" && !hasTrustedOrigin(request)) return failure(403, "UNTRUSTED_ORIGIN");
   if (!(request.method === "GET" && getPath.test(joined) || request.method === "POST" && postPath.test(joined))) return failure(404, "NOT_FOUND");
@@ -33,7 +35,8 @@ export async function handleLiveSupport(request: NextRequest, path: string[]) {
       const query = request.nextUrl.searchParams;
       if ([...query.keys()].some(key => !["limit", "cursor"].includes(key)) || joined !== "tickets" && query.size) return failure(400, "INVALID_QUERY");
       const base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
-      const response = await fetch(`${base}/care-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
+      const complete = request.method === "POST" && new RegExp(`^media/upload-sessions/${id}/complete$`, "u").test(joined);
+      const response = await fetch(`${base}/care-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(complete ? 180000 : 12000) });
       if (response.status >= 300 && response.status < 400) return failure(502, "INVALID_UPSTREAM_RESPONSE");
       const payload = await response.json();
       const result = NextResponse.json(payload, { status: response.status, headers: { "Cache-Control": "no-store" } });

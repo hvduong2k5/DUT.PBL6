@@ -1,5 +1,43 @@
 # Care Service Operations Runbook
 
+## PR review checkpoint - 2026-12-06: safe Ticket rollout and media recovery
+
+Web customer Ticket is independently opt-in: `CARE_TICKETS_ENABLED=false` by
+default. Missing/false/invalid values keep the existing support request/detail
+UI and `CUSTOMER_EXTENSIONS_UPSTREAM_URL` adapter; this is not production mock
+mode. The new Care-only list/media endpoints are unavailable while off. Exact
+true switches the UI and API together at request time. Never fallback to legacy
+after a failed or uncertain Care write. Explicit `CUSTOMER_SUPPORT_API_MODE=mock`
+remains local-only and cannot enable mock in production.
+
+CD currently deploys Web without automatically provisioning/deploying Care.
+Do not enable the Web flag merely because this PR merges. First deploy/migrate
+Care through the reviewed infrastructure process, verify private storage/CORS,
+real scanner, private service credential and Identity's Care URL/session binding,
+enable `IDENTITY_CARE_API_ENABLED` in that verified environment, and smoke-test
+authenticated Ticket read/create and media completion. Enable the Web flag last.
+This checkpoint adds no Care CD target, permission grant or production activation.
+
+Completion is synchronous: byte copy/verification/ClamAV use the existing 120s
+operation cap. Exact canonical POST native media complete gets a 125s request
+context and 130s socket-write deadline; ordinary routes retain 15s context / 20s
+write deadline. Read/header deadlines and upload TTL/ownership/security are unchanged.
+`IDENTITY_CARE_MEDIA_COMPLETE_TIMEOUT_SECONDS=150` (accepted 135..155) applies only
+to Ticket/Return complete routes, including the async future wait. Web complete
+relay waits up to 180s; other Identity/Web calls remain 10/12s. Check actual ingress/
+proxy request and response timeouts exceed these budgets before enabling; no
+deployment-side timeout has been changed by this fix.
+
+The Ticket browser retains a RAM-only per-file upload job, original session-create
+and completion keys, file_id and confirmed PUT marker. A timeout/invalid/unclean
+completion leaves an unverified entry, with explicit retry/remove. After confirmed
+PUT, retry uses the same complete/file_id/key and never creates/uploads again.
+Only matching owner/purpose/size/MIME and READY/CLEAN release an attachable ID.
+Creation/reply stay blocked while an unverified attachment remains. Manual removal
+abandons the local job; unmount aborts it. No browser persistence, automatic polling,
+scanner bypass or TTL extension. Lost page memory requires normal recovery or
+cleanup, not treating an uncertain upload as attached.
+
 ## Isolated examination HTTP chain (CARE-RETURN-056)
 
 This is local opt-in verification, not deployment or permission to activate gates.

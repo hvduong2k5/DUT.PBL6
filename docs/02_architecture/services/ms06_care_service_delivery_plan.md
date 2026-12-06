@@ -1,7 +1,7 @@
 # MS-06 Care Service - Delivery Plan and Traceability
 
 > Status: **Execution checklist**  
-> Updated: 2026-12-05
+> Updated: 2026-12-06
 > Design: [Technical baseline](./ms06_care_service_design.md)  
 > Decisions: [Decision log](./ms06_care_service_decision_log.md)
 
@@ -11,6 +11,43 @@ Cross-service session handover: [Care, Promotion, Procurement and Shipping](../.
 Read its branch snapshots and migration integration warnings before resuming after an account/thread change.
 
 ### Current task and remaining scope - 2026-12-05
+
+### PR review checkpoint - 2026-12-06
+
+Merged local dev 22f95689 into the existing Care feature branch as 73f862ba, without
+conflicts. No migration numbers changed; dev's architecture/contracts removal of
+MS-09 Finance remains intact. The future refund-owner ratification (060) must use
+the current Order/Payment boundary, not assume a separate Finance deployment.
+
+P1: introduced default-off Web `CARE_TICKETS_ENABLED`, shared by customer API and
+request/detail/list pages. Default preserves existing support request/detail and
+legacy upstream; explicit true selects Care only after deployment/Identity/storage
+checks. Care-only list/media are unavailable while off; no fallback after a Care
+error or uncertain write, no automatic production mock and no Care CD activation.
+
+P2: aligned native complete request context/socket budgets (125/130s, operation
+120s) with Identity's per-complete 150s timeout (bounded configurable 135..155) and
+Web's per-complete 180s timeout. Other routes keep their prior limits. Both Ticket
+and Return media relays use the corrected budget. Ticket upload jobs retain
+session/file_id/original phase keys and successful PUT through errors; explicit
+retry completes the same upload. Only matching owned READY/CLEAN media attaches;
+unverified entries block submit until verified or explicitly removed. No automatic
+retry, new upload on complete retry, browser persistence, live DB or scanner bypass.
+
+This is review remediation, not completion of 058-B2/C or the remaining Return /
+refund work. The next business task remains physical-completion + atomic result/
+outbox. Rollout/ingress configuration and real browser/storage/scanner acceptance
+remain separate gates. See the operations runbook and shared customer contracts.
+
+Verification for this review: full Care PostgreSQL suite/vet/build PASS; Identity
+full suite and bootJar PASS (215 tests, zero failures/errors, two expected skips).
+Actual loopback proxy requests delayed 11s PASS for both Ticket and Return complete;
+native socket test proves complete outlives the ordinary write deadline while
+ordinary requests do not. Web full suite PASS (527 tests / 107 files), typecheck,
+lint (four existing warnings) and production build PASS. The build reports all
+three support pages dynamic, avoiding build-time rollout selection. Four shared
+OpenAPI lints PASS with 44 existing warnings. No hosted CI result, real IdP/browser/
+object-store/ClamAV-through-all-relays or deployment acceptance is claimed here.
 
 ### Remaining task sequence agreed for planning - 2026-12-04
 

@@ -45,7 +45,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 	router := chi.NewRouter()
 	rateLimiter := NewActorRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst)
 	router.Use(chimiddleware.RealIP)
-	router.Use(chimiddleware.Timeout(15 * time.Second))
+	router.Use(RequestBudgets)
 	router.Use(chimiddleware.Recoverer)
 	router.Use(RequestContext)
 	router.Use(ObserveRequests)

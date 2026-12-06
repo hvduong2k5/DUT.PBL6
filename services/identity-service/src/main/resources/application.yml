@@ -9,6 +9,7 @@ app:
     warehouse-id: ${IDENTITY_RETURN_GOODS_WAREHOUSE_ID:}
     allow-insecure-http: ${IDENTITY_RETURN_GOODS_API_ALLOW_INSECURE_HTTP:false}
   care-api:
+    media-complete-timeout-seconds: ${IDENTITY_CARE_MEDIA_COMPLETE_TIMEOUT_SECONDS:150}
     staff-examination-read-enabled: ${IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED:false}
     staff-inspection-requests-enabled: ${IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED:false}
     staff-custody-read-enabled: ${IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED:false}

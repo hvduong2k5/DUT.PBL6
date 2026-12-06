@@ -62,7 +62,7 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
   return <main className="support-page">
     <h1>{detail ? `Hồ sơ ${detail.case_number}` : "Hồ sơ trả hàng của tôi"}</h1>
     <p>Xem hồ sơ Care đã có và bổ sung thông tin theo yêu cầu. Duyệt trả hàng không đồng nghĩa đã hoàn tiền. Tạo hồ sơ mới chưa mở trên giao diện này.</p>
-    <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/support/tickets">Hỗ trợ khách hàng</Link></nav>
+    <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/support/request">Hỗ trợ khách hàng</Link></nav>
     <button type="button" disabled={busy || loading} onClick={() => void load()}>Tải lại</button>
     {error && <p role="alert">{error} Nếu gặp 401, hãy đăng nhập lại; 409 yêu cầu tải lại hồ sơ trước khi thao tác.</p>}
     {loading && <p role="status">Đang tải hồ sơ…</p>}

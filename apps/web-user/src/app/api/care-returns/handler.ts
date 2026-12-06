@@ -74,7 +74,8 @@ export async function handleCareReturns(request: NextRequest, path: string[]) {
         body = JSON.stringify(input);
       }
       const base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
-      const response = await fetch(`${base}/care-returns-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
+      const complete = request.method === "POST" && new RegExp(`^media/upload-sessions/${id}/complete$`, "u").test(joined);
+      const response = await fetch(`${base}/care-returns-api/${joined}${query.size ? "?" + query : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(complete ? 180000 : 12000) });
       if (response.status >= 300 && response.status < 400 || !(response.headers.get("content-type") ?? "").toLowerCase().startsWith("application/json")) return failure(502, "INVALID_UPSTREAM_RESPONSE");
       let payload: Record<string, unknown>;
       try { payload = await boundedJson(response.body, history ? 65536 : 1 << 20, privateRead ? parseOptionsJson : JSON.parse); } catch { return failure(502, "INVALID_UPSTREAM_RESPONSE"); }

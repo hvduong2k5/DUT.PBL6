@@ -54,7 +54,7 @@ export function CustomerReturnOptions() {
   return <main className="support-page">
     <h1>Chuẩn bị yêu cầu trả hàng</h1>
     <p>Chỉ tra cứu đơn hàng của bạn. Tạo hồ sơ mới chưa mở; không có thao tác giữ chỗ, gửi bằng chứng hay hoàn tiền trên màn hình này.</p>
-    <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/support/tickets">Liên hệ hỗ trợ</Link></nav>
+    <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/support/request">Liên hệ hỗ trợ</Link></nav>
     <form onSubmit={event => void lookup(event)}>
       <label htmlFor="return-order-id">Mã đơn hàng (UUID)</label>
       <input id="return-order-id" value={orderId} maxLength={36} autoComplete="off" spellCheck={false} onChange={event => {

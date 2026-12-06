@@ -1,5 +1,14 @@
 # MS-06 Care Service
 
+Review fixes (2026-12-06): customer Web Ticket now requires explicit
+`CARE_TICKETS_ENABLED=true` after Care/Identity/storage/scanner acceptance. Default
+preserves the legacy support request/detail surface; no Care CD rollout is added.
+Ticket uploads keep RAM-only original session/file_id/phase keys across uncertain
+completion, with explicit same-file retry/remove and READY/CLEAN submission guards.
+Only media complete receives longer Care/Identity/Web request budgets; normal
+routes are unchanged. Identity config defaults to 150s (135..155), Web to 180s;
+ingress must support these budgets before activation. See the deployment runbook.
+
 Isolated examination HTTP verification (CARE-RETURN-056): run
 `python scripts/test-care-examination-http-chain.py --disposable-db --gradle <path>`
 from repository root with explicitly disposable Care/Identity DB configuration.

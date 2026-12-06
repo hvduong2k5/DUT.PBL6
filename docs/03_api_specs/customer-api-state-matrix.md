@@ -1,5 +1,31 @@
 # Customer API State Matrix
 
+## Care Ticket review fixes: opt-in rollout and recoverable media completion
+
+`CARE_TICKETS_ENABLED=false` by default. Exact true switches customer pages and
+`/api/support` to Care only after Care deployment, Identity Care connectivity,
+storage/scanner and session checks. Missing/false/invalid values preserve legacy
+support request/detail and upstream APIs, not a production mock. The new Care-only
+ticket list and media routes are unavailable while off. Explicit local mock mode
+stays legacy and remains forbidden in production. No fallback after a Care error
+(especially an uncertain write); do not create a duplicate Ticket in legacy.
+
+| State | Behavior |
+|---|---|
+| Complete success | Attach only the same owned file_id, correct purpose/MIME/size and READY/CLEAN. Replayed complete can return the retained winner. |
+| Complete loading | Keep file/session/original phase keys and successful PUT marker in RAM. Disable submission and conflicting operations; no automatic retry. |
+| Timeout/network/error | Show unverified pending attachment with explicit retry/remove. Retry the same complete/file_id/key without new session/PUT after successful upload. Never discard the only reference or silently attach an unverified file. |
+| Authentication change | Verify current customer identity before upload/retry and before accepting readiness; a changed owner cannot reuse the job. Server ownership checks remain authoritative. |
+| Removal/page exit | Explicit remove abandons the local job; unmount aborts work. No URLs, files or keys are persisted in browser storage. Lost RAM cannot be recovered by guessing/replacing keys. |
+
+Care media complete needs up to 120s for copy/verification/scan; route context
+budget is 125s, response write
+deadline is 130s on that exact native route only. Identity's configurable complete
+timeout is 150s (135..155), Web complete budget 180s; ordinary requests remain 10s/
+12s and native ordinary write deadline 20s. Apply the longer budget to Ticket and
+Return media relays, not other business writes. Ingress must permit this before
+activation; interrupted requests remain uncertain, never proof that no file won.
+
 ## CARE-RETURN-037: conservative first-intake customer form
 
 - `/care/returns/create` is separately default off via

@@ -2,6 +2,7 @@ package com.hvduong.identity.api.account.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
+import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -45,11 +46,19 @@ public class CustomerCareApiProxyController {
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     @Value("${app.care-api.internal-token:}") private String internalToken;
+    @Value("${app.care-api.media-complete-timeout-seconds:150}") private int mediaCompleteTimeoutSeconds = 150;
     private static final String PREFIX = "/api/v1/care-api";
     private static final String ID = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
     private final ObjectMapper json = new ObjectMapper();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3))
             .followRedirects(HttpClient.Redirect.NEVER).build();
+
+    @PostConstruct
+    public void validateMediaCompletionTimeout() {
+        if (mediaCompleteTimeoutSeconds < 135 || mediaCompleteTimeoutSeconds > 155) {
+            throw new IllegalArgumentException("Care media complete timeout must be between 135 and 155 seconds");
+        }
+    }
 
     @RequestMapping(value = PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<byte[]> forward(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
@@ -124,12 +133,15 @@ public class CustomerCareApiProxyController {
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
         }
         var target = URI.create(base.toString().replaceAll("/$", "") + "/api/v1/" + path + (query == null ? "" : "?" + query));
-        var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(10))
+        boolean mediaComplete = method.equals("POST") && path.matches("media/upload-sessions/" + ID + "/complete");
+        int timeoutSeconds = mediaComplete ? mediaCompleteTimeoutSeconds : 10;
+        if (mediaComplete && (timeoutSeconds < 135 || timeoutSeconds > 155)) return error(503, "CARE_UPSTREAM_UNAVAILABLE");
+        var builder = HttpRequest.newBuilder(target).timeout(Duration.ofSeconds(timeoutSeconds))
                 .header("X-Internal-Token", internalToken).header("X-User-ID", principal.getPrincipalId().toString()).header("Accept", "application/json");
         if (!method.equals("GET")) builder.header("Content-Type", "application/json").header("Idempotency-Key", key);
         var pending = client.sendAsync(builder.method(method, HttpRequest.BodyPublishers.ofByteArray(body)).build(), info -> new LimitedBody(history || intake ? 65536 : 1 << 20));
         try {
-            var response = pending.get(10, TimeUnit.SECONDS);
+            var response = pending.get(timeoutSeconds, TimeUnit.SECONDS);
             int status = response.statusCode();
             if (intake && !Set.of(200, 201, 400, 401, 403, 404, 409, 413, 415, 429, 500, 502, 503).contains(status)) return error(502, "CARE_INVALID_RESPONSE");
             if (privateRead && status != 200 && !(history ? Set.of(400, 401, 403, 404, 429, 503) : Set.of(400, 401, 403, 404, 409, 429, 503)).contains(status)) return error(502, "CARE_INVALID_RESPONSE");
