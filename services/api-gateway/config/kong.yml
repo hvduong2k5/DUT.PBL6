@@ -458,6 +458,28 @@ services:
         strip_path: false
         methods: [GET, PUT, OPTIONS]
 
+  # ----------------------------------------------------------------------------
+  # MEDIA SERVICE (Presigned upload sessions, direct upload, media access URLs)
+  # ----------------------------------------------------------------------------
+  - name: media-service
+    url: http://media-service:8007
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 15000
+    retries: 0
+    routes:
+      - name: media-routes
+        paths:
+          - /api/v1/media
+        strip_path: false
+        methods: [GET, POST, DELETE, OPTIONS]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 60
+              limit_by: ip
+              policy: local
+
 # ==============================================================================
 # 2. GLOBAL PLUGINS (SECURITY, TRACING, METRICS, CORS)
 # ==============================================================================
