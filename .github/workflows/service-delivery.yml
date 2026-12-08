@@ -65,6 +65,7 @@ jobs:
           name="$APP-smoke"
           docker run -d --name "$name" --network host \
             -e PROCUREMENT_DATABASE_URL="$CI_DATABASE_URL" \
+            -e PROCUREMENT_OIDC_ISSUER=https://identity.invalid/realms/delivery-ci \
             -e PROMOTION_DATABASE_URL="$CI_DATABASE_URL" \
             -e PROMOTION_INTERNAL_TOKEN=fixture-only-promotion-delivery-token \
             "$APP:delivery-ci"
