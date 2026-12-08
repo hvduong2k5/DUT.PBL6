@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Controller, Get, HttpCode, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
 import { PrismaService } from './prisma.service';
 
@@ -11,7 +12,11 @@ export class MediaHealthController {
     try {
       await this.prisma.$queryRaw`SELECT 1`;
     } catch {
-      throw new ServiceUnavailableException('Media database unavailable');
+      throw new ServiceUnavailableException({
+        code: 'MEDIA_DATABASE_UNAVAILABLE',
+        message: 'Media database unavailable',
+        requestId: randomUUID(),
+      });
     }
   }
 }
