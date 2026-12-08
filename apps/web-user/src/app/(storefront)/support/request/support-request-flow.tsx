@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { SupportAttachmentMetadata, SupportContext, SupportPriority, SupportSubjectCode } from "@/lib/support/types";
 import { SupportApiError } from "@/lib/support/types";
+import { MediaUploadError } from "@/lib/media/types";
+import { uploadAttachmentFiles } from "@/lib/media/upload";
 import { supportService } from "@/services/support-service";
 
 
@@ -24,6 +26,8 @@ export function SupportRequestFlow() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [attachments, setAttachments] = useState<SupportAttachmentMetadata[]>([]);
+  const [attachmentFiles, setAttachmentFiles] = useState<Record<string, File>>({});
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
   const [fileError, setFileError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [existingTicketId, setExistingTicketId] = useState("");
@@ -46,16 +50,41 @@ export function SupportRequestFlow() {
     if (!context) return;
     const incoming = [...(event.target.files ?? [])];
     const next: SupportAttachmentMetadata[] = [];
+    const acceptedFiles: Record<string, File> = {};
     const messages: string[] = [];
     for (const file of incoming) {
       if (!context.attachmentPolicy.allowedMediaTypes.includes(file.type as SupportAttachmentMetadata["mediaType"])) { messages.push(`${file.name}: loại tệp không hỗ trợ.`); continue; }
       if (file.size > context.attachmentPolicy.maxBytesPerFile) { messages.push(`${file.name}: vượt 10 MiB.`); continue; }
-      next.push({ clientReference: `attachment-${globalThis.crypto.randomUUID()}`, fileName: file.name, mediaType: file.type as SupportAttachmentMetadata["mediaType"], sizeBytes: file.size });
+      const clientReference = `attachment-${globalThis.crypto.randomUUID()}`;
+      next.push({ clientReference, fileName: file.name, mediaType: file.type as SupportAttachmentMetadata["mediaType"], sizeBytes: file.size });
+      acceptedFiles[clientReference] = file;
     }
-    setAttachments((current) => [...current, ...next].slice(0, context.attachmentPolicy.maxFiles));
+    const kept = [...attachments, ...next].slice(0, context.attachmentPolicy.maxFiles);
+    setAttachments(kept);
+    setAttachmentFiles((current) => {
+      const updated = { ...current };
+      for (const [reference, file] of Object.entries(acceptedFiles)) {
+        if (kept.some((item) => item.clientReference === reference)) updated[reference] = file;
+      }
+      return updated;
+    });
     if (attachments.length + next.length > context.attachmentPolicy.maxFiles) messages.push(`Chỉ giữ tối đa ${context.attachmentPolicy.maxFiles} tệp.`);
     setFileError(messages.join(" "));
     event.target.value = "";
+  }
+
+  function removeAttachment(clientReference: string) {
+    setAttachments((current) => current.filter((item) => item.clientReference !== clientReference));
+    setAttachmentFiles((current) => {
+      const updated = { ...current };
+      delete updated[clientReference];
+      return updated;
+    });
+    setUploadProgress((current) => {
+      const updated = { ...current };
+      delete updated[clientReference];
+      return updated;
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -66,10 +95,17 @@ export function SupportRequestFlow() {
     if (context.customerMode === "GUEST" && (displayName.trim().length < 2 || !email.includes("@"))) { setSubmitError("Guest cần nhập họ tên và email hợp lệ."); return; }
     setSubmitting(true);
     try {
-      const result = await supportService.create({ subjectCode: subject, title: title.trim(), message: message.trim(), requestedPriority: priority, linkedOrderId: linkedOrderId || undefined, contact: context.customerMode === "GUEST" ? { displayName: displayName.trim(), email: email.trim(), phone: phone.trim() || undefined } : undefined, attachments, idempotencyKey: `support-ticket-${globalThis.crypto.randomUUID()}` }, scenario);
+      const uploadedAttachments = await uploadAttachmentFiles(
+        attachments,
+        attachmentFiles,
+        (attachment) => attachment.mediaType === "application/pdf" ? "B2B_DOCUMENT" : "REFUND_EVIDENCE",
+        (reference, ratio) => setUploadProgress((current) => ({ ...current, [reference]: ratio })),
+      );
+      const result = await supportService.create({ subjectCode: subject, title: title.trim(), message: message.trim(), requestedPriority: priority, linkedOrderId: linkedOrderId || undefined, contact: context.customerMode === "GUEST" ? { displayName: displayName.trim(), email: email.trim(), phone: phone.trim() || undefined } : undefined, attachments: uploadedAttachments, idempotencyKey: `support-ticket-${globalThis.crypto.randomUUID()}` }, scenario);
       router.push(result.ticketPath);
     } catch (cause) {
-      if (cause instanceof SupportApiError) { setSubmitError(cause.message); setExistingTicketId(cause.existingTicketId ?? ""); }
+      if (cause instanceof MediaUploadError) setSubmitError(`Không tải được tệp đính kèm: ${cause.message}`);
+      else if (cause instanceof SupportApiError) { setSubmitError(cause.message); setExistingTicketId(cause.existingTicketId ?? ""); }
       else setSubmitError("Không thể gửi yêu cầu hỗ trợ lúc này.");
     } finally { setSubmitting(false); }
   }
@@ -92,13 +128,13 @@ export function SupportRequestFlow() {
 
       <section className="support-card"><header><b>5</b><h2>Nội Dung Yêu Cầu &amp; Trao Đổi Chi Tiết</h2></header><label className="support-field"><span>Tóm tắt tiêu đề yêu cầu *</span><input value={title} maxLength={160} onChange={(event) => setTitle(event.target.value)} placeholder="Ví dụ: Tư vấn cách bảo quản bánh và thưởng trà" /><small>{title.length}/160 ký tự</small></label><label className="support-field"><span>Chi tiết câu hỏi hoặc việc cần hỗ trợ *</span><textarea value={message} maxLength={3000} onChange={(event) => setMessage(event.target.value)} placeholder="Mô tả rõ bối cảnh và nội dung cần hỗ trợ…" /><small>{message.length}/3000 ký tự</small></label></section>
 
-      <section className="support-card"><header><b>6</b><h2>Hình Ảnh &amp; Tài Liệu Minh Họa</h2></header><label className="support-upload"><span>⇧</span><strong>Nhấp để tải lên hoặc kéo thả hình ảnh, tài liệu</strong><small>JPEG, PNG, WebP, PDF · tối đa 5 tệp · 10 MiB/tệp</small><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={chooseFiles} /></label>{fileError ? <div className="status-notice error" role="alert">{fileError}</div> : null}<div className="support-files">{attachments.map((file) => <article key={file.clientReference}><span>{file.mediaType === "application/pdf" ? "PDF" : "Ảnh"}</span><div><strong>{file.fileName}</strong><small>{(file.sizeBytes / 1024 / 1024).toFixed(1)} MiB · metadata local</small></div><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.clientReference !== file.clientReference))}>×</button></article>)}</div></section>
+      <section className="support-card"><header><b>6</b><h2>Hình Ảnh &amp; Tài Liệu Minh Họa</h2></header><label className="support-upload"><span>⇧</span><strong>Nhấp để tải lên hoặc kéo thả hình ảnh, tài liệu</strong><small>JPEG, PNG, WebP, PDF · tối đa 5 tệp · 10 MiB/tệp</small><input type="file" multiple accept="image/jpeg,image/png,image/webp,application/pdf" onChange={chooseFiles} /></label>{fileError ? <div className="status-notice error" role="alert">{fileError}</div> : null}<div className="support-files">{attachments.map((file) => <article key={file.clientReference}><span>{file.mediaType === "application/pdf" ? "PDF" : "Ảnh"}</span><div><strong>{file.fileName}</strong><small>{(file.sizeBytes / 1024 / 1024).toFixed(1)} MiB{submitting && uploadProgress[file.clientReference] !== undefined ? ` · đang tải ${Math.round(uploadProgress[file.clientReference] * 100)}%` : " · sẽ tải lên Media khi gửi"}</small></div><button type="button" onClick={() => removeAttachment(file.clientReference)}>×</button></article>)}</div></section>
 
       {submitError ? <div className="status-notice error" role="alert">{submitError}{existingTicketId ? <> <Link href={`/support/tickets/${encodeURIComponent(existingTicketId)}`}>Mở Ticket hiện có</Link></> : null}</div> : null}
       <div className="support-actions"><button className="primary-button" disabled={submitting}>{submitting ? <><span className="spinner" /> Đang gửi…</> : "Gửi Yêu Cầu Đến Ban Tri Kỷ"}</button><Link className="secondary-link" href="/">Hủy bỏ &amp; quay lại</Link></div>
     </form>
 
-      <aside className="support-aside"><section className="support-hotline"><span className="eyebrow">Kênh trực tiếp khẩn cấp</span><h2>1900 68 Hue</h2><p>Dành cho việc tiệc gấp trong ngày. Hotline không thay thế Ticket và không tự thay đổi trạng thái nghiệp vụ.</p><a href="tel:190068483">Gọi ngay</a></section><section><span className="eyebrow">Cam kết phụng sự</span><h2>Tri Kỷ Cố Đô</h2><ul><li>Phản hồi theo service promise công khai.</li><li>Bảo mật nội dung và tệp theo quyền.</li><li>Mỗi Ticket có mã theo dõi duy nhất.</li></ul></section><section><span className="eyebrow">Hỏi nhanh đáp gọn</span><h2>Trước khi gửi</h2><details open><summary>Có cần liên kết Order?</summary><p>Không bắt buộc. Chỉ liên kết khi Order thực sự liên quan và thuộc quyền của bạn.</p></details><details><summary>Ảnh đã được tải lên thật chưa?</summary><p>Local mock chỉ mô phỏng metadata; production cần upload và scan riêng.</p></details></section></aside>
+      <aside className="support-aside"><section className="support-hotline"><span className="eyebrow">Kênh trực tiếp khẩn cấp</span><h2>1900 68 Hue</h2><p>Dành cho việc tiệc gấp trong ngày. Hotline không thay thế Ticket và không tự thay đổi trạng thái nghiệp vụ.</p><a href="tel:190068483">Gọi ngay</a></section><section><span className="eyebrow">Cam kết phụng sự</span><h2>Tri Kỷ Cố Đô</h2><ul><li>Phản hồi theo service promise công khai.</li><li>Bảo mật nội dung và tệp theo quyền.</li><li>Mỗi Ticket có mã theo dõi duy nhất.</li></ul></section><section><span className="eyebrow">Hỏi nhanh đáp gọn</span><h2>Trước khi gửi</h2><details open><summary>Có cần liên kết Order?</summary><p>Không bắt buộc. Chỉ liên kết khi Order thực sự liên quan và thuộc quyền của bạn.</p></details><details><summary>Ảnh đã được tải lên thật chưa?</summary><p>Tệp đính kèm được tải lên Media Service trước khi gửi và gắn fileId vào ticket.</p></details></section></aside>
     </div>
   </main>;
 }
