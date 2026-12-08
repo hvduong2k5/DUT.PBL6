@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	mediav1 "github.com/omamx/order-service/internal/gen/media/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -102,7 +103,7 @@ func Open(target, token, caFile, serverName string) (*Adapter, error) {
 		return nil, err
 	}
 	return &Adapter{
-		Client:  &grpcClient{cc: conn},
+		Client:  &grpcClient{client: mediav1.NewMediaInternalServiceClient(conn)},
 		Token:   strings.TrimSpace(token),
 		Timeout: defaultTimeout,
 		Close:   conn.Close,
@@ -181,23 +182,53 @@ func (a *Adapter) PresignedDownloadURL(ctx context.Context, fileID, userID, role
 }
 
 type grpcClient struct {
-	cc *grpc.ClientConn
+	client mediav1.MediaInternalServiceClient
 }
 
 func (c *grpcClient) ValidateMediaReference(ctx context.Context, in ValidateMediaRequest) (ValidateMediaResponse, error) {
-	var out ValidateMediaResponse
-	err := c.cc.Invoke(ctx, "/omamx.media.v1.MediaInternalService/ValidateMediaReference", &in, &out)
-	return out, err
+	resp, err := c.client.ValidateMediaReference(ctx, &mediav1.ValidateMediaRequest{
+		FileId:          in.FileID,
+		ObjectKey:       in.ObjectKey,
+		ExpectedPurpose: in.ExpectedPurpose,
+	})
+	if err != nil {
+		return ValidateMediaResponse{}, err
+	}
+	return ValidateMediaResponse{
+		IsValid:        resp.GetIsValid(),
+		Status:         resp.GetStatus(),
+		ObjectKey:      resp.GetObjectKey(),
+		MimeType:       resp.GetMimeType(),
+		SizeBytes:      resp.GetSizeBytes(),
+		SHA256Checksum: resp.GetSha256Checksum(),
+	}, nil
 }
 
 func (c *grpcClient) BindMediaToEntity(ctx context.Context, in BindMediaRequest) (BindMediaResponse, error) {
-	var out BindMediaResponse
-	err := c.cc.Invoke(ctx, "/omamx.media.v1.MediaInternalService/BindMediaToEntity", &in, &out)
-	return out, err
+	resp, err := c.client.BindMediaToEntity(ctx, &mediav1.BindMediaRequest{
+		FileId:     in.FileID,
+		ObjectKey:  in.ObjectKey,
+		EntityType: in.EntityType,
+		EntityId:   in.EntityID,
+	})
+	if err != nil {
+		return BindMediaResponse{}, err
+	}
+	return BindMediaResponse{Success: resp.GetSuccess()}, nil
 }
 
 func (c *grpcClient) GetPresignedDownloadUrl(ctx context.Context, in GetDownloadUrlRequest) (GetDownloadUrlResponse, error) {
-	var out GetDownloadUrlResponse
-	err := c.cc.Invoke(ctx, "/omamx.media.v1.MediaInternalService/GetPresignedDownloadUrl", &in, &out)
-	return out, err
+	resp, err := c.client.GetPresignedDownloadUrl(ctx, &mediav1.GetDownloadUrlRequest{
+		FileId:           in.FileID,
+		RequestingUserId: in.RequestingUserID,
+		UserRole:         in.UserRole,
+		ExpirySeconds:    in.ExpirySeconds,
+	})
+	if err != nil {
+		return GetDownloadUrlResponse{}, err
+	}
+	return GetDownloadUrlResponse{
+		DownloadURL: resp.GetDownloadUrl(),
+		ExpiresAt:   resp.GetExpiresAt(),
+	}, nil
 }
