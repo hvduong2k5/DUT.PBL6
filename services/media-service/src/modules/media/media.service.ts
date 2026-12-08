@@ -1,14 +1,18 @@
 import {
   BadRequestException,
+  ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AccessLevel, MediaFile, MediaPurpose, MediaStatus } from '@prisma/client';
+import { AccessLevel, MediaFile, MediaPurpose, MediaStatus, UploadSession } from '@prisma/client';
 import * as crypto from 'crypto';
 import * as path from 'path';
 import 'multer';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthenticatedUser, hasPermission, isAdmin } from '../auth/authenticated-user';
 import { KafkaService } from '../kafka/kafka.service';
 import { ImageOptimizerService } from '../optimizer/image-optimizer.service';
 import { StorageService } from '../storage/storage.service';
@@ -82,6 +86,78 @@ export class MediaService {
   }
 
   /**
+   * Upload authorization by purpose (HTTP; the guard already proved a valid
+   * token). Staff purposes mirror the seeded Identity grants; there is no
+   * dedicated MEDIA_MANAGE grant yet, so ADMIN role / CATALOG_MANAGE act as
+   * the interim media managers (see PR notes).
+   */
+  private assertCanUpload(user: AuthenticatedUser, purpose: MediaPurpose): void {
+    switch (purpose) {
+      case MediaPurpose.CATALOG_PRODUCT:
+      case MediaPurpose.CATALOG_CATEGORY:
+      case MediaPurpose.OCOP_CERTIFICATE:
+        if (!isAdmin(user) && !hasPermission(user, 'CATALOG_MANAGE')) {
+          throw new ForbiddenException(`Purpose '${purpose}' requires CATALOG_MANAGE`);
+        }
+        return;
+      case MediaPurpose.SHIPPING_VIDEO:
+        if (
+          !isAdmin(user) &&
+          !hasPermission(user, 'CATALOG_MANAGE') &&
+          !hasPermission(user, 'FULFILLMENT_MEDIA_UPLOAD')
+        ) {
+          throw new ForbiddenException(
+            `Purpose '${purpose}' requires FULFILLMENT_MEDIA_UPLOAD or CATALOG_MANAGE`,
+          );
+        }
+        return;
+      default:
+        // B2B_DOCUMENT, REFUND_EVIDENCE, AVATAR: any authenticated user.
+        return;
+    }
+  }
+
+  /**
+   * Read authorization: READY + PUBLIC_READ files are world-readable
+   * (anonymous allowed on the @Public view-url route); everything else needs
+   * owner, an admin/catalog staff grant, or fulfillment media staff.
+   */
+  private assertCanRead(file: MediaFile, actor?: AuthenticatedUser): void {
+    if (actor?.internal) return;
+    if (file.accessLevel === AccessLevel.PUBLIC_READ && file.status === MediaStatus.READY) {
+      return;
+    }
+    if (!actor) {
+      throw new UnauthorizedException('Access token is required');
+    }
+    if (file.uploaderId === actor.id) return;
+    if (file.accessLevel === AccessLevel.AUTHENTICATED_READ) return;
+    if (isAdmin(actor) || hasPermission(actor, 'CATALOG_MANAGE')) return;
+    if (
+      file.purpose === MediaPurpose.SHIPPING_VIDEO &&
+      (hasPermission(actor, 'FULFILLMENT_MEDIA_VIEW') ||
+        hasPermission(actor, 'FULFILLMENT_MEDIA_READ_METADATA'))
+    ) {
+      return;
+    }
+    throw new ForbiddenException('You are not allowed to access this media file');
+  }
+
+  /** Complete/delete authorization: owner or media-managing staff only. */
+  private assertCanManage(file: MediaFile, actor: AuthenticatedUser): void {
+    if (actor.internal) return;
+    if (file.uploaderId === actor.id) return;
+    if (isAdmin(actor) || hasPermission(actor, 'CATALOG_MANAGE')) return;
+    if (
+      file.purpose === MediaPurpose.SHIPPING_VIDEO &&
+      hasPermission(actor, 'FULFILLMENT_MEDIA_UPLOAD')
+    ) {
+      return;
+    }
+    throw new ForbiddenException('You are not allowed to modify this media file');
+  }
+
+  /**
    * Chuẩn hóa objectKey theo quy tắc: {entity-type}/{YYYY}/{MM}/{DD}/{uuid}.{ext}
    */
   generateObjectKey(purpose: MediaPurpose, fileName: string, fileId: string): string {
@@ -97,12 +173,26 @@ export class MediaService {
     return `${entityType}/${yyyy}/${mm}/${dd}/${fileId}${ext}`;
   }
 
-  async createUploadSession(dto: CreateUploadSessionDto, uploaderId: string) {
+  async createUploadSession(
+    dto: CreateUploadSessionDto,
+    user: AuthenticatedUser,
+    idempotencyKey?: string,
+  ) {
+    this.assertCanUpload(user, dto.purpose);
     const allowedMimes = ALLOWED_MIME_TYPES_BY_PURPOSE[dto.purpose];
     if (!allowedMimes || !allowedMimes.has(dto.mediaType.toLowerCase())) {
       throw new BadRequestException(
         `Unsupported mediaType '${dto.mediaType}' for purpose '${dto.purpose}'`,
       );
+    }
+
+    const uploaderId = user.id;
+    const key = idempotencyKey?.trim() || undefined;
+    if (key) {
+      const existing = await this.findSessionByIdempotencyKey(key);
+      if (existing) {
+        return this.toUploadSessionResponse(existing, dto, uploaderId);
+      }
     }
 
     const fileId = crypto.randomUUID();
@@ -119,32 +209,44 @@ export class MediaService {
       expirySeconds,
     );
 
-    await this.prisma.$transaction([
-      this.prisma.mediaFile.create({
-        data: {
-          id: fileId,
-          objectKey,
-          bucketName: bucket,
-          fileName: dto.fileName,
-          mediaType: dto.mediaType.toLowerCase(),
-          sizeBytes: BigInt(dto.sizeBytes),
-          sha256Checksum: dto.sha256 || null,
-          purpose: dto.purpose,
-          accessLevel,
-          status: MediaStatus.AWAITING_UPLOAD,
-          uploaderId,
-        },
-      }),
-      this.prisma.uploadSession.create({
-        data: {
-          id: sessionId,
-          fileId,
-          uploadUrl,
-          expiresAt,
-          status: 'ACTIVE',
-        },
-      }),
-    ]);
+    try {
+      await this.prisma.$transaction([
+        this.prisma.mediaFile.create({
+          data: {
+            id: fileId,
+            objectKey,
+            bucketName: bucket,
+            fileName: dto.fileName,
+            mediaType: dto.mediaType.toLowerCase(),
+            sizeBytes: BigInt(dto.sizeBytes),
+            sha256Checksum: dto.sha256 || null,
+            purpose: dto.purpose,
+            accessLevel,
+            status: MediaStatus.AWAITING_UPLOAD,
+            uploaderId,
+          },
+        }),
+        this.prisma.uploadSession.create({
+          data: {
+            id: sessionId,
+            fileId,
+            uploadUrl,
+            expiresAt,
+            status: 'ACTIVE',
+            idempotencyKey: key ?? null,
+          },
+        }),
+      ]);
+    } catch (err) {
+      // Concurrent retry with the same key: the unique constraint picks a winner.
+      if (key && (err as { code?: string }).code === 'P2002') {
+        const existing = await this.findSessionByIdempotencyKey(key);
+        if (existing) {
+          return this.toUploadSessionResponse(existing, dto, uploaderId);
+        }
+      }
+      throw err;
+    }
 
     return {
       uploadSessionId: sessionId,
@@ -159,7 +261,41 @@ export class MediaService {
     };
   }
 
-  async completeUploadSession(sessionId: string) {
+  private async findSessionByIdempotencyKey(key: string) {
+    return this.prisma.uploadSession.findFirst({
+      where: { idempotencyKey: key },
+      include: { file: true },
+    });
+  }
+
+  private toUploadSessionResponse(
+    session: UploadSession & { file: MediaFile },
+    dto: CreateUploadSessionDto,
+    uploaderId: string,
+  ) {
+    const samePayload =
+      session.file.uploaderId === uploaderId &&
+      session.file.purpose === dto.purpose &&
+      session.file.fileName === dto.fileName &&
+      session.file.mediaType === dto.mediaType.toLowerCase() &&
+      session.file.sizeBytes === BigInt(dto.sizeBytes);
+    if (!samePayload) {
+      throw new ConflictException('Idempotency-Key was already used with a different payload');
+    }
+    return {
+      uploadSessionId: session.id,
+      fileId: session.fileId,
+      objectKey: session.file.objectKey,
+      bucket: session.file.bucketName,
+      uploadUrl: session.uploadUrl,
+      expiresAt: session.expiresAt.toISOString(),
+      requiredHeaders: {
+        'Content-Type': session.file.mediaType,
+      },
+    };
+  }
+
+  async completeUploadSession(sessionId: string, user: AuthenticatedUser) {
     const session = await this.prisma.uploadSession.findUnique({
       where: { id: sessionId },
       include: { file: true },
@@ -167,6 +303,7 @@ export class MediaService {
     if (!session) {
       throw new NotFoundException(`Upload session '${sessionId}' not found`);
     }
+    this.assertCanManage(session.file, user);
     if (session.status === 'COMPLETED') {
       return this.serializeMedia(session.file);
     }
@@ -212,8 +349,9 @@ export class MediaService {
     return this.serializeMedia(updatedFile);
   }
 
-  async getFile(fileId: string) {
+  async getFile(fileId: string, actor?: AuthenticatedUser) {
     const file = await this.findByIdOrThrow(fileId);
+    this.assertCanRead(file, actor);
     const expirySeconds = this.config.get<number>('presignedGetExpirySeconds') || 900;
     const viewUrl = await this.storage.getPresignedGetUrl(
       file.bucketName,
@@ -237,8 +375,14 @@ export class MediaService {
     };
   }
 
-  async getAccessUrl(fileId: string, disposition: 'inline' | 'attachment', expirySeconds = 900) {
+  async getAccessUrl(
+    fileId: string,
+    disposition: 'inline' | 'attachment',
+    expirySeconds = 900,
+    actor?: AuthenticatedUser,
+  ) {
     const file = await this.findByIdOrThrow(fileId);
+    this.assertCanRead(file, actor);
     const ttl = expirySeconds > 0 ? Math.min(expirySeconds, 3600) : 900;
     const url = await this.storage.getPresignedGetUrl(
       file.bucketName,
@@ -255,7 +399,8 @@ export class MediaService {
     };
   }
 
-  async directUpload(file: Express.Multer.File, purpose: MediaPurpose, uploaderId: string) {
+  async directUpload(file: Express.Multer.File, purpose: MediaPurpose, user: AuthenticatedUser) {
+    this.assertCanUpload(user, purpose);
     if (!file) {
       throw new BadRequestException('File is required');
     }
@@ -263,6 +408,7 @@ export class MediaService {
     if (!allowedMimes || !allowedMimes.has(file.mimetype.toLowerCase())) {
       throw new BadRequestException(`Unsupported mediaType '${file.mimetype}'`);
     }
+    const uploaderId = user.id;
 
     const fileId = crypto.randomUUID();
     const objectKey = this.generateObjectKey(purpose, file.originalname, fileId);
@@ -292,8 +438,9 @@ export class MediaService {
     return this.serializeMedia(updated);
   }
 
-  async softDelete(fileId: string) {
-    await this.findByIdOrThrow(fileId);
+  async softDelete(fileId: string, user: AuthenticatedUser) {
+    const file = await this.findByIdOrThrow(fileId);
+    this.assertCanManage(file, user);
     const updated = await this.prisma.mediaFile.update({
       where: { id: fileId },
       data: { status: MediaStatus.ARCHIVED },

@@ -24,4 +24,13 @@ export default () => ({
   presignedPutExpirySeconds: parseInt(process.env.MEDIA_PRESIGNED_PUT_EXPIRY_SECONDS || '900', 10),
   presignedGetExpirySeconds: parseInt(process.env.MEDIA_PRESIGNED_GET_EXPIRY_SECONDS || '900', 10),
   cdnBaseUrl: process.env.MEDIA_CDN_BASE_URL || 'http://localhost:9000/om-catalog/',
+  auth: {
+    // Local-dev escape hatch ONLY (MEDIA_AUTH_ENABLED=false). Production must
+    // set MEDIA_JWKS_URL + MEDIA_JWT_ISSUER; missing config fails closed (503).
+    enabled: process.env.MEDIA_AUTH_ENABLED !== 'false',
+    jwksUrl: process.env.MEDIA_JWKS_URL || '',
+    issuer: process.env.MEDIA_JWT_ISSUER || '',
+    audience: process.env.MEDIA_JWT_AUDIENCE || 'omama-api',
+    clockToleranceSeconds: parseInt(process.env.MEDIA_JWT_CLOCK_TOLERANCE_SECONDS || '30', 10),
+  },
 });
