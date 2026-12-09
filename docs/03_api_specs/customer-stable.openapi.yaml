@@ -7643,10 +7643,9 @@ paths:
       description: >-
         Requires a valid Keycloak Bearer token (401 when absent/invalid).
         CATALOG_PRODUCT, CATALOG_CATEGORY and OCOP_CERTIFICATE require a
-        CATALOG_MANAGE grant (or ADMIN role); SHIPPING_VIDEO requires
-        FULFILLMENT_MEDIA_UPLOAD or CATALOG_MANAGE; B2B_DOCUMENT,
-        REFUND_EVIDENCE and AVATAR allow any authenticated user (403
-        otherwise). Replaying the same Idempotency-Key with the same payload
+        CATALOG_MANAGE grant; SHIPPING_VIDEO requires FULFILLMENT_MEDIA_UPLOAD;
+        B2B_DOCUMENT, REFUND_EVIDENCE and AVATAR allow any authenticated user
+        (403 otherwise). Replaying the same Idempotency-Key with the same payload
         returns the original session (201); the same key with a different
         payload returns 409.
       x-lifecycle: stable
@@ -7772,11 +7771,11 @@ paths:
       operationId: postMediaUploadSessionsComplete
       summary: Confirm direct S3 upload completion and trigger WebP/thumbnail optimization.
       description: >-
-        Requires a valid Bearer token. Only the session owner (uploader) or
-        media-managing staff (CATALOG_MANAGE/ADMIN, or
-        FULFILLMENT_MEDIA_UPLOAD for SHIPPING_VIDEO) may complete a session
-        (403 otherwise). Completing an already-completed session is
-        idempotent and returns the same metadata.
+        Requires a valid Bearer token. Only the session owner (uploader), or
+        staff holding the purpose-matching grant with GLOBAL scope
+        (CATALOG_MANAGE for catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for
+        SHIPPING_VIDEO), may complete a session (403 otherwise). Completing an
+        already-completed session is idempotent and returns the same metadata.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7841,10 +7840,12 @@ paths:
       operationId: getMediaFileById
       summary: Get media file metadata, generated variants, and presigned view/download URLs.
       description: >-
-        Requires a valid Bearer token. Allowed for the uploader, staff with
-        CATALOG_MANAGE (or FULFILLMENT_MEDIA_VIEW/READ_METADATA for
-        SHIPPING_VIDEO), ADMIN role, AUTHENTICATED_READ files, and READY
-        PUBLIC_READ files; otherwise 403.
+        Requires a valid Bearer token. Allowed for the uploader,
+        AUTHENTICATED_READ files, READY PUBLIC_READ files, and staff holding
+        the purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_VIEW for SHIPPING_VIDEO);
+        refund evidence and B2B documents are staff-readable only through
+        their owning service. Otherwise 403.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7899,8 +7900,10 @@ paths:
       operationId: deleteMediaFileById
       summary: Soft-delete (archive) a media file.
       description: >-
-        Requires a valid Bearer token. Only the uploader or media-managing
-        staff (CATALOG_MANAGE/ADMIN) may archive a file (403 otherwise).
+        Requires a valid Bearer token. Only the uploader or staff holding the
+        purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for SHIPPING_VIDEO) may
+        archive a file (403 otherwise).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
