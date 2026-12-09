@@ -20,10 +20,17 @@ export function hasPermission(user: AuthenticatedUser, code: string): boolean {
   );
 }
 
-export function hasRole(user: AuthenticatedUser, role: string): boolean {
-  return user.roles.some((r) => r.toUpperCase() === role.toUpperCase());
+/**
+ * True only for an unscoped grant or an explicit global scope
+ * (`CODE` or `CODE#GLOBAL`). Cross-owner reads/edits must use this: a
+ * `CATALOG_MANAGE#WAREHOUSE-X` grant does not authorize another store's file.
+ */
+export function hasGlobalPermission(user: AuthenticatedUser, code: string): boolean {
+  return user.permissions.some(
+    (grant) => grant === '*' || grant === code || grant === `${code}#GLOBAL`,
+  );
 }
 
-export function isAdmin(user: AuthenticatedUser): boolean {
-  return hasRole(user, 'ADMIN');
+export function hasRole(user: AuthenticatedUser, role: string): boolean {
+  return user.roles.some((r) => r.toUpperCase() === role.toUpperCase());
 }

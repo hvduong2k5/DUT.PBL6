@@ -12,7 +12,7 @@ import * as crypto from 'crypto';
 import * as path from 'path';
 import 'multer';
 import { PrismaService } from '../../prisma/prisma.service';
-import { AuthenticatedUser, hasPermission, isAdmin } from '../auth/authenticated-user';
+import { AuthenticatedUser, hasGlobalPermission, hasPermission } from '../auth/authenticated-user';
 import { KafkaService } from '../kafka/kafka.service';
 import { ImageOptimizerService } from '../optimizer/image-optimizer.service';
 import { StorageService } from '../storage/storage.service';
@@ -24,7 +24,7 @@ const ALLOWED_MIME_TYPES_BY_PURPOSE: Record<MediaPurpose, Set<string>> = {
   AVATAR: new Set(['image/jpeg', 'image/png', 'image/webp']),
   OCOP_CERTIFICATE: new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
   SHIPPING_VIDEO: new Set(['video/mp4', 'video/quicktime', 'video/webm']),
-  B2B_DOCUMENT: new Set(['application/pdf', 'image/jpeg', 'image/png']),
+  B2B_DOCUMENT: new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
   REFUND_EVIDENCE: new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']),
 };
 
@@ -87,28 +87,21 @@ export class MediaService {
 
   /**
    * Upload authorization by purpose (HTTP; the guard already proved a valid
-   * token). Staff purposes mirror the seeded Identity grants; there is no
-   * dedicated MEDIA_MANAGE grant yet, so ADMIN role / CATALOG_MANAGE act as
-   * the interim media managers (see PR notes).
+   * token). Creation has no existing resource to scope against, so any scope
+   * of the matching grant is accepted; cross-owner access below is stricter.
    */
   private assertCanUpload(user: AuthenticatedUser, purpose: MediaPurpose): void {
     switch (purpose) {
       case MediaPurpose.CATALOG_PRODUCT:
       case MediaPurpose.CATALOG_CATEGORY:
       case MediaPurpose.OCOP_CERTIFICATE:
-        if (!isAdmin(user) && !hasPermission(user, 'CATALOG_MANAGE')) {
+        if (!hasPermission(user, 'CATALOG_MANAGE')) {
           throw new ForbiddenException(`Purpose '${purpose}' requires CATALOG_MANAGE`);
         }
         return;
       case MediaPurpose.SHIPPING_VIDEO:
-        if (
-          !isAdmin(user) &&
-          !hasPermission(user, 'CATALOG_MANAGE') &&
-          !hasPermission(user, 'FULFILLMENT_MEDIA_UPLOAD')
-        ) {
-          throw new ForbiddenException(
-            `Purpose '${purpose}' requires FULFILLMENT_MEDIA_UPLOAD or CATALOG_MANAGE`,
-          );
+        if (!hasPermission(user, 'FULFILLMENT_MEDIA_UPLOAD')) {
+          throw new ForbiddenException(`Purpose '${purpose}' requires FULFILLMENT_MEDIA_UPLOAD`);
         }
         return;
       default:
@@ -118,9 +111,42 @@ export class MediaService {
   }
 
   /**
+   * Staff grant required to read a file owned by someone else, by purpose.
+   * null means staff have no HTTP path: refund evidence and B2B documents are
+   * served to staff through their owning business service (order/care gRPC).
+   */
+  private staffReadPermission(purpose: MediaPurpose): string | null {
+    switch (purpose) {
+      case MediaPurpose.CATALOG_PRODUCT:
+      case MediaPurpose.CATALOG_CATEGORY:
+      case MediaPurpose.OCOP_CERTIFICATE:
+        return 'CATALOG_MANAGE';
+      case MediaPurpose.SHIPPING_VIDEO:
+        return 'FULFILLMENT_MEDIA_VIEW';
+      default:
+        return null;
+    }
+  }
+
+  /** Staff grant required to complete/archive a file owned by someone else. */
+  private staffManagePermission(purpose: MediaPurpose): string | null {
+    switch (purpose) {
+      case MediaPurpose.CATALOG_PRODUCT:
+      case MediaPurpose.CATALOG_CATEGORY:
+      case MediaPurpose.OCOP_CERTIFICATE:
+        return 'CATALOG_MANAGE';
+      case MediaPurpose.SHIPPING_VIDEO:
+        return 'FULFILLMENT_MEDIA_UPLOAD';
+      default:
+        return null;
+    }
+  }
+
+  /**
    * Read authorization: READY + PUBLIC_READ files are world-readable
    * (anonymous allowed on the @Public view-url route); everything else needs
-   * owner, an admin/catalog staff grant, or fulfillment media staff.
+   * the owner, an AUTHENTICATED_READ file, or a purpose-matching grant with
+   * GLOBAL scope. Role names alone never authorize.
    */
   private assertCanRead(file: MediaFile, actor?: AuthenticatedUser): void {
     if (actor?.internal) return;
@@ -132,28 +158,20 @@ export class MediaService {
     }
     if (file.uploaderId === actor.id) return;
     if (file.accessLevel === AccessLevel.AUTHENTICATED_READ) return;
-    if (isAdmin(actor) || hasPermission(actor, 'CATALOG_MANAGE')) return;
-    if (
-      file.purpose === MediaPurpose.SHIPPING_VIDEO &&
-      (hasPermission(actor, 'FULFILLMENT_MEDIA_VIEW') ||
-        hasPermission(actor, 'FULFILLMENT_MEDIA_READ_METADATA'))
-    ) {
-      return;
-    }
+    const permission = this.staffReadPermission(file.purpose);
+    if (permission && hasGlobalPermission(actor, permission)) return;
     throw new ForbiddenException('You are not allowed to access this media file');
   }
 
-  /** Complete/delete authorization: owner or media-managing staff only. */
+  /**
+   * Complete/delete authorization: owner, or a purpose-matching grant with
+   * GLOBAL scope (never a role name alone).
+   */
   private assertCanManage(file: MediaFile, actor: AuthenticatedUser): void {
     if (actor.internal) return;
     if (file.uploaderId === actor.id) return;
-    if (isAdmin(actor) || hasPermission(actor, 'CATALOG_MANAGE')) return;
-    if (
-      file.purpose === MediaPurpose.SHIPPING_VIDEO &&
-      hasPermission(actor, 'FULFILLMENT_MEDIA_UPLOAD')
-    ) {
-      return;
-    }
+    const permission = this.staffManagePermission(file.purpose);
+    if (permission && hasGlobalPermission(actor, permission)) return;
     throw new ForbiddenException('You are not allowed to modify this media file');
   }
 

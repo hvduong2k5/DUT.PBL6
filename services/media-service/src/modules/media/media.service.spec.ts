@@ -328,4 +328,56 @@ describe('MediaService', () => {
       .catch((e) => e);
     expect(err.getStatus()).toBe(409);
   });
+
+  it('does not let CATALOG_MANAGE open refund evidence owned by someone else (403)', async () => {
+    prismaMock.mediaFile.findUnique.mockResolvedValue(
+      readyFile({ uploaderId: 'customer-1', purpose: MediaPurpose.REFUND_EVIDENCE }),
+    );
+    const err = await service
+      .getAccessUrl('file-9', 'inline', 900, staffUser)
+      .catch((e) => e);
+    expect(err.getStatus()).toBe(403);
+  });
+
+  it('requires GLOBAL scope for cross-owner catalog access (403 scoped, 200 global)', async () => {
+    prismaMock.mediaFile.findUnique.mockResolvedValue(
+      readyFile({ uploaderId: 'staff-2', purpose: MediaPurpose.CATALOG_PRODUCT }),
+    );
+    const scoped: AuthenticatedUser = {
+      id: 'staff-3',
+      roles: [],
+      permissions: ['CATALOG_MANAGE#WAREHOUSE-HUE'],
+    };
+    const scopedErr = await service
+      .getAccessUrl('file-9', 'inline', 900, scoped)
+      .catch((e) => e);
+    expect(scopedErr.getStatus()).toBe(403);
+
+    const res = await service.getAccessUrl('file-9', 'inline', 900, staffUser);
+    expect(res.fileId).toBe('file-9');
+  });
+
+  it('does not authorize by ADMIN role name alone', async () => {
+    prismaMock.mediaFile.findUnique.mockResolvedValue(readyFile());
+    const adminOnly: AuthenticatedUser = { id: 'admin-1', roles: ['ADMIN'], permissions: [] };
+    const err = await service
+      .getAccessUrl('file-9', 'inline', 900, adminOnly)
+      .catch((e) => e);
+    expect(err.getStatus()).toBe(403);
+  });
+
+  it('accepts WebP for B2B_DOCUMENT uploads (matches the B2B form)', async () => {
+    prismaMock.mediaFile.create.mockResolvedValue({});
+    prismaMock.uploadSession.create.mockResolvedValue({});
+    const res = await service.createUploadSession(
+      {
+        purpose: MediaPurpose.B2B_DOCUMENT,
+        fileName: 'logo.webp',
+        mediaType: 'image/webp',
+        sizeBytes: 2048,
+      },
+      customerUser,
+    );
+    expect(res.bucket).toBe('om-documents');
+  });
 });
