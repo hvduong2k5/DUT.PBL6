@@ -9,27 +9,24 @@ vi.mock("@/components/layout/auth-page", () => ({
 
 afterEach(() => vi.unstubAllEnvs());
 
-describe("Keycloak login rollout", () => {
-  it.each(["oidc", "identity-bff"])("keeps the registration link before direct %s login is enabled", async (mode) => {
+describe("Keycloak direct login", () => {
+  it.each(["oidc", "identity-bff"])("redirects %s login straight to the auth endpoint with returnUrl", async (mode) => {
     vi.stubEnv("WEB_AUTH_MODE", mode);
-    vi.stubEnv("WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED", "");
-    const page = await LoginPage({ searchParams: Promise.resolve({ returnUrl: "/checkout" }) });
-
-    expect(renderToStaticMarkup(page)).toContain('href="/register?returnUrl=%2Fcheckout"');
-  });
-
-  it("forwards the return path when direct login is enabled", async () => {
-    vi.stubEnv("WEB_AUTH_MODE", "oidc");
-    vi.stubEnv("WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED", "true");
 
     await expect(LoginPage({ searchParams: Promise.resolve({ returnUrl: "/checkout" }) }))
       .rejects.toMatchObject({ digest: expect.stringContaining("/api/auth/oidc/login?returnUrl=%2Fcheckout") });
   });
 
-  it("hides the customer registration link on the staff fallback", async () => {
+  it("keeps the fallback registration link when callback returns an error", async () => {
     vi.stubEnv("WEB_AUTH_MODE", "oidc");
-    vi.stubEnv("WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED", "");
-    const page = await LoginPage({ searchParams: Promise.resolve({ returnUrl: "/admin/orders" }) });
+    const page = await LoginPage({ searchParams: Promise.resolve({ returnUrl: "/checkout", error: "access_denied" }) });
+
+    expect(renderToStaticMarkup(page)).toContain('href="/register?returnUrl=%2Fcheckout"');
+  });
+
+  it("hides the customer registration link on the staff error fallback", async () => {
+    vi.stubEnv("WEB_AUTH_MODE", "oidc");
+    const page = await LoginPage({ searchParams: Promise.resolve({ returnUrl: "/admin/orders", error: "access_denied" }) });
 
     expect(renderToStaticMarkup(page)).not.toContain("/register");
   });

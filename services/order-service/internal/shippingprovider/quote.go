@@ -16,9 +16,13 @@ import (
 	"github.com/omamx/order-service/internal/domain"
 	common "github.com/omamx/order-service/internal/gen/common/v1"
 	api "github.com/omamx/order-service/internal/gen/shipping/v2"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
+
+var ErrQuoteRequestConflict = errors.New("shipping quote request conflict")
 
 type Quote struct {
 	ID, Carrier, Service string
@@ -97,7 +101,11 @@ func (a *Adapter) Quote(ctx context.Context, address domain.Address, weight int6
 	ctx = metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+a.Token)
 	response, err := a.Client.CalculateShippingFee(ctx, request)
 	if err != nil {
-		return quote, domain.E("SHIPPING_QUOTE_UNAVAILABLE", 503)
+		unavailable := domain.E("SHIPPING_QUOTE_UNAVAILABLE", 503)
+		if status.Code(err) == codes.AlreadyExists {
+			return quote, errors.Join(unavailable, ErrQuoteRequestConflict)
+		}
+		return quote, unavailable
 	}
 	if response.GetContractVersion() != "order-3.2" || response.GetRequestHash() != hash || response.GetQuoteVersion() < 1 || response.GetError() != nil || response.GetShippingFee() == nil || response.ShippingFee.CurrencyCode != "VND" || response.ShippingFee.Nanos != 0 || response.ShippingFee.Units < 0 || response.GetQuoteExpiresAt() == nil || response.QuoteExpiresAt.CheckValid() != nil || !time.Now().Before(response.QuoteExpiresAt.AsTime()) || response.GetCarrier() == "" || response.GetServiceCode() == "" {
 		return quote, domain.E("INVALID_SHIPPING_QUOTE", 503)

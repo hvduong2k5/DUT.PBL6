@@ -135,7 +135,7 @@ paths:
                         definitionVersion: null
                         definition: null
                         unit: VND
-                        sources: [finance-service]
+                        sources: [order-service]
                         value: null
                         quality: UNAVAILABLE
                         sourceAsOf: null
@@ -145,7 +145,7 @@ paths:
                         definitionVersion: null
                         definition: null
                         unit: VND
-                        sources: [finance-service]
+                        sources: [order-service, procurement-service]
                         value: null
                         quality: UNAVAILABLE
                         sourceAsOf: null
@@ -776,7 +776,7 @@ components:
             financialPeriodStatus:
               type: string
               enum: [OPEN, REVIEWING, CLOSED, MIXED]
-              description: Có mặt khi Finance cung cấp trạng thái kỳ.
+              description: Trạng thái kỳ tài chính (nếu được nguồn đối soát cung cấp).
             comparison:
               $ref: '#/components/schemas/Comparison'
     Comparison:

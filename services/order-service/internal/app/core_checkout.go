@@ -9,6 +9,7 @@ import (
 	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/domain/core"
 	"github.com/omamx/order-service/internal/persistence"
+	"github.com/omamx/order-service/internal/shippingprovider"
 	"github.com/redis/go-redis/v9"
 	"os"
 	"strconv"
@@ -17,7 +18,7 @@ import (
 
 type coreSource struct{ s *Service }
 
-func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput) error {
+func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput, originalSelection *domain.ShippingQuoteSelection) error {
 	if terms.Address.Source.Kind == "PROFILE_ADDRESS" {
 		if terms.Address.Source.ProfileAddressID == nil || terms.Address.Source.AddressVersion == nil {
 			return persistence.ErrIntegrity
@@ -46,11 +47,25 @@ func (c coreSource) Revalidate(ctx context.Context, terms core.SnapshotInput) er
 			}
 			return e
 		}
-		ship, e := c.s.Shipping.Quote(ctx, domain.Address{Name: terms.Address.RecipientName, Phone: terms.Address.PhoneE164, Street: terms.Address.Street, Ward: terms.Address.WardCode, Province: terms.Address.ProvinceCode}, terms.Shipping.PackageWeightGrams, terms.Shipping.CarrierCode, terms.Shipping.ServiceCode, terms.WarehouseID, "shipping:"+terms.Provenance.QuoteID)
+		selection := domain.ShippingQuoteSelection{PreferredCarrier: terms.Shipping.CarrierCode, RequestedService: terms.Shipping.ServiceCode}
+		if originalSelection != nil {
+			selection = *originalSelection
+		}
+		address := domain.Address{Name: terms.Address.RecipientName, Phone: terms.Address.PhoneE164, Street: terms.Address.Street, Ward: terms.Address.WardCode, Province: terms.Address.ProvinceCode}
+		key := "shipping:" + terms.Provenance.QuoteID
+		ship, e := c.s.Shipping.Quote(ctx, address, terms.Shipping.PackageWeightGrams, selection.PreferredCarrier, selection.RequestedService, terms.WarehouseID, key)
+		// Older accepted checkouts stored only the resolved service. Shipping's
+		// request hash decides whether that quote was originally made with STANDARD.
+		if originalSelection == nil && errors.Is(e, shippingprovider.ErrQuoteRequestConflict) &&
+			selection.PreferredCarrier == "GHN" && (selection.RequestedService == "GHN_LIGHT" || selection.RequestedService == "GHN_HEAVY") {
+			ship, e = c.s.Shipping.Quote(ctx, address, terms.Shipping.PackageWeightGrams, selection.PreferredCarrier, "STANDARD", terms.WarehouseID, key)
+		}
 		if e != nil {
 			return e
 		}
-		if ship.ID != terms.Shipping.QuoteReference || strconv.FormatInt(ship.Version, 10) != terms.Shipping.QuoteVersion || ship.Fee != terms.Shipping.QuotedFee || !ship.Until.Equal(terms.Shipping.ValidUntil) {
+		if ship.ID != terms.Shipping.QuoteReference || strconv.FormatInt(ship.Version, 10) != terms.Shipping.QuoteVersion ||
+			ship.Carrier != terms.Shipping.CarrierCode || ship.Service != terms.Shipping.ServiceCode ||
+			ship.Fee != terms.Shipping.QuotedFee || !ship.Until.Equal(terms.Shipping.ValidUntil) {
 			return persistence.ErrTermsChanged
 		}
 		return c.s.revalidateVoucher(ctx, terms)
@@ -93,7 +108,10 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 	}
 	var terms core.SnapshotInput
 	var termsError error
+	var shippingSelection *domain.ShippingQuoteSelection
 	if s.Catalog != nil {
+		selection := s.shippingQuoteSelection()
+		shippingSelection = &selection
 		terms, termsError = s.catalogTerms(ctx, q)
 	} else {
 		termsError = s.Call(ctx, "POST", "/order-core/terms", q, &terms)
@@ -188,7 +206,7 @@ func (s *Service) coreQuote(ctx context.Context, p domain.Principal, q domain.Qu
 		q.ExpiresAt = terms.Voucher.ValidUntil
 	}
 	terms.Provenance.QuoteHash = core.PayloadHash(domain.Hash(q))
-	stored := domain.StoredQuote{Quote: q, Scope: p.Scope(), Principal: p, Core: &terms}
+	stored := domain.StoredQuote{Quote: q, Scope: p.Scope(), Principal: p, Core: &terms, ShippingQuoteSelection: shippingSelection}
 	data, e := s.Seal(stored)
 	if e != nil {
 		return q, e
@@ -261,7 +279,11 @@ func (s *Service) acceptCore(ctx context.Context, p domain.Principal, key string
 			return domain.Operation{}, 401, e
 		}
 	}
-	raw, _ := json.Marshal(persistence.AcceptedCheckout{Terms: *stored.Core, QuoteExpires: stored.Quote.ExpiresAt})
+	raw, _ := json.Marshal(persistence.AcceptedCheckout{
+		Terms:                  *stored.Core,
+		QuoteExpires:           stored.Quote.ExpiresAt,
+		ShippingQuoteSelection: stored.ShippingQuoteSelection,
+	})
 	a, e := s.Payment.Store.Accept(ctx, persistence.AcceptanceInput{GuestPendingLimit: s.guestPendingLimit(p), CampaignID: verifiedCampaign(in.CampaignToken, time.Now()), Owner: stored.Core.Owner, Method: in.Method, Key: key, RequestHash: hash, QuoteID: in.QuoteID, CartID: stored.Core.Provenance.CartID, CartRevision: in.Revision, SelectionDigest: selection, QuoteHash: stored.Core.Provenance.QuoteHash, QuoteExpiresAt: stored.Quote.ExpiresAt, AcceptedJSON: raw})
 	if e != nil {
 		failure := coreFailure(e)

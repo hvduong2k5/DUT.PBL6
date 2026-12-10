@@ -10,8 +10,8 @@ DEFINITIONS = {
     "orders_completed": ("ORDER", ["order-service"], "Số đơn ghi nhận mốc COMPLETED trong kỳ."),
     "active_customers": ("CUSTOMER", ["order-service", "profile-service"], None),
     "sellable_stock": ("ITEM", ["inventory-service"], None),
-    "recognized_revenue": ("VND", ["finance-service"], None),
-    "profit": ("VND", ["finance-service"], None),
+    "recognized_revenue": ("VND", ["order-service"], None),
+    "profit": ("VND", ["order-service", "procurement-service"], None),
 }
 
 

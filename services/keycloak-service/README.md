@@ -142,11 +142,7 @@ Theo kiến trúc chuẩn của hệ thống (Baseline 7-B), **Keycloak chỉ đ
 
 ### Đăng nhập trực tiếp từ Web
 
-`WEB_DIRECT_KEYCLOAK_LOGIN_ENABLED` mặc định tắt để Web giữ link đăng ký trong
-lúc Keycloak deploy riêng. Sau khi deploy theme mới và backend xác thực
-tương ứng, kiểm tra luồng khách vào từ checkout thấy “Đăng ký ngay” trên
-Keycloak và luồng `/admin` không hiện link. Sau đó bật biến runtime này trên
-Web. Nút đăng ký đi qua callback đang dùng để giữ đường dẫn quay lại ban đầu.
+Khi cấu hình `WEB_AUTH_MODE=oidc` hoặc `WEB_AUTH_MODE=identity-bff`, trang `/login` trên Web sẽ chuyển hướng trực tiếp sang Keycloak (chỉ giữ lại màn hình dự phòng khi có `?error=` từ callback để tránh vòng lặp). Theme `omama` trên Keycloak hiển thị link `"Chưa có tài khoản Tri Kỷ? Đăng ký ngay"` trỏ về `/register` của Web thông qua callback đang dùng (và tự ẩn đối với luồng `/admin` của nhân viên).
 
 > [!CAUTION]
 > **TUYỆT ĐỐI KHÔNG XÓA DATABASE TRÊN PRODUCTION:**  

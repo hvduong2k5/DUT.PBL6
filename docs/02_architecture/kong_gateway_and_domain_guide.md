@@ -43,7 +43,7 @@
 ### 1.1. Bối Cảnh Kiến Trúc Hệ Thống Mè Xửng O Mạ
 
 Hệ thống **Mè Xửng O Mạ** là nền tảng thương mại điện tử đa kênh và quản trị chuỗi cung ứng sản xuất đặc sản Huế đạt chuẩn OCOP. Kiến trúc hệ thống bao gồm:
-- **18 Microservices độc lập** phục vụ các miền nghiệp vụ: Bán hàng D2C (`order-service`, `catalog-service`, `promotion-service`), Kho xưởng & Chuỗi cung ứng (`inventory-service`, `fulfillment-service`, `traceability-service`, `procurement-service`, `shipping-service`), Kênh sàn TMĐT & POS (`channel-service`), Tài chính & Khách hàng (`profile-service`, `finance-service`, `care-service`, `identity-service`, `notification-service`, `marketing-service`, `content-service`, `analytics-service`, `audit-service`).
+- **17 Microservices độc lập** phục vụ các miền nghiệp vụ: Bán hàng D2C (`order-service`, `catalog-service`, `promotion-service`), Kho xưởng & Chuỗi cung ứng (`inventory-service`, `fulfillment-service`, `traceability-service`, `procurement-service`, `shipping-service`), Kênh sàn TMĐT & POS (`channel-service`), Khách hàng & Vận hành nội bộ (`profile-service`, `care-service`, `identity-service`, `notification-service`, `marketing-service`, `content-service`, `analytics-service`, `audit-service`).
 - **3 Mặt phẳng kiến trúc độc lập (Three Architectural Planes):**
   1. *Business Plane:* Xử lý giao dịch mua sắm, xuất nhập kho theo nguyên tắc FEFO, điều phối luồng Hybrid Saga.
   2. *Audit Plane:* Lưu trữ bằng chứng pháp lý và an ninh bất biến (Tamper-evident Hash Chain) độc lập hoàn toàn với luồng bán hàng.

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -55,12 +56,20 @@ func (w *Outbox) publishBatch(ctx context.Context) error {
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	rows, err := tx.Query(ctx, `
-		SELECT id, topic, partition_key, payload
-		FROM outbox_events
-		WHERE published_at IS NULL
-		ORDER BY occurred_at
+		SELECT pending.id, pending.topic, pending.partition_key, pending.payload
+		FROM outbox_events pending
+		WHERE pending.published_at IS NULL
+		  AND pending.next_attempt_at <= now()
+		  AND NOT EXISTS (
+			SELECT 1 FROM outbox_events older
+			WHERE older.published_at IS NULL
+			  AND older.topic = pending.topic
+			  AND older.partition_key = pending.partition_key
+			  AND (older.occurred_at, older.id) < (pending.occurred_at, pending.id)
+		  )
+		ORDER BY pending.next_attempt_at, pending.occurred_at, pending.id
 		LIMIT $1
-		FOR UPDATE SKIP LOCKED`, w.batchSize)
+		FOR UPDATE OF pending SKIP LOCKED`, w.batchSize)
 	if err != nil {
 		return err
 	}
@@ -78,20 +87,25 @@ func (w *Outbox) publishBatch(ctx context.Context) error {
 		return err
 	}
 	rows.Close()
+	var publishErrors error
 	for _, record := range records {
 		publishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		publishErr := w.publisher.Publish(publishCtx, record.topic, record.partitionKey, record.payload)
 		cancel()
 		if publishErr != nil {
-			_, _ = tx.Exec(ctx, `UPDATE outbox_events SET attempts=attempts+1, last_error=$2 WHERE id=$1`, record.id, publishErr.Error())
-			if err := tx.Commit(ctx); err != nil {
+			// Keep the head event pending for this key. Other keys and topics can advance.
+			if _, err := tx.Exec(ctx, `
+				UPDATE outbox_events
+				SET attempts=attempts+1, last_error=$2, next_attempt_at=clock_timestamp()+interval '30 seconds'
+				WHERE id=$1`, record.id, publishErr.Error()); err != nil {
 				return err
 			}
-			return publishErr
+			publishErrors = errors.Join(publishErrors, publishErr)
+			continue
 		}
 		if _, err := tx.Exec(ctx, `UPDATE outbox_events SET published_at=now(), attempts=attempts+1, last_error='' WHERE id=$1`, record.id); err != nil {
 			return err
 		}
 	}
-	return tx.Commit(ctx)
+	return errors.Join(publishErrors, tx.Commit(ctx))
 }

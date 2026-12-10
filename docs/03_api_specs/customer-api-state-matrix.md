@@ -26,8 +26,9 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 - Promotion DB/gRPC outages return 503 for quote requests. Accepted checkout revalidation retries within the
   existing budget/deadline, rather than treating an infrastructure error as changed voucher eligibility.
 - Quote success displays merchandise/shipping discounts and the resulting final amount. A pending or rejected
-  re-quote disables acceptance; a 422 voucher rejection is actionable and a 503 dependency error never silently
-  removes the requested voucher. Quote expiration requires a new quote.
+  re-quote disables acceptance. A 422 voucher rejection appears next to the voucher field. Clearing the field
+  or using its clear action requests a new quote without a voucher. A 503 dependency error keeps the requested
+  voucher. Quote expiration requires a new quote.
 - Voucher use requires an active Customer and VIETQR. The web opt-in is NEXT_PUBLIC_MVP_VOUCHER_ENABLED=true;
   Order must also configure its Promotion provider. Customer/Guest/COD gates remain independent.
 - Shared quote/acceptance/operation reads retain bearer, Customer session and Guest session authentication
