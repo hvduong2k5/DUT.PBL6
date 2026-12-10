@@ -984,7 +984,8 @@ def main():
             SHIPPING_ENV="local",
             SHIPPING_OIDC_ISSUER=issuer,
             SHIPPING_OIDC_AUDIENCE="omama-api",
-            SHIPPING_OIDC_JWKS_URL=issuer + "/protocol/openid-connect/certs",
+            # Match the other native fixtures: verify the HTTPS issuer and fetch its keys from local Keycloak.
+            SHIPPING_OIDC_JWKS_URL=base + "/realms/" + realm + "/protocol/openid-connect/certs",
             SHIPPING_DATABASE_URL=f"postgres://peer:{password}@127.0.0.1:{ports['db']}/{db_name}?sslmode=disable&search_path=shipping",
             SHIPPING_HTTP_ADDRESS=f"127.0.0.1:{ports['shipping']}",
             SHIPPING_GRPC_ADDRESS=f"127.0.0.1:{ports['shipping_grpc']}",
