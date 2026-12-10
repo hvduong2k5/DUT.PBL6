@@ -46,7 +46,9 @@ export function validateCreateSupportTicket(value: unknown): Result<CreateSuppor
     if (!fileName || fileName.length > 180) errors.push({ field: `attachments.${index}.fileName`, message: "Tên tệp không hợp lệ." });
     if (!MEDIA_TYPES.has(mediaType)) errors.push({ field: `attachments.${index}.mediaType`, message: "Loại tệp không hỗ trợ." });
     if (!Number.isInteger(sizeBytes) || Number(sizeBytes) <= 0 || Number(sizeBytes) > 10 * 1024 * 1024) errors.push({ field: `attachments.${index}.sizeBytes`, message: "Tệp phải nhỏ hơn hoặc bằng 10 MiB." });
-    attachments.push({ clientReference, fileName, mediaType, sizeBytes: Number(sizeBytes) });
+    const mediaFileId = text(item.mediaFileId);
+    if (mediaFileId && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(mediaFileId)) errors.push({ field: `attachments.${index}.mediaFileId`, message: "Mã tệp media không hợp lệ." });
+    attachments.push({ clientReference, fileName, mediaType, sizeBytes: Number(sizeBytes), ...(mediaFileId ? { mediaFileId } : {}) });
   });
 
   let contact: CreateSupportTicketInput["contact"];

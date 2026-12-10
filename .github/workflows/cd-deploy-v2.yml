@@ -93,6 +93,7 @@ env:
   APP_UUID_ANALYTICS_API: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_API }}
   APP_UUID_ANALYTICS_BUILDER: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_BUILDER }}
   APP_UUID_ANALYTICS_COLLECTOR: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_COLLECTOR }}
+  APP_UUID_MEDIA: ${{ vars.COOLIFY_APP_UUID_MEDIA }}
   APP_UUID_WEB: "plf5cnfxylu2d1cl6cginegx"
   # Kong is a Coolify Service (docker-compose resource), not an Application.
   KONG_UUID: "1tmlaxcmgpkgqadugbfaaddz"
@@ -177,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin '+refs/tags/deployed/*:refs/tags/deployed/*' || true
-          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector web"
+          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector media web"
           apps=()
           add() { local a="$1"; for x in "${apps[@]:-}"; do [ "$x" = "$a" ] && return; done; apps+=("$a"); }
           add_analytics() { add analytics-api; add analytics-builder; add analytics-collector; }
@@ -221,6 +222,7 @@ jobs:
                   services/traceability-service/*) if [ "$app" = "traceability" ]; then add traceability; fi ;;
                   services/analytics-service/*) add_analytics ;;
                   scripts/publish-analytics-supply.py|scripts/publish-analytics-recommendation.py) add_analytics ;;
+                  services/media-service/*) if [ "$app" = "media" ]; then add media; fi ;;
                   apps/web-user/*) if [ "$app" = "web" ]; then add web; fi ;;
                   packages/*)
                     case "$app" in
@@ -271,6 +273,7 @@ jobs:
             analytics-api) uuid="$APP_UUID_ANALYTICS_API" ;;
             analytics-builder) uuid="$APP_UUID_ANALYTICS_BUILDER" ;;
             analytics-collector) uuid="$APP_UUID_ANALYTICS_COLLECTOR" ;;
+            media) uuid="$APP_UUID_MEDIA" ;;
             web) uuid="$APP_UUID_WEB" ;;
             *) echo "Unknown app: $APP"; exit 1 ;;
           esac

@@ -28,6 +28,8 @@ export interface B2BAttachmentMetadata {
   fileName: string;
   mediaType: "image/png" | "image/jpeg" | "image/webp" | "application/pdf" | "image/svg+xml";
   sizeBytes: number;
+  /** Immutable media-service fileId once the local file has been uploaded. */
+  mediaFileId?: string;
 }
 
 export interface B2BRequestSummary {

@@ -42,8 +42,9 @@ export function validateCreateB2BQuoteRequest(value: unknown): { ok: true; data:
     if (!record(attachment)) return [];
     const mediaType = text(attachment.mediaType) as B2BAttachmentMetadata["mediaType"];
     const sizeBytes = Number(attachment.sizeBytes);
-    return text(attachment.clientReference) && text(attachment.fileName) && MEDIA_TYPES.has(mediaType) && Number.isFinite(sizeBytes) && sizeBytes > 0 && sizeBytes <= 25 * 1024 * 1024
-      ? [{ clientReference: text(attachment.clientReference), fileName: text(attachment.fileName), mediaType, sizeBytes }]
+    const mediaFileId = text(attachment.mediaFileId);
+    return text(attachment.clientReference) && text(attachment.fileName) && MEDIA_TYPES.has(mediaType) && Number.isFinite(sizeBytes) && sizeBytes > 0 && sizeBytes <= 25 * 1024 * 1024 && (!mediaFileId || /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(mediaFileId))
+      ? [{ clientReference: text(attachment.clientReference), fileName: text(attachment.fileName), mediaType, sizeBytes, ...(mediaFileId ? { mediaFileId } : {}) }]
       : [];
   });
   if (attachments.length !== rawAttachments.length || attachments.length > 3) errors.push({ field: "branding.attachments", message: "Tệp nhận diện không hợp lệ hoặc vượt giới hạn." });

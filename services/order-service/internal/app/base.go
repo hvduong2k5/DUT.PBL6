@@ -218,6 +218,10 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		s.Close()
 		return nil, e
 	}
+	if e = s.EnableMediaFromEnv(); e != nil {
+		s.Close()
+		return nil, e
+	}
 	return s, nil
 }
 func (s *Service) Close() {
