@@ -22,7 +22,24 @@ function responseError(code: string, message: string, status: number, errors: Ar
 function baseUrl() { return (process.env.ADMIN_API_UPSTREAM_URL ?? "http://127.0.0.1:4030/api/v1").replace(/\/$/u, ""); }
 function mockProfile() { return process.env.NODE_ENV === "production" ? "" : process.env.ADMIN_MOCK_PROFILE ?? process.env.ADMIN_MOCK_ROLE ?? "SALES_MANAGER"; }
 function headers(request: NextRequest, body = false, idempotencyKey?: string) { const result = new Headers({ Accept: "application/json" }); if (usesIdentityBff()) applyTrustedSessionCookie(result, request); else applyTrustedAuthorization(result, request); const profile = mockProfile(); if (profile) result.set("X-Admin-Profile", profile); if (body) result.set("Content-Type", "application/json"); if (idempotencyKey) result.set("Idempotency-Key", idempotencyKey); return result; }
-async function upstream(request: NextRequest, path: string, method = "GET", body?: object, idempotencyKey?: string) { const inventoryTransport = usesIdentityBff() && (path === "admin/inventory/workbench" || path === "admin/inventory/workbench/receipts"); const target = inventoryTransport ? `${(process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "")}/admin/inventory-api/${path.slice("admin/inventory/".length)}` : `${baseUrl()}/${path}`; const response = await fetch(target, { method, headers: headers(request, body !== undefined, idempotencyKey), body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual" }); const payload: unknown = (response.headers.get("content-type") ?? "").includes("application/json") ? await response.json() : {}; if (!response.ok) throw new UpstreamHttpError(response.status, record(payload) ? payload : {}); return record(payload) ? payload : {}; }
+async function upstream(request: NextRequest, path: string, method = "GET", body?: object, idempotencyKey?: string) {
+  const scopedWorkbench = process.env.WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED === "true" && usesIdentityBff()
+    && (path === "admin/inventory/workbench" || path === "admin/inventory/workbench/receipts");
+  const identityBase = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
+  const target = scopedWorkbench
+    ? `${identityBase}/admin/inventory-api/${path.slice("admin/inventory/".length)}`
+    : `${baseUrl()}/${path}`;
+  const response = await fetch(target, {
+    method,
+    headers: headers(request, body !== undefined, idempotencyKey),
+    body: body ? JSON.stringify(body) : undefined,
+    cache: "no-store",
+    redirect: "manual",
+  });
+  const payload: unknown = (response.headers.get("content-type") ?? "").includes("application/json") ? await response.json() : {};
+  if (!response.ok) throw new UpstreamHttpError(response.status, record(payload) ? payload : {});
+  return record(payload) ? payload : {};
+}
 async function session(request: NextRequest) { return requireEmployeeSession(request); }
 function trustedOrigin(request: NextRequest) { const origin = request.headers.get("origin"); if (!origin) return false; try { let expected: string; try { expected = publicWebOrigin(); } catch { expected = process.env.NODE_ENV === "production" || process.env.WEB_PUBLIC_URL ? "" : request.nextUrl.origin; } return new URL(origin).origin === expected; } catch { return false; } }
 async function readJson(request: NextRequest): Promise<unknown> { try { return await request.json(); } catch { return undefined; } }

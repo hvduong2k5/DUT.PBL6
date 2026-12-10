@@ -21,6 +21,7 @@ import (
 	"github.com/omamx/order-service/internal/fulfillmentprovider"
 	"github.com/omamx/order-service/internal/mediaprovider"
 	"github.com/omamx/order-service/internal/persistence"
+	"github.com/omamx/order-service/internal/promotionprovider"
 	"github.com/omamx/order-service/internal/sepay"
 	"github.com/omamx/order-service/internal/shippingprovider"
 	"github.com/omamx/order-service/internal/traceabilityprovider"
@@ -134,6 +135,7 @@ func LoadConfig() (Config, error) {
 
 type Service struct {
 	Traceability         *traceabilityprovider.Adapter
+	Promotion            *promotionprovider.Adapter
 	GuestStore           *persistence.Payment
 	Catalog              *catalogprovider.Adapter
 	Media                *mediaprovider.Adapter
@@ -257,8 +259,11 @@ func (s *Service) Call(ctx context.Context, method, path string, in, out any) er
 	if (s.Catalog != nil || s.C.CatalogURL != "") && path == "/shipping/quote" && method == "POST" {
 		return s.catalogShippingValidation(ctx, in, out)
 	}
-	if (s.Catalog != nil || s.C.CatalogURL != "") && method == "POST" && path == "/catalog/validate" {
-		return s.catalogValidation(ctx, in, out)
+	if method == "POST" && path == "/catalog/validate" {
+		if s.Catalog != nil || s.C.CatalogURL != "" {
+			return normalizeCatalogValidationError(s.catalogValidation(ctx, in, out))
+		}
+		return normalizeCatalogValidationError(s.callURL(ctx, s.C.Dependencies, method, path, in, out))
 	}
 	return s.callURL(ctx, s.C.Dependencies, method, path, in, out)
 }

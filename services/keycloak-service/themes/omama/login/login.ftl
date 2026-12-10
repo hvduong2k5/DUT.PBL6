@@ -95,19 +95,22 @@
 
         <form id="kc-form-login" class="${properties.kcFormClass!}" onsubmit="login.disabled = true; return true;" action="${url.loginAction}" method="post">
 
-            <#-- ── Phone / Username field ── -->
+            <#-- Keycloak receives the email in its username form field. -->
             <div class="omama-field-group">
                 <input
                     tabindex="1"
                     id="username"
                     name="username"
                     class="omama-input"
-                    type="text"
+                    type="email"
                     autocomplete="username"
-                    placeholder="${msg('usernameOrEmail')}"
+                    autocapitalize="none"
+                    spellcheck="false"
+                    placeholder="${msg('loginEmailLabel')}"
                     value="${(login.username!'')}"
                     autofocus
-                    aria-label="${msg('usernameOrEmail')}"
+                    required
+                    aria-label="${msg('loginEmailLabel')}"
                     <#if messagesPerField.existsError('username','password')>aria-invalid="true"</#if>
                 />
             </div>
@@ -180,9 +183,9 @@
         </form>
 
         <#-- ── Register link ── -->
-        <#if realm.password && realm.registrationAllowed && !registrationDisabled??>
-            <p class="omama-register-row">
-                ${msg("noAccount")} <a tabindex="6" href="${url.registrationUrl}" class="omama-link omama-link--bold">${msg("doRegister")}</a>
+        <#if realm.password && !registrationDisabled??>
+            <p id="omama-register-row" class="omama-register-row" hidden>
+                ${msg("noAccount")} <a id="omama-register-link" tabindex="6" class="omama-link omama-link--bold">${msg("doRegister")}</a>
             </p>
         </#if>
 

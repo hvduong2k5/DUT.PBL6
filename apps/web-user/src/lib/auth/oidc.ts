@@ -2,12 +2,13 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEq
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { NextRequest, NextResponse } from "next/server";
 import { oidcConfig } from "./oidc-config";
-import { getSafeReturnUrl } from "./return-url";
+import { getSafeReturnUrl, isStaffReturnUrl } from "./return-url";
 
 const FLOW_COOKIE = "oma_oidc_flow";
 const SESSION_COOKIE = "oma_oidc_session";
 const ACCESS_COOKIE = "oma_access_token";
 const REFRESH_COOKIE = "oma_refresh_token";
+const REGISTRATION_STATE_PREFIX = "omama-register.";
 type Flow = { state: string; nonce: string; verifier: string; returnUrl: string; at: number };
 type Session = { sub: string; nonce: string; idToken: string };
 const JWT_CLOCK_SKEW_SECONDS = 30;
@@ -131,7 +132,10 @@ export function trustedOidcOrigin(request: NextRequest): boolean { return reques
 async function beginOidcFlow(request: NextRequest, extra: Record<string, string>, fallbackReturnUrl: string) {
   const config = oidcConfig();
   const doc = await metadata();
-  const flow: Flow = { state: randomBytes(32).toString("hex"), nonce: randomBytes(32).toString("hex"), verifier: randomBytes(48).toString("base64url"), returnUrl: getSafeReturnUrl(request.nextUrl.searchParams.get("returnUrl") ?? undefined, fallbackReturnUrl), at: Date.now() };
+  const returnUrl = getSafeReturnUrl(request.nextUrl.searchParams.get("returnUrl") ?? undefined, fallbackReturnUrl);
+  const offersRegistration = extra.acr_values === undefined && !isStaffReturnUrl(returnUrl);
+  const state = (offersRegistration ? REGISTRATION_STATE_PREFIX : "") + randomBytes(32).toString("hex");
+  const flow: Flow = { state, nonce: randomBytes(32).toString("hex"), verifier: randomBytes(48).toString("base64url"), returnUrl, at: Date.now() };
   const url = new URL(doc.authorization_endpoint);
   for (const [key, value] of Object.entries({ client_id: config.clientId, redirect_uri: `${config.origin}/api/auth/oidc/callback`, response_type: "code", scope: "openid", state: flow.state, nonce: flow.nonce, code_challenge_method: "S256", code_challenge: createHash("sha256").update(flow.verifier).digest("base64url"), ...extra })) url.searchParams.set(key, value);
   const response = NextResponse.redirect(url);
@@ -162,7 +166,15 @@ export async function oidcCallback(request: NextRequest) {
   const state = request.nextUrl.searchParams.get("state") ?? "";
   const code = request.nextUrl.searchParams.get("code");
   const issuer = request.nextUrl.searchParams.get("iss");
-  if (typeof flow.state !== "string" || !equal(state, flow.state) || !Number.isFinite(flow.at) || Date.now() - flow.at > 300_000 || flow.at > Date.now() + 5000 || !code || code.length > 4096 || issuer !== null && issuer !== config.issuer) throw new OidcError(401, "OIDC_CALLBACK_INVALID");
+  if (typeof flow.state !== "string" || !equal(state, flow.state) || !Number.isFinite(flow.at) || Date.now() - flow.at > 300_000 || flow.at > Date.now() + 5000 || issuer !== null && issuer !== config.issuer) throw new OidcError(401, "OIDC_CALLBACK_INVALID");
+  if (!code && request.nextUrl.searchParams.get("error") === "omama_register" && state.startsWith(REGISTRATION_STATE_PREFIX)) {
+    const register = new URL("/register", config.origin);
+    register.searchParams.set("returnUrl", getSafeReturnUrl(flow.returnUrl));
+    const response = NextResponse.redirect(register, { headers: { "Cache-Control": "no-store" } });
+    response.cookies.set(FLOW_COOKIE, "", { ...cookieOptions(), maxAge: 0 });
+    return response;
+  }
+  if (!code || code.length > 4096) throw new OidcError(401, "OIDC_CALLBACK_INVALID");
   const tokens = await exchange({ grant_type: "authorization_code", code, code_verifier: flow.verifier, redirect_uri: `${config.origin}/api/auth/oidc/callback` });
   const id = await verify(tokens.id_token, config.clientId, ["nonce"]);
   const access = await verifiedAccess(tokens.access_token);
@@ -224,7 +236,7 @@ export async function oidcLogout(request: NextRequest) {
 export function oidcLoggedOut(request: NextRequest) {
   const flow = unseal<{ state: string; at: number }>(request.cookies.get(FLOW_COOKIE)?.value, FLOW_COOKIE);
   if (!equal(request.nextUrl.searchParams.get("state") ?? "", flow.state) || Date.now() - flow.at > 300_000) throw new OidcError(401, "OIDC_CALLBACK_INVALID");
-  const response = NextResponse.redirect(new URL("/login", oidcConfig().origin));
+  const response = NextResponse.redirect(new URL("/", oidcConfig().origin));
   clearOidc(response);
   return response;
 }

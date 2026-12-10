@@ -27,22 +27,21 @@ nguồn gốc có xác nhận, snapshot lịch sử và trách nhiệm thao tác
 
 Sprint Planning phân thành MVP v1.0 (mua hàng), v1.1 (vận hành), v1.2
 (nguồn gốc, hậu mãi, Audit). Giai đoạn 2 mở rộng kênh, CRM, ưu đãi và Marketing;
-giai đoạn 3 mở rộng Procurement, Finance, Analytics/DSS. Không mặc định toàn bộ
-18 service phải xong để có một lát cắt MVP chạy được.
+giai đoạn 3 mở rộng Procurement, Analytics/DSS. Không mặc định toàn bộ
+17 service phải xong để có một lát cắt MVP chạy được.
 
-## Bản đồ 18 service theo thiết kế miền
+## Bản đồ 17 service theo thiết kế miền
 
 | MS | Service | Sở hữu chính |
 | --- | --- | --- |
 | 01 | inventory | Số dư SKU/Batch, reserve/release, biến động, NSX/HSD, FEFO |
 | 02 | fulfillment | Packing Task, phân công, checklist, kiện/seal, bằng chứng |
 | 03 | traceability | Hồ sơ nguồn gốc/chứng nhận, revision công khai, QR |
-| 04 | order | Cart, checkout, Order snapshot/lifecycle, Saga, module Payment/B2B/Gift |
+| 04 | order | Cart, checkout, Order snapshot/lifecycle, Saga, module Payment/Refund/B2B/Gift |
 | 05 | catalog | Product, Category, SKU, giá theo kênh, khả năng công khai |
 | 06 | care | Ticket/hội thoại/SLA, Return/Refund Case, Review và moderation |
 | 07 | promotion | Coupon, Combo, reservation ưu đãi và sổ điểm Loyalty |
 | 08 | procurement | Supplier, Agreement, Supply Plan, PO, Receipt/variance |
-| 09 | finance | Sổ/báo cáo tài chính, đối soát, hóa đơn và nghĩa vụ tài chính |
 | 10 | content | Article, revision/publication, SEO, URL và media reference |
 | 11 | analytics | Dataset/metric/model version, BI, RFM, forecast, insight |
 | 12 | shipping | Báo phí, Shipment/waybill, tích hợp 3PL, tracking |
@@ -111,3 +110,16 @@ contract và phần thuộc giai đoạn sau. Không phải 14 điều kiện ch
 Khi thiết kế cần truy ngược từ yêu cầu nghiệp vụ → luồng → owner → contract;
 không mặc định tài liệu dài hơn, file mới đọc hơn hay đoạn có chữ SSOT là nguồn
 ưu tiên tuyệt đối. Xung đột chưa có ADR/quyết định chung phải được ghi nhận.
+
+## Ghi nhận thay đổi kiến trúc: Gỡ bỏ MS-09 (`finance-service`)
+
+`finance-service` (MS-09) đã được gỡ bỏ khỏi kiến trúc, event catalog và các contract liên quan:
+
+1. **Lý do & Thực trạng kỹ thuật:**
+   - Trong toàn bộ codebase chưa tồn tại triển khai cho `finance-service` và API Gateway (`kong.yml`) cũng không định tuyến tới service này.
+   - Toàn bộ nghiệp vụ thanh toán và hoàn tiền cốt lõi (VietQR/SePay webhook & reconciliation, COD policy snapshot, phê duyệt hoàn tiền `PAYMENT_REFUND_APPROVE`, xác minh chứng từ `PAYMENT_REFUND_VERIFY` và lưu trữ evidence vault nội bộ) đã được xử lý trọn vẹn ngay trong `order-service` (MS-04).
+2. **Phân tích tác động & Điều chỉnh ở các service/tài liệu liên quan:**
+   - **`order-service` (MS-04):** Tiếp tục là nguồn thực thi duy nhất cho thanh toán và hoàn tiền (`PaymentApproval`, `PaymentEvidence`, `PaymentVault`).
+   - **`analytics-service` (MS-11):** Nguồn dữ liệu định nghĩa của `recognized_revenue` chuyển sang `order-service`, còn `profit` chuyển sang `order-service` + `procurement-service` (các metric này vẫn giữ trạng thái `UNAVAILABLE / METRIC_APPROVAL_PENDING` cho đến khi có dữ liệu đối soát nguồn được duyệt).
+   - **Contracts & Kafka Events:** Xóa topic `finance.events.v1` cùng schemas (`packages/events/schemas/finance/v1/*`); gỡ `finance-service` khỏi danh sách consumer trong `packages/contracts/mvp/registry.yaml`, `docs/03_api_specs/02_kafka_event_catalog.md`, `docs/03_api_specs/01_grpc_contracts.md`, `packages/events/README.md` và `docs/inventory-service/inventory_service_specs.md`.
+   - **Phạm vi loại bỏ:** Các nghiệp vụ kế toán nâng cao ngoài phạm vi hiện tại (sổ cái kế toán tổng hợp A/R-A/P, xuất hóa đơn VAT điện tử tự động, chốt kỳ kế toán `period close`) được đưa ra khỏi hệ thống.

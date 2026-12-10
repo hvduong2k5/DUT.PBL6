@@ -1,5 +1,12 @@
 # Agent Rules — DUT.PBL6 (Repository-wide)
 
+## Git Branch & PR Workflow (MANDATORY)
+
+**NEVER commit or push directly on `dev` or `main`.** Every code or documentation change MUST follow this workflow:
+1. Sync with `origin/dev` (`git fetch origin dev`) and create a dedicated feature/fix branch from `origin/dev` (e.g., `feat/<scope>-<short-desc>` or `fix/<scope>-<short-desc>`).
+2. Implement, verify, and commit changes on that branch following the Commit Message Convention below (commit messages 100% English).
+3. Push the branch to `origin` and open a Pull Request targeting `dev`.
+
 ## Commit Message Convention (MANDATORY)
 
 **All commit messages MUST be written in 100% English.** No Vietnamese text in commit subject or body.

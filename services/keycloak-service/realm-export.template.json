@@ -5,6 +5,7 @@
   "enabled": true,
   "sslRequired": "external",
   "loginTheme": "omama",
+  "loginWithEmailAllowed": true,
   "registrationAllowed": false,
   "resetPasswordAllowed": true,
   "rememberMe": true,
@@ -29,7 +30,9 @@
       "redirectUris": [
         "https://api.omama.vn/api/v1/public/auth/callback",
         "http://localhost:8016/api/v1/public/auth/callback",
-        "http://127.0.0.1:8016/api/v1/public/auth/callback"
+        "http://127.0.0.1:8016/api/v1/public/auth/callback",
+        "http://localhost:3000/api/auth/oidc/callback",
+        "http://127.0.0.1:3000/api/auth/oidc/callback"
       ],
       "webOrigins": [
         "+"
@@ -38,7 +41,7 @@
       "protocol": "openid-connect",
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://omama.vn/api/auth/oidc/logged-out"
+        "post.logout.redirect.uris": "https://omama.vn/api/auth/oidc/logged-out##http://localhost:3000/api/auth/oidc/logged-out"
       },
       "defaultClientScopes": [
         "audience-scope",

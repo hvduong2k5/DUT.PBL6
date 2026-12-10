@@ -3,11 +3,12 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY . .
-RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -o /out/traceability ./cmd/server
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/server ./cmd/migrate
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && adduser -D -u 10001 traceability
-COPY --from=build /out/traceability /usr/local/bin/traceability
+COPY --from=build /out/server /usr/local/bin/traceability
+COPY --from=build /out/migrate /usr/local/bin/traceability-migrate
 USER 10001
 EXPOSE 8003 9003
 ENTRYPOINT ["/usr/local/bin/traceability"]

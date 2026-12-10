@@ -5,6 +5,134 @@ _transform: true
 # 1. UPSTREAMS & SERVICES (18 MICROSERVICES ROUTING TABLE)
 # ==============================================================================
 services:
+  # Procurement verifies employee JWT and operation/warehouse grants locally.
+  # Only contracted reads and durable versioned business operations are exposed.
+  - name: procurement-service
+    url: http://procurement-service:8008
+    connect_timeout: 3000
+    read_timeout: 10000
+    write_timeout: 10000
+    retries: 0
+    routes:
+      - name: procurement-management-reads
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)$'
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+$'
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+/offers$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-master-creates
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)$'
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/offers$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-master-edits
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+$'
+          - '~/api/v1/admin/procurement/materials/[^/]+/preferred-supplier$'
+        strip_path: false
+        methods: [PUT, OPTIONS]
+      - name: procurement-master-status
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+/status$'
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/offers/[^/]+/status$'
+        strip_path: false
+        methods: [PATCH, OPTIONS]
+      - name: procurement-contract-reads
+        paths:
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/contracts$'
+          - '~/api/v1/admin/procurement/contracts/[^/]+$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-contract-commands
+        paths:
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/contracts$'
+          - '~/api/v1/admin/procurement/contracts/[^/]+/(activate|terminate)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-document-reads
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders$'
+          - '~/api/v1/admin/procurement/(purchase-orders|goods-receipts)/[^/]+$'
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+/revisions$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-document-creates
+        paths:
+          - '~/api/v1/admin/procurement/(purchase-orders|goods-receipts)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-receipt-inspection
+        paths:
+          - '~/api/v1/admin/procurement/goods-receipts/[^/]+/inspect$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-po-lifecycle
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+/(submit|approve|reject|send|supplier-response|cancel|close|revisions)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-po-draft-edit
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+$'
+        strip_path: false
+        methods: [PUT, OPTIONS]
+      - name: procurement-variance-resolution
+        paths:
+          - '~/api/v1/admin/procurement/goods-receipts/[^/]+/variances/[^/]+/resolve$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+  # MS-12: Shipping verifies employee JWTs itself; no service token injection.
+  # Exact routes deliberately exclude internal commands and delivery workbench.
+  - name: shipping-admin-service
+    url: http://shipping-service:8012
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: shipping-admin-reads
+        paths:
+          # Kong's expression router uses Rust regex: no look-around/backreferences.
+          - '~/api/v2/admin/shipping/shipments$'
+          - '~/api/v2/admin/shipping/shipments/[0-9a-fA-F-]{36}$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+  - name: shipping-ghn-webhook-service
+    url: http://shipping-service:8012
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: shipping-ghn-webhook
+        paths: ['~/api/v1/webhooks/logistics/ghn$']
+        strip_path: false
+        methods: [POST]
+
+  # MS-07: Promotion HTTP surfaces only. Internal loyalty commands and gRPC
+  # remain on the private service network; staff JWTs are verified by Promotion.
+  - name: promotion-service
+    url: http://promotion-service:8017
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: promotion-public-vouchers
+        paths: ['~/api/v1/promotions/(vouchers|active)$']
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: promotion-customer-loyalty
+        paths: ['~/api/v1/loyalty/points$']
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: promotion-staff-coupons
+        paths: [/api/v1/admin/coupons]
+        strip_path: false
+        methods: [GET, POST, PUT, OPTIONS]
+
   - name: traceability-public
     url: http://traceability-service:8003/api/v1/trace
     routes:
@@ -76,10 +204,16 @@ services:
           - /api/v1/public/auth
           - /api/v1/customer-api
           - /api/v1/admin/packing-api
-          - /api/v1/admin/trace-api
-          - /api/v1/admin/inventory-api
         strip_path: false
         methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+      - name: identity-traceability-bff
+        paths: [/api/v1/admin/trace-api]
+        strip_path: false
+        methods: [GET, POST, PATCH, OPTIONS]
+      - name: identity-inventory-workbench-bff
+        paths: ['~/api/v1/admin/inventory-api/workbench(/receipts)?$']
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
       - name: auth-public-routes
         paths:
           - /api/v1/auth/login
@@ -122,6 +256,10 @@ services:
         paths: [/api/v1/admin/order-api]
         strip_path: false
         methods: [GET]
+      - name: identity-staff-shipping-api
+        paths: [/api/v1/admin/shipping-api/]
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
 
   # ----------------------------------------------------------------------------
   # MS-15: PROFILE SERVICE (Profiles, Address Book, Staff)
@@ -335,6 +473,11 @@ services:
           - /api/v1/ai/consent
         strip_path: false
         methods: [GET, PUT, OPTIONS]
+
+  # NOTE: media-service (http://media-service:8007) is intentionally NOT routed
+  # here yet. Its HTTP API must enforce Keycloak JWT + per-file authorization
+  # first (feat/media-service-auth-and-guards); routes are added afterwards in
+  # chore/kong-media-routes so no unauthenticated upload/access path is exposed.
 
 # ==============================================================================
 # 2. GLOBAL PLUGINS (SECURITY, TRACING, METRICS, CORS)

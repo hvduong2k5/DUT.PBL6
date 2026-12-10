@@ -101,7 +101,6 @@ def main():
             "profile_grpc",
             "order",
             "gateway",
-            "gateway_admin",
             "web",
             "kafka",
             "shipping",
@@ -142,6 +141,7 @@ def main():
     }
 
     def run(command, cwd=ROOT, **kwargs):
+        kwargs.setdefault("env", env)
         if args.reuse_built_jars and list(command[-2:]) == ['test','bootJar']:
             service = Path(cwd)
             jars = [p for p in (service/'build/libs').glob('*.jar') if 'plain' not in p.name]
@@ -151,7 +151,7 @@ def main():
                 print('REUSE: verified current source timestamps for '+service.name+' JAR; Java unit tests are not rerun in this local iteration',flush=True)
                 return subprocess.CompletedProcess(command,0)
         return subprocess.run(
-            [str(x) for x in command], cwd=cwd, env=env, check=True, **kwargs
+            [str(x) for x in command], cwd=cwd, check=True, **kwargs
         )
 
     def start(command, name, cwd=ROOT):
@@ -668,6 +668,12 @@ def main():
                 )
                 + ["--no-daemon", "test", "bootJar"],
                 ROOT / "services/identity-service",
+                env={
+                    **env,
+                    "IDENTITY_TEST_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{ports['db']}/{db_name}",
+                    "IDENTITY_TEST_DB_USER": "peer",
+                    "IDENTITY_TEST_DB_PASSWORD": password,
+                },
                 stdout=log,
                 stderr=log,
             )
@@ -727,8 +733,9 @@ def main():
         env["IDENTITY_URL"]=identity_url
         wait(identity_url + "/v3/api-docs")
         for account in accounts.values():
+            principal_type = "EMPLOYEE" if account is accounts["E"] else "CUSTOMER"
             sql(
-                f"INSERT INTO identity.identity_principals(principal_id,idp_issuer,idp_subject,principal_type,provisioning_status) VALUES('{account['principal']}','{issuer}','{account['subject']}','{"EMPLOYEE" if account is accounts["E"] else "CUSTOMER"}','ACTIVE');"
+                f"INSERT INTO identity.identity_principals(principal_id,idp_issuer,idp_subject,principal_type,provisioning_status) VALUES('{account['principal']}','{issuer}','{account['subject']}','{principal_type}','ACTIVE');"
             )
 
         sql(
@@ -974,6 +981,10 @@ def main():
         shipping_token = secrets.token_urlsafe(32)
         shipping_webhook = secrets.token_urlsafe(32)
         env.update(
+            SHIPPING_ENV="local",
+            SHIPPING_OIDC_ISSUER=issuer,
+            SHIPPING_OIDC_AUDIENCE="omama-api",
+            SHIPPING_OIDC_JWKS_URL=issuer + "/protocol/openid-connect/certs",
             SHIPPING_DATABASE_URL=f"postgres://peer:{password}@127.0.0.1:{ports['db']}/{db_name}?sslmode=disable&search_path=shipping",
             SHIPPING_HTTP_ADDRESS=f"127.0.0.1:{ports['shipping']}",
             SHIPPING_GRPC_ADDRESS=f"127.0.0.1:{ports['shipping_grpc']}",
@@ -1047,6 +1058,7 @@ def main():
             ("http://omamx-profile-service:8080", "profile"),
             ("http://catalog-service:8006", "catalog"),
             ("http://order-service:8004", "order"),
+            ("http://shipping-service:8012", "shipping"),
         ]:
             kong = kong.replace(old, f"http://host.docker.internal:{ports[key]}")
         if args.fulfillment:
@@ -1060,17 +1072,19 @@ def main():
             kong = kong.replace("http://inventory-svc:8003", f"http://host.docker.internal:{ports['trace_inventory']}")
         kong_file = folder / "kong.yml"
         kong_file.write_text(kong, encoding="utf-8")
+        gateway_container = "codex-web-gateway-" + suffix
         container(
-            "codex-web-gateway-" + suffix,
-            "kong:3.9",
+            gateway_container,
+            "kong:3.9.3",
             [
                 *(["--network",fulfillment_network] if args.fulfillment else []),
                 "--add-host",
                 "host.docker.internal:host-gateway",
                 "-p",
                 f"127.0.0.1:{ports['gateway']}:8000",
+                # Docker owns the admin port allocation when Kong starts.
                 "-p",
-                f"127.0.0.1:{ports['gateway_admin']}:8001",
+                "127.0.0.1::8001",
                 "-e",
                 "KONG_DATABASE=off",
                 "-e",
@@ -1083,7 +1097,22 @@ def main():
                 str(kong_file) + ":/etc/kong/kong.yml:ro",
             ],
         )
-        wait(f"http://127.0.0.1:{ports['gateway_admin']}/status")
+        try:
+            gateway_admin = run(
+                ["docker", "port", gateway_container, "8001/tcp"],
+                capture_output=True, text=True,
+            ).stdout.strip()
+            wait(f"http://{gateway_admin}/status")
+        except (RuntimeError, subprocess.CalledProcessError):
+            # Capture Kong's actual startup/parser failure before cleanup removes it.
+            gateway_logs = subprocess.run(
+                ["docker", "logs", gateway_container],
+                capture_output=True, text=True, check=False,
+            )
+            log = gateway_logs.stdout + gateway_logs.stderr
+            (folder / "gateway.log").write_text(log, encoding="utf-8")
+            print("=== GATEWAY STARTUP LOG ===\n" + log[-16000:], flush=True)
+            raise
         if args.fulfillment:
             # Container-to-container traffic uses the private Docker network;
             # Linux cannot reach another container's host-loopback mapping.
@@ -1142,6 +1171,7 @@ def main():
                 {"grant_type": "password", "client_id": "admin-cli", "username": "admin", "password": admin_password}, form=True)
             assert status == 200, "Fixture administrator unavailable"
             grant_rows = sql("SELECT DISTINCT rp.permission_code || '#' || ra.scope_type || CASE WHEN ra.scope_id IS NOT NULL AND ra.scope_id <> '' THEN '#' || ra.scope_id ELSE '' END FROM identity.iam_role_assignments ra JOIN identity.iam_roles r ON r.role_id = ra.role_id AND r.is_enabled = TRUE JOIN identity.iam_role_permissions rp ON rp.role_id = ra.role_id WHERE ra.principal_id = '" + accounts["E"]["principal"] + "' AND ra.assignment_status = 'ACTIVE' AND ra.valid_from <= now() AND (ra.valid_until IS NULL OR ra.valid_until > now()) ORDER BY 1;", tuples=True)
+            assert "SHIPMENT_VIEW#GLOBAL" in grant_rows.splitlines(), "Fixture employee is missing the Identity Shipping seed/global assignment"
             # Keycloak silently drops user attributes that are not
             # declared in the realm user profile (verified on 24.0.5):
             # declare the grant attribute before writing it,

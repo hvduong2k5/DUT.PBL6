@@ -30,7 +30,7 @@ services/keycloak-service/
 ## 3. Theme (FreeMarker)
 - Chỉ hỗ trợ tiếng Việt; cấu hình `locales=vi`, `defaultLocale=vi` trong `theme.properties`.
 - Không dùng built-in `?html` (Keycloak 24 đã bật auto-escaping, sẽ gây lỗi "An internal server error has occurred").
-- Không hardcode domain frontend. Link "quay lại"/"tiếp tục với tư cách khách" suy ra từ `redirect_uri` + `state` của OAuth client (xem `omama-login.js`).
+- Không hardcode domain frontend. Link "quay lại"/"tiếp tục với tư cách khách" suy ra từ `redirect_uri` + `state` của OAuth client (xem `omama-auth.js`).
 - Kiểm tra trước khi commit: `node --check` cho JS, các thẻ `<#if>`/`<#list>` cân bằng.
 
 ## 4. Deploy

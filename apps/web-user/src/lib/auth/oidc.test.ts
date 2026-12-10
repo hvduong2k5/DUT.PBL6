@@ -95,6 +95,26 @@ describe("OIDC wire security", () => {
     expect(tokenCalls).toBe(0);
   });
 
+  it("opens storefront registration with its original return path without exchanging tokens", async () => {
+    const flow = await begin("/checkout?step=shipping");
+    const callback = new NextRequest(`http://localhost:13000/api/auth/oidc/callback?error=omama_register&state=${flow.authorize.searchParams.get("state")}`, { headers: { cookie: flow.cookie } });
+    const result = await oidcCallback(callback);
+    const destination = new URL(result.headers.get("location")!);
+    expect(destination.pathname).toBe("/register");
+    expect(destination.searchParams.get("returnUrl")).toBe("/checkout?step=shipping");
+    expect(result.cookies.get("oma_oidc_flow")?.maxAge).toBe(0);
+    expect(result.cookies.get("oma_access_token")).toBeUndefined();
+    expect(tokenCalls).toBe(0);
+  });
+
+  it("keeps staff login ineligible for the storefront registration callback", async () => {
+    const flow = await begin("/account/../admin?view=orders");
+    const state = flow.authorize.searchParams.get("state");
+    expect(state).not.toMatch(/^omama-register\./u);
+    await expect(oidcCallback(new NextRequest(`http://localhost:13000/api/auth/oidc/callback?error=omama_register&state=${state}`, { headers: { cookie: flow.cookie } }))).rejects.toMatchObject({ status: 401, code: "OIDC_CALLBACK_INVALID" });
+    expect(tokenCalls).toBe(0);
+  });
+
   it("refreshes a nearly expired session before returning it to the UI", async () => {
     const flow = await begin(); mutation = "expiry";
     const result = await oidcCallback(new NextRequest(`http://localhost:13000/api/auth/oidc/callback?code=test-code&state=${flow.authorize.searchParams.get("state")}`, { headers: { cookie: flow.cookie } }));

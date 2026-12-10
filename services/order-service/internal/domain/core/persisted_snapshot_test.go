@@ -29,15 +29,19 @@ func historicalSnapshots(t *testing.T) []fixture {
 func TestPersistedHistoricalSnapshotKeepsOriginalHashAndLifecycle(t *testing.T) {
 	for _, example := range historicalSnapshots(t) {
 		t.Run(example.Name, func(t *testing.T) {
-			if _, err := DecodeSnapshot(example.Snapshot); err == nil {
-				t.Fatal("new snapshot decoder accepted a retired writer schema")
+			var legacyInput SnapshotInput
+			if err := json.Unmarshal(example.Snapshot, &legacyInput); err != nil {
+				t.Fatal(err)
 			}
-			snapshot, err := DecodePersistedSnapshot(example.Snapshot)
+			if _, err := NewSnapshot(legacyInput); err == nil {
+				t.Fatal("snapshot writer accepted a retired Catalog envelope")
+			}
+			snapshot, err := DecodeSnapshot(example.Snapshot)
 			if err != nil || snapshot.Hash() != example.ExpectedHash {
 				t.Fatal("historical logical hash changed", snapshot.Hash(), err)
 			}
 			data := snapshot.Data()
-			if data.Catalog.CatalogVersion != data.Items[0].CatalogVersion || !data.Catalog.EvaluatedAt.Equal(data.Provenance.CanonicalizedAt) {
+			if data.Catalog.CatalogVersion != data.Items[0].CatalogVersion || !data.Catalog.EvaluatedAt.Equal(data.PlacedAt) {
 				t.Fatal("historical read metadata changed the commercial binding")
 			}
 			proof := ResourceProof{OrderID: data.OrderID, ReservationID: "historical-reservation", WarehouseID: data.WarehouseID,
@@ -60,7 +64,7 @@ func TestPersistedHistoricalSnapshotKeepsOriginalHashAndLifecycle(t *testing.T) 
 			if !bytes.Equal(original, snapshot.Bytes()) || snapshot.Data().Catalog.CatalogVersion == "mutated" {
 				t.Fatal("read projection mutated the immutable snapshot")
 			}
-			again, err := DecodePersistedSnapshot(snapshot.Bytes())
+			again, err := DecodeSnapshot(snapshot.Bytes())
 			if err != nil || !bytes.Equal(original, again.Bytes()) || again.Hash() != example.ExpectedHash {
 				t.Fatal("historical read round trip changed canonical bytes", err)
 			}
@@ -74,7 +78,7 @@ func TestPersistedSnapshotRetainsCurrentWriterEncoding(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		read, err := DecodePersistedSnapshot(example.Snapshot)
+		read, err := DecodeSnapshot(example.Snapshot)
 		if err != nil || !bytes.Equal(current.Bytes(), read.Bytes()) || current.Hash() != read.Hash() {
 			t.Fatal("current writer encoding changed", err)
 		}
@@ -99,13 +103,13 @@ func TestPersistedHistoricalSnapshotRejectsMalformedEvidence(t *testing.T) {
 			}
 			mutate(root)
 			data, _ := json.Marshal(root)
-			if _, err := DecodePersistedSnapshot(data); err == nil {
+			if _, err := DecodeSnapshot(data); err == nil {
 				t.Fatal("invalid historical evidence accepted")
 			}
 		})
 	}
 	duplicate := bytes.Replace(historicalSnapshots(t)[0].Snapshot, []byte(`"catalog":`), []byte(`"catalog":{},"catalog":`), 1)
-	if _, err := DecodePersistedSnapshot(duplicate); err == nil {
+	if _, err := DecodeSnapshot(duplicate); err == nil {
 		t.Fatal("duplicate keys accepted")
 	}
 }

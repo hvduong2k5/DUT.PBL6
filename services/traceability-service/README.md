@@ -31,6 +31,75 @@ configured by the infrastructure owner with .env.example and read-only CA/cert/k
 public peer RPC ports and no private signing key in the API image.
 
 
+## Shared-environment upgrade
+
+Run the following sequence for the candidate SHA. Coordinate the window with
+the owners of CD, PostgreSQL and Kong. Hold automatic redeploy of Traceability
+and Web until the pre-deploy steps have passed. The CD Kong restart does not
+reconcile routes stored in PostgreSQL.
+
+1. Check the Identity Flyway history and upgrade to the candidate. The new
+   seed is V37 and applies in order from V32 with Flyway's default settings.
+   V33–V36 are reserved by Marketing PR #117, so roll out that migration range
+   first if both PRs will be deployed. If Traceability lands first, move the
+   still-unreleased Marketing seeds above the applied version before its
+   rollout. V37 only defines scoped permissions. Provision the intended
+   warehouse assignments separately and verify both an allowed and a denied
+   account before enabling scoped workflows.
+2. Back up Traceability PostgreSQL. Use the exact candidate
+   `Dockerfile.coolify` image and the schema owner's DSN to apply versions
+   000002 and 000003 and refresh the service grants. A database already at
+   000001 keeps that version and its checksum. Its old server checks the exact
+   schema version set, so drain or stop the old Traceability revision during
+   the cutover. Use the existing database mode in both one-shot jobs.
+
+   ```sh
+   docker run --rm --network "$DB_NETWORK" --env-file "$TRACE_MIGRATOR_ENV" \
+     --entrypoint /usr/local/bin/traceability-migrate "$TRACE_RELEASE_IMAGE" \
+     -runtime-role "$TRACE_RUNTIME_ROLE"
+   docker run --rm --network "$DB_NETWORK" --env-file "$TRACE_RUNTIME_ENV" \
+     --entrypoint /usr/local/bin/traceability-migrate "$TRACE_RELEASE_IMAGE" \
+     -verify-runtime
+   ```
+
+   The two private environment files each provide `APP_MODE` and
+   `DATABASE_URL`. The first uses the schema owner and the second uses the
+   limited runtime login. A failed check stops the cutover. Apply warehouse
+   backfill as required and use `-require-warehouse-writes` only after all
+   writers are warehouse-aware. Before that policy is enabled, keep the scoped
+   Traceability endpoints disabled.
+3. Before deploying Web or enabling aliases, provision the candidate routes
+   in Kong's database-backed configuration using the private Admin API or
+   the gateway team's configuration tool. Use the names and settings in
+   [kong.yml](../api-gateway/config/kong.yml). Update only the listed entities
+   and preserve existing workbench and receipt routes.
+
+   | Kong route | Service | Match |
+   | --- | --- | --- |
+   | `identity-traceability-bff` | `identity-service` | `/api/v1/admin/trace-api` |
+   | `identity-inventory-workbench-bff` | `identity-service` | `~/api/v1/admin/inventory-api/workbench(/receipts)?$` |
+   | `traceability-public-v2` | `traceability-public` | `/api/v2/trace` |
+   | `traceability-staff-scoped-v2` | `traceability-staff` | `/api/v2/admin/trace/records`, `/api/v2/admin/trace/batches` |
+
+   Verify each with `GET /routes/<name>` on the private Admin API and check
+   the service, path, methods and strip-path settings. If an alias was
+   provisioned under the shared `identity-bff-routes` entry in a pilot,
+   reconcile it to its own named route without changing the other paths.
+   Verify that private gRPC services remain off the public gateway.
+4. Start the candidate Traceability service using only runtime credentials
+   and check `/readyz`. Deploy the compatible peers with scoped flags off and
+   smoke the existing Inventory workbench GET and an idempotent receipt POST.
+   Probe both new Identity aliases through Kong with a scoped employee
+   session before changing Web. Set
+   `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED=true` on Web only after those
+   probes pass. Verify scoped receipt-to-QR and separately enable the
+   Order resolver after testing its TLS and sealed-proof read.
+5. If cutover fails, leave the Web switch off or turn it off to restore the
+   existing Inventory route. Disable scoped feature switches while diagnosing.
+   The old Traceability image cannot use the upgraded schema. A binary
+   rollback requires the matching database restore and a plan to preserve any
+   writes accepted after cutover.
+
 ## Documentation entry points
 
 The project [Traceability workflow index](../../docs/03_api_specs/traceability-workflow-README.md)

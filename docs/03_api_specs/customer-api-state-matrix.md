@@ -1,5 +1,9 @@
 # Customer API State Matrix
 
+Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
+
+Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
+
 Transport amendment2026-11-27: target0.3.0 uses gRPC for internal business reads/resolver/current grants; Web/BFF REST and UI states below remain unchanged. See [gRPC guide](traceability-workflow-grpc.md) and [report09](../04_testing/traceability-service/09_grpc_transport_2026-11-27.md). Do not use the superseded internal REST proposals from0.2.2.
 
 ## Order batch traceability target — 2026-11-21 (draft; resolver implemented, Order/UI integration pending)
@@ -33,6 +37,28 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 - **Success:** only documented `2xx` codes are compatible. Mutations requiring asynchronous processing use `202`.
 
 Customer APIs distinguish Guest, Registered Customer and verified B2B Customer capabilities. Ownership/grants must be checked server-side.
+
+## Promotion checkout integration (2026-11-14)
+
+- Web shows and sends voucher_code only for a signed-in customer using VietQR. The authoritative
+  Order quote calculates the discount and total.
+- Promotion DB/gRPC outages return 503 for quote requests. Accepted checkout revalidation retries within the
+  existing budget/deadline, rather than treating an infrastructure error as changed voucher eligibility.
+- Quote success displays merchandise/shipping discounts and the resulting final amount. A pending or rejected
+  re-quote disables acceptance. A 422 voucher rejection appears next to the voucher field. Clearing the field
+  or using its clear action requests a new quote without a voucher. A 503 dependency error keeps the requested
+  voucher. Quote expiration requires a new quote.
+- Voucher use requires an active Customer and VIETQR. The web opt-in is NEXT_PUBLIC_MVP_VOUCHER_ENABLED=true;
+  Order must also configure its Promotion provider. Customer/Guest/COD gates remain independent.
+- Shared quote/acceptance/operation reads retain bearer, Customer session and Guest session authentication
+  after the F-53 merge. Guest quotas remain 429; voucher eligibility remains Customer VIETQR only.
+- Voucher listing goes through the gateway root; customer loyalty forwards the resolved credential using the
+  mode-dependent commerce upstream. Neither path uses browser-supplied identity headers.
+- Acceptance keeps the existing quote/cart/payment input and Idempotency-Key. Replay recovers the same operation,
+  hold and finalization; cancellation/timeout remains pending until authoritative resource release is confirmed.
+- See customer-stable.openapi.yaml for the quote and operation schemas.
+- The sandbox Quote and Order.snapshot contract also accepts merchandise_discount and shipping_discount,
+  including zero for undiscounted checkouts. Historical quotes may omit them; unexpected fields remain rejected.
 
 ## Stable operations
 
@@ -170,6 +196,13 @@ SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute
 
 
 ## F-53 cart merge after login/registration (B-G3)
+
+Catalog adapter compatibility: legacy `SKU_NOT_AVAILABLE` and gRPC
+`CATALOG_ITEM_UNAVAILABLE` business errors (422) trigger bounded individual SKU
+checks. Only unavailable lines are dropped, using stable reason
+`SKU_NOT_AVAILABLE`; valid lines retain fresh prices. Provider outages, malformed
+responses, input/price errors abort the merge, preserve the source session/cart,
+and permit an idempotent retry. They must never become dropped-SKU outcomes.
 
 | Operation | Success/loading/empty | Errors/auth |
 | --- | --- | --- |

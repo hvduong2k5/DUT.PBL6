@@ -2,7 +2,7 @@
 
 The administrative catalogue is owned by **profile-service** (seeded from its
 migrations) and mirrored into **order-service** as the embedded canonical
-dataset (`services/order-service/internal/simulator/administrative_units.json`).
+dataset (`services/order-service/internal/administrative/administrative_units.json`).
 The two copies must always describe the same set:
 
 - the Dev Gate enforces *candidate consistency* — the contract test

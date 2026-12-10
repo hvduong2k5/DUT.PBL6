@@ -47,7 +47,7 @@ class TraceabilityChecks:
         self.staff_env=dict(IDENTITY_TRACEABILITY_GRPC_ENABLED='true',IDENTITY_TRACEABILITY_GRPC_PORT=str(ports['trace_staff']),
             IDENTITY_TRACEABILITY_GRPC_TLS_CERT_FILE=str(self.cert),IDENTITY_TRACEABILITY_GRPC_TLS_KEY_FILE=str(self.key),
             IDENTITY_TRACEABILITY_GRPC_TOKEN=self.staff_token)
-        self.env.update(PEER_TRACEABILITY_TOKEN=self.source_token,
+        self.env.update(PEER_TRACEABILITY_TOKEN=self.source_token, WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED='true',
             ORDER_TRACEABILITY_ENABLED='true',ORDER_TRACEABILITY_GRPC=f"127.0.0.1:{ports['trace_grpc']}",
             ORDER_TRACEABILITY_CA_FILE=str(self.cert),ORDER_TRACEABILITY_SERVER_NAME='localhost',
             ORDER_TRACEABILITY_PUBLIC_ORIGIN=self.origin,NEXT_PUBLIC_TRACEABILITY_PUBLIC_ORIGIN=self.origin)

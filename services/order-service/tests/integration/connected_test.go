@@ -322,7 +322,7 @@ func TestConnectedPublicCheckoutSePayPaidReadyKafka(t *testing.T) {
 	completeConnectedOrder(t, h, &order)
 }
 
-func checkShippingSnapshot(t *testing.T, h *harness, order *domain.Order, task string) {
+func checkShippingSnapshot(t *testing.T, h *harness, order *domain.Order, task string) string {
 	t.Helper()
 	const caller = "isolated-shipping-snapshot-token-0001"
 	t.Setenv("ORDER_SHIPPING_CALLER_TOKEN", caller)
@@ -350,14 +350,27 @@ func checkShippingSnapshot(t *testing.T, h *harness, order *domain.Order, task s
 		t.Fatalf("snapshot does not match the packed order: %v %v", out, err)
 	}
 	request.PackageId = uuid.NewString()
+	var scope string
+	if err := h.S.DB.QueryRow(h.ctx, "SELECT scope FROM orders WHERE id=$1", order.ID).Scan(&scope); err != nil {
+		t.Fatal(err)
+	}
+	aggregate, err := h.S.CoreCheckout.Store.LoadOrder(h.ctx, order.ID, scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := aggregate.Snapshot().Data().Address
+	if out.Recipient == nil || out.Recipient.Ward != address.WardName || out.Recipient.Province != address.ProvinceName || out.Recipient.Ward == address.WardCode || out.Recipient.Province == address.ProvinceCode {
+		t.Fatalf("shipping-owned handoff leaked codes instead of snapshot names: %+v", out.Recipient)
+	}
 	if _, err = rpc.GetShippingSnapshot(ctx, request); status.Code(err) != codes.FailedPrecondition {
 		t.Fatalf("snapshot was not bound to the verified package: %v", err)
 	}
+	return pkg
 }
 
-func sourceEvent(t *testing.T, h *harness, o domain.Order, kind, source, resource string, version int64, seal string) domain.Event {
+func sourceEvent(t *testing.T, h *harness, o domain.Order, kind, source, resource string, version int64, seal, packageID string) domain.Event {
 	t.Helper()
-	proof := persistence.SourceEvidence{Order: o.ID, Resource: resource, Source: source, Kind: kind, Version: version, Generation: o.Generation, Seal: seal}
+	proof := persistence.SourceEvidence{Order: o.ID, Resource: resource, Package: packageID, Source: source, Kind: kind, Version: version, Generation: o.Generation, Seal: seal}
 	var canonical persistence.SourceEvidence
 	if code := h.request(h.Mock.URL, "POST", "/test/core-source", "", proof, &canonical); code != 201 && code != 200 {
 		t.Fatal("canonical source fixture", kind, code)
@@ -377,8 +390,8 @@ func deliverEvent(t *testing.T, h *harness, event domain.Event) string {
 func completeConnectedOrder(t *testing.T, h *harness, order *domain.Order) {
 	t.Helper()
 	task := uuid.NewString()
-	accepted := sourceEvent(t, h, *order, "PACKING_ACCEPTED", "fulfillment", task, 1, "")
-	sealed := sourceEvent(t, h, *order, "PACKING_SEALED", "fulfillment", task, 2, "synthetic-seal")
+	accepted := sourceEvent(t, h, *order, "PACKING_ACCEPTED", "fulfillment", task, 1, "", "")
+	sealed := sourceEvent(t, h, *order, "PACKING_SEALED", "fulfillment", task, 2, "synthetic-seal", "")
 	if deliverEvent(t, h, sealed) != "DEFERRED" {
 		t.Fatal("out-of-order seal was not deferred")
 	}
@@ -417,13 +430,13 @@ func completeConnectedOrder(t *testing.T, h *harness, order *domain.Order) {
 		staff.Order.Task == nil || *staff.Order.Task != task || staff.Order.Seal == nil || *staff.Order.Seal != "synthetic-seal" {
 		t.Fatalf("staff order omitted the verified packing result: %s, %v", raw, err)
 	}
-	checkShippingSnapshot(t, h, order, task)
+	packageID := checkShippingSnapshot(t, h, order, task)
 	shipment := uuid.NewString()
 	for _, step := range []struct {
 		kind    string
 		version int64
 	}{{"SHIPMENT_CREATED", 1}, {"SHIPMENT_DISPATCHED", 2}, {"SHIPMENT_DELIVERED", 3}} {
-		event := sourceEvent(t, h, *order, step.kind, "shipping", shipment, step.version, "")
+		event := sourceEvent(t, h, *order, step.kind, "shipping", shipment, step.version, "synthetic-seal", packageID)
 		if step.kind == "SHIPMENT_DELIVERED" {
 			raw, _ := json.Marshal(event)
 			writer := &kafka.Writer{Addr: kafka.TCP(strings.Split(h.Config.Kafka, ",")...), Topic: h.S.C.SourceTopic, RequiredAcks: kafka.RequireAll, AllowAutoTopicCreation: true}
@@ -595,7 +608,7 @@ func TestConnectedAdmissionHoldResumeFencesOldGeneration(t *testing.T) {
 	if code := h.request(h.Mock.URL, "POST", "/test/core-source", "", old, nil); code != 409 {
 		t.Fatal("old generation admitted", code)
 	}
-	accepted := sourceEvent(t, h, order, "PACKING_ACCEPTED", "fulfillment", uuid.NewString(), 1, "")
+	accepted := sourceEvent(t, h, order, "PACKING_ACCEPTED", "fulfillment", uuid.NewString(), 1, "", "")
 	if deliverEvent(t, h, accepted) != "APPLIED" {
 		t.Fatal("current generation not accepted")
 	}

@@ -45,6 +45,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class AuthenticationServiceImpl implements AuthenticationService {
+    private static final String REGISTRATION_STATE_PREFIX = "omama-register.";
 
     private final RestTemplate restTemplate;
     private final IdentityPrincipalMapper principalMapper;
@@ -103,7 +104,10 @@ public class AuthenticationServiceImpl implements AuthenticationService {
 
         String codeVerifier = PkceUtil.generateCodeVerifier();
         String codeChallenge = PkceUtil.generateCodeChallenge(codeVerifier);
-        String state = PkceUtil.generateState();
+        String returnPath = destination.normalize().getPath();
+        boolean offersRegistration = !nativeClient && !"/admin".equals(returnPath) && !returnPath.startsWith("/admin/");
+        // The marker only controls the theme. The full randomized state still binds the callback.
+        String state = (offersRegistration ? REGISTRATION_STATE_PREFIX : "") + PkceUtil.generateState();
 
         authStateStore.save(state, codeVerifier, finalRedirectUri, clientId, authorizationRedirect, nativeClient);
 
@@ -251,7 +255,17 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         if (state != null && !state.isBlank()) {
             Optional<AuthStateStore.PendingAuthState> pendingOpt = authStateStore.consume(state);
             if (pendingOpt.isPresent() && pendingOpt.get().getRedirectUri() != null && !pendingOpt.get().getRedirectUri().isBlank()) {
-                baseRedirectUri = pendingOpt.get().getRedirectUri();
+                AuthStateStore.PendingAuthState pending = pendingOpt.get();
+                baseRedirectUri = pending.getRedirectUri();
+                if ("omama_register".equals(error) && !pending.isNativeClient() && state.startsWith(REGISTRATION_STATE_PREFIX)) {
+                    java.net.URI destination = java.net.URI.create(baseRedirectUri);
+                    String returnPath = destination.getRawPath();
+                    if (returnPath.isEmpty()) returnPath = "/";
+                    if (destination.getRawQuery() != null) returnPath += "?" + destination.getRawQuery();
+                    if (destination.getRawFragment() != null) returnPath += "#" + destination.getRawFragment();
+                    return destination.resolve("/register").toString()
+                            + "?returnUrl=" + URLEncoder.encode(returnPath, StandardCharsets.UTF_8);
+                }
             }
         }
         StringBuilder sb = new StringBuilder(baseRedirectUri);

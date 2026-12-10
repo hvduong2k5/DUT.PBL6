@@ -49,7 +49,7 @@ func (s *Store) loadOrder(ctx context.Context, q reader, id, scope string) (core
 	if err != nil {
 		return core.Aggregate{}, err
 	}
-	snapshot, err := core.DecodePersistedSnapshot(data)
+	snapshot, err := core.DecodeSnapshot(data)
 	if err != nil {
 		return core.Aggregate{}, ErrIntegrity
 	}

@@ -140,6 +140,10 @@ Theo kiến trúc chuẩn của hệ thống (Baseline 7-B), **Keycloak chỉ đ
 
 ## 5. Cập Nhật Realm Đang Chạy & Kịch Bản Khôi Phục (Disaster Recovery)
 
+### Đăng nhập trực tiếp từ Web
+
+Khi cấu hình `WEB_AUTH_MODE=oidc` hoặc `WEB_AUTH_MODE=identity-bff`, trang `/login` trên Web sẽ chuyển hướng trực tiếp sang Keycloak (chỉ giữ lại màn hình dự phòng khi có `?error=` từ callback để tránh vòng lặp). Theme `omama` trên Keycloak hiển thị link `"Chưa có tài khoản Tri Kỷ? Đăng ký ngay"` trỏ về `/register` của Web thông qua callback đang dùng (và tự ẩn đối với luồng `/admin` của nhân viên).
+
 > [!CAUTION]
 > **TUYỆT ĐỐI KHÔNG XÓA DATABASE TRÊN PRODUCTION:**  
 > Cờ `--import-realm` chỉ nạp template khi realm `omama` chưa từng tồn tại trong CSDL. Xóa database trên production sẽ làm mất toàn bộ dữ liệu người dùng thật, token, và cấu hình đang hoạt động. Thao tác xóa DB chỉ áp dụng cho môi trường dev tạm thời.

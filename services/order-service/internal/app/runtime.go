@@ -28,6 +28,7 @@ func (s *Service) Start(ctx context.Context) {
 	if s.Shipping != nil && s.CoreCheckout != nil && s.C.Kafka != "" {
 		s.stop.Add(1)
 		go s.consumeShipping(ctx)
+		s.startPaymentLoop(ctx, 30*time.Second, "shipping handoff reconciliation", s.CoreCheckout.Store.ReconcileShipmentHandoffs)
 	}
 	if s.DB != nil && s.C.Kafka != "" {
 		s.stop.Add(1)

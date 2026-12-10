@@ -122,4 +122,13 @@ describe("employee session projection from identity profiles", () => {
     expect(toEmployeeSession(profileWith(["traceability.create"]))?.permissions).not.toContain("traceability.create");
     expect(toEmployeeSession({ ...profileWith(["traceability.create"]), permissionGrants: [{ permissionCode: "traceability.create", scopeType: "STORE", scopeId: "a" }] })?.permissions).not.toContain("traceability.create");
   });
+  it("projects company execution for navigation without inventing management access",()=>{
+    const session=toEmployeeSession(profileWith(["SHIPMENT_EXECUTE"]));
+    expect(session?.permissions).toEqual(expect.arrayContaining(["SHIPMENT_EXECUTE","DELIVERY_WORKBENCH_VIEW"]));
+    expect(session?.permissions).not.toContain("SHIPMENT_MANAGEMENT_VIEW");
+    expect(toEmployeeSession(profileWith(["SHIPMENT_VIEW"]))?.permissions).not.toContain("SHIPMENT_EXECUTE");
+  });
+  it("projects dispatch navigation independently of driver execution",()=>{
+    const session=toEmployeeSession(profileWith(["SHIPMENT_ASSIGN"]));expect(session?.permissions).toEqual(expect.arrayContaining(["SHIPMENT_ASSIGN","SHIPMENT_MANAGEMENT_VIEW"]));expect(session?.permissions).not.toContain("SHIPMENT_EXECUTE");
+  });
 });

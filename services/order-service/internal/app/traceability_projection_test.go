@@ -241,7 +241,7 @@ func TestCustomerTraceabilityFrozenProjectionPostgresGRPC(t *testing.T) {
 	}
 	historical["catalog"] = map[string]any{"snapshot_id": "historical-catalog-proof", "version": d.Catalog.CatalogVersion, "valid_until": d.Shipping.ValidUntil}
 	historicalJSON, _ := json.Marshal(historical)
-	frozen, err := core.DecodePersistedSnapshot(historicalJSON)
+	frozen, err := core.DecodeSnapshot(historicalJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
