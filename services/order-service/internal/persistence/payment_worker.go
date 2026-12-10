@@ -395,6 +395,12 @@ func (p *Payment) finalized(ctx context.Context, j PaymentJob, proof core.Resour
 			if e = p.Store.paidEventWithVoucher(ctx, tx, next, now, voucher); e != nil {
 				return e
 			}
+			if e = p.Store.campaignPaidEvent(ctx, tx, next.ID(), now); e != nil {
+				return e
+			}
+			if e = p.Store.campaignPaymentBalanceEvent(ctx, tx, next.ID(), now); e != nil {
+				return e
+			}
 			if e = p.Store.followup(ctx, tx, uuid.NewString(), uuid.NewString(), "FULFILLMENT_READY", a.ID(), a.Snapshot().Data().OperationID, "BARRIER", now); e != nil {
 				return e
 			}

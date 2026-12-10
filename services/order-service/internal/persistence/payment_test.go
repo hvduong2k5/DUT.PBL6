@@ -81,6 +81,11 @@ func (i inventoryProof) Finalize(ctx context.Context, a core.Aggregate, key stri
 }
 func TestSePayObserveAllocateFinalizeReplay(t *testing.T) {
 	h, p, a, transaction := paymentFixture(t)
+	campaignID := uuid.NewString()
+	if _, err := h.db.Exec(h.ctx, `UPDATE checkout_operations SET campaign_id=$1
+        WHERE id=(SELECT operation_id FROM orders WHERE id=$2)`, campaignID, a.ID()); err != nil {
+		t.Fatal(err)
+	}
 	raw := hook(transaction)
 	if e := observe(p, raw); e != nil {
 		t.Fatal(e)
@@ -123,6 +128,13 @@ func TestSePayObserveAllocateFinalizeReplay(t *testing.T) {
 	}
 	if h.count(t, "SELECT count(*) FROM order_milestones WHERE kind='FIRST_PAID'") != 1 || h.count(t, "SELECT count(*) FROM outbox_events WHERE event_type='vn.omama.order.paid.v3'") != 1 {
 		t.Fatal("paid repeated")
+	}
+	var campaignEvents int
+	if err := h.db.QueryRow(h.ctx, `SELECT count(*) FROM outbox_events
+        WHERE event_type=$1 AND order_id=$2
+          AND (convert_from(payload_bytes,'UTF8')::jsonb #>> '{data,campaign_id}')=$3`,
+		campaignPaidEventType, a.ID(), campaignID).Scan(&campaignEvents); err != nil || campaignEvents != 1 {
+		t.Fatalf("expected one attributed payment event, got %d: %v", campaignEvents, err)
 	}
 	extra := transaction
 	extra.ID = uuid.NewString()

@@ -192,3 +192,7 @@ and permit an idempotent retry. They must never become dropped-SKU outcomes.
 | Web `POST /api/cart/merge` | 200 merged result and clear guest cookie; 204 when no guest cookie or rollout off | Login stays successful on merge error; preserve source cookie and show retry in cart |
 
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
+
+Campaign links may supply an optional signed campaign token to checkout acceptance.
+An absent, expired or unverifiable token leaves the order unattributed. Checkout
+status, payment and existing customer/guest authorization apply as usual.

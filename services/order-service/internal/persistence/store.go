@@ -59,6 +59,7 @@ func validID(s string) bool {
 func ownerScope(o core.Owner) string { return strings.ToLower(o.Kind) + ":" + o.PrincipalID }
 
 type AcceptanceInput struct {
+	CampaignID        string
 	GuestPendingLimit int
 	Owner             core.Owner
 	Method            string
@@ -128,10 +129,10 @@ func (s *Store) Accept(ctx context.Context, in AcceptanceInput) (Acceptance, err
 			return ErrExpired
 		}
 		_, e = tx.Exec(ctx, `INSERT INTO checkout_operations(id,scope,principal_id,planned_order_id,status,stage,input_cipher,request_hash,accepted_at,
- cohort,quote_id,cart_id,cart_revision,selection_digest,quote_hash,input_hash,input_version,owner_kind,customer_id,guest_session_id,payment_method)
- VALUES($1,$2,$3,$4,'ACCEPTED','VALIDATE',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,1,$15,$16,$17,$18)`,
+ cohort,quote_id,cart_id,cart_revision,selection_digest,quote_hash,input_hash,input_version,owner_kind,customer_id,guest_session_id,payment_method,campaign_id)
+ VALUES($1,$2,$3,$4,'ACCEPTED','VALIDATE',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,1,$15,$16,$17,$18,NULLIF($19,'')::uuid)`,
 			op, ownerScope(in.Owner), in.Owner.PrincipalID, planned, cipher, in.RequestHash, at, Cohort, in.QuoteID, in.CartID, in.CartRevision,
-			in.SelectionDigest, in.QuoteHash, hash(in.AcceptedJSON), in.Owner.Kind, in.Owner.CustomerID, in.Owner.GuestSessionID, in.Method)
+			in.SelectionDigest, in.QuoteHash, hash(in.AcceptedJSON), in.Owner.Kind, in.Owner.CustomerID, in.Owner.GuestSessionID, in.Method, in.CampaignID)
 		if e != nil {
 			return e
 		}

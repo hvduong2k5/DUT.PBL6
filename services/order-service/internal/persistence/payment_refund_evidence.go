@@ -177,6 +177,11 @@ func (p *Payment) VerifyManualRefund(ctx context.Context, actor PaymentActor, au
 				if _, e = tx.Exec(ctx, "UPDATE payment_order_projections SET version=version+1 WHERE order_id=$1", *v.Order); e != nil {
 					return e
 				}
+				if allocated > 0 {
+					if e = p.Store.campaignPaymentBalanceEvent(ctx, tx, *v.Order, now); e != nil {
+						return e
+					}
+				}
 			}
 			data := map[string]any{"aggregate_id": id, "version": v.Version + 1, "ordinal": 0, "refund_id": id, "receipt_id": v.Receipt, "order_id": v.Order, "amount": v.Amount, "currency": "VND", "settled_at": latest.Occurred, "evidence_hash": hash(raw)}
 			if e = p.Store.paymentEvent(ctx, tx, "REFUND", id, "payment.events.v1", "vn.omama.payment.refund_settled.v1", "https://contracts.omama.example/payment/candidate/events.v1.schema.json", "bf4374af8940203097b703aa80f3c31a7b8dd3aa528518a9a993e04ffd7ff39a", v.Version+1, 0, data, v.Order, now); e != nil {
