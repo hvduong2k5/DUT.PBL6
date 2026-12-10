@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { clearPendingCheckout } from "@/lib/checkout/pending-checkout";
 import { PublicApiError } from "@/lib/api-contract";
 import { orderDetailHref, PENDING_PAYMENT_ORDERS_HREF } from "@/lib/orders/pending-payment";
 import type { PaymentInstructionsView, PaymentStatusView } from "@/lib/payment/types";
@@ -42,6 +43,7 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
     setPageError("");
     try {
       const nextStatus = await paymentService.getStatus(orderId, scenario);
+      clearPendingCheckout({ orderId: nextStatus.orderId });
       setStatus(nextStatus);
       setClockOffset(Date.parse(nextStatus.serverTime) - Date.now());
       if (nextStatus.canPay) {

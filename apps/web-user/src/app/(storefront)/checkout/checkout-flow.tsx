@@ -4,14 +4,13 @@ import Link from "next/link";
 import { useAuth } from "@/components/auth/auth-provider";
 import { orderService } from "@/services/order-service";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ProductImage } from "@/components/product/product-image";
 import { useCartSummary } from "@/components/cart/cart-summary-provider";
 import { createIdempotencyKey, PublicApiError } from "@/lib/api-contract";
 import { MVP_FEATURE_GATES } from "@/lib/mvp-feature-gates";
 import type {
   CheckoutRecipient,
-  MvpCheckoutOperationView,
   MvpCheckoutPaymentMethod,
   MvpCheckoutPreparation,
   MvpCheckoutQuote,
@@ -20,6 +19,8 @@ import type {
 } from "@/lib/checkout/types";
 import { getCheckoutFormErrors, validateShippingAddress } from "@/lib/checkout/validation";
 import { userErrorCodeMessage, userErrorMessage } from "@/lib/checkout/error-messages";
+import { buildMvpAcceptRequest } from "@/lib/checkout/mvp";
+import { clearPendingCheckout, isCheckoutOperationId, restorePendingCheckout, savePendingCheckout, type PendingCheckout } from "@/lib/checkout/pending-checkout";
 import { checkoutService } from "@/services/checkout-service";
 import { LocationCombobox } from "@/components/location-combobox";
 import { recordGuestOrder } from "@/lib/orders/guest-orders";
@@ -28,6 +29,12 @@ const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND",
 const EMPTY_RECIPIENT: CheckoutRecipient = { fullName: "", phone: "", email: "" };
 const EMPTY_ADDRESS: ShippingAddress = { provinceCode: "", provinceName: "", wardCode: "", wardName: "", addressLine: "" };
 const VOUCHER_PATTERN = /^[A-Z0-9_-]{3,50}$/u;
+const REQUOTE_CODES = new Set(["QUOTE_EXPIRED", "QUOTE_NOT_FOUND", "CART_CHANGED", "CART_REPLACED", "QUOTE_INPUT_MISMATCH"]);
+const REJECTED_ACCEPT_CODES = new Set(["INVALID_REQUEST", "INVALID_IDEMPOTENCY_KEY", "FEATURE_NOT_ENABLED", "GUEST_CHECKOUT_DISABLED", "GUEST_PENDING_ORDER_LIMIT"]);
+
+function quoteDeadline(quote: MvpCheckoutQuote) {
+  return Math.min(Date.parse(quote.expiresAt), Date.parse(quote.shippingExpiresAt));
+}
 
 function CheckoutSteps({ complete = false }: { complete?: boolean }) {
   return (
@@ -67,17 +74,29 @@ function detailsErrors(error: PublicApiError): Record<string, string> {
   }));
 }
 
-export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestCOD?: boolean; guestVietQR?: boolean }) {
-  const { status: authStatus } = useAuth();
-  const guest = authStatus === "guest";
-  const [orderCode, setOrderCode] = useState("");
-  const { reload: reloadCartSummary } = useCartSummary();
+interface CheckoutFlags {
+  guestCOD?: boolean;
+  guestVietQR?: boolean;
+}
+
+export function CheckoutFlow(flags: CheckoutFlags) {
+  const { status, profile } = useAuth();
   const searchParams = useSearchParams();
-  const router = useRouter();
   const mockScenario = searchParams.get("mockScenario") ?? undefined;
   const cartScenario = searchParams.get("cartScenario") ?? undefined;
+  if (status !== "guest" && (status !== "authenticated" || !profile)) return <CheckoutLoading />;
+  const scope = JSON.stringify([profile?.principalId ?? null, mockScenario, cartScenario]);
+  return <CheckoutSession key={scope} scope={scope} guest={status === "guest"} mockScenario={mockScenario} cartScenario={cartScenario} {...flags} />;
+}
+
+function CheckoutSession({
+  scope, guest, mockScenario, cartScenario, guestCOD = false, guestVietQR = false
+}: CheckoutFlags & { scope: string; guest: boolean; mockScenario?: string; cartScenario?: string }) {
+  const { reload: reloadCartSummary } = useCartSummary();
+  const router = useRouter();
   const requestOptions = useMemo(() => ({ mockScenario, cartScenario, guest }), [mockScenario, cartScenario, guest]);
-  const commandRef = useRef<{ quoteId: string; key: string } | undefined>(undefined);
+  const activeRequest = useRef<AbortController | null>(null);
+  const initializedForm = useRef(false);
   const voucherInput = useRef<HTMLInputElement>(null);
 
   const [preparation, setPreparation] = useState<MvpCheckoutPreparation | null>(null);
@@ -87,7 +106,7 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
   const [paymentMethod, setPaymentMethod] = useState<MvpCheckoutPaymentMethod>(guest && !guestVietQR && guestCOD ? "COD" : "VIETQR");
   const [voucherCode, setVoucherCode] = useState("");
   const [quote, setQuote] = useState<MvpCheckoutQuote | null>(null);
-  const [operation, setOperation] = useState<MvpCheckoutOperationView | null>(null);
+  const [pending, setPending] = useState<PendingCheckout | null | undefined>(undefined);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [pageError, setPageError] = useState("");
   const [quoteError, setQuoteError] = useState("");
@@ -96,28 +115,127 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
   const [quoting, setQuoting] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [retryKey, setRetryKey] = useState(0);
+  const [needsQuote, setNeedsQuote] = useState(false);
 
   const canUseVoucher = MVP_FEATURE_GATES.voucher
-    && authStatus === "authenticated"
+    && !guest
     && preparation?.customerMode === "REGISTERED"
     && paymentMethod === "VIETQR";
   const voucherForQuote = canUseVoucher ? voucherCode.trim().toUpperCase() : "";
 
-  // A VietQR order goes straight to its payment page: the customer pays right away, and an unpaid order can be resumed from "Đơn hàng của tôi".
-  const vietQrPaymentPath = operation?.succeeded && operation.orderId && paymentMethod === "VIETQR"
-    ? `/payment/${encodeURIComponent(operation.orderId)}`
+  const placedOrderId = pending?.orderId;
+  const placedPaymentMethod = pending?.request.payment_method;
+  const destination = placedOrderId
+    ? placedPaymentMethod === "VIETQR"
+      ? `/payment/${encodeURIComponent(placedOrderId)}`
+      : `/orders/${encodeURIComponent(placedOrderId)}/confirmation`
     : null;
-  useEffect(() => {
-    if (vietQrPaymentPath) router.replace(vietQrPaymentPath);
-  }, [router, vietQrPaymentPath]);
+  const destinationHref = destination && mockScenario
+    ? `${destination}?${new URLSearchParams({ mockScenario })}`
+    : destination;
 
   useEffect(() => {
+    if (destinationHref) router.replace(destinationHref);
+  }, [router, destinationHref]);
+
+  const runCheckout = useCallback(async (attempt: PendingCheckout) => {
+    if (activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const options = { ...requestOptions, signal: controller.signal };
+
+    setPending(attempt);
+    setSubmitting(true);
+    setSubmitError("");
+    try {
+      let accepted;
+      if (attempt.operationId) {
+        accepted = await checkoutService.getOperation(attempt.operationId, options);
+      } else {
+        try {
+          accepted = await checkoutService.accept(attempt.request, attempt.key, options);
+        } catch (cause) {
+          // Order can return a failed operation with HTTP 409 on a replay.
+          if (!(cause instanceof PublicApiError) || !isCheckoutOperationId(cause.operationId)) throw cause;
+          const operationId = cause.operationId;
+          attempt = { ...attempt, operationId };
+          if (controller.signal.aborted) return;
+          savePendingCheckout(attempt);
+          setPending(attempt);
+          accepted = await checkoutService.getOperation(operationId, options);
+        }
+      }
+      if (controller.signal.aborted) return;
+      attempt = { ...attempt, operationId: accepted.operation.operationId };
+      savePendingCheckout(attempt);
+      setPending(attempt);
+      const result = await checkoutService.waitForOperation(accepted.operation, accepted.retryAfterSeconds, options);
+      if (controller.signal.aborted) return;
+      if (result.succeeded && result.orderId) {
+        const placed = { ...attempt, orderId: result.orderId };
+        savePendingCheckout(placed);
+        setPending(placed);
+        void reloadCartSummary();
+      } else if (result.status === "FAILED") {
+        clearPendingCheckout(attempt);
+        setPending(null);
+        setQuote(null);
+        setNeedsQuote(true);
+        setQuoteError(userErrorCodeMessage(result.errorCode, 0, "Không thể đặt đơn. Hãy báo giá lại để thử lại."));
+      } else {
+        setSubmitError(result.status === "MANUAL_REVIEW"
+          ? "Nhân viên đang kiểm tra đơn này. Bạn có thể kiểm tra lại trạng thái đơn tại đây."
+          : "Đơn vẫn đang được xử lý. Hãy kiểm tra lại trạng thái đơn.");
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return;
+      const fallback = "Chưa nhận được kết quả đặt hàng. Hãy kiểm tra lại yêu cầu này.";
+      const apiError = cause instanceof PublicApiError ? cause : null;
+      if (!attempt.operationId && apiError && (REQUOTE_CODES.has(apiError.code) || REJECTED_ACCEPT_CODES.has(apiError.code))) {
+        clearPendingCheckout(attempt);
+        setPending(null);
+        setQuote(null);
+        setNeedsQuote(true);
+        setQuoteError(userErrorMessage(apiError, fallback));
+        setFieldErrors((current) => ({ ...current, ...detailsErrors(apiError) }));
+      } else {
+        setSubmitError(userErrorMessage(cause, fallback));
+      }
+    } finally {
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setSubmitting(false);
+      }
+    }
+  }, [reloadCartSummary, requestOptions]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const restored = restorePendingCheckout(scope);
+      if (restored) void runCheckout(restored);
+      else setPending(null);
+    });
+    return () => {
+      active = false;
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, [runCheckout, scope]);
+
+  const canPrepare = pending === null;
+  const canLoadPreparation = pending !== undefined && (canPrepare || preparation !== null);
+  useEffect(() => {
+    if (!canLoadPreparation) return;
     let active = true;
     setLoading(true);
     setPageError("");
     checkoutService.prepare(requestOptions).then((payload) => {
       if (!active) return;
       setPreparation(payload);
+      if (initializedForm.current) return;
+      initializedForm.current = true;
       const preferred = payload.savedAddresses.find((saved) => saved.isDefault) ?? payload.savedAddresses[0];
       if (preferred) {
         setSelectedAddressId(preferred.addressId);
@@ -132,10 +250,10 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
       if (active) setLoading(false);
     });
     return () => { active = false; };
-  }, [requestOptions, retryKey]);
+  }, [canLoadPreparation, requestOptions, retryKey]);
 
   useEffect(() => {
-    if (!preparation || validateShippingAddress(address).length > 0 || !recipient.fullName.trim() || !recipient.phone.trim()) {
+    if (!canPrepare || needsQuote || loading || !preparation?.items.length || validateShippingAddress(address).length > 0 || !recipient.fullName.trim() || !recipient.phone.trim()) {
       setQuoting(false);
       return;
     }
@@ -167,7 +285,6 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
       }, requestOptions).then((result) => {
         if (!active) return;
         setQuote(result);
-        commandRef.current = undefined;
       }).catch((cause: unknown) => {
         if (!active) return;
         setQuote(null);
@@ -187,18 +304,32 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
       active = false;
       globalThis.clearTimeout(timer);
     };
-  }, [address, paymentMethod, preparation, recipient, requestOptions, selectedAddressId, voucherForQuote]);
+  }, [address, canPrepare, loading, needsQuote, paymentMethod, preparation, recipient, requestOptions, selectedAddressId, voucherForQuote]);
 
   useEffect(() => {
-    if (!operation?.succeeded || !operation.orderId) return;
-    let active = true;
-    orderService.detail(operation.orderId).then((order) => {
-      if (!active) return;
-      setOrderCode(order.orderNumber);
-      if (guest) recordGuestOrder({ orderId: order.orderId, orderCode: order.orderNumber, totalVnd: order.pricing.totalVnd, placedAt: new Date().toISOString() });
-    }).catch(() => { if (active) setOrderCode(""); });
-    return () => { active = false; };
-  }, [operation?.succeeded, operation?.orderId, guest]);
+    if (!quote || !canPrepare) return;
+    const timer = globalThis.setTimeout(() => {
+      setQuote(null);
+      setNeedsQuote(true);
+      setQuoteError(userErrorCodeMessage("QUOTE_EXPIRED"));
+    }, Math.max(0, quoteDeadline(quote) - Date.now()));
+    return () => globalThis.clearTimeout(timer);
+  }, [canPrepare, quote]);
+
+  useEffect(() => {
+    if (!guest || !placedOrderId || placedPaymentMethod !== "VIETQR") return;
+    void orderService.detail(placedOrderId, mockScenario).then((order) => {
+      recordGuestOrder({ orderId: order.orderId, orderCode: order.orderNumber, totalVnd: order.pricing.totalVnd, placedAt: order.placedAt });
+    }).catch(() => { /* The payment page is still available if order detail is temporarily unavailable. */ });
+  }, [guest, mockScenario, placedOrderId, placedPaymentMethod]);
+
+  function refreshQuote() {
+    setQuote(null);
+    setQuoteError("");
+    setLoading(true);
+    setNeedsQuote(false);
+    setRetryKey((value) => value + 1);
+  }
 
   function updateVoucher(value: string) {
     const next = value.toUpperCase();
@@ -241,84 +372,45 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
     setQuote(null);
   }
 
-  async function continuePolling(current: MvpCheckoutOperationView, retryAfterSeconds = 1) {
-    setSubmitting(true);
-    setSubmitError("");
-    try {
-      const result = await checkoutService.waitForOperation(current, retryAfterSeconds, requestOptions, setOperation);
-      setOperation(result);
-      if (result.succeeded) {
-        void reloadCartSummary();
-      } else if (result.terminal) {
-        setSubmitError(result.status === "MANUAL_REVIEW"
-          ? "Checkout cần được nhân viên kiểm tra thủ công. Không gửi lại lệnh với khóa mới."
-          : userErrorCodeMessage(result.errorCode, 0, "Checkout thất bại."));
-      } else {
-        setSubmitError("Checkout vẫn đang được xử lý. Bạn có thể kiểm tra lại operation này.");
-      }
-    } catch (cause) {
-      setSubmitError(userErrorMessage(cause, "Chưa thể đọc trạng thái Checkout operation."));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function confirmCheckout() {
-    if (!preparation || !quote) return;
+  function confirmCheckout() {
+    if (pending !== null || activeRequest.current || !preparation || !quote || quoting) return;
     const errors = getCheckoutFormErrors(recipient, address);
     if (voucherForQuote && !VOUCHER_PATTERN.test(voucherForQuote)) errors.voucherCode = "Mã ưu đãi không hợp lệ.";
     setFieldErrors(errors);
-    setSubmitError("");
     if (Object.keys(errors).length) return;
-    if (Date.parse(quote.expiresAt) <= Date.now() || Date.parse(quote.shippingExpiresAt) <= Date.now()) {
+    if (quoteDeadline(quote) <= Date.now()) {
       setQuote(null);
-      setQuoteError("Quote đã hết hạn. Hệ thống đang tạo quote mới.");
+      setNeedsQuote(true);
+      setQuoteError(userErrorCodeMessage("QUOTE_EXPIRED"));
       return;
     }
 
-    setSubmitting(true);
-    try {
-      if (!commandRef.current || commandRef.current.quoteId !== quote.quoteId) {
-        commandRef.current = { quoteId: quote.quoteId, key: createIdempotencyKey("checkout") };
-      }
-      const accepted = await checkoutService.accept(quote, commandRef.current.key, requestOptions);
-      setOperation(accepted.operation);
-      await continuePolling(accepted.operation, accepted.retryAfterSeconds);
-    } catch (cause) {
-      if (cause instanceof PublicApiError) {
-        setSubmitError(cause.status === 409
-          ? "Cart hoặc quote đã thay đổi. Hãy tạo lại quote trước khi thử lại."
-          : userErrorMessage(cause, "Chưa thể accept Checkout lúc này."));
-        setFieldErrors((current) => ({ ...current, ...detailsErrors(cause) }));
-        if ([409, 410, 422].includes(cause.status)) setQuote(null);
-      } else {
-        setSubmitError("Không thể accept Checkout lúc này. Nếu kết quả chưa rõ, hãy dùng lại cùng operation/khóa hiện tại.");
-      }
-    } finally {
-      setSubmitting(false);
+    const attempt = { scope, key: createIdempotencyKey("checkout"), request: buildMvpAcceptRequest(quote) };
+    if (!savePendingCheckout(attempt)) {
+      setQuoteError("Trình duyệt chưa cho phép lưu trạng thái đặt hàng. Hãy bật bộ nhớ phiên rồi thử lại.");
+      return;
     }
+    void runCheckout(attempt);
   }
 
+  if (pending === undefined) return <main className="checkout-page"><CheckoutSteps /><CheckoutLoading /></main>;
+  if (destinationHref) {
+    const vietQR = placedPaymentMethod === "VIETQR";
+    return <main className="checkout-page"><CheckoutSteps complete /><section className="checkout-confirmed" aria-busy="true"><span className="large-spinner" aria-hidden="true" /><h1>{vietQR ? "Đang mở trang thanh toán…" : "Đang mở xác nhận đơn hàng…"}</h1><p>Nếu trang không tự chuyển, <Link href={destinationHref}>{vietQR ? "mở trang thanh toán" : "mở xác nhận đơn hàng"}</Link>.</p></section></main>;
+  }
+  if (pending) {
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card" aria-busy={submitting}><h1>Đang theo dõi đơn đặt hàng</h1>{pending.operationId ? <p>Mã theo dõi {pending.operationId}</p> : null}{submitError ? <p role="alert">{submitError}</p> : <p role="status">Đang kiểm tra kết quả đặt hàng…</p>}{!submitting ? <button className="primary-button" type="button" onClick={() => void runCheckout(pending)}>Kiểm tra lại</button> : null}</section></main>;
+  }
   if (guest && !guestCOD && !guestVietQR) return <main className="checkout-page"><h1>Thanh toán cho khách chưa được bật</h1><p>Bạn có thể đăng nhập để tiếp tục đặt hàng.</p><a className="primary-link" href="/login?returnUrl=%2Fcheckout">Đăng nhập</a></main>;
   if (loading) return <main className="checkout-page"><CheckoutSteps /><CheckoutLoading /></main>;
   if (pageError || !preparation) {
     return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card error" role="alert"><span aria-hidden="true">!</span><p className="eyebrow">Checkout cần được làm mới</p><h1>Chưa thể kiểm tra giỏ hàng</h1><p>{pageError || "Giỏ hàng đã thay đổi."}</p><div><button className="primary-button" type="button" onClick={() => setRetryKey((value) => value + 1)}>Thử tải lại</button><Link className="secondary-link" href="/cart">Về giỏ hàng</Link></div></section></main>;
   }
   if (!preparation.items.length) {
-    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card"><span className="gh-emblem" aria-hidden="true" /><p className="eyebrow">Giỏ hàng trống</p><h1>Chưa có sản phẩm để thanh toán</h1><p>MVP Checkout báo giá toàn bộ giỏ tại một revision, không nhận danh sách dòng được chọn.</p><Link className="primary-link" href="/products">Khám phá sản phẩm</Link></section></main>;
-  }
-
-  if (vietQrPaymentPath) {
-    return <main className="checkout-page"><CheckoutSteps complete /><section className="checkout-confirmed" aria-busy="true"><span className="large-spinner" aria-hidden="true" /><p className="eyebrow">Order đã được tạo</p><h1>Đang mở trang thanh toán…</h1><p>Nếu trang không tự chuyển, <Link href={vietQrPaymentPath}>mở trang thanh toán</Link>.</p></section></main>;
-  }
-
-  if (operation?.succeeded && operation.orderId) {
-    const paymentPath = paymentMethod === "VIETQR" ? `/payment/${encodeURIComponent(operation.orderId)}` : `/orders/${encodeURIComponent(operation.orderId)}/confirmation`;
-    return <main className="checkout-page"><CheckoutSteps complete /><section className="checkout-confirmed"><span className="checkout-confirmed-icon" aria-hidden="true">✓</span><p className="eyebrow">Checkout operation thành công</p><h1>Đặt hàng thành công</h1><p>Mã đơn hàng: <strong>{orderCode || "Đang tải…"}</strong></p>{guest ? <p>Đơn này đã được lưu trên thiết bị của bạn — xem lại ở mục <Link href="/track-order">Đơn đã đặt trên thiết bị này</Link>, hoặc bấm Xem đơn hàng bên dưới.</p> : null}<dl><div><dt>Trạng thái operation</dt><dd>{operation.status}</dd></div><div><dt>Trạng thái Order</dt><dd>{operation.orderStatus ?? "Đang đồng bộ"}</dd></div><div><dt>Cập nhật lúc</dt><dd>{new Date(operation.updatedAt).toLocaleString("vi-VN")}</dd></div></dl><div className="checkout-confirmed-actions"><Link className="primary-link" href={paymentPath}>{paymentMethod === "VIETQR" ? "Mở trang thanh toán" : "Xem đơn hàng"}</Link><Link className="secondary-link" href="/products">Tiếp tục mua sắm</Link></div></section></main>;
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card"><span className="gh-emblem" aria-hidden="true" /><p className="eyebrow">Giỏ hàng trống</p><h1>Chưa có sản phẩm để thanh toán</h1>{quoteError ? <p role="alert">{quoteError}</p> : null}<p>MVP Checkout báo giá toàn bộ giỏ tại một revision, không nhận danh sách dòng được chọn.</p><Link className="primary-link" href="/products">Khám phá sản phẩm</Link></section></main>;
   }
 
   const selectedProvince = preparation.locations.find((entry) => entry.provinceCode === address.provinceCode);
-  const quoteExpired = quote ? Date.parse(quote.expiresAt) <= Date.now() || Date.parse(quote.shippingExpiresAt) <= Date.now() : false;
 
   return (
     <main className="checkout-page">
@@ -384,9 +476,8 @@ export function CheckoutFlow({ guestCOD = false, guestVietQR = false }: { guestC
           <dl className="checkout-totals"><div><dt>Tạm tính</dt><dd>{quote ? VND.format(quote.subtotalVnd) : preparation.pricingComplete ? VND.format(preparation.subtotalVnd) : "Chờ quote"}</dd></div><div><dt>Phí vận chuyển</dt><dd>{quote ? VND.format(quote.shippingFeeVnd) : "Chưa có quote"}</dd></div>{quote && quote.merchandiseDiscountVnd + quote.shippingDiscountVnd > 0 ? <div><dt>Ưu đãi {quote.voucherCode}</dt><dd>−{VND.format(quote.merchandiseDiscountVnd + quote.shippingDiscountVnd)}</dd></div> : null}<div className="grand-total"><dt><strong>Tổng thanh toán</strong><small>{quote ? `Quote hết hạn ${new Date(quote.expiresAt).toLocaleString("vi-VN")}` : "Được server chốt"}</small></dt><dd>{quote ? VND.format(quote.totalVnd) : "—"}</dd></div></dl>
           {quoting ? <p className="cart-checkout-note" role="status">Đang tạo quote từ Cart revision {preparation.cartRevision}…</p> : null}
           {quoteError ? <div className="checkout-submit-error" role="alert">{quoteError}</div> : null}
-          {operation ? <div className="checkout-payment-boundary" role="status"><strong>Operation: {operation.status}</strong><p>{operation.operationId} · stage {operation.stage}</p>{!operation.terminal && !submitting ? <button type="button" className="secondary-button" onClick={() => void continuePolling(operation)}>Kiểm tra lại</button> : null}</div> : null}
-          {submitError ? <div className="checkout-submit-error" role="alert">{submitError}</div> : null}
-          <button className="checkout-confirm-button" type="button" disabled={submitting || quoting || !quote || quoteExpired} onClick={() => void confirmCheckout()}>{submitting ? <><i />Đang xử lý operation…</> : quoteExpired ? "Quote đã hết hạn" : quote ? "Accept Checkout →" : "Chờ Checkout quote"}</button>
+          {needsQuote || (quoteError && !quote) ? <button className="secondary-button" type="button" onClick={refreshQuote}>Báo giá lại</button> : null}
+          <button className="checkout-confirm-button" type="button" disabled={quoting || !quote || needsQuote} onClick={confirmCheckout}>{quote ? "Accept Checkout →" : "Chờ Checkout quote"}</button>
           <p className="checkout-legal">Quote và Accept áp dụng cho toàn bộ giỏ tại revision hiện tại. Accept chỉ gửi quote ID, cart revision và payment method; kết quả chưa rõ phải dùng lại cùng Idempotency-Key.</p>
         </aside>
       </div>
