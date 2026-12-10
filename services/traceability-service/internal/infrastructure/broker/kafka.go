@@ -2,8 +2,11 @@ package broker
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -17,11 +20,38 @@ type Kafka struct {
 	transport *kafka.Transport
 }
 
-// This plaintext adapter is only for the isolated sandbox broker. Integration
-// TLS/SASL and shared broker policy remain explicit integration configuration.
+// NewKafka provides the existing plaintext transport for isolated fixtures.
 func NewKafka(mode string, brokers []string) (*Kafka, error) {
-	if mode != "sandbox" || len(brokers) == 0 {
+	if mode != "sandbox" {
 		return nil, errors.New("sandbox broker endpoints required")
+	}
+	return newKafka(brokers, "traceability-service-sandbox", nil)
+}
+
+// NewProductionKafka verifies broker TLS and optionally supplies a client certificate.
+func NewProductionKafka(brokers []string, caFile, certFile, keyFile string) (*Kafka, error) {
+	ca, err := os.ReadFile(caFile)
+	roots := x509.NewCertPool()
+	if err != nil || !roots.AppendCertsFromPEM(ca) {
+		return nil, errors.New("invalid Kafka TLS CA")
+	}
+	if (certFile == "") != (keyFile == "") {
+		return nil, errors.New("Kafka client certificate and key must be configured together")
+	}
+	config := &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}
+	if certFile != "" {
+		cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+		if err != nil {
+			return nil, errors.New("invalid Kafka client certificate or key")
+		}
+		config.Certificates = []tls.Certificate{cert}
+	}
+	return newKafka(brokers, "traceability-service", config)
+}
+
+func newKafka(brokers []string, clientID string, config *tls.Config) (*Kafka, error) {
+	if len(brokers) == 0 {
+		return nil, errors.New("broker endpoints required")
 	}
 	for _, addr := range brokers {
 		host, port, err := net.SplitHostPort(addr)
@@ -30,7 +60,7 @@ func NewKafka(mode string, brokers []string) (*Kafka, error) {
 			return nil, errors.New("invalid broker address")
 		}
 	}
-	transport := &kafka.Transport{DialTimeout: 2 * time.Second, IdleTimeout: 10 * time.Second, ClientID: "traceability-service-sandbox"}
+	transport := &kafka.Transport{DialTimeout: 2 * time.Second, IdleTimeout: 10 * time.Second, ClientID: clientID, TLS: config}
 	writer := &kafka.Writer{Addr: kafka.TCP(brokers...), Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll, Async: false, MaxAttempts: 1, BatchSize: 1, BatchTimeout: time.Millisecond, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second, AllowAutoTopicCreation: false, Transport: transport}
 	return &Kafka{writer: writer, transport: transport}, nil
 }

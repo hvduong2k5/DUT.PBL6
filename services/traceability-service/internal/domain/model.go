@@ -8,6 +8,11 @@ import (
 	"unicode/utf8"
 )
 
+// ValidMode identifies database and event environments that may carry records.
+func ValidMode(mode string) bool {
+	return mode == "sandbox" || mode == "integration" || mode == "production"
+}
+
 type Binding struct {
 	ProductID       string `json:"product_id"`
 	SKUCode         string `json:"sku_code"`
@@ -87,6 +92,7 @@ type Profile struct {
 	ID   string `json:"id"`
 	Mode string `json:"mode"`
 	Binding
+	WarehouseID    *string    `json:"warehouse_id,omitempty"`
 	QRCode         string     `json:"qr_code"`
 	QRURL          string     `json:"qr_url,omitempty"`
 	Status         string     `json:"status"`
@@ -99,6 +105,7 @@ type Profile struct {
 }
 type DependencySnapshot struct {
 	Binding
+	WarehouseID    string    `json:"warehouse_id,omitempty"`
 	BatchCode      string    `json:"batch_code"`
 	ProductionDate string    `json:"production_date"`
 	ExpiryDate     string    `json:"expiry_date"`

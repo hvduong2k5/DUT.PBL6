@@ -23,7 +23,7 @@
         "profile_id": {"type": "string", "format": "uuid"},
         "aggregate_version": {"type": "integer", "minimum": 1},
         "revision": {"type": "integer", "minimum": 1},
-        "mode": {"enum": ["sandbox", "integration"]},
+        "mode": {"enum": ["sandbox", "integration", "production"]},
         "status": {"enum": ["ACTIVE", "SUSPENDED", "ARCHIVED"]},
         "eligible": {"type": "boolean"},
         "reason_code": {"type": "string"}

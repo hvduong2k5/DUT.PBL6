@@ -7,8 +7,9 @@ import (
 )
 
 type Operations struct {
-	RelayEnabled, ExpiryEnabled bool
-	Brokers                     []string
+	RelayEnabled, ExpiryEnabled              bool
+	Brokers                                  []string
+	KafkaCAFile, KafkaCertFile, KafkaKeyFile string
 }
 
 func LoadOperations(getenv func(string) string) (Operations, error) {
@@ -26,6 +27,14 @@ func LoadOperations(getenv func(string) string) (Operations, error) {
 		}
 	}
 	if result.RelayEnabled {
+		if getenv("APP_MODE") == "production" {
+			result.KafkaCAFile = getenv("TRACEABILITY_KAFKA_CA_FILE")
+			result.KafkaCertFile = getenv("TRACEABILITY_KAFKA_CERT_FILE")
+			result.KafkaKeyFile = getenv("TRACEABILITY_KAFKA_KEY_FILE")
+			if result.KafkaCAFile == "" || (result.KafkaCertFile == "") != (result.KafkaKeyFile == "") {
+				return Operations{}, errors.New("production relay requires a Kafka TLS CA and a paired client certificate/key if configured")
+			}
+		}
 		for _, broker := range strings.Split(getenv("KAFKA_BROKERS"), ",") {
 			broker = strings.TrimSpace(broker)
 			if broker == "" {
