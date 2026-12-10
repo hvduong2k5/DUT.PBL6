@@ -68,3 +68,7 @@ jobs:
   analytics:
     name: Analytics service gates
     uses: ./.github/workflows/analytics-service.yml
+
+  service-delivery:
+    name: Procurement, Promotion and Media delivery
+    uses: ./.github/workflows/service-delivery.yml

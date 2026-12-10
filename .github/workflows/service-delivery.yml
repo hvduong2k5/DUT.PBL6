@@ -1,0 +1,120 @@
+name: Procurement, Promotion and Media delivery gates
+
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - 'services/procurement-service/**'
+      - 'services/promotion-service/**'
+      - 'services/media-service/**'
+      - 'packages/proto/**'
+      - '.github/workflows/service-delivery.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  go-services:
+    name: ${{ matrix.app }} tests and ARM64 image
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: procurement
+            port: 8008
+            ready: 200
+          - app: promotion
+            port: 8017
+            ready: 204
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: delivery
+          POSTGRES_PASSWORD: delivery-ci
+          POSTGRES_DB: delivery
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U delivery -d delivery"
+          --health-interval 5s --health-timeout 3s --health-retries 8
+    env:
+      CI_DATABASE_URL: postgres://delivery:delivery-ci@127.0.0.1:5432/delivery?sslmode=disable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/${{ matrix.app }}-service/go.mod
+          cache-dependency-path: services/${{ matrix.app }}-service/go.sum
+      - name: Validate Go service
+        working-directory: services/${{ matrix.app }}-service
+        run: |
+          export PROMOTION_TEST_DATABASE_URL="$CI_DATABASE_URL"
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Smoke production image against PostgreSQL
+        working-directory: services/${{ matrix.app }}-service
+        env:
+          APP: ${{ matrix.app }}
+          PORT: ${{ matrix.port }}
+          READY: ${{ matrix.ready }}
+        run: |
+          set -euo pipefail
+          docker build -t "$APP:delivery-ci" .
+          name="$APP-smoke"
+          docker run -d --name "$name" --network host \
+            -e PROCUREMENT_DATABASE_URL="$CI_DATABASE_URL" \
+            -e PROCUREMENT_OIDC_ISSUER=https://identity.invalid/realms/delivery-ci \
+            -e PROMOTION_DATABASE_URL="$CI_DATABASE_URL" \
+            -e PROMOTION_INTERNAL_TOKEN=fixture-only-promotion-delivery-token \
+            "$APP:delivery-ci"
+          for attempt in $(seq 1 30); do
+            status=$(curl -s --max-time 2 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/health/ready" || true)
+            if [ "$status" = "$READY" ]; then exit 0; fi
+            sleep 2
+          done
+          docker logs --tail 50 "$name"
+          exit 1
+
+  media:
+    name: Media tests and ARM64 image
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: delivery
+          POSTGRES_PASSWORD: delivery-ci
+          POSTGRES_DB: delivery
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U delivery -d delivery"
+          --health-interval 5s --health-timeout 3s --health-retries 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build and test Media on ARM64
+        run: |
+          docker build -f services/media-service/Dockerfile.coolify --target builder -t media:builder .
+          docker run --rm media:builder npm test -- --runInBand
+      - name: Smoke Media startup, migrations and database reads
+        env:
+          DATABASE_URL: postgres://delivery:delivery-ci@127.0.0.1:5432/delivery?sslmode=disable
+        run: |
+          set -euo pipefail
+          docker build -f services/media-service/Dockerfile.coolify -t media:delivery-ci .
+          docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true media:delivery-ci
+          # A missing file confirms the handler reached PostgreSQL after Prisma migrated it.
+          file_id=10000000-0000-4000-8000-000000000001
+          for attempt in $(seq 1 30); do
+            status=$(docker exec media-smoke curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8007/health/ready || true)
+            if [ "$status" = 204 ] &&
+              curl -sS --max-time 2 "http://127.0.0.1:8007/api/v1/media/$file_id" -o /tmp/media-read.json &&
+              jq -e --arg id "$file_id" '.statusCode == 404 and (.message | contains($id))' /tmp/media-read.json >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs --tail 50 media-smoke
+          exit 1

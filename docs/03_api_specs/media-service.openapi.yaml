@@ -1,0 +1,36 @@
+openapi: 3.0.3
+info:
+  title: Media Service Operational API
+  version: 1.0.0
+  description: Internal container readiness for Coolify and local deployment checks.
+servers:
+  - url: http://localhost:8007
+    description: Local development or container loopback
+tags:
+  - name: Health
+paths:
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: mediaReadiness
+      summary: Check PostgreSQL readiness
+      security: []
+      responses:
+        '204':
+          description: Media can reach PostgreSQL
+        '503':
+          description: PostgreSQL is unavailable
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [code, message, requestId]
+                properties:
+                  code:
+                    type: string
+                    enum: [MEDIA_DATABASE_UNAVAILABLE]
+                  message:
+                    type: string
+                  requestId:
+                    type: string
+                    format: uuid
