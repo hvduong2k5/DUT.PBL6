@@ -13,6 +13,7 @@ import (
 type SourceEvidence struct {
 	Order      string    `json:"order_id"`
 	Resource   string    `json:"resource_id"`
+	Package    string    `json:"package_id,omitempty"`
 	Source     string    `json:"source"`
 	Kind       string    `json:"kind"`
 	Version    int64     `json:"version"`
@@ -47,7 +48,11 @@ func (s *Store) ApplySource(ctx context.Context, event domain.Event, proof Sourc
 	raw, _ := json.Marshal(event)
 	requestHash := hash(raw)
 	source := "core:" + event.Source
-	canonical, _ := json.Marshal(proof)
+	// The package is verified against the handoff below. Keep the original evidence digest
+	// format so notifications already received before this change can be retried.
+	pinnedProof := proof
+	pinnedProof.Package = ""
+	canonical, _ := json.Marshal(pinnedProof)
 	cipher, e := s.cipher.Seal("source:"+source+":"+event.ID, canonical)
 	if e != nil {
 		return "", e
@@ -142,6 +147,17 @@ func (s *Store) ApplySource(ctx context.Context, event domain.Event, proof Sourc
 				if shipment != nil && *shipment != event.ResourceID {
 					out = "REJECTED"
 				}
+				var packageID string
+				var handoffShipment *string
+				err := tx.QueryRow(ctx, "SELECT package_id::text,shipment_id::text FROM fulfillment_shipping_handoffs WHERE order_id=$1 FOR UPDATE", event.OrderID).Scan(&packageID, &handoffShipment)
+				if err == nil {
+					if packageID != proof.Package || seal == nil || *seal != proof.Seal || generation != proof.Generation ||
+						(handoffShipment != nil && *handoffShipment != event.ResourceID) {
+						out = "REJECTED"
+					}
+				} else if !errors.Is(err, pgx.ErrNoRows) {
+					return err
+				}
 			case "SHIPMENT_DISPATCHED", "SHIPMENT_DELIVERED", "SHIPMENT_FAILED":
 				if shipment == nil {
 					out = "DEFERRED"
@@ -175,6 +191,9 @@ func (s *Store) ApplySource(ctx context.Context, event domain.Event, proof Sourc
 					_, e = tx.Exec(ctx, "UPDATE orders SET seal_code=$2 WHERE id=$1", a.ID(), event.Seal)
 				case "SHIPMENT_CREATED":
 					_, e = tx.Exec(ctx, "UPDATE orders SET shipment_id=$2 WHERE id=$1", a.ID(), event.ResourceID)
+					if e == nil {
+						_, e = tx.Exec(ctx, "UPDATE fulfillment_shipping_handoffs SET shipment_id=$2 WHERE order_id=$1", a.ID(), event.ResourceID)
+					}
 				case "SHIPMENT_DELIVERED":
 					_, e = tx.Exec(ctx, "UPDATE orders SET completion_due_at=$2::timestamptz+interval '7 days' WHERE id=$1", a.ID(), proof.Occurred)
 					if e == nil {
