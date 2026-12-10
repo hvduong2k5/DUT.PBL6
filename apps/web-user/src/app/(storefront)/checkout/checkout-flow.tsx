@@ -229,8 +229,6 @@ function CheckoutSession({
   useEffect(() => {
     if (!canLoadPreparation) return;
     let active = true;
-    setLoading(true);
-    setPageError("");
     checkoutService.prepare(requestOptions).then((payload) => {
       if (!active) return;
       setPreparation(payload);
@@ -253,53 +251,56 @@ function CheckoutSession({
   }, [canLoadPreparation, requestOptions, retryKey]);
 
   useEffect(() => {
-    if (!canPrepare || needsQuote || loading || !preparation?.items.length || validateShippingAddress(address).length > 0 || !recipient.fullName.trim() || !recipient.phone.trim()) {
-      setQuoting(false);
-      return;
-    }
-    const formatErrors = getCheckoutFormErrors(recipient, address);
-    if (Object.keys(formatErrors).length > 0) {
-      setFieldErrors(formatErrors);
-      setQuote(null);
-      setQuoting(false);
-      return;
-    }
-    if (voucherForQuote && !VOUCHER_PATTERN.test(voucherForQuote)) {
-      setQuote(null);
-      setFieldErrors((current) => ({ ...current, voucherCode: "Mã ưu đãi cần từ 3 đến 50 ký tự hợp lệ." }));
-      setQuoting(false);
-      return;
-    }
     let active = true;
-    setQuoting(true);
-    setQuoteError("");
-    setFieldErrors((current) => current.voucherCode ? { ...current, voucherCode: "" } : current);
-    const timer = globalThis.setTimeout(() => {
-      checkoutService.createQuote({
-        cartRevision: preparation.cartRevision,
-        paymentMethod,
-        selectedAddressId: selectedAddressId || undefined,
-        recipient,
-        address,
-        voucherCode: voucherForQuote || undefined
-      }, requestOptions).then((result) => {
-        if (!active) return;
-        setQuote(result);
-      }).catch((cause: unknown) => {
-        if (!active) return;
+    let timer: ReturnType<typeof globalThis.setTimeout> | undefined;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (!canPrepare || needsQuote || loading || !preparation?.items.length || validateShippingAddress(address).length > 0 || !recipient.fullName.trim() || !recipient.phone.trim()) {
+        setQuoting(false);
+        return;
+      }
+      const formatErrors = getCheckoutFormErrors(recipient, address);
+      if (Object.keys(formatErrors).length > 0) {
+        setFieldErrors(formatErrors);
         setQuote(null);
-        if (cause instanceof PublicApiError && cause.code === "VOUCHER_NOT_APPLICABLE" && voucherForQuote) {
-          setFieldErrors((current) => ({
-            ...current,
-            voucherCode: "Mã này không áp dụng cho đơn hàng. Hãy đổi hoặc xóa mã để báo giá lại."
-          }));
-        } else {
-          setQuoteError(userErrorMessage(cause, "Chưa thể tạo Checkout quote."));
-        }
-      }).finally(() => {
-        if (active) setQuoting(false);
-      });
-    }, 450);
+        setQuoting(false);
+        return;
+      }
+      if (voucherForQuote && !VOUCHER_PATTERN.test(voucherForQuote)) {
+        setQuote(null);
+        setFieldErrors((current) => ({ ...current, voucherCode: "Mã ưu đãi cần từ 3 đến 50 ký tự hợp lệ." }));
+        setQuoting(false);
+        return;
+      }
+      setQuote(null);
+      setQuoting(true);
+      setQuoteError("");
+      setFieldErrors((current) => current.voucherCode ? { ...current, voucherCode: "" } : current);
+      timer = globalThis.setTimeout(() => {
+        checkoutService.createQuote({
+          cartRevision: preparation.cartRevision,
+          paymentMethod,
+          selectedAddressId: selectedAddressId || undefined,
+          recipient,
+          address,
+          voucherCode: voucherForQuote || undefined
+        }, requestOptions).then((result) => {
+          if (active) setQuote(result);
+        }).catch((cause: unknown) => {
+          if (!active) return;
+          if (cause instanceof PublicApiError && cause.code === "VOUCHER_NOT_APPLICABLE" && voucherForQuote) {
+            setFieldErrors((current) => ({
+              ...current,
+              voucherCode: "Mã này không áp dụng cho đơn hàng. Hãy đổi hoặc xóa mã để báo giá lại."
+            }));
+          } else {
+            setQuoteError(userErrorMessage(cause, "Chưa thể tạo Checkout quote."));
+          }
+        }).finally(() => {
+          if (active) setQuoting(false);
+        });
+      }, 450);
+    });
     return () => {
       active = false;
       globalThis.clearTimeout(timer);
@@ -326,6 +327,7 @@ function CheckoutSession({
   function refreshQuote() {
     setQuote(null);
     setQuoteError("");
+    setPageError("");
     setLoading(true);
     setNeedsQuote(false);
     setRetryKey((value) => value + 1);
@@ -404,7 +406,7 @@ function CheckoutSession({
   if (guest && !guestCOD && !guestVietQR) return <main className="checkout-page"><h1>Thanh toán cho khách chưa được bật</h1><p>Bạn có thể đăng nhập để tiếp tục đặt hàng.</p><a className="primary-link" href="/login?returnUrl=%2Fcheckout">Đăng nhập</a></main>;
   if (loading) return <main className="checkout-page"><CheckoutSteps /><CheckoutLoading /></main>;
   if (pageError || !preparation) {
-    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card error" role="alert"><span aria-hidden="true">!</span><p className="eyebrow">Checkout cần được làm mới</p><h1>Chưa thể kiểm tra giỏ hàng</h1><p>{pageError || "Giỏ hàng đã thay đổi."}</p><div><button className="primary-button" type="button" onClick={() => setRetryKey((value) => value + 1)}>Thử tải lại</button><Link className="secondary-link" href="/cart">Về giỏ hàng</Link></div></section></main>;
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card error" role="alert"><span aria-hidden="true">!</span><p className="eyebrow">Checkout cần được làm mới</p><h1>Chưa thể kiểm tra giỏ hàng</h1><p>{pageError || "Giỏ hàng đã thay đổi."}</p><div><button className="primary-button" type="button" onClick={refreshQuote}>Thử tải lại</button><Link className="secondary-link" href="/cart">Về giỏ hàng</Link></div></section></main>;
   }
   if (!preparation.items.length) {
     return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card"><span className="gh-emblem" aria-hidden="true" /><p className="eyebrow">Giỏ hàng trống</p><h1>Chưa có sản phẩm để thanh toán</h1>{quoteError ? <p role="alert">{quoteError}</p> : null}<p>MVP Checkout báo giá toàn bộ giỏ tại một revision, không nhận danh sách dòng được chọn.</p><Link className="primary-link" href="/products">Khám phá sản phẩm</Link></section></main>;
