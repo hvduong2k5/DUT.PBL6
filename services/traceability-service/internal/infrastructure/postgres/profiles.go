@@ -25,7 +25,7 @@ type Profiles struct {
 }
 
 func NewProfiles(db *pgxpool.Pool, mode string) (*Profiles, error) {
-	if db == nil || (mode != "sandbox" && mode != "integration") {
+	if db == nil || !domain.ValidMode(mode) {
 		return nil, ErrInvalidCommand
 	}
 	return &Profiles{DB: db, Mode: mode, Clock: time.Now, ID: domain.NewUUID, QR: domain.NewQRCode}, nil

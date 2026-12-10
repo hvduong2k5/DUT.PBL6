@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/config"
+	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/domain"
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/infrastructure/postgres"
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/migrations"
 	"github.com/jackc/pgx/v5"
@@ -32,12 +34,12 @@ func main() {
 }
 
 func run(role string, enforce, verify bool) error {
-	if os.Getenv("DATABASE_URL") == "" {
-		return errors.New("DATABASE_URL is required")
+	mode, dsn := os.Getenv("APP_MODE"), os.Getenv("DATABASE_URL")
+	if !domain.ValidMode(mode) {
+		return errors.New("explicit sandbox, integration or production APP_MODE is required")
 	}
-	mode := os.Getenv("APP_MODE")
-	if mode != "sandbox" && mode != "integration" {
-		return errors.New("explicit sandbox or integration APP_MODE is required")
+	if err := config.ValidateDatabaseURL(mode, dsn); err != nil {
+		return err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
@@ -45,14 +47,14 @@ func run(role string, enforce, verify bool) error {
 		if role != "" || enforce {
 			return errors.New("runtime verification cannot grant permissions or change warehouse policy")
 		}
-		pool, err := pgxpool.New(ctx, os.Getenv("DATABASE_URL"))
+		pool, err := pgxpool.New(ctx, dsn)
 		if err != nil {
 			return err
 		}
 		defer pool.Close()
 		return postgres.CheckRuntime(ctx, pool, mode)
 	}
-	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	conn, err := pgx.Connect(ctx, dsn)
 	if err != nil {
 		return err
 	}

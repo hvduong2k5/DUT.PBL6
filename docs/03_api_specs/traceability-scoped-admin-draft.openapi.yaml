@@ -1703,6 +1703,7 @@ components:
           enum:
           - sandbox
           - integration
+          - production
         version:
           type: integer
           format: int64

@@ -26,7 +26,7 @@ func integrationAdapters(ctx context.Context, getenv func(string) string) (httpt
 	catalogToken, inventoryToken, identityToken := getenv("TRACEABILITY_CATALOG_TOKEN"), getenv("TRACEABILITY_INVENTORY_TOKEN"), getenv("TRACEABILITY_IDENTITY_TOKEN")
 	issuer := getenv("TRACEABILITY_OIDC_ISSUER")
 	if len(catalogToken) < 32 || len(inventoryToken) < 32 || len(identityToken) < 32 || catalogToken == inventoryToken || catalogToken == identityToken || identityToken == inventoryToken || !strings.HasPrefix(issuer, "https://") {
-		return nil, nil, nil, errors.New("integration requires distinct service credentials and HTTPS OIDC issuer")
+		return nil, nil, nil, errors.New("live providers require distinct service credentials and HTTPS OIDC issuer")
 	}
 	// OIDC protocol traffic is HTTPS; business dependencies below are gRPC only.
 	client, err := oidcHTTPClient(getenv("TRACEABILITY_OIDC_CA_FILE"))

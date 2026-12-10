@@ -11,6 +11,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/config"
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/domain"
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/infrastructure/dependency"
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/infrastructure/postgres"
@@ -33,7 +34,7 @@ func main() {
 
 func run(id string) error {
 	mode := os.Getenv("APP_MODE")
-	if !domain.ValidUUID(id) || (mode != "sandbox" && mode != "integration") || os.Getenv("DATABASE_URL") == "" {
+	if !domain.ValidUUID(id) || !domain.ValidMode(mode) || config.ValidateDatabaseURL(mode, os.Getenv("DATABASE_URL")) != nil {
 		return errors.New("explicit profile UUID, mode and migrator database required")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

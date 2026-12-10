@@ -201,8 +201,8 @@ func TestDraftInvalidAndNotFound(t *testing.T) {
 	if _, err := NewProfiles(nil, "sandbox"); err == nil {
 		t.Fatal("nil DB accepted")
 	}
-	if _, err := NewProfiles(pool, "production"); err == nil {
-		t.Fatal("production enabled")
+	if _, err := NewProfiles(pool, "invalid"); err == nil {
+		t.Fatal("invalid mode accepted")
 	}
 	if _, err := store.Get(ctx, "bad-id"); !errors.Is(err, ErrInvalidCommand) {
 		t.Fatal(err)

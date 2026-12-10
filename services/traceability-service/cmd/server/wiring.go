@@ -119,7 +119,7 @@ func assembleApplication(ctx context.Context, cfg config.Config, getenv func(str
 	if cfg.OrderResolverEnabled {
 		resolver = &application.Resolver{Store: store, Clock: time.Now, PublicWebURL: cfg.PublicWebURL}
 	}
-	stopWorkers, err := background(ctx, operations, queue, store, metrics, logger)
+	stopWorkers, err := background(ctx, cfg.Mode, operations, queue, store, metrics, logger)
 	if err != nil {
 		pool.Close()
 		return nil, nil, nil, err
@@ -182,7 +182,7 @@ func readBounded(path string, max int64) ([]byte, error) {
 }
 
 func sourceAdapters(ctx context.Context, mode string, getenv func(string) string) (httptransport.IdentityVerifier, application.DependencyVerifier, func(), error) {
-	if mode == "integration" {
+	if mode == "integration" || mode == "production" {
 		return integrationAdapters(ctx, getenv)
 	}
 	keyPath, fixturePath := getenv("SANDBOX_JWT_PUBLIC_KEY_FILE"), getenv("SANDBOX_FIXTURE_FILE")

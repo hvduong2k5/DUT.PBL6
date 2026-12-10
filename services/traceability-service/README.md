@@ -31,6 +31,27 @@ configured by the infrastructure owner with .env.example and read-only CA/cert/k
 public peer RPC ports and no private signing key in the API image.
 
 
+## Production configuration
+
+Set `APP_MODE=production` on the server and on maintenance commands for the
+same database. The runtime and migrator PostgreSQL URIs must use
+`sslmode=verify-full` and trust the database certificate. Use the restricted
+login for the server and the schema owner only for maintenance.
+
+Production uses the live Identity, Catalog and Inventory adapters, with
+HTTPS OIDC and TLS for each gRPC connection. If Media or the Order resolver
+is enabled, their gRPC connections must also use TLS. Provision a TLS
+endpoint, directly or through the environment's private TLS termination,
+for a peer that currently exposes only plaintext. Keep the resolver private.
+Check optional adapters with their real endpoints before enabling their flags.
+
+When the outbox relay is enabled, configure `KAFKA_BROKERS` and
+`TRACEABILITY_KAFKA_CA_FILE` for a TLS listener. If it authenticates clients
+with certificates, mount both `TRACEABILITY_KAFKA_CERT_FILE` and
+`TRACEABILITY_KAFKA_KEY_FILE`. Provision `traceability.events.v1` and verify
+consumer support for the `production` event mode before enabling the relay.
+With the relay disabled, events remain durable in the database.
+
 ## Shared-environment upgrade
 
 Run the following sequence for the candidate SHA. Coordinate the window with
@@ -48,10 +69,13 @@ reconcile routes stored in PostgreSQL.
    account before enabling scoped workflows.
 2. Back up Traceability PostgreSQL. Use the exact candidate
    `Dockerfile.coolify` image and the schema owner's DSN to apply versions
-   000002 and 000003 and refresh the service grants. A database already at
-   000001 keeps that version and its checksum. Its old server checks the exact
-   schema version set, so drain or stop the old Traceability revision during
-   the cutover. Use the existing database mode in both one-shot jobs.
+   000002 through 000004 as needed and refresh the service grants. Historical
+   versions and checksums are preserved. The old server checks the exact
+   schema version set, so drain or stop that revision during the cutover.
+   Use the same mode in both one-shot jobs. Existing sandbox and integration
+   databases keep their original mode. Initialize a dedicated database for
+   production. Data transfer from a different mode requires a separate,
+   reviewed data migration.
 
    ```sh
    docker run --rm --network "$DB_NETWORK" --env-file "$TRACE_MIGRATOR_ENV" \
@@ -263,7 +287,7 @@ These tests provision/use `traceability.events.v1` in the explicitly configured
 test broker. Never point test settings at a shared peer or production broker.
 
 Run migrations explicitly using the migrator DSN in `DATABASE_URL` and
-`APP_MODE=sandbox` (or `integration` for a separate integration database):
+`APP_MODE=sandbox`, `integration` or `production` for a database dedicated to that mode:
 
 ```powershell
 go run ./cmd/migrate
@@ -273,7 +297,7 @@ An administrator must provision a separate unprivileged LOGIN role with a local
 secret, no memberships, and no schema/table ownership. Then run
 `go run ./cmd/migrate -runtime-role trace_runtime` to grant the required DML.
 This command does not create roles or handle passwords. The API must use this
-runtime role rather than the migrator. Production mode is unsupported.
+runtime role rather than the migrator. Follow the production connection policy above for the live database.
 
 For database tests, set `TRACEABILITY_TEST_DATABASE_URL` to the isolated test
 database's migrator DSN, then run `go test -count=1 ./migrations` or `go test ./...`.

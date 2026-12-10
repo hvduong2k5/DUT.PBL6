@@ -38,7 +38,7 @@ func run() error {
 	defer listener.Close()
 	if resolver != nil {
 		options := []grpc.ServerOption{}
-		if cfg.Mode == "integration" || cfg.GRPCCertFile != "" || cfg.GRPCKeyFile != "" {
+		if cfg.Mode != "sandbox" || cfg.GRPCCertFile != "" || cfg.GRPCKeyFile != "" {
 			tls, err := credentials.NewServerTLSFromFile(cfg.GRPCCertFile, cfg.GRPCKeyFile)
 			if err != nil {
 				closeResources()

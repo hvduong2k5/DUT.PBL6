@@ -6,12 +6,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/domain"
 	"github.com/jackc/pgx/v5"
 )
 
 // Verify is read-only: runtime startup must never create or repair a schema.
 func Verify(ctx context.Context, conn *pgx.Conn, mode string) error {
-	if mode != "sandbox" && mode != "integration" {
+	if !domain.ValidMode(mode) {
 		return errors.New("unsupported database mode")
 	}
 	for index, name := range versions {

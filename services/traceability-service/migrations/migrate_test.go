@@ -303,3 +303,25 @@ func TestOutboxFailureRollsBackCommand(t *testing.T) {
 	exec(t, ctx, c, `UPDATE outbox_events SET status='PUBLISHED',published_at=now(),attempts=1`)
 	rejected(t, ctx, c, `UPDATE outbox_events SET status='PENDING',published_at=NULL`, "23514")
 }
+
+func TestProductionModeKeepsDatabaseBoundaries(t *testing.T) {
+	ctx, c := database(t)
+	for range 2 {
+		if err := Apply(ctx, c, "production"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Verify(ctx, c, "production"); err != nil {
+		t.Fatal(err)
+	}
+	exec(t, ctx, c, `INSERT INTO traceability_profiles(id,mode,product_id,sku_code,source_namespace,batch_id,qr_code)
+VALUES('11111111-1111-4111-8111-111111111111','production','44444444-4444-4444-8444-444444444444','SKU-1','inventory','batch-1','abcdefghijklmnopqrstuv')`)
+	rejected(t, ctx, c, `UPDATE service_metadata SET mode='integration'`, "23514")
+	rejected(t, ctx, c, `UPDATE traceability_profiles SET mode='sandbox'`, "23514")
+	if err := Apply(ctx, c, "integration"); err == nil {
+		t.Fatal("production database was accepted as integration")
+	}
+	if err := Verify(ctx, c, "sandbox"); err == nil {
+		t.Fatal("production database was accepted by sandbox runtime")
+	}
+}

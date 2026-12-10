@@ -8,6 +8,11 @@ import (
 	"unicode/utf8"
 )
 
+// ValidMode identifies database and event environments that may carry records.
+func ValidMode(mode string) bool {
+	return mode == "sandbox" || mode == "integration" || mode == "production"
+}
+
 type Binding struct {
 	ProductID       string `json:"product_id"`
 	SKUCode         string `json:"sku_code"`

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/domain"
 )
 
 type Config struct {
@@ -39,10 +41,10 @@ func Load(getenv func(string) string) (Config, error) {
 		ShutdownTimeout: 10 * time.Second,
 	}
 	if c.Mode == "" {
-		return Config{}, errors.New("APP_MODE is required; choose sandbox or integration explicitly")
+		return Config{}, errors.New("APP_MODE is required; choose sandbox, integration or production explicitly")
 	}
-	if c.Mode != "sandbox" && c.Mode != "integration" {
-		return Config{}, errors.New("APP_MODE must be sandbox or integration; production is not enabled")
+	if !domain.ValidMode(c.Mode) {
+		return Config{}, errors.New("APP_MODE must be sandbox, integration or production")
 	}
 	if c.ListenAddress == "" {
 		c.ListenAddress = "127.0.0.1:8003"
@@ -69,9 +71,19 @@ func Load(getenv func(string) string) (Config, error) {
 	if c.Mode == "sandbox" && !ip.IsLoopback() && !c.IsolatedContainer {
 		return Config{}, errors.New("sandbox must bind loopback unless isolated container networking is explicitly configured")
 	}
-	db, err := url.Parse(c.DatabaseURL)
-	if err != nil || (db.Scheme != "postgres" && db.Scheme != "postgresql") || db.Hostname() == "" || strings.Trim(db.Path, "/") == "" {
-		return Config{}, errors.New("DATABASE_URL must be a PostgreSQL URI with a host and database name")
+	if err := ValidateDatabaseURL(c.Mode, c.DatabaseURL); err != nil {
+		return Config{}, err
+	}
+	if c.Mode == "production" {
+		for _, peer := range []string{"CATALOG", "MEDIA"} {
+			flag := "TRACEABILITY_" + peer + "_GRPC_PLAINTEXT"
+			if raw := getenv(flag); raw != "" {
+				plaintext, err := strconv.ParseBool(raw)
+				if err != nil || plaintext {
+					return Config{}, fmt.Errorf("%s must be false in production", flag)
+				}
+			}
+		}
 	}
 	web, err := url.Parse(c.PublicWebURL)
 	if err != nil || web.Hostname() == "" || web.User != nil || web.RawQuery != "" || web.Fragment != "" {
@@ -125,8 +137,8 @@ func Load(getenv func(string) string) (Config, error) {
 		if c.Mode == "sandbox" && !ip.IsLoopback() && !c.IsolatedContainer {
 			return Config{}, errors.New("sandbox gRPC must bind loopback unless explicitly isolated")
 		}
-		if c.Mode == "integration" && (c.GRPCCertFile == "" || c.GRPCKeyFile == "") {
-			return Config{}, errors.New("integration resolver requires GRPC_TLS_CERT_FILE and GRPC_TLS_KEY_FILE")
+		if c.Mode != "sandbox" && (c.GRPCCertFile == "" || c.GRPCKeyFile == "") {
+			return Config{}, errors.New("non-sandbox resolver requires GRPC_TLS_CERT_FILE and GRPC_TLS_KEY_FILE")
 		}
 	}
 	if raw := getenv("VIDEO_ALLOWED_HOSTS"); raw != "" {
@@ -145,4 +157,20 @@ func Load(getenv func(string) string) (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// ValidateDatabaseURL applies the same connection policy to runtime and maintenance tools.
+func ValidateDatabaseURL(mode, value string) error {
+	db, err := url.Parse(value)
+	if err != nil || (db.Scheme != "postgres" && db.Scheme != "postgresql") || db.Hostname() == "" || strings.Trim(db.Path, "/") == "" {
+		return errors.New("DATABASE_URL must be a PostgreSQL URI with a host and database name")
+	}
+	if mode == "production" {
+		query, err := url.ParseQuery(db.RawQuery)
+		sslMode := query["sslmode"]
+		if err != nil || len(sslMode) != 1 || sslMode[0] != "verify-full" {
+			return errors.New("production DATABASE_URL requires sslmode=verify-full")
+		}
+	}
+	return nil
 }

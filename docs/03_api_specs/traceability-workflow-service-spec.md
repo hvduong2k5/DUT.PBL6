@@ -14,7 +14,7 @@ Traceability sở hữu Profile, Revision, Certificate/Evidence metadata, contri
 | Nguồn nguyên liệu, cơ sở/quy trình, chứng nhận | Nội dung nhân viên nhập và reviewer kiểm thủ công | Hiển thị MANUAL; không diễn đạt là cơ quan bên ngoài đã xác minh tự động |
 | Lô thuộc đơn | Fulfillment sealed proof qua Order | Traceability resolver không khẳng định quyền sở hữu đơn; Order chịu trách nhiệm trước gọi resolver |
 
-Binding `(product_id, sku_code, source_namespace, batch_id)` bất biến. Unique DB hiện có `(source_namespace, batch_id)` giữ nguyên, một lô không có hai profile dù product/SKU caller khác. Namespace integration chỉ `inventory`; sandbox `fixture` dùng database/mode tách biệt, không đưa fixture lên integration. UUID canonical lowercase; SKU giữ nguyên case, không trim để biến input sai thành một mã khác.
+Binding `(product_id, sku_code, source_namespace, batch_id)` bất biến. Unique DB hiện có `(source_namespace, batch_id)` giữ nguyên, một lô không có hai profile dù product/SKU caller khác. Namespace integration và production chỉ `inventory`. Sandbox dùng namespace `fixture` với database riêng. UUID canonical lowercase; SKU giữ nguyên case, không trim để biến input sai thành một mã khác.
 
 ## 2. Actor và kiểm permission/scope
 
@@ -151,7 +151,7 @@ Sandbox v2 fixtures phải có warehouse UUID explicit để test scope; thiếu
 
 Bản0.3.0 từng đề xuất ba proto thay internal REST; Catalog proposal đã được thay bằng canonical Dương ở mục12. [Guide hiện hành](traceability-workflow-grpc.md) là nguồn dùng để triển khai. REST public/admin/customer và proxy BFF north-south giữ nguyên; OIDC discovery/JWKS giữ HTTPS. Events chỉ thông báo sau local commit, không thay kiểm nguồn/quyền đồng bộ. Version0.2.2 là lịch sử transport, không dùng làm phiếu giao việc hiện tại.
 
-Runtime thêm TRACEABILITY_CATALOG_ADDR/CA_FILE, TRACEABILITY_IDENTITY_ADDR/CA_FILE/TOKEN; giữ Inventory TLS env. Token service Identity phải khác Catalog/Inventory/Order. Resolver listener GRPC_ADDR, GRPC_TLS_CERT_FILE/KEY_FILE bắt buộc ở integration, flag mặc định tắt. Hai listener drain chung trước khi đóng DB; sandbox chỉ loopback hoặc isolated-container explicit. Không mở insecure integration, không log employee JWT trong x-staff-authorization. Schema DB, backfill và nghiệp vụ không đổi.
+Runtime thêm TRACEABILITY_CATALOG_ADDR/CA_FILE, TRACEABILITY_IDENTITY_ADDR/CA_FILE/TOKEN; giữ Inventory TLS env. Token service Identity phải khác Catalog/Inventory/Order. Resolver listener GRPC_ADDR, GRPC_TLS_CERT_FILE/KEY_FILE bắt buộc ở integration và production, flag mặc định tắt. Hai listener drain chung trước khi đóng DB; sandbox chỉ loopback hoặc isolated-container explicit. Không mở insecure integration, không log employee JWT trong x-staff-authorization. Schema DB, backfill và nghiệp vụ không đổi.
 
 ## 12. Đồng bộ plan Dương — 0.4.0
 
