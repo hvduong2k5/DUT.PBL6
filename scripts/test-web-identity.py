@@ -94,7 +94,6 @@ def main():
             "profile_grpc",
             "order",
             "gateway",
-            "gateway_admin",
             "web",
             "kafka",
             "shipping",
@@ -1035,8 +1034,9 @@ def main():
             kong=yaml.safe_dump(config,sort_keys=False)
         kong_file = folder / "kong.yml"
         kong_file.write_text(kong, encoding="utf-8")
+        gateway_container = "codex-web-gateway-" + suffix
         container(
-            "codex-web-gateway-" + suffix,
+            gateway_container,
             "kong:3.9.3",
             [
                 *(["--network",fulfillment_network] if args.fulfillment else []),
@@ -1044,8 +1044,9 @@ def main():
                 "host.docker.internal:host-gateway",
                 "-p",
                 f"127.0.0.1:{ports['gateway']}:8000",
+                # Docker owns the admin port allocation when Kong starts.
                 "-p",
-                f"127.0.0.1:{ports['gateway_admin']}:8001",
+                "127.0.0.1::8001",
                 "-e",
                 "KONG_DATABASE=off",
                 "-e",
@@ -1059,11 +1060,15 @@ def main():
             ],
         )
         try:
-            wait(f"http://127.0.0.1:{ports['gateway_admin']}/status")
-        except RuntimeError:
+            gateway_admin = run(
+                ["docker", "port", gateway_container, "8001/tcp"],
+                capture_output=True, text=True,
+            ).stdout.strip()
+            wait(f"http://{gateway_admin}/status")
+        except (RuntimeError, subprocess.CalledProcessError):
             # Capture Kong's actual startup/parser failure before cleanup removes it.
             gateway_logs = subprocess.run(
-                ["docker", "logs", "codex-web-gateway-" + suffix],
+                ["docker", "logs", gateway_container],
                 capture_output=True, text=True, check=False,
             )
             log = gateway_logs.stdout + gateway_logs.stderr
