@@ -239,7 +239,7 @@ func (s *Service) WorkFulfillmentShipment(ctx context.Context) error {
 			}
 		}
 	}
-	_, writeErr := s.DB.Exec(ctx, `UPDATE fulfillment_shipping_handoffs SET shipment_id=CASE WHEN $4 THEN $5::uuid ELSE NULL END,lease_until=NULL,retry_at=clock_timestamp()+interval '5 seconds' WHERE order_id=$1 AND lease_owner=$2 AND lease_epoch=$3`, id, s.workerID, epoch, e == nil, func() any {
+	_, writeErr := s.DB.Exec(ctx, `UPDATE fulfillment_shipping_handoffs SET shipment_id=COALESCE(shipment_id, CASE WHEN $4 THEN $5::uuid END),lease_until=NULL,retry_at=clock_timestamp()+interval '5 seconds' WHERE order_id=$1 AND lease_owner=$2 AND lease_epoch=$3`, id, s.workerID, epoch, e == nil, func() any {
 		if shipment == "" {
 			return nil
 		}
