@@ -70,6 +70,19 @@ func TestVerifiedShipmentBindsPackedOrderAndHandoff(t *testing.T) {
 			if n := h.count(t, `SELECT count(*) FROM order_history WHERE order_id=$1 AND reason='SHIPMENT_CREATED'`, order.ID()); n != 1 {
 				t.Fatal("shipment creation history is missing or duplicated")
 			}
+
+			// Simulate the projection left by an older Order instance during rollout.
+			if _, err = h.db.Exec(h.ctx, "UPDATE fulfillment_shipping_handoffs SET shipment_id=NULL WHERE order_id=$1", order.ID()); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 2; i++ {
+				if err := h.store.ReconcileShipmentHandoffs(h.ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if n := h.count(t, `SELECT count(*) FROM fulfillment_shipping_handoffs WHERE order_id=$1 AND shipment_id=$2`, order.ID(), shipment); n != 1 {
+				t.Fatal("reconciliation did not restore the verified shipment")
+			}
 		})
 	}
 }

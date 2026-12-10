@@ -219,6 +219,23 @@ func (s *Store) ApplySource(ctx context.Context, event domain.Event, proof Sourc
 	})
 	return
 }
+
+// ReconcileShipmentHandoffs fills the handoff projection if an older Order instance
+// consumed the verified Shipping event during a rolling deployment.
+func (s *Store) ReconcileShipmentHandoffs(ctx context.Context) error {
+	_, err := s.db.Exec(ctx, `
+		UPDATE fulfillment_shipping_handoffs h
+		SET shipment_id=o.shipment_id::uuid
+		FROM orders o
+		WHERE h.order_id=o.id AND h.task_id::text=o.task_id AND o.cohort=$1
+		  AND h.shipment_id IS NULL AND o.shipment_id IS NOT NULL
+		  AND EXISTS (
+			SELECT 1 FROM source_projections p
+			WHERE p.order_id=o.id AND p.source='core:shipping' AND p.resource_id=o.shipment_id
+		  )`, Cohort)
+	return err
+}
+
 func (s *Store) CompleteDue(ctx context.Context, authority CompletionAuthority) error {
 	if authority == nil {
 		return ErrCapability
