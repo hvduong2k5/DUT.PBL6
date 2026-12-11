@@ -1,5 +1,50 @@
 # MS-04 Order Service (Go, connected TEST runtime)
 
+## Gated Care return admission foundation
+
+Migration 000016 and default-off private POST
+`/api/v1/internal/orders/{orderID}/care-return-admissions` reserve a durable
+completion barrier under the Order lock, using the same authenticated eligibility
+checks as the context reader. Configure a distinct >=32-character
+`ORDER_CARE_RETURN_ADMISSION_TOKEN`; leave `ORDER_CARE_RETURN_ADMISSIONS_ENABLED=false`
+and auto-completion disabled. Exact customer/case/order/hash/key retries return the
+same receipt. Pending admissions do not expire; verified Care proof confirms only
+the matching case, and active cases OR pending admissions retain the barrier.
+Only hashed retry keys and internal IDs/hashes are retained, not addresses or notes.
+
+**Order-side foundation only:** Care Create is not wired yet. No automatic orphan
+release, public creation UI, broker/browser acceptance or production readiness is
+claimed. See the Care runbook before rollout; never clear the barrier manually.
+
+## Gated Care return-context MVP
+
+Case-scoped hold integration adds migration 000015 and the default-off
+ORDER_CARE_RETURN_HOLDS_ENABLED consumer for care.return-holds.v1. It verifies
+immutable Care revisions using a separate private credential, preserves replay
+identity and computes has_active_case across ALL active cases. Unknown legacy
+barriers require reconciliation. Three failures park encrypted replay material
+without acknowledging the offset. ENABLE_AUTO_COMPLETE=true is rejected for this
+feature until admission/finalization acceptance. This is not a refund authority,
+public close action, complete DLQ operations workflow or full Return release.
+
+`GET /api/v1/internal/orders/{orderId}/care-return-context` is private and default
+off (`ORDER_CARE_RETURN_CONTEXT_ENABLED=false`). Use a dedicated >=32-byte
+`ORDER_CARE_RETURN_TOKEN` matching Care `CARE_ORDER_INTERNAL_TOKEN`, never a JWT or
+public client credential. Configure approved return destinations per warehouse in
+`ORDER_CARE_RETURN_WAREHOUSES_JSON`; no address or parcel defaults are invented.
+
+Supported scope: authenticated core D2C customer VIETQR, verified payment allocation
+and delivery, within 48 hours, no discounts/holds/active cases/refunds/reconciliation.
+The read uses a consistent authenticated core root and original encrypted,
+hash-checked packing handoff. Merchandise-only unit ceilings exclude shipping.
+Identity principal IDs are not Profile customer IDs. Care owns return quantities;
+this endpoint neither reserves quantities nor executes refunds or changes Order.
+Do not expose it through a public gateway or treat it as full Return acceptance.
+Case events/holds, historical reconciliation and browser creation remain gated.
+
+Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Isolated provider
+and optional live Care-consumer tests are documented in the Care operations runbook.
+
 Ghép khách đăng nhập Identity/Keycloak: xem [IDENTITY_TEST.md](IDENTITY_TEST.md) để bật RS256/JWKS, cấu hình principal/customer mapping và chạy kiểm thử. Đây là lát cắt auth có thể bật riêng; chưa nghiệm thu các dependency nghiệp vụ còn lại.
 
 Target `order-core-1` đã nối public Cart/Checkout, SQL snapshot/Intent, SePay allocation/finalization, lifecycle/recovery và Kafka. Bật riêng `ORDER_CORE_ENABLED=true` + `SEPAY_ENABLED=true` trong sandbox. Xem [cách chạy và nghiệm thu](CONNECTED_TEST.md), [ADR010](../../docs/02_architecture/adr/order-service/adr_010_connected_checkout_lifecycle_and_test_bridge.md) và [báo cáo09](../../docs/04_testing/order-service/09_connected_order_service.md). [SePay Sandbox acceptance10](../../docs/04_testing/order-service/10_sepay_sandbox_paid_acceptance.md) đã chứng minh Dashboard OMP → PAID/READY. Owning-service facades vẫn là TEST; chưa mở live. Compose mặc định bên dưới vẫn chạy legacy sandbox khi không bật cờ.

@@ -1,4 +1,6 @@
 import { hasTrustedOrigin } from "@/lib/auth/request-origin";
+import { handleLiveSupport } from "./live-handler";
+import { careTicketsEnabled } from "@/lib/support/care-rollout";
 import { NextRequest, NextResponse } from "next/server";
 import { fetchCustomerCapabilities } from "@/lib/auth/capability-server";
 import { authorizeCustomerCapability, customerAccessFailure } from "@/lib/auth/customer-access-server";
@@ -89,6 +91,8 @@ function mapDetail(payload: Record<string, unknown>): SupportTicketDetail {
 }
 
 export async function handleSupportRequest(request: NextRequest, path: string[]) {
+  if (careTicketsEnabled()) return handleLiveSupport(request, path);
+  if (process.env.CUSTOMER_SUPPORT_API_MODE === "mock" && process.env.NODE_ENV === "production") return errorResponse("MOCK_FORBIDDEN", "Mock chỉ dùng ở local.", 503);
   return withCustomerAuth(request, (credential) => handleSupportRequestWithCredential(request, path, credential));
 }
 

@@ -47,6 +47,10 @@ jobs:
     name: Order / inventory provider integration
     uses: ./.github/workflows/order-inventory.yml
 
+  care:
+    name: Care service gates
+    uses: ./.github/workflows/care-service.yml
+
   web-identity:
     name: Web identity + fixture (guest checkout)
     uses: ./.github/workflows/web-identity.yml

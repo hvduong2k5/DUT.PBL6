@@ -1,5 +1,234 @@
 # Customer API State Matrix
 
+## Care Ticket review fixes: opt-in rollout and recoverable media completion
+
+`CARE_TICKETS_ENABLED=false` by default. Exact true switches customer pages and
+`/api/support` to Care only after Care deployment, Identity Care connectivity,
+storage/scanner and session checks. Missing/false/invalid values preserve legacy
+support request/detail and upstream APIs, not a production mock. The new Care-only
+ticket list and media routes are unavailable while off. Explicit local mock mode
+stays legacy and remains forbidden in production. No fallback after a Care error
+(especially an uncertain write); do not create a duplicate Ticket in legacy.
+
+| State | Behavior |
+|---|---|
+| Complete success | Attach only the same owned file_id, correct purpose/MIME/size and READY/CLEAN. Replayed complete can return the retained winner. |
+| Complete loading | Keep file/session/original phase keys and successful PUT marker in RAM. Disable submission and conflicting operations; no automatic retry. |
+| Timeout/network/error | Show unverified pending attachment with explicit retry/remove. Retry the same complete/file_id/key without new session/PUT after successful upload. Never discard the only reference or silently attach an unverified file. |
+| Authentication change | Verify current customer identity before upload/retry and before accepting readiness; a changed owner cannot reuse the job. Server ownership checks remain authoritative. |
+| Removal/page exit | Explicit remove abandons the local job; unmount aborts work. No URLs, files or keys are persisted in browser storage. Lost RAM cannot be recovered by guessing/replacing keys. |
+
+Care media complete needs up to 120s for copy/verification/scan; route context
+budget is 125s, response write
+deadline is 130s on that exact native route only. Identity's configurable complete
+timeout is 150s (135..155), Web complete budget 180s; ordinary requests remain 10s/
+12s and native ordinary write deadline 20s. Apply the longer budget to Ticket and
+Return media relays, not other business writes. Ingress must permit this before
+activation; interrupted requests remain uncertain, never proof that no file won.
+
+## CARE-RETURN-037: conservative first-intake customer form
+
+- `/care/returns/create` is separately default off via
+  `CARE_RETURN_CREATE_FORM_ENABLED`; requires existing Return/options/history/write
+  flags. Discovery link uses the same gates. No REST operation or authentication
+  mechanism changes. This MVP UI offers only a first new intake per Order, not
+  another intake after any retained record, including local cancellation.
+- Initial state shows no private data. Manual preparation verifies the customer
+  session, bounded owner/order history and fresh advisory Order lines, then verifies
+  the same customer again. Nonempty history blocks creation; empty history is not
+  remote absence/release proof. A separate explicit fresh-request acknowledgement
+  is required. Unknown, stale, unauthenticated or changed customer state is denied.
+- Ready: select 1-50 known lines within advisory quantities/int32 limits, free
+  nonblank reason <=50 UTF-8 bytes, note <=2000 bytes, optional <=6 verified photos.
+  No client amount, arbitrary URL, file-ID entry or new reason taxonomy.
+- Evidence uses existing RETURN_EVIDENCE upload session -> credential-free PUT ->
+  complete. Only matching READY/CLEAN verified IDs enter the command. Explicit
+  retry reuses per-file phase keys; completion retry does not repeat a confirmed
+  PUT. Uploads stay unattached until Care commits; abandoned files use existing
+  orphan retention. No scanner bypass, automatic delete or upload polling.
+- Original command/key live only in memory. Before first POST, an exclusive Web
+  Lock reserves one opaque localStorage nonce, distinct from the retry key and
+  containing no Order/principal IDs, notes, files, credentials or timestamps.
+  Missing safe locks/storage blocks creation. The marker coordinates this origin/
+  browser profile only; it is neither an auth boundary nor proof of Order state.
+- Sending hides draft fields and blocks double submit. Every uncertain outcome
+  retains the original body/key; retry is manual and identical, never re-prepared
+  against changed options or assigned a replacement key. Numeric Retry-After is
+  respected; definite 4xx other than session expiry/throttle routes to support.
+- Success: only a validated same-Order receipt plus same-customer recheck permits
+  conditional marker removal. Display local receipt/case link, never refund,
+  pickup, release, completion or sellable-stock confirmation. No reset/new-create
+  button exists within the attempted session.
+- Hidden/navigation/session change aborts in-flight work and conceals private
+  views. Same mounted page can manually retry its retained original; pagehide/
+  unmount discards it without clearing the marker. Reload/BFCache/new tab with a
+  marker enters recovery-only. No automatic marker expiry, import/export of
+  commands, business cancellation, client-side override or "new key" shortcut.
+  Beforeunload warning is best-effort, not a correctness mechanism.
+- Lost original requires existing customer history + staff recovery review. Any
+  manual storage clearing must follow operational reconciliation; clearing it is
+  not permission to replace an unknown intake. Cross-device, cleared/private
+  browser storage and malicious clients remain protected only by backend rules.
+  Real browser/scanner/storage/full-service acceptance remains required.
+
+## CARE-RETURN-036: admitted customer write relay, no create form yet
+
+- Independent default-off `IDENTITY_CARE_RETURN_CREATE_ENABLED` and
+  `CARE_RETURN_CREATE_ENABLED`, plus existing Care/Return and intake-history gates
+  at each layer. Only POST `/returns/intakes` under existing Identity/Web relay
+  roots is added. Legacy POST `/returns`, staff actions and automatic recovery
+  remain denied. Native write/admission/recovery flags are independent.
+- Identity rechecks ACTIVE CUSTOMER and immutable principal ID in DB for existing
+  OIDC/JWT or identity-bff login. Web uses existing verified session credentials
+  and pinned browser Origin. Caller identity/private headers never pass through.
+- Success: only 201/200, closed versioned four-field local case receipt bound to
+  the requested Order, canonical nonzero case ID and valid creation timestamp.
+  Unknown/private fields, duplicates, wrong Order and unexpected 2xx are 502,
+  potentially after commitment; receipt is not money/stock/release confirmation.
+- Loading/uncertainty: no new UI state/form is exposed. The relay performs one
+  upstream POST with unchanged UTF-8 command bytes and original single key; no
+  serialization, automatic retry, redirect following, generated/replacement key,
+  browser persistence or legacy fallback. The caller must retain the original
+  command/key before sending and use only that identical pair on retry. Lost
+  identity, timeouts or ambiguous results require recovery review, not new intake.
+- Validation: closed duplicate-free six-field JSON, no null/unknown/query fields,
+  at most 64 KiB, native byte/count bounds and positive int32 quantities (no
+  fractional/exponent lexical numbers), JSON with optional UTF-8 charset only.
+  Invalid command/key is 400, size 413, media 415. Empty note/evidence are explicit;
+  no empty-create success. An empty local history cannot prove remote absence.
+- Auth/error: 401 login, 403 denied account/origin, 404 disabled, 409 conflict,
+  429 wait, 500/502/503 safe uncertainty. No private upstream body/header passes;
+  only bounded numeric Retry-After may. Auth cookie updates are preserved while
+  normalizing the Error envelope. Every route outcome is no-store.
+- Pending: create form, original-envelope retention/lost-key policy and real
+  browser/full-service acceptance. No deployment, IAM grant or financial event.
+
+## CARE-RETURN-034: customer intake observation relay and view
+
+- Existing OIDC/identity-bff login is unchanged. Identity requires its Care API/
+  Return flags plus `IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED=false`; Web requires
+  `CARE_RETURNS_ENABLED` plus `CARE_RETURN_INTAKE_HISTORY_ENABLED=false`; native
+  Care retains independent `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false`.
+- Exact GET `/returns/orders/{orderId}/intakes` under the existing Identity/Web
+  Return relay roots; active CUSTOMER rechecked in Identity DB and only verified
+  UUID/private token forwarded to Care. No caller identity/token/cookie pass-through.
+  One optional canonical `after_intake_id`, raw query <=128 characters, no body.
+- `/care/returns/intakes`: manual UUID lookup, explicit loading/disabled submit,
+  manual page reload/next page and first-page lookup. Success displays local-only
+  timestamps/states; only CASE_COMMITTED has a bound owned-case link. Empty pages
+  warn that absence of a retained local intake proves no Order admission state;
+  legacy cases remain in the existing case list. Pages are separate observations.
+- 401 asks for login, 403 account denial, 404 disabled/unavailable feature, 429
+  asks to wait, other upstream/integrity failures show safe uncertainty/support
+  guidance. Closed duplicate-free bounded (64 KiB) payload validation verifies
+  order/cursor binding, ascending IDs, local-only states, conditional case IDs,
+  50-item page limit and matching sentinel cursor. Private fields never pass through.
+- no-store includes auth failures; typed safe errors retain bounded Retry-After.
+  Editing ID aborts/clears result and page context, superseded responses cannot
+  replace a new lookup, unmount aborts, and observed_at + 3 minutes clears old data.
+  No polling, auto-retry, storage persistence, create, cancel, release or money/stock
+  commands. NOT_QUERIED is always visible. Real browser/service acceptance and
+  original-envelope/lost-key create policy remain separate release gates.
+
+## CARE-RETURN-033: native customer-owned local intake observations
+
+- Default-off native GET `/api/v1/returns/orders/{orderID}/intakes`, trusted private
+  customer ingress only, independent `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED=false`.
+  No Identity/Web allowlist, new Kong exposure or customer create is enabled.
+- Verified customer is scoped in SQL; canonical order UUID and optional single
+  canonical `after_intake_id` only; no body. Invalid trusted credential/identity is
+  401; malformed query/body/UUID is 400; gate-off 404; dependency/integrity failure
+  is a safe 503; actor rate limit is 429.
+- Owner success: at most 50 local observations with `has_more` and conditional
+  cursor. Missing/foreign order or no retained intake is 200 with `items: []` and
+  `has_more: false`; no existence or remote absence claim. Legacy cases without
+  retained intents remain outside this read and use existing owned-case reads.
+- `PENDING_LOCAL` needs careful recovery/operator review; `CASE_COMMITTED` includes
+  the verified local owned case ID; `CANCELLED_LOCAL` is not remote release.
+  `order_admission_state` is always `NOT_QUERIED`. No key/hash, snapshot, note,
+  evidence, contact, warehouse, monetary, provider or staff details are exposed.
+- Results are advisory snapshots, not atomic multi-page history, eligibility,
+  refund success, safe replacement-key authority or retry/cancel commands. No
+  writes, provider requests, automatic retry or release. Browser relay/UI,
+  original-envelope replay and lost-key recovery policy remain gated.
+
+## CARE-RETURN-032: owner-only preparation relay and view
+
+- Native source is CARE-RETURN-031. Identity/Web add only exact GET
+  `/returns/orders/{orderId}/intake-options`, with independent default-off options
+  gates in addition to existing customer Return gates. No create/media/action path
+  is enabled by this slice; no new permission, IAM seed or financial event.
+- `/care/returns/prepare`: idle manual UUID lookup, disabled submit and status while
+  loading; owner success shows products, purchased and Order-reported remaining
+  quantities plus timestamps and advisory warning; empty lines has explicit text.
+- Invalid input/query/body is rejected before upstream. Missing/expired session
+  asks for login (401); inactive/non-CUSTOMER is 403; opaque 404 covers foreign,
+  absent and pre-ownership ineligible orders; known-owner expiry/conflict is 409;
+  429 asks the customer to wait; dependency/invalid response is a safe retry message.
+- no-store on all responses, closed bounded/duplicate-free response validation,
+  no private source errors or caller identity headers; OIDC rotation and existing
+  identity-bff cookie login are retained. No raw token enters browser application state.
+- Editing order ID aborts and clears prior results; superseded responses cannot
+  replace current order; unmount aborts; snapshot expires at the earlier of source
+  capture + 3 minutes or eligibility end. No polling, auto-retry, local/session
+  storage, quantity reservation, create button or refund promise. Real browser
+  acceptance and full-stack E2E remain separate deployment gates.
+
+CARE-RETURN-031 native preparation only (no public Identity/Web relay/UI yet):
+GET /api/v1/returns/orders/{orderID}/intake-options is independently default-off.
+Trusted customer ingress credential and verified customer UUID required; never
+trust caller browser headers. 200 returns minimal no-store Order-reported line
+quantities, including lines=[] when none remain; this is not a reservation or
+refund quote. Only the owner can see options. 404 also hides a provider eligibility
+failure before ownership is known; invalid/stale/unavailable provider snapshots
+return safe 503. A known owner's expired window can return 409. Query/body errors
+are 400, missing/invalid trusted auth 401, throttle 429. Private contacts, warehouse,
+parcel, monetary ceilings and raw Order snapshot are never projected. No intent,
+admission, hold/case/outbox/financial/stock write; submission must revalidate source
+and quantities atomically. Future UI must show loading/empty/unavailable/stale states,
+never infer final eligibility or create a replacement request on uncertainty.
+
+Care media scanning: optional SCANNER_MODE=clamav verifies actual bytes of the
+server-only candidate against its recorded size/SHA-256 and conditional ETag.
+Only an exact clean response can permit a new READY record. Detection, timeout,
+candidate mismatch and daemon failure leave readiness unpublished and return the
+existing safe 503 without provider details. Existing completed records replay
+unchanged. No new UI status, INFECTED transition or upload-session extension;
+production signature freshness/private-network/storage acceptance remains gated.
+
+Private Order Care admission foundation: default-off POST
+`/api/v1/internal/orders/{orderId}/care-return-admissions` requires a distinct
+server credential and stable Idempotency-Key. 200 returns a stable receipt, not a
+created Care case; 400 invalid input, 401 invalid credential, 404 disabled/unknown
+or wrong owner, 409 conflicting retry/ineligible Order, 503 unavailable/config error.
+Unknown outcomes retain the exact payload/key for retry. PENDING never expires or
+silently releases. Care-side integration is now implemented behind the separate
+default-off CARE_RETURN_ADMISSIONS_ENABLED gate. Native Care POST /api/v1/returns
+retains a frozen validated intent before admission; 201 is a committed new case,
+200 replays the same owned case, 409 covers changed body/eligibility/quantity/media
+conflicts, and 503 covers unavailable or uncertain admission responses. Retry the
+identical key/body, including after a lost response. Completed create intents replay
+after ordinary idempotency expiry; closure never reopens a case. Pending intents
+fail closed if the gate is disabled. No public UI state or create allowlist changes;
+orphan reconciliation, auto-completion and browser creation remain gated.
+
+Native intake cancellation fence (2026-12-03): a retained local cancellation is a
+terminal 409 CONFLICT for create replay, not a transient error to retry with a new
+key. No cancellation API, Identity/Web mutation or public UI state is introduced.
+The operator inspector reports CANCELLED_LOCAL / NOT_QUERIED; this does not prove
+Order admission release. Authorized staff recovery and exact cross-service proof/
+tombstone wiring must precede public creation or any completion enablement.
+
+Private cancellation reconciliation (2026-12-03): Care's default-off GET
+/api/v1/internal/returns/{caseID}/intake-cancellation uses a dedicated service
+credential and returns 200 exact binding, 401 invalid credential, 404 disabled/
+missing proof, or 503 unavailable/inconsistent evidence. It never accepts browser
+identity. Order's internal primitive reads this proof before recording a retained
+tombstone and cancelling only the exact PENDING admission. Other active cases,
+pending admissions and unexplained legacy holds are not cleared. Late admission
+replay returns the existing 409 conflict; a 404/timeout never releases a hold.
+There is still no public/staff cancellation API, automatic worker or UI action.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
@@ -88,8 +317,8 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `DELETE /api/v1/profile/addresses/{address_id}` | EPIC_02 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/promotions/validate` | EPIC_17 | stable | 200 | N/A | 400/422 | — | — | — | 409 | — | 500/503 |
 | `GET /api/v1/promotions/vouchers` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
-| `POST /api/v1/returns` | EPIC_14 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
-| `GET /api/v1/returns/{return_id}` | EPIC_14 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `POST /api/v1/returns` | EPIC_14 | draft | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `GET /api/v1/returns/{return_id}` | EPIC_14 | draft | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `POST /api/v1/reviews` | EPIC_15 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `GET /api/v1/reviews/products/{product_id}` | EPIC_15 | stable | 200 | 200 (collection empty) | —/— | — | — | 404 | — | — | 500/503 |
 | `GET /api/v1/support/context` | EPIC_16 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
@@ -112,7 +341,7 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` | EPIC_14, EPIC_16, EPIC_18 | draft | 202 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/orders/{orderId}/returns/eligibility` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/returns` | EPIC_14 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | — | — | — | 500/503 |
-| `POST /api/v1/returns/{returnId}/supplements` | EPIC_14 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/returns/{returnId}/supplements` | EPIC_14 | draft | 201 / 200 replay | N/A | 400 | 401 | — | 404 | 409 | 429 | 500/503 |
 | `GET /api/v1/support/tickets` | EPIC_16 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | — | — | — | 500/503 |
 | `POST /api/v1/b2b/quote-requests/{requestId}/messages` | EPIC_18 | planned | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/loyalty/transactions` | EPIC_17 | planned | 200 | 200 (collection empty) | 400/422 | 401 | 403 | — | — | — | 500/503 |
@@ -192,3 +421,99 @@ and permit an idempotent retry. They must never become dropped-SKU outcomes.
 | Web `POST /api/cart/merge` | 200 merged result and clear guest cookie; 204 when no guest cookie or rollout off | Login stays successful on merge error; preserve source cookie and show retry in cart |
 
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
+## Registered customer Ticket MVP (live)
+
+The separate Care Return surface is documented below; it does not change Ticket routes.
+
+- Web `/api/support/tickets` maps to Identity `/api/v1/care-api/tickets`; cookie OIDC and identity-bff are supported. Identity rechecks active CUSTOMER and derives X-User-ID server-side. No guest identity, arbitrary user headers, order data, URLs or attachment metadata are trusted.
+- Customer pages: `/support/tickets`, `/support/request`, `/support/tickets/{ticketId}`. Loading disables writes; empty queue is 200 with data=[]; opaque cursor selects the next page. Create/reply preserve idempotency keys after ambiguous errors; successful writes are not retried when a subsequent read fails.
+- Optional order_id is verified through Order's private ownership provider using Identity principal_id, not Profile customer_id. Foreign/missing references fail identically; provider outage remains 503.
+- Upload: same-owner TICKET_ATTACHMENT session → direct object-store PUT (no cookies) → complete actual-byte size/MIME/SHA-256 verification into a durably registered isolated candidate → scan that exact key → atomically publish reference/readiness/scan result → file_ids on create/reply. Only READY/CLEAN files attach. Retry/concurrent complete returns the committed winner; failures never expose the source/candidate as READY. Access URLs are short-lived and owner-scoped; staff access is separately ticket-bound and audited. Tracked abandoned candidates and staging uploads use retryable cleanup tombstones. Existing completed files are preserved without automatic re-verification; production still forbids the noop scanner.
+- Errors: 401 login; 403 known but non-customer/inactive/origin denied; 404 unknown/foreign resource; 409 closed ticket or idempotency conflict; 429 bounded retry; 502/503 preserve draft and retry key. No email/push, CSAT, guest proof, reassignment, returns or refunds are implied.
+- Customer reply resumes WAITING_CUSTOMER automatically; a RESOLVED Ticket reopens only within the configured seven-day window, otherwise 409/new Ticket. Updates, SLA, revision, history, audit and outbox are atomic and replay-safe. First-response SLA and breach history never reset.
+
+## Native Care Return customer relay (default off)
+
+Private Order hold proof read: `GET /api/v1/internal/returns/{caseId}/hold-revisions/{revision}`
+is not a Web route. Default off, dedicated service credential, 200/no-store exact
+revision, 401 invalid credential, 404 disabled/unknown revision, 503 dependency
+failure. No customer/staff token fallback. This adds no public close/complete UI.
+Rejected Return cases retain their barrier while explicit closure/appeal is pending.
+
+Internal Order dependency (not a customer route):
+`GET /api/v1/internal/orders/{orderId}/care-return-context` is default off and
+requires a dedicated service credential. 200 is a no-store backend snapshot;
+401 is an invalid/missing credential, 404 is disabled/missing/invalid order,
+409 is business ineligibility, and 503 is missing/unverified dependency data.
+Care masks foreign ownership as 404, enforces the version/D2C/delivery/48-hour
+window, and never treats a dependency error as permission to synthesize context.
+This does not add a create button or change current Web loading/empty/auth states.
+
+- UI: `/care/returns` and `/care/returns/{caseId}`. Legacy `/after-sales/{caseId}`
+  and `/api/returns` remain unchanged and are NOT fallback sources for Care cases.
+- Web `/api/care-returns/*` -> Identity `/api/v1/care-returns-api/*` -> native Care.
+  Both OIDC and identity-bff use the existing login mechanism. Identity rechecks
+  active CUSTOMER + issuer/subject/principal UUID in its database; browser identity,
+  permission and internal-token headers are never relayed. No new IAM seed is needed.
+- Gates default off: Web `CARE_RETURNS_ENABLED`; Identity
+  `IDENTITY_CARE_API_ENABLED` and `IDENTITY_CARE_RETURNS_ENABLED`. Disabled pages/API
+  return 404. The existing Care upstream URL/token/private-HTTP setting is reused.
+- List/detail: loading state, bounded page navigation, zero-total empty state,
+  owned DTOs only; 401 login, 403 inactive/non-customer, 404 foreign/unknown,
+  429 rate limit, 502/503 dependency errors. Failed reload clears stale case data.
+- Supplements: only NEEDS_INFORMATION shows the form; expected_revision is bound
+  to the displayed case, drafts/keys persist on ambiguous failure, same-key replay
+  is 200, first append is 201, stale/version/key conflicts are 409. Refresh case
+  before editing after conflict. No quantities, money, URLs or bank details in input.
+- Evidence: image-only UI subset (JPEG/PNG/WebP <=10 MiB), direct upload without
+  session credentials -> complete READY/CLEAN verification -> immutable fileIds;
+  six files per case including existing evidence. Access URLs are short-lived,
+  fetched only after ownership authorization, and never persisted in the form.
+- Mutation boundary: trusted Origin, JSON <=64 KiB, 16-128 printable Idempotency-Key,
+  exact path/query allowlists, <=1 MiB JSON responses, no redirects, no-store.
+  UI blocks writes while loading/uploading/submitting; retry errors preserve draft.
+- Creation, eligibility, staff decisions, inspections, refunds and Order integration
+  are NOT enabled by these gates. Authenticated browser and real storage/CORS/
+  scanner acceptance remain required before rollout.
+# Private cancellation command (2026-12-03)
+
+Order POST /api/v1/internal/orders/{orderID}/care-return-cancellations/{caseID}
+is default off, uses a distinct command token and requires the exact header
+Idempotency-Key: intake-release:{caseID}. Empty body only, no customer/proof fields
+or queries. 200 is an exact case/Order cancellation acknowledgement; 400 malformed,
+401 invalid credential, 404 disabled route, 409 binding/integrity conflict,
+503 unavailable configuration/proof/storage. Missing proof/timeout never releases.
+Care's durable worker treats only an exact versioned 200 receipt as CONFIRMED,
+409 as REVIEW_REQUIRED and other/uncertain replies as bounded retryable. Browser
+creation and customer cancellation remain unavailable; no customer UI is changed.
+
+## CARE-RETURN-035: admitted native customer intake write
+
+Private `POST /api/v1/returns/intakes` is independently default off via
+`CARE_CUSTOMER_RETURN_CREATE_ENABLED`. It is not a public browser/Kong route and
+has no Identity/Web write relay or customer form in this slice. Startup requires
+Order admission, local intake history, staff OIDC, intake cancellation recovery
+and cancellation proof gates; existing credential validation still applies.
+
+- Success: 201 for a committed local case; 200 for the original case replay. Both
+  return only contract version, case ID, order ID and persisted UTC creation time.
+  A receipt is not a refund, release, pickup or stock confirmation.
+- Loading/uncertain: retain the original command and key together. Timeout,
+  dependency failure, lost commit acknowledgement or receipt reload failure may
+  follow an Order admission or local commit. Only the identical command/key may
+  be retried; never automatically replace a key, infer absence from history or
+  create another intake after losing the original command/key. Staff recovery
+  and product/browser envelope retention still require separate acceptance.
+- Empty: no empty-create success. Explicit empty note/evidence array is allowed;
+  at least one line is required. Read-history empty is not remote absence proof.
+- Validation: closed six-field duplicate-free JSON, bounded 64 KiB body, exact
+  positive int32 quantities, canonical nonzero UUIDs, no query or client financial
+  fields; 400/413/415 before invoking the business write.
+- Auth: absent/invalid private gateway identity is 401; ownership and media rules
+  remain authoritative. All enabled-route responses are no-store. Never trust a
+  browser-supplied customer ID or expose the trusted ingress credential.
+- Error/conflict: 409 for altered original intent, business conflict, unready
+  media or legacy replay without admission intent. No legacy creation fallback
+  when the admission writer/durable repository is unavailable (503).
+- Disabled: 404 when the native write flag is off; existing read preparation and
+  history flags do not enable this mutation. Rate limits still return 429.

@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ReturnExaminationRecordedEvent",
+  "description": "Inventory immutable return examination evidence. Separately default-off delivery and Care inbox/projection on inventory.return-examinations.v1, partition key case_id. At-least-once same event ID requires consumer dedupe. Factual retail counts, pending disposition and quarantine only; not QC release, restocking, refund eligibility or financial execution. Counts must exactly partition the immutable goods receipt, including explicit zero lines; Inventory enforces custody sums and Care binds approved scope. Breaking changes require a new event version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "correlationid", "traceparent", "data"],
+  "properties": {
+    "specversion": {"const": "1.0"},
+    "id": {"$ref": "#/definitions/id"},
+    "source": {"const": "urn:omama:inventory-service"},
+    "type": {"const": "vn.omama.inventory.return.examination.recorded.v1"},
+    "subject": {"$ref": "#/definitions/id"},
+    "time": {"type": "string", "format": "date-time"},
+    "datacontenttype": {"const": "application/json"},
+    "correlationid": {"$ref": "#/definitions/id"},
+    "traceparent": {"type": "string", "pattern": "^00-(?!00000000000000000000000000000000)[0-9a-f]{32}-(?!0000000000000000)[0-9a-f]{16}-[0-9a-f]{2}$"},
+    "data": {
+      "type": "object", "additionalProperties": false,
+      "required": ["inspection_id", "request_id", "goods_receipt_id", "case_id", "decision_id", "decision_version", "order_id", "reverse_shipment_id", "scope_hash", "warehouse_id", "status", "disposition", "revision", "lines"],
+      "properties": {
+        "inspection_id": {"$ref": "#/definitions/id"},
+        "request_id": {"$ref": "#/definitions/id"},
+        "goods_receipt_id": {"$ref": "#/definitions/id"},
+        "case_id": {"$ref": "#/definitions/id"},
+        "decision_id": {"$ref": "#/definitions/id"},
+        "decision_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "order_id": {"$ref": "#/definitions/id"},
+        "reverse_shipment_id": {"$ref": "#/definitions/id"},
+        "scope_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "warehouse_id": {"$ref": "#/definitions/id"},
+        "status": {"const": "RECORDED_PENDING_DISPOSITION"},
+        "disposition": {"const": "QUARANTINE"},
+        "revision": {"const": 1},
+        "lines": {
+          "type": "array", "minItems": 1, "maxItems": 50,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["case_line_id", "intact_quantity", "damaged_quantity", "undetermined_quantity"],
+            "properties": {
+              "case_line_id": {"$ref": "#/definitions/id"},
+              "intact_quantity": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+              "damaged_quantity": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+              "undetermined_quantity": {"type": "integer", "minimum": 0, "maximum": 2147483647}
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "id": {"type": "string", "format": "uuid", "pattern": "^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$"}
+  }
+}

@@ -3,6 +3,7 @@ package com.hvduong.identity.security;
 import com.hvduong.identity.api.account.impl.EmployeeInvitationAcceptanceController;
 import lombok.RequiredArgsConstructor;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -42,13 +43,14 @@ public class SecurityConfig {
         var bearerDenied = new BearerTokenAccessDeniedHandler();
         AuthenticationEntryPoint entry = (request, response, cause) -> {
             if (request.getRequestURI().startsWith("/api/v1/admin/shipping-api/")) shippingSecurityError(response, 401);
+            else if (inspectionRelay(request)) inspectionSecurityError(response, 401);
             else bearerEntry.commence(request, response, cause);
         };
         http
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(entry,
-                    request -> request.getRequestURI().startsWith("/api/v1/admin/shipping-api/")))
+                    request -> request.getRequestURI().startsWith("/api/v1/admin/shipping-api/") || inspectionRelay(request)))
             .authorizeHttpRequests(authorize -> authorize
                 .requestMatchers(HttpMethod.POST, EmployeeInvitationAcceptanceController.ACCEPT_PATH).authenticated()
                 .requestMatchers("/api/v1/public/**").permitAll()
@@ -68,6 +70,7 @@ public class SecurityConfig {
             )
             .oauth2ResourceServer(oauth2 -> oauth2.authenticationEntryPoint(entry).accessDeniedHandler((request, response, cause) -> {
                 if (request.getRequestURI().startsWith("/api/v1/admin/shipping-api/")) shippingSecurityError(response, 403);
+                else if (inspectionRelay(request)) inspectionSecurityError(response, 403);
                 else bearerDenied.handle(request, response, cause);
             }).jwt(jwt ->
                 jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())
@@ -75,6 +78,21 @@ public class SecurityConfig {
             .addFilterBefore(bffSessionAuthFilter, BearerTokenAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    // Additive error envelope for inspection/custody relays, not legacy Care routes.
+    private static boolean inspectionRelay(HttpServletRequest request) {
+        return request.getRequestURI().startsWith("/api/v1/admin/return-goods-api/")
+                || request.getRequestURI().matches("/api/v1/admin/care-returns-api/cases/[0-9a-f-]{36}/(?:inspection-request|custody|examination)");
+    }
+
+    private static void inspectionSecurityError(HttpServletResponse response, int status) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json");
+        response.setHeader("Cache-Control", "no-store");
+        if (status == 401) response.setHeader("WWW-Authenticate", "Bearer");
+        response.getWriter().write("{\"code\":\"" + (status == 401 ? "UNAUTHENTICATED" : "FORBIDDEN")
+                + "\",\"message\":\"Employee inspection authorization required.\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}");
     }
 
     private static void shippingSecurityError(HttpServletResponse response, int status) throws IOException {

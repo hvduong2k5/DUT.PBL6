@@ -1,5 +1,318 @@
 # Internal Employee API State Matrix
 
+## CARE-RETURN-058-B1: native Inventory disposal planning and independent decision
+
+Private Inventory paths under `/api/v1/admin/inventory/return-inspections/{requestID}`:
+GET `/disposal`, POST `/disposal-proposals`, POST
+`/disposal-proposals/{proposalID}/decision`. Independently default-off
+`INVENTORY_RETURN_DISPOSAL_ENABLED`, pinned receiving warehouse and private admin
+bind; no Gateway, Identity/Web relay or UI in this slice. V38 adds permission
+catalogue only, no role/assignment grants. Before activation use approved scoped
+assignments, PermissionSync and refreshed sessions; role names are not authority.
+
+| State | Required behavior |
+|---|---|
+| Success | GET 200 audited consistent scope/examination/latest-plan snapshot; POST 201 new or 200 frozen original replay. Approval remains APPROVED_PENDING_EXECUTION, never completed destruction, stock release or refund. |
+| Loading | Future UI must submit manually, prevent duplicate clicks and retain original key/body. No automatic retry or replacement key after ambiguous acknowledgement. No UI is implemented here. |
+| Empty | GET 200 latest_proposal null and revision 0; complete remaining received-line set including zeros. This is not proof no earlier physical action occurred. Only latest proposal is returned, not history. |
+| Authentication | 401 absent/invalid bearer or signature/issuer/audience/lifetime, shared safe Error and WWW-Authenticate. Native service secrets are not staff sessions. |
+| Authorization | EMPLOYEE plus RETURN_GOODS_DISPOSITION_VIEW GLOBAL or exact WAREHOUSE for reads. Writes additionally require exact WAREHOUSE PROPOSE or APPROVE respectively; GLOBAL writes denied. Wrong warehouse or self-decision 403. Unrelated valid BRANCH/CHANNEL grants do not invalidate JWT. |
+| Invalid request | 400 closed JSON/required original key/canonical UUID/integer/revision/reason failures; 413 >16 KiB; 415 non-single JSON content type. Reject query, GET body, escaped/noncanonical paths and unsupported methods without redirects. Caller actor/warehouse fields are not accepted. |
+| Not found/off | 404 gate off, unknown registration/proposal or malformed route. No completion endpoint exists. |
+| Conflict | 409 IDEMPOTENCY_CONFLICT for reused actor/key with changed command/target; STATE_CONFLICT for stale expected_revision, unresolved/already decided plan or quantities beyond remaining custody. Original proposal replay stays unchanged after later decisions. |
+| Dependency/audit error | 503 safe shared Error, no private SQL/reasons/tokens. Failed write audit rolls back command and stage; failed read/replay audit prevents disclosure. |
+
+Complete unique retail line sets, >=1 selected unit, int32 ceilings and immutable
+receipt/examination binding apply. Rejected plans consume proposal revisions;
+these are not future peer-result revisions. Internal proposal reason is disclosed
+only in the audited scoped latest-plan context so the manager can review it;
+never in command receipts, errors or peer events. Decision reasons, actors,
+keys and hashes are not disclosed. Read/replay access audit is
+append-only (Inventory 000015); command audit remains atomic (000014 unchanged).
+No completion permission/API, physical action, event delivery, restock or money
+effect. Completion plus atomic retained result/outbox is the next dependency.
+
+CARE-RETURN-055 Web examination read/display:
+GET `/api/admin/care-returns/cases/{caseID}/examination` and manual panel on
+`/admin/care/returns`, independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED
+plus parent ADMIN_CARE_RETURNS_ENABLED. Existing employee session and explicit
+RETURN_CASE_VIEW; Identity/Care remain authoritative for GLOBAL scope/audit.
+
+- Success: display current approved quantities and intact/damaged/undetermined
+  factual counts with pending disposition/quarantine warning, never stock/refund
+  actions. Recheck current employee/permission before and after the network read.
+- Empty: nullable observation means no local projection at this read; do not infer
+  no warehouse examination or retry its write with a new key.
+- Loading: clear old result immediately, abort/invalidate on input, employee or
+  permission change, page hide/pagehide/unmount. Late responses cannot disclose.
+- Error: 400 invalid query/body/key, 404 unavailable/missing/gated data, 409 stale
+  or ineligible scope, 429 numeric Retry-After with manual cooldown, 502 malformed/
+  private/oversized/foreign response, 503 unavailable. No stale fallback or retry loop.
+- Auth: 401 reauthenticate, 403 insufficient/revoked permission. Changed employee
+  must not see an earlier result. No raw upstream error/cookie/token/actor metadata.
+
+No-store, bounded closed 128 KiB JSON, trusted credentials only, no redirect,
+polling or browser storage. No backend mutation, migration, IAM or financial change.
+Next may normalize a bare empty question mark; no query is ever forwarded.
+
+CARE-RETURN-054 Identity examination read relay:
+GET `/api/v1/admin/care-returns-api/cases/{caseID}/examination` reuses existing
+identity-bff/Bearer employee authentication; independently default-off
+IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED plus parent Care/Return gates.
+
+- Success: strict minimal 128 KiB projection validation, matching active DB employee
+  before/after the read and RETURN_CASE_VIEW#GLOBAL; Care owns hash/evidence/audit.
+- Empty: 200 observation null only means no local projection at this read; never
+  physical absence, QC pass or permission to retry warehouse writes.
+- Loading: future Web must clear old data and discard late/actor-changed reads.
+- Error: reject query/body/key with 400; disabled/missing 404; scope 409; 429 with
+  bounded numeric Retry-After; malformed/private/oversized/redirect/wrong status
+  502; unavailable configuration/dependency 503. No raw upstream errors/cookies.
+- Auth: absent/invalid 401, inactive/mismatched/non-employee/insufficient GLOBAL
+  grant 403. Existing session refresh/revocation applies. No role/flat-scope bypass.
+
+No-store; exact GET-only allowlist, no redirects, auto retry or arbitrary headers.
+No Identity migration/permission assignment, Web UI, stock/disposition/refund change.
+
+CARE-RETURN-053 native retained examination read:
+GET `/api/v1/admin/returns/cases/{caseID}/examination`, independently default-off
+CARE_RETURN_EXAMINATION_READ_ENABLED. Requires verified EMPLOYEE and
+RETURN_CASE_VIEW#GLOBAL; non-global/role/customer/forwarded-header claims do not
+authorize this native operation. No Identity/Web display in this slice.
+
+- Success: locked current physical approval/shipment scope with a validated local
+  immutable observation; access audit commits before disclosure. Quarantine facts
+  are not disposition, stock, QC or refund authorization.
+- Empty: 200 with observation null means no locally projected result at this read,
+  not no Inventory examination, not safe permission to repeat a warehouse write.
+- Loading: future clients must clear old data and discard late/actor-changed reads.
+- Error: 400 forbidden query/body/idempotency header/encoded path; 404 missing case
+  or disabled route; 409 ineligible scope; 429 bounded manual retry; 503 unavailable
+  DB/audit or mismatched retained evidence. No stale/empty fallback on failure.
+- Auth: 401 absent/invalid credentials; 403 known employee without GLOBAL VIEW or
+  wrong principal type. No transport metadata, employee identity or private reason
+  in the projection. GET is no-store and has no automatic business side effects.
+
+CARE-RETURN-045 custody read through Identity and Web:
+GET `/api/v1/admin/care-returns-api/cases/{caseID}/custody` and
+GET `/api/admin/care-returns/cases/{caseID}/custody` add independently default-off
+IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED / ADMIN_CARE_CUSTODY_READ_ENABLED gates.
+Existing parent Care/Returns gates still apply. Existing identity-bff session is
+reused, no new login or warehouse grant. Identity checks current DB EMPLOYEE,
+matching principal and RETURN_CASE_VIEW#GLOBAL; flat/role/other scope never bypass.
+
+- Success: manual lookup at `/admin/care/returns` loads retained approval/shipment
+  scope and explicit approved quantities, validates the projection, and rechecks
+  the employee before displaying. Table shows approved, received and missing
+  retail counts. Pending inspection is not QC pass or financial authorization.
+- Loading: remove old observation immediately, abort/invalidate on input change,
+  page hide/unmount or employee change. Late responses cannot restore old data.
+- Empty: registration with receipt null is only no retained observation at this
+  read. Missing/disabled 404 must not be rendered as physical absence, rejection
+  or permission to replace keys. No automatic polling or mutation is available.
+- Error: 400 malformed ingress, 409 ineligible scope, 429 explicit cooldown/manual
+  retry, 502 malformed/oversized/private/foreign provider response, 503 unavailable.
+  No stale fallback, provider details, external cookies or credentials in response.
+- Auth: 401 sign in again; 403 check employee permission/scope. Current employee
+  is checked before/after network reads; no result persists in browser storage.
+
+Closed 16 KiB JSON on relays, exact GET allowlists, no query/body/idempotency key,
+redirects or browser-spoofed actor headers. Next may normalize a bare empty `?`;
+no query is forwarded. Care remains authoritative for canonical scope hash and
+audits the employee; relays do not fabricate Inventory employee audit entries.
+Warehouse write workbench, QC/disposition and browser/real-service E2E remain separate.
+
+CARE-RETURN-044 read-only custody projection:
+native Care GET `/api/v1/admin/returns/cases/{caseID}/custody` requires EMPLOYEE
+RETURN_CASE_VIEW#GLOBAL and CARE_RETURN_CUSTODY_READ_ENABLED (default false).
+Private Inventory GET `/api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody`
+uses the existing dedicated peer credential and separately default-off
+INVENTORY_RETURN_CUSTODY_READ_ENABLED, requiring the private inspection listener.
+That slice added no Identity/Web relay or warehouse command. Care commits metadata audit
+before reading the provider; failure to audit fails closed. It derives approved
+physical-return scope/linked shipment from persisted data, never browser input.
+
+- Success: 200 closed minimal projection; registration remains REQUESTED. A
+  nullable receipt means no custody record in that observation, not final absence
+  proof. Non-null is RECEIVED_PENDING_INSPECTION with explicit bounded line counts.
+- Loading: caller must not render a previous case's observation or infer receipt.
+  No automatic polling/retry is implemented in this backend-only slice.
+- Empty/unavailable: 404 can mean unknown registration or disabled Inventory read;
+  do not label it physically absent, QC failed, refundable or safe to replace keys.
+- Error: malformed query/body/path 400; ineligible Care scope 409; provider/audit
+  failure or mismatched/oversized/unsafe payload 503; rate limit 429. No effects
+  beyond Care metadata audit, no stale fallback or provider details in errors.
+- Auth: absent/invalid credential 401; known nonemployee or insufficient scoped
+  grant 403. Warehouse VIEW/RECEIVE grants are neither needed nor conferred.
+
+No receiving employee identity, private reason, original key or raw command is
+disclosed. Care/goods/refund/stock/outbox state remains unchanged. No UI/browser
+acceptance, real employee IdP, physical warehouse or financial E2E is asserted.
+
+CARE-RETURN-043 native warehouse custody (no Identity/Web relay in that slice):
+GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt`
+is independently default-off via INVENTORY_RETURN_GOODS_ENABLED. The existing
+private staff listener, RSA issuer/audience/key and an explicit single receiving
+warehouse UUID are required. Warehouse identity is reviewed deployment routing,
+not caller input or a retail-to-material mapping. Scoped RETURN_GOODS_VIEW permits
+read; POST also requires RETURN_GOODS_RECEIVE for GLOBAL or the pinned WAREHOUSE.
+Existing Care review, stock receipt, flat permissions, roles and service tokens
+do not authorize it. New Identity V36 seeds catalogue entries only, grants none;
+role policy approval, PermissionSync and refreshed employee tokens precede rollout.
+
+200 context includes registered scope/approved retail line counts and nullable
+receipt. Null means no retained custody observation in that read snapshot, not
+permission to rotate an uncertain key. Reads are transactionally audited. POST
+requires original key, exact scope hash, every approved case line with explicit
+actual quantity 0..approved (at least one positive), and a private trimmed reason.
+No actor/warehouse/date/batch/financial fields or arbitrary evidence URL accepted.
+201 creates one immutable RECEIVED_PENDING_INSPECTION observation; 200 replays
+the identical original actor/key/command. Missing/excess/unknown goods and later
+corrections need separate reconciliation, not cumulative receiving or key rotation.
+
+401 is invalid/missing authentication, 403 is wrong identity/permission/warehouse,
+400/413/415 reject malformed/duplicate/oversized ingress, 404 is disabled/unknown
+registration, 405 unsupported method, 409 scope/key/actor/count/reason conflicts.
+503 or connection loss remains uncertain after possible commit; manually read or
+replay the original, never automatically retry. Receipt and metadata audit commit
+atomically; audit failure rolls back the receipt. No-stock invariants include
+physical/reserved/sellable quantities, batches, reservations, stock movements and
+outbox. No Shipping delivery, inspection result, Care state, refund eligibility
+or financial effect is inferred. No browser loading UI is added by this slice.
+
+CARE-RETURN-042 Web inspection registration/read workbench:
+Independent default-off ADMIN_CARE_INSPECTION_REQUESTS_ENABLED plus parent
+ADMIN_CARE_RETURNS_ENABLED gates both panel and GET/POST
+`/api/admin/care-returns/cases/{caseID}/inspection-request`. Existing identity-bff
+or trusted OIDC credential handling is retained; GLOBAL VIEW read, REVIEW register.
+POST requires the trusted Web Origin; client Authorization/identity headers and
+extra cookies are discarded. No query parameters, GET body or caller scope;
+Next normalizes a bare empty query and none is forwarded. Strict UTF-8/unique JSON,
+2 KiB command and 8 KiB closed case/POST-decision-bound receipt limits apply.
+
+Initial/read-only state offers manual case lookup. Loading clears stale scope and
+receipt; never polls or POSTs automatically. Preparation reads active employee,
+existing approved physical-return case and retained registration. Missing/disabled
+404 is NOT proof of business absence: only a fresh, explicitly confirmed draft
+with no unresolved browser marker can start registration. User confirms no prior
+request/lost original. Existing registration is read-only, not a new command.
+The current employee and VIEW/REVIEW are revalidated before dispatch; receipt is
+also bound to frozen decision version/order/shipment before being displayed.
+
+Sending locks case/decision/body/key in memory, blocks double clicks, and warns on
+unload. Uncertain/network/invalid success retains that exact original. 401/403
+explain auth/scope; 409 requires reconciliation, not key replacement; 429 respects
+Retry-After. Explicit GET can reconcile only the frozen scope; explicit original
+replay is allowed for retryable failures, not authorization/input/state conflicts.
+No automatic retry. 201/200 REQUESTED means registered only: no goods custody,
+inspection judgment, disposition, stock, refund eligibility or financial effect.
+
+A dedicated cross-tab Web Lock guards a non-sensitive localStorage nonce only;
+no command/key/case/customer data is persisted. Unavailable locks/storage, foreign
+marker, lost-original reload or competing tab blocks writes but permits read-only
+reconciliation. Only the original memory session can clear its own marker after
+a matching receipt. No reset/clear/takeover button; unresolved markers require
+operator reconciliation. Hide/pagehide discards visible scope, invalidates stale
+requests; BFCache remount rechecks the marker. DOM/navigation/multi-tab browser
+acceptance and real employee IdP/provider acceptance remain rollout prerequisites.
+
+CARE-RETURN-041 Identity inspection relay (Web added in 042):
+GET/POST `/api/v1/admin/care-returns-api/cases/{caseID}/inspection-request` uses
+existing identity-bff session resolution or verified Bearer, active employee DB
+recheck and exact GLOBAL VIEW (read) plus REVIEW (register). Independent
+`IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED=false` and both parent Identity
+Care/staff-returns gates must be enabled; no new grant, role bypass or login flow.
+Browser cookie mutations retain existing same-Origin protection. The native Care
+and Inventory gates remain independent prerequisites, not enabled by the relay.
+
+201/200 return only a closed case-bound REQUESTED registration, not receipt,
+inspection, stock or money. POST additionally binds the submitted decision. Input
+is exact decision_id/original key, bounded 2 KiB, with no query, GET body, duplicate
+JSON/header ambiguity or spoofed scope. Response limit is 8 KiB; extra/private,
+wrong-case/decision, duplicate, invalid-state/version/time replies yield safe 502.
+401/403 deny authentication/permission, 404 means missing/disabled, 409 requires
+reconciliation, 429 respects Retry-After and 502/503/network remain uncertain.
+Keep the original command/key; no automatic retry, key replacement, polling or
+legacy fallback. Relay strips browser identity headers/cookies and upstream
+Set-Cookie; no loading/empty UI or durable browser command storage is added here.
+
+CARE-RETURN-040 native inspection registration (Identity relay added in 041; no Web UI yet):
+`CARE_RETURN_INSPECTION_REQUESTS_ENABLED=false` independently gates private Care
+GET/POST `/api/v1/admin/returns/cases/{caseID}/inspection-request`. Known EMPLOYEE
+with exact GLOBAL VIEW can read; POST also needs REVIEW. Existing role bundles,
+login and permissions are unchanged. Inventory's separate listener stays off via
+`INVENTORY_RETURN_INSPECTIONS_ENABLED=false`; its dedicated peer credential is
+never a browser token and is not registered at Kong.
+
+POST accepts only decision_id plus required original Idempotency-Key. Case,
+Order, shipment, decision version and positive approved quantities come from
+persisted Care evidence, not employee input. Missing/unapproved/waived/closed or
+unlinked cases cannot enqueue. Every authorized provider attempt/read is audited
+before network access; failed audit performs no request. 201 registers, 200 replays
+or reads an immutable REQUESTED receipt bound to the canonical scope digest.
+Neither confirms receipt, inspection, warehouse custody, refund or sellable stock.
+
+404 means missing/disabled, not remote business absence or release. 401/403 are
+auth/scope denial, 400/413/415 ingress rejection, 409 means scope/key/state conflict,
+429 requires backoff and 503/network/malformed/private/wrong-scope replies remain
+uncertain. Keep the exact original decision/key for manual retry; no automatic
+retry, replacement key, persisted browser payload, polling or legacy fallback.
+GET can observe a registered request but cannot authorize a new business action.
+No collections/empty state or loading UI is added in this native-only slice.
+
+CARE-RETURN-030 pickup relay/workbench: independent default-off Identity
+IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED and Web ADMIN_CARE_PICKUP_RECOVERY_ENABLED
+plus their parent Care Return gates. Login remains identity-bff/OIDC cookie;
+Identity rechecks active employee in DB and exact GLOBAL VIEW/DECIDE grants.
+Read-only staff can lookup/refresh; mutation requires DECIDE, a loaded reviewed job,
+reason and confirmation. Loading clears stale status; 404 is no job/disabled, never
+historical enqueue. 401/403 explain auth/permission, 409 requires reconciliation,
+429 respects Retry-After, invalid/private/mismatched success is safe 502, and an
+uncertain 5xx/network response retains the identical command in memory. Block new
+case/reason/revision/key changes while uncertain, warn on unload and allow explicit
+identical replay/status refresh only. Successful 202 means accepted, not created;
+200 CONFIRMED means reference attached, not collection/inspection/refund/restock.
+No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
+key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
+
+CARE-RETURN-029 native pickup operations (no Identity/Web relay yet): GET
+`/api/v1/admin/returns/cases/{caseID}/pickup-recovery` requires EMPLOYEE and
+VIEW#GLOBAL; POST `.../retry` additionally requires DECIDE#GLOBAL. Independent
+CARE_RETURN_PICKUP_OPERATIONS_ENABLED=false gate requires configured OIDC and
+enabled background recovery. Gate off/no retained job: 404; absent/invalid auth:
+401; wrong identity/permission/scope: 403; malformed command/query/body/key: 400;
+wrong job revision/state or changed replay: 409; throttled: 429; persistence or
+audit failure: safe 500. Read is audited/no-store and exposes metadata only.
+Retry is reasoned/revision-bound and atomic with audit/idempotency, returning 202
+for durable acceptance. Exact replay projects current status (200 if already
+CONFIRMED); it never renews a pending/confirmed job's budget. CONFIRMED is a
+created shipment reference, not customer pickup, Inventory receipt or refund.
+Future UI must load/read before retry, retain exact command on uncertainty, refresh
+after receipt and distinguish acceptance/confirmation/review-required states.
+
+CARE-RETURN-028: a 503 from a physical-return approval can follow a committed
+decision and durable pickup job. Keep the decision/key/body unchanged, refresh
+the case before replay, and never create a replacement approval to recover.
+When the independent default-off pickup worker is enabled, the shipment reference
+can appear after background recovery without another browser command. Its eight
+automatic attempts stop for exhaustion or non-retryable upstream 4xx (except
+408/429), requiring operator reconciliation. There is no new browser job/retry
+API in this slice. A shipment reference means creation only, not collection,
+inspection, restocking or refund confirmation. Existing loading/error/auth and
+capability checks are unchanged.
+
+CARE-RETURN-027 verification boundary: actual Next HTTP routes now have an
+automated synthetic-upstream suite (`npm run test:care-intake-http`) for session/
+profile projection, expired auth, VIEW-only denial, Origin checks, spoofed-header
+stripping, uncertain response/exact retry and reviewed revision. It does not prove
+DOM interaction, beforeunload/navigation, browser cookies or real Identity service
+acceptance. The fixture paths are scripts-only and are not business REST APIs.
+
+Care employee JWT scope compatibility: valid WAREHOUSE/BRANCH/CHANNEL grants
+(and legacy DEPARTMENT) are structurally accepted but do not grant Care access.
+An employee with RETURN_CASE_VIEW/REVIEW#GLOBAL plus unrelated scoped grants
+remains authenticated. Valid non-global-only Care permission is 403, not 401;
+malformed/unknown scope shape remains 401. No role or flat-permission bypass.
 ### Procurement validation corrections (contract 3.0.0)
 
 Valid employee JWTs may contain GLOBAL, WAREHOUSE, BRANCH and CHANNEL grants
@@ -70,6 +383,18 @@ Exact handover retries remain idempotent; GHN/FAKE handover behavior is unchange
 Updated: 2026-11-30
 
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
+
+### Return rejection closure checkpoint (2026-11-30)
+
+`CLOSE_REJECTED` uses the existing staff Return actions route and requires VIEW plus
+REVIEW with exact GLOBAL grants. Only REJECTED becomes CLOSED. The workbench shows
+a required note and explicit confirmation, without approval or refund inputs.
+Success refreshes the case; loading disables controls. Unknown outcomes retain the
+exact body/key for identical retry and lock navigation; 409 requires reload, 429
+respects Retry-After, 401 requires login and 403 shows denied access. CLOSED has no
+reopen action. Atomic history/audit/inactive hold proof/outbox do not imply money,
+stock or synchronous Order release. Another active case retains the Order barrier.
+All existing feature gates remain off by default; no empty-state change.
 
 ## State semantics
 
@@ -403,8 +728,8 @@ Web session adapter or make private mutations a stable frontend contract.
 | `POST /api/v1/admin/packing/workbench/tasks/{taskId}/complete` | EPIC_10 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/admin/payments/cases` | EPIC_07, EPIC_24 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/payments/cases/{caseId}` | EPIC_07, EPIC_24 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
-| `GET /api/v1/admin/returns/cases` | EPIC_14 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
-| `GET /api/v1/admin/returns/cases/{caseId}` | EPIC_14 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/admin/returns/cases` | EPIC_14 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
+| `GET /api/v1/admin/returns/cases/{caseId}` | EPIC_14 | draft | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/admin/session` | EPIC_22, EPIC_23 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/shipping/shipments` | EPIC_11 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/shipping/shipments/{shipmentId}` | EPIC_11 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
@@ -423,11 +748,17 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `POST /api/v1/admin/packing/tasks/{taskId}/assignments` | EPIC_10 | draft | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/shipping/shipments/{shipmentId}/actions` | EPIC_11 | draft | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/payments/cases/{caseId}/actions` | EPIC_07, EPIC_24 | draft | 202 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
-| `POST /api/v1/admin/returns/cases/{caseId}/actions` | EPIC_14 | draft | 202 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/returns/cases/{caseId}/actions` | EPIC_14 | draft | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/support/tickets/{ticketId}/actions` | EPIC_16 | draft | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/support/tickets/{ticketId}/messages` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/support/tickets/{ticketId}/internal-notes` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/inventory/approval-requests/{approvalRequestId}/decision` | EPIC_09 | planned | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+
+Return decision recovery: on 503 from Shipping, preserve the original action payload
+and Idempotency-Key for retry. Care reuses the committed immutable decision and
+attaches the reverse-shipment reference once; no refund is executed. Decisions
+without physical return requirements cannot attach a reverse shipment. Persistent
+database contention returns 409 after bounded transaction-only retries.
 
 ## Catalog admin write contract
 
@@ -611,3 +942,295 @@ was consolidated here; runtime URLs and response bodies are unchanged.
 |---|---|---|---|---|
 | GET `/api/v1/admin/media/{file_id}/download-url` | 200 `{ download_url, expires_at }` (15m presigned GET URL); empty N/A | Pending presigned URL fetch | 401 missing/invalid token; 403 insufficient payment/evidence staff permission | 503 `MEDIA_SERVICE_UNAVAILABLE` when Media gRPC is unreachable |
 | `/api/v1/admin/payments/reconciliation-cases*`, `/api/v1/admin/payments/refunds*`, `/api/v1/admin/payments/evidence*` | 200/201/202 per operation; empty lists return `200` with empty `items` | Pending request / mutation in progress | 401 missing/invalid staff bearer; 403 missing `payment.*` permission or scope | 400/409 validation or idempotency/version conflict; 429 rate limited; 503 upstream unavailable |
+## Care Ticket live adapter
+
+- Identity relay: `/api/v1/admin/care-api/tickets` and ticket detail/actions; disabled by default. Native Care wire DTOs are mapped by `/api/admin/support/tickets` on Web. The existing management/mock DTO routes are not the live provider boundary.
+- Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
+- Reads: messages, private notes and order reference require CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW separately, enforced in Care as well as Web. No unverified order/payment/shipping state is invented.
+- Loading: disable mutation controls; retain stable idempotency key for retry. Success: reload detail/version and queue. Empty: show an empty page. Pagination uses opaque `meta.next_cursor`; page counts/filters are page-local, not global totals.
+- Errors: 401 reauthenticate; 403 explain missing permission/assignment; 409 refresh stale detail before retry; 429 retain request and honor Retry-After; 502/503 retain user draft/key. No automatic financial or assignment mutation.
+- Attachment access requires CONVERSATION_VIEW#GLOBAL and a verified file association to the requested Ticket, enforced and audited in Care before presigning. Customer order links are verified through Order's dedicated principal ownership proof. External replies, reassignment, Return/Refund and Review remain separate tasks.
+
+## Native Care employee Return relay (draft acceptance gate)
+
+This is a backend relay, not the legacy `/admin/returns` UI/API and not a claim of
+completed staff UI. Both `IDENTITY_CARE_API_ENABLED` and
+`IDENTITY_CARE_STAFF_RETURNS_ENABLED` default false. The customer Return gate is
+independent. Native statuses and snake_case DTOs are preserved, never mapped to
+legacy `RETURNED`/`REFUNDED` money states.
+
+| Operation under `/api/v1/admin/care-returns-api` | Success / empty | Loading / retry | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/cases` | 200 native page; `items: []`, total 0 when empty | Future UI retains current filter while pending | Active EMPLOYEE + `RETURN_CASE_VIEW#GLOBAL` | 400 invalid/duplicate query; 404 gate off; 429/502/503 safe error |
+| GET `/cases/{case_id}` | 200 review context, ceilings, supplements and recorded decision | Future UI shows loading, not invented case/refund state | Same VIEW; no private file access or customer impersonation | 404 absent case; 400 invalid query; 429/502/503 safe error |
+| POST `/cases/{case_id}/actions` | 200 updated native case or original idempotent outcome | Disable repeat submission; retain exact key/body on uncertain failure | VIEW plus REVIEW for START_REVIEW/REQUEST_INFORMATION; VIEW plus DECIDE for DECIDE; positive waiver additionally requires REFUND_WITHOUT_RETURN, all exact GLOBAL | 400 malformed/body/key/query; 403 missing action/waiver grant; 409 revision/payload/state conflict; 413/415 size/type; 429/502/503 retain draft/key |
+
+All operations: missing/invalid authentication is 401 at the authentication layer;
+known non-employee/inactive/mismatched principal or insufficient scope is 403.
+Cookie writes require the configured frontend Origin through Identity's existing
+BFF filter. No role bypass; no browser identity headers, cookies or internal
+credentials are forwarded to Care. Responses are no-store and upstream error
+messages are redacted. Case-bound private file viewing and the staff Web workspace
+are described below; Return creation, inspection and refunds remain separate tasks.
+
+Approval requiring returned goods may persist before reverse-shipment creation
+fails. A 503 does not prove rollback: replay the original key/body to recover the
+same shipment, then refresh the case. Never replace this recovery with a new
+decision, direct database edit or manual refund.
+
+### Employee Return Web workspace (2026-11-30)
+
+#### Case-bound private evidence (2026-11-30)
+
+Private Return evidence access is now implemented at GET
+`/api/admin/care-returns/cases/{case_id}/evidence/{file_id}/access`, through the
+corresponding Identity prefix and native Care endpoint. Both VIEW and
+EVIDENCE_VIEW are required; Identity/Care enforce exact GLOBAL grants. This
+supersedes the earlier checkpoint's unavailable-private-viewing notes below.
+
+| State | Required behavior |
+|---|---|
+| View-only without evidence permission | Show file count and missing permission; no link request/button |
+| Loading | Explicit per-file request only; disable its button; never auto-fetch private objects or inline images |
+| Success | 200 verified file ID + safe URL + future expiry; explicit open link with noopener/noreferrer/no-referrer; clear on expiry/case unmount |
+| Empty | No evidence files; no URL request |
+| 401 / 403 | Expired session or separate permission failure; no fallback to customer media or role ADMIN |
+| 404 | File not bound to case, mismatched owner/reference/purpose, unclean or not attached; do not reveal which guard failed |
+| 429 / 500 / 502 / 503 | Safe retryable failure; never display a previously cached link; failed audit must never reach presigning |
+
+All signed-link responses are no-store. Audit records authorization metadata only,
+not content, object key, signed URL or actual download success. An old upload
+expiry does not invalidate a legitimately ATTACHED/CLEAN case file. Attachment
+and scan state are rechecked before signing. Once issued, a presigned URL remains
+a bearer capability until its configured expiry; permission revocation prevents
+new issuance but does not revoke an existing storage URL.
+
+Native `/admin/care/returns` and `/api/admin/care-returns/cases*` are separate from
+legacy `/admin/returns` and `/api/admin/returns`. Server-side
+`ADMIN_CARE_RETURNS_ENABLED=false` hides its navigation and renders a disabled
+page; its BFF returns 404. Existing Identity parent/staff relay gates also remain
+required. No mock fallback, new login method or financial execution endpoint.
+
+| State | Required behavior |
+|---|---|
+| Loading | Queue/detail pending status; prevent repeated submissions and disable queue navigation while a mutation is unresolved; abort obsolete read requests |
+| Empty | 200 empty queue shows no matching cases, not a network or permission failure; bounded page controls use server total |
+| Success | Display native status/revision, requested lines, Order ceilings, customer text/supplements and recorded decision; refresh queue after action; never equate approval with refund execution |
+| View only | No review/decision controls; permission bundles do not imply other permissions; private file links require the separate EVIDENCE_VIEW grant |
+| Review | REVIEW affordance permits START_REVIEW from REQUESTED and REQUEST_INFORMATION from REVIEWING with a nonblank note |
+| Decision | DECIDE affordance from REVIEWING; all lines start at zero, validate quantities/money/ceilings and require explicit confirmation; full rejection needs no waiver; positive waiver requires separate permission |
+| 401 / 403 | Reauthenticate or explain insufficient permission; Identity/Care still enforce exact GLOBAL scope even if flat UI affordance is visible |
+| 400 / 409 / 413 / 415 / 422 | Explain validation/conflict, require detail reload before any new action, do not silently resubmit changed payload |
+| 429 / 502 / 503 / network / malformed response | Keep exact key/body in memory, lock editing and case/filter/page changes, offer explicit identical retry; honor upstream Retry-After and do not infer rollback |
+| Leaving with pending action | Show stay-on-page warning and browser unload prompt; no PII or decision body in persistent browser storage; reload/navigation loses in-memory retry state and requires operator reconciliation, not blind new submission |
+
+Money inputs use integer minor units and JavaScript safe-integer limits; larger
+values cannot be approved by this Web form. Native backend int64 policy remains
+unchanged. Public text uses normal escaped React rendering. No private media,
+customer impersonation, Return creation, inspection or payment action is exposed.
+
+### Care native reverse-shipment status
+
+`GET /api/v1/admin/returns/cases/{caseID}/reverse-shipment` requires employee
+`RETURN_CASE_VIEW#GLOBAL`. Opt-in Identity `/api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment`
+and Web `/api/admin/care-returns/cases/{case_id}/reverse-shipment` now relay the read.
+All existing parent/staff gates remain default off; no permission migration or new
+login flow. Consumers must distinguish loading, `200 {data:null}`
+(existing case without a reference), and a non-null creation-state snapshot.
+`CREATING`, `CREATED`, and `CREATION_FAILED` do not mean picked up, delivered,
+inspected, restocked or refunded. `401` requires authentication, `403` means
+insufficient permission/scope, `404` means missing/invalid case, `429` requires
+backoff, and `500/503` requires retry/error handling without clearing a known
+reference or creating another shipment. Private responses are no-store; provider
+addresses, phone numbers, failure details and URLs are not exposed. Reads never
+change case revision, holds, stock or refunds.
+
+The staff workbench shows an empty message without a linked ID and performs no
+shipment request in that state. Linked cases offer an explicit load/refresh button,
+loading state and creation-only labels with Shipping revision. The browser checks
+the response ID against its known reference; null, mismatched ID or malformed data
+is an error, never an empty success or a request to create another pickup. Old
+results are cleared on refresh; abort on case/revision/reference change prevents
+stale responses crossing cases. 401/403/404 have separate messages; 429 disables
+retry for validated Retry-After (five seconds if absent); other errors/timeouts
+leave the known reference intact and offer a read-only retry. Identity/Web reject
+extra/private fields and revisions outside the positive JavaScript safe-integer
+range with 502. No automatic polling or transit/receipt inference. Browser/live
+Identity-to-Care-to-Shipping acceptance remains pending.
+# Native intake cancellation workflow (2026-12-03)
+
+Native Care is default off under CARE_RETURN_INTAKE_CANCELLATIONS_ENABLED;
+Identity/Web now have independent default-off employee relays, not a public Kong
+route to native Care. Requires authenticated OIDC
+EMPLOYEE; GET needs RETURN_CASE_VIEW#GLOBAL, POST cancellation/retry additionally
+needs RETURN_CASE_REVIEW#GLOBAL, matching rejection-closure authority. No role-name
+authorization and no new permission seed. Trusted forwarded identity without an
+employee principal type is insufficient for these new operations.
+
+GET /api/v1/admin/returns/intakes/{caseID}/cancellation returns 200 current job,
+404 no durable job (never proof of no Order hold), 401 invalid auth, 403 wrong
+principal/grant/scope, 400 queries/invalid input, 429 throttling or 500 storage
+failure. PENDING is queued/in-flight/uncertain; CONFIRMED means exact Order
+cancellation acknowledged, not order completion/refund/no-other-holds;
+REVIEW_REQUIRED means conflict or eight-attempt exhaustion.
+
+POST to the same path requires a reason and stable Idempotency-Key, and atomically
+retains local cancellation, audit and job. 202 is durable local acceptance only;
+200 is a replay already confirmed by Order. Retry the exact actor/key/reason after
+an uncertain response. Changed replay or committed case is 409, not another create.
+Historical local fences are not auto-enqueued. Status GET does not trigger retries.
+
+POST .../cancellation/retry requires reason, expected_revision and a new stable key.
+Only REVIEW_REQUIRED can resume; stale revision/other state is 409. Reset/audit
+are atomic; identical replay returns current state without another reset. Keys are
+hashed and retained for 24 hours; stale revision remains protective after expiry.
+Both mutations reject duplicate/unknown JSON fields, queries and bodies >8 KiB.
+No public/customer cancellation, email or refund is implied.
+
+## Intake cancellation relay and employee panel (CARE-RETURN-025)
+
+Identity requires parent Care/staff-Return gates and independent
+IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED=false. Web requires parent
+ADMIN_CARE_RETURNS_ENABLED plus ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED=false.
+Existing identity-bff or OIDC-cookie login is reused, not a browser bearer token.
+Identity rechecks the active EMPLOYEE DB principal and exact GLOBAL grants; Web
+local capabilities are only an early check, not the scope authority.
+
+GET/POST /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation and POST
+.../retry map to native Care without extra paths, queries, actors or Order IDs.
+Web exposes the same suffix under /api/admin/care-returns. Mutation requires
+trusted Origin, one key, JSON <=8 KiB and the strict reason/revision schema.
+Identity rejects duplicate keys and trailing JSON. Both relays validate successful
+case-bound projections/status codes and reject extra/private fields with safe 502.
+Errors are redacted and numeric Retry-After is preserved. No cookies are returned
+from upstream. No browser secrets, reasons or keys are stored persistently.
+
+The employee panel is hidden when its Web gate is off. It accepts a canonical UUID
+from the read-only inspector; there is no fabricated pending-intake list. Initial
+state offers lookup, not mutation. Loading disables submission; refresh clears old
+status. Empty/404 means no job or disabled feature, never absence of an Order hold.
+VIEW-only staff can look up but cannot mutate. An initial cancellation needs lookup,
+reason and explicit confirmation. PENDING only offers read refresh; CONFIRMED is
+terminal; REVIEW_REQUIRED offers reasoned retry with current expected_revision.
+
+During a write the form is locked. Uncertain results, invalid success payloads,
+401/403/404/409/429 or dependency errors preserve the exact in-memory body/key;
+offer only identical replay or read refresh, never generate a replacement key to
+escape a conflict. Respect Retry-After and warn before unloading while uncertain.
+A 409 needs operator investigation, not blind new-key retries. Losing the page/key
+still needs the historical recovery policy. 202 displays pending, not release.
+No automatic browser mutations, money movement, stock action or case completion.
+Real browser and full two-service cancellation acceptance remain pending.
+
+## Warehouse return receiving workbench — CARE-RETURN-046
+
+- `/admin/work/warehouse/returns`, GET/POST `/api/admin/return-goods/requests/{requestID}/goods-receipt`
+  and Identity `/api/v1/admin/return-goods-api/requests/{requestID}/goods-receipt`
+  reuse Inventory's approved native custody contract. Independent gates default off.
+- Auth: existing employee session, active DB principal bound to signed user_id;
+  VIEW and (POST) RECEIVE grants GLOBAL or matching configured warehouse UUID.
+  Flat Web projection is navigation only, not warehouse authorization. No role/Care-review bypass.
+- Loading clears prior context and prevents concurrent commands. Unknown UUID/404/disabled
+  never enables receiving. Success GET shows immutable approved retail counts and nullable receipt;
+  empty custody is not proof an earlier command never committed. Read-only staff cannot write.
+- New command requires fresh successful lookup, every actual count explicitly entered (including
+  zero shortages), at least one positive, approved ceilings, private reason and manual confirmation.
+  201 first receipt / 200 original replay; received means pending inspection, never stock or refund.
+- Errors 400/413/415 are safe and bounded; 401 login, 403 insufficient scope/active employee,
+  409 reconcile original command, 429 respect numeric Retry-After; 502/503/timeout remain uncertain.
+  No provider body/cookie/actor/key/reason is echoed in errors. Same-Origin required on POST.
+- Original actor/key/body retained only in memory. Cross-tab Web Lock and random storage guard
+  fail closed; reload/lost-original permits lookup only, no reset/replacement-key bypass.
+  Retained read must match approval, warehouse, actor and every count; private reason/key cannot
+  be proved by read, so original remains until exact POST acknowledgement or manual reconciliation.
+  Hide, pagehide, unmount, employee change and guard change conceal data/invalidate late results.
+  No automatic polling/retry. No cumulative receiving, QC judgment, restock or financial effects.
+
+## Warehouse examination workbench — CARE-RETURN-050
+
+- `/admin/work/warehouse/returns#examination`, independently default-off
+  `ADMIN_RETURN_EXAMINATIONS_ENABLED=false`; page returns not-found if both
+  receiving/examination gates are off. Existing receiving/ordinary warehouse UI
+  unchanged. Inspection-only employees do not need receiving/workbench grants.
+- GET/POST `/api/admin/return-goods/requests/{requestID}/examination` uses existing
+  identity-bff or OIDC cookie login via Identity, never browser bearer/actor headers.
+  VIEW/INSPECT projection gates UI/BFF only; signed GLOBAL or matching WAREHOUSE
+  grants and active DB principal are authoritative at Identity/Inventory.
+- Loading: disable actions/input, no polling/automatic retry. Clear draft/disclosure
+  on hide, employee/input/guard changes; late responses cannot restore stale data.
+- Success: approved scope + mandatory custody and optional immutable observation;
+  POST 201 new / 200 exact replay. Every line's explicit three counts sum to actual
+  received, including zero shortages. No prefilled classification, excess or silent
+  adjustment. Fresh lookup/manual confirmation/current employee required.
+- Empty: null result is observed absence, not evidence no command was sent. Missing
+  custody 409, unknown/disabled 404 never enables a form from an error response.
+- Error: invalid/duplicate/unknown UTF-8 JSON/count/key/query 400; JSON required 415;
+  command >16 KiB 413; closed bound response >32 KiB/invalid scope/count/actor/private
+  fields/redirect 502; dependency/timeout 503. Auth 401/403; safe Error + no-store;
+  numeric Retry-After respected for read/replay, no replacement key after 409.
+- Independent examination random guard/Web Lock; only nonce persisted, original
+  actor/key/body memory-only. Reload/guard loss blocks new commands even if nonce
+  later disappears. GET recovery does not clear original reason/key uncertainty.
+  Exact acknowledged POST alone releases the matching guard. No reset/force UI.
+- Read-only inspector may view retained results without INSPECT. QUARANTINE /
+  RECORDED_PENDING_DISPOSITION is not food-safe, sellable, disposed or refundable.
+  No new stock/QC/refund execution or event publisher is implied.
+
+## Employee-session examination relay — CARE-RETURN-049
+
+- GET/POST `/api/v1/admin/return-goods-api/requests/{requestID}/examination` reuses
+  existing Identity employee login/refresh; 050 adds the independently gated Web
+  workbench described above, not a public Kong route to Inventory.
+- Independent `IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED=false`; receiving gate
+  may remain off. Same origin-only private Inventory URL and pinned warehouse.
+- Known active DB EMPLOYEE + matching signed user_id; exact scoped
+  RETURN_GOODS_INSPECTION_VIEW and POST RETURN_GOODS_INSPECT, each GLOBAL or the
+  configured WAREHOUSE. Receiving/reviewer/QC/role/flat grants do not substitute.
+- Loading: caller must block duplicate actions and preserve original command.
+  No automatic retries, replacement key, polling or changed-actor replay.
+- Success: GET 200 approved scope + mandatory custody + null/retained examination;
+  POST 201 new / 200 original replay. Response IDs, warehouse, scope, line sets,
+  partition, status and POST actor/command counts are validated. QUARANTINE only.
+- Empty: null examination is an observation, not absence-of-commitment proof;
+  no custody 409, missing request/disabled 404. GET cannot prove reason/key equality.
+- Auth: absent/invalid/revoked session 401; inactive/mismatched employee or missing/
+  foreign warehouse grant 403. Cookie POST same-Origin policy still applies.
+- Error: malformed input/path/query/body/key/trace 400/404; JSON required 415;
+  body >16 KiB 413; native conflict 409; malformed/private/oversized/redirected
+  provider data 502; timeout/config/dependency unavailable 503. Safe redacted
+  shared Error + requestId, numeric Retry-After only (429 if upstream returns it).
+- All responses no-store. Trusted bearer, original POST bytes/key and validated
+  optional traceparent only; no browser cookies or caller identity upstream.
+  Lost acknowledgement requires retained read/exact original actor/key/body replay,
+  not an inferred successful inspection or a new command. No stock/refund effect.
+
+## Native warehouse examination API — CARE-RETURN-048
+
+- GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`
+  on the existing private Inventory staff listener only. Separate default-off
+  INVENTORY_RETURN_EXAMINATIONS_ENABLED; pinned receiving warehouse UUID. Custody
+  gate may remain off for retained observations. No public Gateway/Identity/Web route.
+- Verified RS256 employee with scoped RETURN_GOODS_INSPECTION_VIEW; POST additionally
+  RETURN_GOODS_INSPECT. GLOBAL or matching configured WAREHOUSE for each grant.
+  Receiving/reviewer/QC/role/flat permissions and Care service token do not authorize.
+  Identity V37 catalogue only, no implicit ADMIN grant or assignment mutation.
+- GET success 200 includes one repeatable-read audited registration, approved retail
+  lines, retained custody (including receiving employee ID) and nullable examination.
+  Examination null means only the retained snapshot, not proof no command committed.
+  No custody 409, unknown registration 404, other warehouse 403, invalid auth 401.
+  No query/body, canonical unescaped UUID path and no path-clean redirect.
+- POST strict closed UTF-8 JSON <=16 KiB: immutable scope hash + receipt ID, every
+  actual line split into intact/damaged/undetermined counts and private reason.
+  Counts conserve actual receipt, not approval; zero shortage lines explicit and at
+  least one received unit. Intact is not food safety, stock release or refund eligibility.
+  201 created / 200 exact original actor/key/body replay; changed commands/actor/key
+  or inconsistent receipt/count/scope 409. No cumulative receipt or silent correction.
+- 400 invalid body/query/key/trace, 405 unsupported method, 413 too large, 415 wrong
+  JSON media type, 503 unavailable/config/corrupt retained evidence. Errors use shared
+  safe envelope, server requestId, no-store and never echo private reason/key/token.
+  Optional single nonzero valid W3C traceparent is separate from correlation ID.
+- Record + metadata audit + one retained event are atomic. No automatic retry,
+  Kafka publisher, Care result projection, stock/QC/disposition execution or money.
+  Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE. Lost acknowledgement
+  requires retained read and original replay/manual reconciliation, not new keys.
+  Native signed HTTP/SQL tests are not employee-browser/live IdP acceptance.

@@ -1,0 +1,17 @@
+{
+  "specversion": "1.0",
+  "id": "ef8c523c-b24c-421e-84b6-5086c4712b77",
+  "source": "https://omama.vn/services/care-service",
+  "type": "vn.omama.care.return.hold-changed.v1",
+  "subject": "RETURN_CASE:9ce1cc39-b84d-48fd-b789-276972a0df2b",
+  "time": "2026-11-30T00:00:01Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "contract_version": "care-return-hold.v1",
+    "case_id": "9ce1cc39-b84d-48fd-b789-276972a0df2b",
+    "order_id": "e0505c3b-a7b7-418d-8533-a422479c955f",
+    "revision": 1,
+    "active": true,
+    "occurred_at": "2026-11-30T00:00:00Z"
+  }
+}

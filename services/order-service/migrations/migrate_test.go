@@ -74,10 +74,11 @@ func (d migrationTestDB) Begin(context.Context) (pgx.Tx, error) { return d.tx, n
 
 type migrationTestTx struct {
 	pgx.Tx
-	versions map[int]bool
-	executed []string
-	commits  int
-	failDDL  bool
+	versions         map[int]bool
+	executed         []string
+	commits          int
+	failDDL          bool
+	promotionPresent bool
 }
 
 func (tx *migrationTestTx) Exec(_ context.Context, sql string, args ...any) (pgconn.CommandTag, error) {
@@ -85,6 +86,9 @@ func (tx *migrationTestTx) Exec(_ context.Context, sql string, args ...any) (pgc
 		return pgconn.CommandTag{}, errors.New("synthetic DDL failure")
 	}
 	tx.executed = append(tx.executed, sql)
+	if sql == PromotionCheckout {
+		tx.promotionPresent = true
+	}
 	if strings.HasPrefix(sql, "INSERT INTO order_migrations") {
 		tx.versions[args[0].(int)] = true
 	}
@@ -94,7 +98,10 @@ func (tx *migrationTestTx) Exec(_ context.Context, sql string, args ...any) (pgc
 type migrationRow bool
 
 func (r migrationRow) Scan(dest ...any) error { *dest[0].(*bool) = bool(r); return nil }
-func (tx *migrationTestTx) QueryRow(_ context.Context, _ string, args ...any) pgx.Row {
+func (tx *migrationTestTx) QueryRow(_ context.Context, query string, args ...any) pgx.Row {
+	if strings.Contains(query, "to_regclass") {
+		return migrationRow(tx.promotionPresent)
+	}
 	return migrationRow(tx.versions[args[0].(int)])
 }
 func (tx *migrationTestTx) Commit(context.Context) error   { tx.commits++; return nil }
@@ -138,5 +145,30 @@ func TestApplyDoesNotRecordFailedPromotionDDL(t *testing.T) {
 	}
 	if tx.versions[14] || tx.commits != 0 {
 		t.Fatal("failed DDL was marked applied")
+	}
+}
+
+func TestCareMigrationsFollowMergedPromotionWithoutChangingDevVersions(t *testing.T) {
+	plan, err := migrationPlan(migrationFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, name := range []string{"000015_care_return_holds.up.sql", "000016_care_return_admissions.up.sql", "000017_care_return_cancellations.up.sql"} {
+		if len(plan) <= 14+i || plan[14+i].name != name || plan[14+i].version != 15+i {
+			t.Fatal("Care migration ordering", plan)
+		}
+	}
+}
+
+func TestPreMergeCareVersion14HistoryRequiresExplicitReconciliation(t *testing.T) {
+	tx := &migrationTestTx{versions: map[int]bool{}}
+	for i := 1; i <= 16; i++ {
+		tx.versions[i] = true
+	}
+	if err := Apply(context.Background(), migrationTestDB{tx}); err == nil || !strings.Contains(err.Error(), "pre-merge Care") {
+		t.Fatal("ambiguous history accepted", err)
+	}
+	if tx.commits != 0 {
+		t.Fatal("ambiguous history committed")
 	}
 }

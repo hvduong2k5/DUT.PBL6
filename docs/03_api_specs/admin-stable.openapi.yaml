@@ -102,6 +102,2316 @@ x-promotion-backend-authorization:
   rollout: Deploy seed, sync affected employees through IAM and refresh signed grants; a database seed cannot rewrite existing JWTs.
   ui-facade: Separate from the historical UI-format operations in this contract.
 paths:
+  /api/v1/admin/care-returns-api/cases/{caseID}/custody:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnCustodyThroughIdentity
+      summary: Read minimal return custody through the existing employee session
+      tags: [After-sales]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Independently default-off IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED, requiring
+        parent Care API and staff Returns gates. Existing identity-bff login or employee
+        bearer authentication; active DB EMPLOYEE and matching user_id plus exact
+        RETURN_CASE_VIEW#GLOBAL are required. No role/flat/warehouse permission bypass.
+        Exact canonical GET route only, no query (including empty query) or body.
+        Forwards employee bearer only to Care, never browser cookie, actor/warehouse
+        headers or idempotency key. Origin-only configured upstream, no redirects,
+        bounded 16 KiB closed success payload, status 200 only, case binding and
+        semantic validation. Care remains authoritative for approved scope hash and
+        quantity bounds; relay does not invent an employee warehouse read audit.
+        No receiving/QC/stock/refund writes. Receipt null is not physical absence proof.
+        All responses no-store; only safe error and numeric Retry-After are relayed.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/custody:
+    servers: [{url: 'https://omama.vn'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnCustodyThroughWeb
+      summary: Read return custody from the Care workbench
+      tags: [After-sales]
+      security: [{adminSession: []}]
+      description: >-
+        Independently default-off ADMIN_CARE_CUSTODY_READ_ENABLED plus parent
+        ADMIN_CARE_RETURNS_ENABLED. Requires the existing employee session with
+        RETURN_CASE_VIEW; Identity revalidates exact GLOBAL scope. Exact GET allowlist,
+        no body or query parameters; Next URL normalization may erase a bare empty
+        question mark, but no query is forwarded. Only trusted server credentials are
+        relayed to Identity; no provider service token, arbitrary actor/header/key or
+        unrelated cookies. No redirects/retry, no-store, 16 KiB closed JSON projection
+        bound to case; unsafe/private/malformed responses fail closed. Safe fixed errors
+        and numeric Retry-After only. Native Care owns audit and canonical approval
+        validation. UI separately reads persisted case scope and checks decision/version,
+        order/shipment and every received line count, rechecks current employee before
+        and after reading, clears on input/employee change or page hide, never persists
+        business data. Manual reload only, throttling respected. Null observation and
+        pending inspection are not QC pass, stock release or refund authorization.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/return-inspection-requests/{caseID}/{decisionID}/custody:
+    servers: [{url: 'http://inventory-service:8013'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: decisionID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnCustodyProjection
+      summary: Read a minimal physical custody observation for Care
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: >-
+        Private dedicated Care credential only. INVENTORY_RETURN_CUSTODY_READ_ENABLED
+        defaults false and requires the existing private inspection listener. Exact
+        canonical path; no query or GET body; no-store. Read-only repeatable-read
+        database snapshot, no fabricated employee audit or warehouse writes. Care
+        must audit its employee before requesting disclosure. Stored scope and
+        command hashes are verified. Missing registration or disabled capability is
+        404, not absence-of-goods proof. A retained registration with receipt null
+        means no custody observation at this read, not a final inspection result.
+        Excludes receiving employee identity, reason and command/key evidence.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/examination:
+    servers: [{url: 'https://web.example.test'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareExaminationWebProjection
+      summary: Manually read a retained examination in the Care staff workspace
+      tags: [After-sales]
+      security: [{adminSession: []}]
+      description: >-
+        Independently default-off ADMIN_CARE_EXAMINATION_READ_ENABLED, plus parent
+        ADMIN_CARE_RETURNS_ENABLED. Existing identity-bff or OIDC cookie login and
+        explicit RETURN_CASE_VIEW projection; backend still enforces GLOBAL scope.
+        Exact GET, no query/body/idempotency header. Next may normalize a bare empty
+        question mark; no query is forwarded. Forwards only trusted session
+        or access-token cookie credentials to Identity, no browser-spoofed bearer,
+        actor/internal/trace headers. No redirect or automatic retry. Closed UTF-8
+        duplicate-free 128 KiB projection validates path case, approval/observation
+        identifiers, complete unique lines and approved int32 count ceilings.
+        Employee identity/permission is rechecked before disclosure. No-store;
+        safe shared errors and bounded numeric Retry-After only. Workbench at
+        /admin/care/returns performs manual lookup, clears data on input change,
+        employee/permission change, page hide/unmount and rejects late responses.
+        No browser persistence or automatic polling. Null means no local projected
+        observation at this read, not no Inventory examination. Quarantine facts
+        do not authorize disposition, food-safety/QC approval, stock or refund.
+      responses:
+        '200':
+          description: Validated minimal retained projection, including nullable observation
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/examination:
+    servers: [{url: 'http://identity-service:8016'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareExaminationThroughEmployeeSession
+      summary: Relay the retained examination through the existing employee session
+      tags: [After-sales]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Existing identity-bff login or employee JWT; no new login. Independently
+        default-off IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED, plus existing
+        IDENTITY_CARE_API_ENABLED and IDENTITY_CARE_STAFF_RETURNS_ENABLED gates.
+        Requires active matching DB EMPLOYEE and RETURN_CASE_VIEW#GLOBAL, never
+        role/flat/other scope. Current DB identity is rechecked after the read.
+        Exact GET only, no query/body/idempotency header or arbitrary suffix.
+        Sends only employee Bearer token and Accept to Care, no cookie/spoofed
+        actor/warehouse/trace credentials; no redirect or automatic retry.
+        Closed duplicate-free bounded 128 KiB JSON validates canonical UUIDs,
+        path case, current approved scope, unique complete line set and observed
+        int32 counts bounded by approvals. Care remains authoritative for the
+        scope hash, retained inbox binding and committed read audit. Null is no
+        local projection at that read, not no physical examination. Only 200
+        minimal projection is disclosed; errors are sanitized shared Error with
+        bounded numeric Retry-After. No upstream cookie/location or private fields.
+        No stock/QC/disposition/refund authority or Web UI is added. No-store.
+      responses:
+        '200':
+          description: Validated minimal native Care projection
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/examination:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareRetainedReturnExamination
+      summary: Read an audited local Inventory examination observation
+      tags: [After-sales]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native Care only; no Identity/Web relay yet. Independently default-off
+        CARE_RETURN_EXAMINATION_READ_ENABLED requires verified EMPLOYEE with
+        RETURN_CASE_VIEW#GLOBAL. No query/body, encoded paths or Idempotency-Key;
+        no-store. Current approved physical decision and its exact reverse shipment
+        are locked and bound to the canonical scope. Local immutable observation
+        is checked against its applied canonical inbox evidence before disclosure.
+        Access audit must commit before either empty or observed data is returned.
+        Null observation means no locally projected result at this read, not proof
+        that Inventory has not examined the goods. No private reason, employee,
+        broker/event/trace metadata, stock mutation, QC/disposition approval or refund
+        eligibility. Ineligible current scope is 409; invalid retained evidence or
+        unavailable audit/database is 503, never an empty success.
+      responses:
+        '200':
+          description: Current scope with a nullable retained factual observation
+          headers:
+            Cache-Control: {schema: {type: string, const: no-store}}
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/CareReturnExaminationProjectionV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/custody:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareReturnCustody
+      summary: Read audited and scope-bound warehouse custody from Care
+      tags: [After-sales]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native employee API, not an Identity session relay or Web route yet.
+        CARE_RETURN_CUSTODY_READ_ENABLED defaults false. Requires verified EMPLOYEE
+        and RETURN_CASE_VIEW#GLOBAL. Care derives the exact approved physical-return
+        scope and linked reverse shipment from its database and commits metadata
+        audit before network access. No caller decision, quantities or warehouse.
+        Only APPROVED/PARTIALLY_APPROVED/IN_FULFILLMENT cases with an approved physical
+        return decision qualify. Closed 16 KiB provider payload is checked against
+        case, decision/version, order, shipment, canonical scope hash and all approved
+        lines; actual counts must be explicit, unique, nonnegative and bounded, with
+        at least one positive count. No redirects, cookies, retry or case/goods/refund/
+        stock/outbox mutation. No query/body; no-store. Receipt null is an observation,
+        not release/refund permission. RECEIVED_PENDING_INSPECTION does not mean QC pass.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnCustodyProjection'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/return-inspection-requests:
+    servers: [{url: 'http://inventory-service:8013'}]
+    post:
+      operationId: registerInventoryReturnInspectionRequest
+      summary: Register an immutable approved inspection scope
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: >-
+        Private, independently disabled by default. Dedicated Care service credential;
+        no browser/Kong route. Same original key and scope replay the retained receipt.
+        Different keys or scope for a retained case/decision conflict. REQUESTED proves
+        only registration, not physical receipt, inspection, refundable eligibility,
+        stock disposition or financial execution. No stock tables are mutated.
+        SKU is a retail scope label, not a material/batch mapping or unit conversion.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnInspectionRequestV1'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: JSON exceeds 64 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/internal/return-inspection-requests/{caseID}/{decisionID}:
+    servers: [{url: 'http://inventory-service:8013'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: decisionID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnInspectionRequest
+      summary: Read an immutable local inspection registration
+      tags: [Inventory]
+      security: [{careServiceToken: []}]
+      description: Dedicated Care credential; no query or GET body. No external requests or mutations. Missing is not physical absence/release proof. Responses are no-store.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/return-goods-api/requests/{requestID}/goods-receipt:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnGoodsThroughEmployeeSession
+      summary: Read warehouse return receiving context through Identity
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Default-off IDENTITY_RETURN_GOODS_API_ENABLED. Active DB EMPLOYEE bound to
+        signed user_id. RETURN_GOODS_VIEW GLOBAL or WAREHOUSE matching the configured
+        receiving warehouse UUID is required. Identity forwards only trusted bearer
+        to the private Inventory origin; no query/body, redirects or cookies upstream.
+        Strict 32 KiB context, warehouse/request/scope binding, safe errors, no-store.
+        No Care case grant, role bypass, stock update or financial action.
+      responses:
+        '200':
+          description: Approved retail lines and optional immutable receiving observation.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveReturnGoodsThroughEmployeeSession
+      summary: Relay an original warehouse receiving command without automatic retries
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Same gate and VIEW scope, additionally RETURN_GOODS_RECEIVE GLOBAL or matching
+        WAREHOUSE. Existing BFF session same-Origin mutation protection is mandatory.
+        Exact closed command <=16 KiB, one original Idempotency-Key; forwards original
+        bytes and key unchanged. Inventory owns immutable scope/quantity authorization,
+        transaction and audit. Closed receipt must match request, warehouse and command.
+        Unknown result requires retained read or exact original replay, never new key.
+        200 replay / 201 created; RECEIVED_PENDING_INSPECTION only, never QC or refund.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/return-goods/requests/{requestID}/goods-receipt:
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnGoodsWebWorkbench
+      summary: Read return receiving context in the employee Web BFF
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Default-off ADMIN_RETURN_GOODS_ENABLED, trusted employee cookie only.
+        Web permission projection is navigation only; Identity/Inventory enforce
+        signed warehouse scope. No query/body. A bare empty query may be normalized
+        by Next.js and is never forwarded. Bound 32 KiB closed context; no-store.
+        Receipt null is only the retained observation, not proof no command was sent.
+      responses:
+        '200':
+          description: Context validated against the requested registration.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveReturnGoodsWebWorkbench
+      summary: Submit or exactly replay the original receiving command
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Same Web gate and VIEW, plus RECEIVE and exact configured public Origin.
+        Relays only validated original JSON bytes/key to Identity. Same 16 KiB
+        command and receiving semantics as native Inventory. Workbench retains
+        actor/key/body in memory, non-sensitive cross-tab guard only in storage;
+        reload/lost original blocks new commands until operator reconciliation.
+        Read recovery must match retained scope, actor, warehouse and every quantity;
+        no polling/automatic retry/new keys to bypass conflicts. No stock/QC/refund.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/return-goods/requests/{requestID}/examination:
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnExaminationWebWorkbench
+      summary: Read retained custody and examination in the warehouse returns workbench
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Independently default-off ADMIN_RETURN_EXAMINATIONS_ENABLED. Existing
+        employee cookie login only, never caller bearer/actor headers. Web projection
+        requires RETURN_GOODS_INSPECTION_VIEW; Identity/Inventory enforce active
+        employee and signed GLOBAL or matching pinned WAREHOUSE scope. Receiving
+        gate/grants and Care reviewer/ADMIN do not authorize examination. Canonical
+        request UUID and no query/GET body; an empty query may be normalized by
+        Next.js but is never forwarded. Private Identity relay only, no direct
+        Inventory or public Gateway exposure. No redirects/polling/retry; no-store.
+        Closed 32 KiB context binds registration, approved lines, mandatory custody,
+        optional result, warehouse, scope, times and exact line partitions. Missing
+        custody 409; unknown/disabled 404. Null result is not proof no prior command
+        committed. Staff UUIDs only for authorized viewers; no private reason/key.
+        UI clears disclosure/draft on employee change, hide/pagehide and guard change.
+        No stock, disposition executor, Kafka publication or financial action.
+      responses:
+        '200':
+          description: Scope-bound custody with optional immutable observation; quarantine only.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnExaminationContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: recordReturnExaminationWebWorkbench
+      summary: Submit or exactly replay one original physical observation without releasing stock
+      tags: [Inventory]
+      security: [{employeeIdentitySession: []}, {companyOidcCookie: []}]
+      description: >-
+        Same gate/VIEW, plus RETURN_GOODS_INSPECT and exact configured public Origin.
+        Strict closed UTF-8 JSON <=16 KiB and original printable Idempotency-Key
+        (16-128 characters, no comma). Forwards original bytes/key and trusted cookie
+        or cookie-derived bearer to Identity, never arbitrary headers or browser
+        traceparent. Inventory owns canonical custody partition/transaction/audit.
+        Closed response binds request, actor, scope, custody ID and all three counts.
+        Browser revalidates against loaded warehouse/custody context before display.
+        Every case line needs explicit intact/damaged/undetermined counts including
+        zeros; sum equals actual received, not approved count. Fresh context, current
+        employee and manual confirmation required. No defaulting quantities from
+        approved stock. One immutable observation, never cumulative or editable.
+        Actor/key/body kept only in memory; independent random cross-tab guard and
+        Web Lock prevent replacement commands. Hide/late responses/employee changes
+        cannot disclose or clear unresolved evidence. Reload/lost original stays
+        read-only for operator reconciliation; no reset guard UI. Retained GET cannot
+        prove private reason/key equality. Unknown outcome requires exact original
+        replay; conflict does not permit a new key. 201 created / 200 original replay.
+        Intact means physical observation only: RECORDED_PENDING_DISPOSITION /
+        QUARANTINE never implies food safety, restocking, disposal or refund approval.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnExaminationCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '201': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/return-goods-api/requests/{requestID}/examination:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readReturnExaminationThroughEmployeeSession
+      summary: Read warehouse examination context through the existing employee session
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Independently default-off IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED; does
+        not require the receiving relay gate. Existing identity-bff session/refresh
+        or verified bearer, active DB EMPLOYEE bound to signed user_id, and signed
+        RETURN_GOODS_INSPECTION_VIEW GLOBAL or matching configured WAREHOUSE are
+        mandatory. No receiving/Care/legacy QC/flat permission/role bypass. Reuses
+        origin-only IDENTITY_RETURN_GOODS_API_URL and pinned warehouse UUID, which
+        must match Inventory. HTTPS preferred; private HTTP requires explicit opt-in.
+        Strict canonical UUID path; no query (including empty) or GET body. Only
+        trusted bearer forwarded; no cookie/actor/warehouse header, redirects or retry.
+        Closed UTF-8 response <=32 KiB binds registration, approved lines, custody,
+        warehouse, scope, IDs, quantities and optional immutable examination. No-store;
+        safe fixed errors and numeric Retry-After only. Inventory commits read audit.
+        409 no retained custody; null examination is not proof of no prior commitment.
+        Web's separately gated warehouse workbench is documented above. No public
+        Kong route, stock, disposition or financial execution.
+      responses:
+        '200':
+          description: Bound retained warehouse context; pending examination remains quarantined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                additionalProperties: false
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnExaminationContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: recordReturnExaminationThroughEmployeeSession
+      summary: Relay one original factual examination without changing login or custody authority
+      tags: [Inventory]
+      security: [{bearerAuth: []}, {employeeIdentitySession: []}]
+      description: >-
+        Same gate, VIEW scope and active employee checks; additionally signed
+        RETURN_GOODS_INSPECT GLOBAL or matching WAREHOUSE. Cookie mutations require
+        existing same-Origin protection. Strict closed UTF-8 JSON <=16 KiB; one
+        printable original Idempotency-Key of 16-128 characters without comma.
+        Original bytes/key forwarded unchanged, never replaced/retried automatically.
+        Optional single lowercase version-00 nonzero W3C traceparent is validated
+        and forwarded unchanged; omitted lets Inventory create a new trace root.
+        Closed result must match request, warehouse, actor, scope, custody ID and
+        every observation count. Inventory owns exact custody partition/transaction/
+        audit and immutable event evidence. 201 new / 200 original replay; uncertain
+        outcomes require retained read and exact original actor/key/body replay.
+        GET cannot prove private reason/key equality. No replacing a lost command.
+        RECORDED_PENDING_DISPOSITION / QUARANTINE is not food-safety approval,
+        sellable stock or refund eligibility. No publisher or financial mutation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+        - {name: traceparent, in: header, required: false, schema: {type: string, pattern: '^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnExaminationCommandV1'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '201': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnDisposalContext
+      summary: Read the latest disposal plan and remaining physical custody
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Private native Inventory listener, default-off INVENTORY_RETURN_DISPOSAL_ENABLED.
+        Verified RS256 EMPLOYEE JWT with exp/iat and configured issuer/audience/key.
+        RETURN_GOODS_DISPOSITION_VIEW GLOBAL or matching WAREHOUSE required.
+        Warehouse is deployment-pinned, never caller-selected. No query or GET body.
+        Audited repeatable-read snapshot; null latest_proposal means no local plan at
+        this observation, not proof no earlier physical action occurred. Only latest
+        plan is returned, not unbounded history. Its internal proposal reason is
+        disclosed only to the scoped viewer for independent review, after audit;
+        never in command receipts, errors or peer events. No staff IDs, decision
+        reason, key or command hash disclosed. 409 if custody/examination is not retained.
+        Approval is not physical completion, stock release or refund eligibility.
+        No Gateway, Identity/Web relay, auto polling or activation is added.
+      responses:
+        '200':
+          description: Audited current planning snapshot, no stock or financial effects.
+          content: {application/json: {schema: {type: object, additionalProperties: false, required: [data], properties: {data: {$ref: '#/components/schemas/ReturnDisposalContextV1'}}}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: GET only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: proposeInventoryReturnDisposal
+      summary: Propose disposal without performing or authorizing destruction
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private default-off gate and VIEW grant as disposal reads, plus exact
+        RETURN_GOODS_DISPOSITION_PROPOSE#WAREHOUSE#configuredWarehouseUUID. GLOBAL
+        write grants, flat permissions, role names, Care credentials and receiving/QC
+        grants do not authorize this action. Current JWT authorization is checked
+        before both new writes and replay. No actor/warehouse fields accepted in body.
+        Single original Idempotency-Key required; strict closed JSON <=16 KiB.
+        Bind inspection_id and current expected_revision (zero before first proposal).
+        Complete unique received case-line set including zeros, integer retail units
+        <=int32; at least one positive unit; never exceed retained physical custody
+        minus completed disposal. Normalize line order before hashing. No unresolved
+        pending/approved proposal may exist. Rejected proposals consume a revision.
+        Private trimmed reason 1..1000 UTF-8 bytes, no NUL. Command, proposal and audit
+        commit atomically. 201 new; 200 exact original actor/key/body replay with
+        frozen command receipt even after later approval. Actor/key namespace spans
+        all disposal targets/actions; changed body/target/key ownership conflicts.
+        409 IDEMPOTENCY_CONFLICT for changed key evidence, STATE_CONFLICT for stale
+        revision, unresolved plan or quantities outside custody. 403 wrong warehouse.
+        No completion endpoint, event, stock write, refund or automatic retry.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnDisposalProposalCommandV1'}
+            example:
+              inspection_id: 99999999-9999-4999-8999-999999999999
+              expected_revision: 0
+              lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', quantity: 1}]
+              reason: Damaged returned goods awaiting independent disposal approval
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '201': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: POST only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/decision:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: proposalID, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: decideInventoryReturnDisposal
+      summary: Independently approve or reject a retained disposal proposal
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate, current JWT VIEW authorization, strict ingress and frozen
+        actor/key replay policy as proposal creation. Exact WAREHOUSE-scoped
+        RETURN_GOODS_DISPOSITION_APPROVE required; GLOBAL writes are not accepted.
+        Actor must differ from proposal creator, including rejection. One immutable
+        decision only; body expected_revision must equal latest proposal revision,
+        which must match proposalID. Unknown/mismatched proposal 404; own proposal
+        403; stale/already decided 409 STATE_CONFLICT. Separate original replay is
+        200, new decision 201. Approval does not attest destruction. Completion API
+        remains unavailable until atomic source result/outbox is implemented.
+        No automatic privileged role grants or Identity/Web relay.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnDisposalDecisionCommandV1'}
+            example: {expected_revision: 1, approved: true, reason: Independent disposal review recorded}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '201': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: POST only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/examination:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnExaminationContext
+      summary: Read retained custody and factual examination at the pinned warehouse
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private staff listener only, independently default-off
+        INVENTORY_RETURN_EXAMINATIONS_ENABLED. Verified RS256 EMPLOYEE JWT with
+        required exp/iat, configured issuer/audience/key and signed
+        RETURN_GOODS_INSPECTION_VIEW GLOBAL or matching WAREHOUSE grant. Receiving,
+        Care review, legacy QC, flat permissions, role names and service credentials
+        do not authorize this API. Same configured receiving warehouse UUID as custody.
+        No query, GET body, redirect, caller-selected warehouse or staff identity.
+        Repeatable-read snapshot includes approved retail labels/counts, immutable
+        custody receipt and nullable examination. Receiving/inspecting employee IDs
+        are disclosed only to the authorized warehouse viewer; no private reasons,
+        keys, hashes of commands or money. Metadata read audit commits before disclosure.
+        404 unknown registration; 409 no retained custody; 403 other warehouse.
+        Null examination is an observation, not proof no earlier command committed.
+        Identity and Web's separately gated employee relays are documented above.
+        No direct public Gateway route to Inventory is added.
+      responses:
+        '200':
+          description: One audited immutable scope/custody/result snapshot; no stock or refund eligibility.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnExaminationContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: recordInventoryReturnExamination
+      summary: Record one immutable factual examination without disposition execution
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate/pinned warehouse and VIEW scope, plus RETURN_GOODS_INSPECT
+        GLOBAL or matching WAREHOUSE. V37 seeds catalogue only, no role grants.
+        Strict closed UTF-8 JSON <=16 KiB and original Idempotency-Key required (no comma).
+        Body binds stored scope_hash and goods_receipt_id. Every received case line
+        exactly once, including explicit zero shortages. Intact + damaged + undetermined
+        must equal actual received count, not approved quantity; at least one positive
+        unit across lines. Intact is not food safety or refund eligibility. Private
+        trimmed reason <=1000 UTF-8 bytes, no NUL, retained only in command journal.
+        One immutable result per request/receipt, 201 new or 200 original actor/key/body
+        replay; changed scope/count/reason/key/actor conflicts 409. No cumulative writes
+        or correction by new key. Optional single valid nonzero W3C traceparent is
+        propagated; absent starts a new root. Correlation is server generated.
+        Result/audit/one retained event commit atomically. No Kafka publication,
+        Care projection, stock/batch movement, disposal, restocking or money effects.
+        Result always RECORDED_PENDING_DISPOSITION and QUARANTINE; old custody is
+        not rewritten. A lost acknowledgement requires retained read/original replay,
+        never a replacement key. No automatic retry, Identity/Web relay or activation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+        - {name: traceparent, in: header, required: false, schema: {type: string, pattern: '^00-(?!00000000000000000000000000000000)[0-9a-f]{32}-(?!0000000000000000)[0-9a-f]{16}-[0-9a-f]{2}$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnExaminationCommandV1'}
+            example:
+              scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              goods_receipt_id: 99999999-9999-4999-8999-999999999999
+              lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', intact_quantity: 0, damaged_quantity: 0, undetermined_quantity: 1}]
+              reason: Physical observation recorded; food-safety disposition remains pending
+      responses:
+        '200': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '201': {$ref: '#/components/responses/ReturnExaminationRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/goods-receipt:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readInventoryReturnGoodsContext
+      summary: Read approved retail-return lines and retained warehouse custody receipt
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private employee API only. Default-off INVENTORY_RETURN_GOODS_ENABLED;
+        uses existing private INVENTORY_ADMIN_HTTP_ADDR and configured staff RSA
+        issuer/audience/key. A single deployment-approved receiving warehouse UUID
+        is mandatory; no SKU/material mapping, caller-selected warehouse or Shipping
+        delivery inference. Requires RETURN_GOODS_VIEW#GLOBAL or matching
+        RETURN_GOODS_VIEW#WAREHOUSE#warehouseUUID. Care review, flat permission lists,
+        role names and the Care peer credential never authorize this API.
+        Canonical path, no query/body, no-store; metadata read audit is transactional.
+        200 with receipt null means no retained custody receipt at this observation,
+        not permission to replace an original command. Unknown registration 404;
+        receipt belonging to another configured warehouse 403, even for GLOBAL.
+      responses:
+        '200':
+          description: Scope labels/counts only and optional immutable receipt; no stock units or financial eligibility.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data: {$ref: '#/components/schemas/ReturnGoodsContextV1'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: receiveInventoryReturnGoods
+      summary: Record one final physical receiving observation without changing stock
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate and warehouse-pinned VIEW grant, plus RETURN_GOODS_RECEIVE
+        GLOBAL or matching WAREHOUSE grant. EMPLOYEE with verified RS256 issuer/aud,
+        required exp/iat, optional nbf; unrelated valid scoped grants are ignored.
+        Body supplies only registered scope_hash, all case-line IDs with actual
+        retail counts, and a nonempty reason <=1000 UTF-8 bytes. Each count is
+        0..approved_quantity, every approved line exactly once, at least one positive.
+        Missing/excess/unknown goods require separate reconciliation; no cumulative
+        receiving or silent corrections. Actor, warehouse and time come from verified
+        staff/config/server only. Strict unique JSON, 16 KiB bound, original key required.
+        One immutable receipt per registration; original actor/key/command replays 200,
+        changed actor/key/count/reason/scope conflicts 409; retained other-warehouse
+        evidence is denied 403. Receipt and metadata
+        audit commit together. Status RECEIVED_PENDING_INSPECTION is not inspection,
+        batch allocation, sellable stock, Shipping delivery or refund/completion.
+        No automatic retry, backfill or stock mutation. Separately gated Identity/Web
+        relays expose this contract without widening native permissions.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnGoodsCommandV1'}
+            example:
+              scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+              reason: Physical package count verified at the configured receiving warehouse
+              lines:
+                - {case_line_id: '55555555-5555-4555-8555-555555555555', received_quantity: 1}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '200': {$ref: '#/components/responses/ReturnGoodsReceived'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: Only GET and POST, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: One JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{caseID}/inspection-request:
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnInspectionThroughWeb
+      summary: Read a registration from the separately gated staff workbench
+      tags: [Care]
+      security: [{adminSession: []}]
+      description: >-
+        Default-off ADMIN_CARE_INSPECTION_REQUESTS_ENABLED plus ADMIN_CARE_RETURNS_ENABLED.
+        Existing employee session and exact GLOBAL VIEW; private Identity/native gates
+        remain prerequisites. Canonical case path, no query parameters or GET body.
+        Next normalizes a bare empty query; no query is forwarded to Identity.
+        Closed receipt capped at 8 KiB; case-bound REQUESTED is registration
+        only, never physical receipt, inspection, sellable stock or refund eligibility.
+        No-store, no redirect or automatic polling. 404 is missing/disabled, not proof
+        of absence or permission to replace an original retry key.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestStaffReturnInspectionThroughWeb
+      summary: Register the persisted physical-return decision with its original key
+      tags: [Care]
+      security: [{adminSession: []}]
+      description: >-
+        Same gates and VIEW plus REVIEW#GLOBAL. Trusted same-Origin mutation only.
+        Exact decision_id JSON, 2 KiB limit, unique fields, no query or caller scope.
+        Original body/key forwarded once through the existing trusted credential
+        mechanism; client Authorization/identity headers and extra cookies discarded.
+        Receipt bound to case and submitted decision. Failure is uncertain; retain
+        identical command/key for explicit read/replay, no automatic retry/replacement.
+        UI derives decision from loaded approved case and checks order/shipment/version
+        against its frozen scope; no client decision, goods, stock or financial mutation.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+            example: {decision_id: '22222222-2222-4222-8222-222222222222'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/inspection-request:
+    servers: [{url: 'https://identity.internal'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readStaffReturnInspectionThroughIdentity
+      summary: Read an inspection registration using the existing employee session
+      tags: [Care]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Requires all Identity Care API/staff-returns gates plus default-off
+        IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED. Requires active DB-backed
+        EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. BFF resolves the existing session to
+        a trusted access token; no new login flow or service credential in the browser.
+        Only exact canonical case path, no query (including empty query) or GET body.
+        Closed 8 KiB receipt bound to case; Care validates persisted full scope.
+        REQUESTED means registered only, not received/inspected/restocked/refunded.
+        No-store, no automatic polling/retry; Web workbench is separately gated.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestStaffReturnInspectionThroughIdentity
+      summary: Relay an explicit inspection registration without replacing its retry key
+      tags: [Care]
+      security: [{adminSession: []}, {bearerAuth: []}]
+      description: >-
+        Same gates, active EMPLOYEE and VIEW#GLOBAL plus REVIEW#GLOBAL.
+        Exact decision_id only; no actor/order/shipment/line/financial fields.
+        Strict duplicate/trailing JSON rejection and 2 KiB body limit. Forwards
+        original key/body once with trusted employee Bearer, never Cookie, spoofed
+        identity headers or Inventory credentials. Closed receipt must match case
+        and submitted decision. Failed response is uncertain; retain original
+        command/key and use explicit read/replay, never generate a replacement.
+        No public gateway exposure or activation is added by this contract.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+            example: {decision_id: '22222222-2222-4222-8222-222222222222'}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: One JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '502': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/inspection-request:
+    servers: [{url: 'http://care-service:8006'}]
+    parameters:
+      - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      operationId: readCareReturnInspectionRequest
+      summary: Read the registration bound to a persisted Return decision
+      tags: [Care]
+      security: [{bearerAuth: []}]
+      description: >-
+        Native private employee API; default-off CARE_RETURN_INSPECTION_REQUESTS_ENABLED.
+        Requires EMPLOYEE and RETURN_CASE_VIEW#GLOBAL. Audited before provider access.
+        Validates receipt against exact persisted approved physical-return decision,
+        shipment and line scope. Optional Identity relay is separately gated;
+        no customer exposure or auto polling. Web workbench is separately gated.
+        404 from Inventory is not release or replacement-key permission. No-store.
+      responses:
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post:
+      operationId: requestCareReturnInspection
+      summary: Register inspection for an existing approved physical return
+      tags: [Care]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same independent native gate. EMPLOYEE with VIEW and REVIEW#GLOBAL; no
+        new decision or financial authority. Body supplies only persisted decision_id.
+        Care derives order/shipment/positive approved lines from its immutable snapshot.
+        Original Idempotency-Key is forwarded unchanged once; no automatic retry or
+        key replacement. Response failure is uncertain; retain original key/decision.
+        Care audits the attempt, never changes case/goods/refund/stock state here.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision_id]
+              properties:
+                decision_id: {type: string, format: uuid}
+      responses:
+        '201': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '200': {$ref: '#/components/responses/ReturnInspectionRegistered'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 2 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/support/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapivadminsupport","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://care.internal"}],"security":[{"bearerAuth":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/v1/admin/care-api/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapivadmincareapi","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://identity.internal"}],"security":[{"adminSession":[]},{"bearerAuth":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/admin/support/tickets/{ticketId}/attachments/{fileId}/access:
+    {"get":{"operationId":"careAttachmentapiadminsupport","tags":["Customer support"],"summary":"Open a verified public Ticket attachment","description":"Requires TICKET_CONVERSATION_VIEW#GLOBAL. Care loads/audits the requested Ticket, verifies file_id belongs to one of its public messages, and uses its customer owner to resolve the ready/attached media. No arbitrary owner, object key or URL accepted. Unknown/unrelated file returns 404. Short-lived URL is not stored in audit/logs.","servers":[{"url":"https://omama.vn"}],"security":[{"adminSession":[]}],"parameters":[{"name":"ticketId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"fileId","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Ticket-bound presigned access URL","content":{"application/json":{"schema":{"type":"object","required":["data"],"properties":{"data":{"type":"object","required":["file_id","access_url","access_url_expires_at"],"properties":{"file_id":{"type":"string","format":"uuid"},"access_url":{"type":"string","format":"uri"},"access_url_expires_at":{"type":"string","format":"date-time"}},"additionalProperties":false}},"additionalProperties":false}}}},"401":{"$ref":"#/components/responses/CareTicketError"},"403":{"$ref":"#/components/responses/CareTicketError"},"404":{"$ref":"#/components/responses/CareTicketError"},"409":{"$ref":"#/components/responses/CareTicketError"},"429":{"$ref":"#/components/responses/CareTicketError"},"502":{"$ref":"#/components/responses/CareTicketError"},"503":{"$ref":"#/components/responses/CareTicketError"}}}}
+  /api/v1/internal/care/order-ownership:
+    post:
+      tags: [Customer support]
+      operationId: verifyCareOrderOwnership
+      summary: Verify a registered Identity principal owns an Order without returning PII
+      description: Private Order provider. Requires dedicated ORDER_CARE_CALLER_TOKEN (at least 32 characters), not a browser/staff JWT. Compares immutable principal_id and customer scope, not Profile customer_id. Unknown orders and foreign/guest orders all return owned=false. No lifecycle, address or payment data is exposed.
+      servers: [{url: 'https://order.internal'}]
+      security: [{careServiceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, principal_id]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                principal_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Ownership proof only; no difference between unknown and foreign order.
+          content:
+            application/json:
+              schema: {type: object, required: [owned], properties: {owned: {type: boolean}}, additionalProperties: false}
+        '400': {description: Invalid IDs or body}
+        '401': {description: Dedicated service token absent or invalid}
+        '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/admin/support/tickets:
+    get:
+      operationId: webGetCareTicketQueue
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: status
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: priority
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: category
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_queue
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_staff_id
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: unassigned
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Current cursor page, not global totals. Filters and statusCounts are page-local.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - statusCounts
+                - subjects
+                - channels
+                - calculatedAt
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - ticketId
+                      - ticketNumber
+                      - status
+                      - revision
+                      properties:
+                        ticketId: {type: string, format: uuid}
+                        ticketNumber: {type: string}
+                        status: {type: string, enum: [NEW, TRIAGED, ASSIGNED, IN_PROGRESS, WAITING_CUSTOMER, WAITING_INTERNAL, RESOLVED, CLOSED]}
+                        revision: {type: integer, minimum: 1}
+                  nextCursor:
+                    type:
+                    - string
+                    - 'null'
+                  statusCounts:
+                    type: array
+                    items:
+                      type: object
+                  subjects:
+                    type: array
+                    items:
+                      type: object
+                  channels:
+                    type: array
+                    items:
+                      type: object
+                  calculatedAt:
+                    type: string
+                    format: date-time
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}:
+    get:
+      operationId: webGetCareTicketticketId
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Current Ticket detail with granular masking and authoritative revision.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - ticketId
+                - revision
+                - messages
+                - conversationMasked
+                - contextMasked
+                - history
+                properties:
+                  ticketId:
+                    type: string
+                    format: uuid
+                  revision:
+                    type: integer
+                    minimum: 1
+                  messages:
+                    type: array
+                    items:
+                      type: object
+                  conversationMasked:
+                    type: boolean
+                  contextMasked:
+                    type: boolean
+                  history:
+                    type: array
+                    items:
+                      type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/claim:
+    post:
+      operationId: webPostCareTicketticketIdclaim
+      tags:
+      - Customer support
+      summary: TICKET_CLAIM through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/internal-notes:
+    post:
+      operationId: webPostCareTicketticketIdinternalnotes
+      tags:
+      - Customer support
+      summary: TICKET_NOTE_WRITE through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_NOTE_WRITE#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/messages:
+    post:
+      operationId: webPostCareTicketticketIdmessages
+      tags:
+      - Customer support
+      summary: TICKET_REPLY through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_REPLY#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/admin/support/tickets/{ticketId}/transitions:
+    post:
+      operationId: webPostCareTicketticketIdtransitions
+      tags:
+      - Customer support
+      summary: TICKET_TRANSITION through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_TRANSITION#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - to_status
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                to_status:
+                  type: string
+                  enum:
+                  - TRIAGED
+                  - IN_PROGRESS
+                  - WAITING_CUSTOMER
+                  - WAITING_INTERNAL
+                  - RESOLVED
+                  - CLOSED
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
+  /api/v1/admin/care-api/tickets:
+    get:
+      operationId: getCareTicketQueue
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: q
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: status
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: priority
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: category
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_queue
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: assigned_staff_id
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      - name: unassigned
+        in: query
+        schema:
+          type: string
+          maxLength: 512
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}:
+    get:
+      operationId: getCareTicketticketId
+      tags:
+      - Customer support
+      summary: TICKET_QUEUE_VIEW through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_QUEUE_VIEW#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/claim:
+    post:
+      operationId: postCareTicketticketIdclaim
+      tags:
+      - Customer support
+      summary: TICKET_CLAIM through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_CLAIM#GLOBAL. Relay defaults off (404). No
+        role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data envelope,
+        not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
+        without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/internal-notes:
+    post:
+      operationId: postCareTicketticketIdinternalnotes
+      tags:
+      - Customer support
+      summary: TICKET_NOTE_WRITE through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_NOTE_WRITE#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_NOTE_WRITE#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/messages:
+    post:
+      operationId: postCareTicketticketIdmessages
+      tags:
+      - Customer support
+      summary: TICKET_REPLY through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_REPLY#GLOBAL. Relay defaults off (404). No
+        role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data envelope,
+        not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
+        without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_REPLY#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - content
+              properties:
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 10000
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '201':
+          description: Message or note created; data contains id, content and created_at.
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/transitions:
+    post:
+      operationId: postCareTicketticketIdtransitions
+      tags:
+      - Customer support
+      summary: TICKET_TRANSITION through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_TRANSITION#GLOBAL. Relay defaults off (404).
+        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
+        order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_TRANSITION#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - to_status
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                to_status:
+                  type: string
+                  enum:
+                  - TRIAGED
+                  - IN_PROGRESS
+                  - WAITING_CUSTOMER
+                  - WAITING_INTERNAL
+                  - RESOLVED
+                  - CLOSED
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
   /api/v1/admin/procurement/suppliers/{supplierID}/contracts:
     parameters:
     - name: supplierID
@@ -11524,9 +13834,9 @@ paths:
       tags:
       - After-sales
       operationId: getAdminReturnsCases
-      summary: Read-only Return/Refund Case queue for US-RET-04~06 and FR-RET-07~22.
-        Mutation policies remain open in Epic 14.
-      x-lifecycle: stable
+      summary: Care return-case queue; currently an implementation proposal pending Profile display-label and Order provider contracts.
+      x-lifecycle: draft
+      x-decision-required: true
       x-backlog:
       - EPIC_14
       x-ui-states:
@@ -11889,9 +14199,9 @@ paths:
       tags:
       - After-sales
       operationId: getAdminReturnsCasesCaseId
-      summary: Read-only Return Case detail with independent Order, Payment, Shipment,
-        evidence, returned-goods and Refund projections.
-      x-lifecycle: stable
+      summary: Care return-case detail and immutable review decision; financial and warehouse projections remain pending their owner contracts.
+      x-lifecycle: draft
+      x-decision-required: true
       x-backlog:
       - EPIC_14
       x-ui-states:
@@ -18836,6 +21146,15 @@ paths:
           $ref: '#/components/responses/ProcurementFacade503'
 components:
   securitySchemes:
+    employeeIdentitySession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+      description: Existing HttpOnly Identity BFF session; server refreshes and validates the employee token. Same-Origin required on mutations.
+    careServiceToken:
+      type: http
+      scheme: bearer
+      description: Dedicated server-side Care caller secret; never exposed to browsers.
     procurementBrowserSession:
       type: apiKey
       in: cookie
@@ -18885,6 +21204,362 @@ components:
         type: string
         format: uuid
   schemas:
+    ReturnDisposalLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnDisposalProposalCommandV1:
+      type: object
+      additionalProperties: false
+      required: [inspection_id, expected_revision, lines, reason]
+      properties:
+        inspection_id: {type: string, format: uuid}
+        expected_revision: {type: integer, minimum: 0, maximum: 2147483646}
+        lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+    ReturnDisposalDecisionCommandV1:
+      type: object
+      additionalProperties: false
+      required: [expected_revision, approved, reason]
+      properties:
+        expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+        approved: {type: boolean}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+    ReturnDisposalCommandReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, command_id, request_id, warehouse_id, inspection_id, proposal_id, revision, action, recorded_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-disposal-command.v1}
+        command_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        inspection_id: {type: string, format: uuid}
+        proposal_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 1, maximum: 2147483647}
+        action: {type: string, enum: [PROPOSE, APPROVE, REJECT]}
+        recorded_at: {type: string, format: date-time}
+    ReturnDisposalContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, request_id, warehouse_id, inspection_id, revision, remaining_lines, latest_proposal]
+      properties:
+        contract_version: {type: string, const: inventory-return-disposal-context.v1}
+        request_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        inspection_id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, maximum: 2147483647}
+        remaining_lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+        latest_proposal:
+          oneOf:
+            - {type: 'null'}
+            - type: object
+              additionalProperties: false
+              required: [proposal_id, revision, lines, status, reason]
+              properties:
+                proposal_id: {type: string, format: uuid}
+                revision: {type: integer, minimum: 1, maximum: 2147483647}
+                lines: {type: array, minItems: 1, maxItems: 50, items: {$ref: '#/components/schemas/ReturnDisposalLineV1'}}
+                status: {type: string, enum: [PENDING_APPROVAL, APPROVED_PENDING_EXECUTION, REJECTED, COMPLETED]}
+                reason: {type: string, minLength: 1, maxLength: 1000, description: Internal proposal rationale for the audited scoped reviewer only; not peer data.}
+    CareReturnExaminationProjectionV1:
+      type: object
+      additionalProperties: false
+      example:
+        contract_version: care-return-examination-projection.v1
+        approved_scope:
+          contract_version: inventory-return-inspection-request.v1
+          case_id: 11111111-1111-4111-8111-111111111111
+          decision_id: 22222222-2222-4222-8222-222222222222
+          decision_version: 1
+          order_id: 33333333-3333-4333-8333-333333333333
+          reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+          lines: [{case_line_id: 55555555-5555-4555-8555-555555555555, order_line_id: line-1, sku: OCOP-TEST, approved_quantity: 1}]
+        scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        observation: null
+      required: [contract_version, approved_scope, scope_hash, observation]
+      properties:
+        contract_version: {type: string, const: care-return-examination-projection.v1}
+        approved_scope: {$ref: '#/components/schemas/ReturnInspectionRequestV1'}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        observation:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/CareReturnExaminationObservationV1'}
+    CareReturnExaminationObservationV1:
+      type: object
+      additionalProperties: false
+      example:
+        inspection_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        request_id: 66666666-6666-4666-8666-666666666666
+        goods_receipt_id: 99999999-9999-4999-8999-999999999999
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        status: RECORDED_PENDING_DISPOSITION
+        disposition: QUARANTINE
+        revision: 1
+        recorded_at: '2026-12-04T08:00:00Z'
+        lines: [{case_line_id: 55555555-5555-4555-8555-555555555555, intact_quantity: 0, damaged_quantity: 1, undetermined_quantity: 0}]
+      required: [inspection_id, request_id, goods_receipt_id, warehouse_id, status, disposition, revision, recorded_at, lines]
+      properties:
+        inspection_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        goods_receipt_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        status: {type: string, const: RECORDED_PENDING_DISPOSITION}
+        disposition: {type: string, const: QUARANTINE}
+        revision: {type: integer, const: 1}
+        recorded_at: {type: string, format: date-time}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnExaminationLineV1'}
+    ReturnExaminationLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, intact_quantity, damaged_quantity, undetermined_quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        intact_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+        damaged_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+        undetermined_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnExaminationCommandV1:
+      type: object
+      additionalProperties: false
+      required: [scope_hash, goods_receipt_id, lines, reason]
+      properties:
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        goods_receipt_id: {type: string, format: uuid}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnExaminationLineV1'}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: 'Trimmed nonempty private reason <=1000 UTF-8 bytes; no NUL. Never echoed.'}
+    ReturnExaminationV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, inspection_id, request_id, goods_receipt_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, warehouse_id, inspected_by, status, disposition, revision, lines, recorded_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-examination.v1}
+        inspection_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        goods_receipt_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1, maximum: 2147483647}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        warehouse_id: {type: string, format: uuid}
+        inspected_by: {type: string, format: uuid}
+        status: {type: string, const: RECORDED_PENDING_DISPOSITION}
+        disposition: {type: string, const: QUARANTINE}
+        revision: {type: integer, const: 1}
+        lines: {$ref: '#/components/schemas/ReturnExaminationCommandV1/properties/lines'}
+        recorded_at: {type: string, format: date-time}
+      example:
+        contract_version: inventory-return-examination.v1
+        inspection_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa
+        request_id: 66666666-6666-4666-8666-666666666666
+        goods_receipt_id: 99999999-9999-4999-8999-999999999999
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        inspected_by: 77777777-7777-4777-8777-777777777777
+        status: RECORDED_PENDING_DISPOSITION
+        disposition: QUARANTINE
+        revision: 1
+        lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', intact_quantity: 0, damaged_quantity: 0, undetermined_quantity: 1}]
+        recorded_at: '2026-12-04T00:00:00Z'
+    ReturnExaminationContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, warehouse_id, approved_lines, goods_receipt, examination]
+      properties:
+        contract_version: {type: string, const: inventory-return-examination-context.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        warehouse_id: {type: string, format: uuid}
+        approved_lines: {$ref: '#/components/schemas/ReturnInspectionRequestV1/properties/lines'}
+        goods_receipt: {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
+        examination:
+          oneOf:
+            - {$ref: '#/components/schemas/ReturnExaminationV1'}
+            - {type: 'null'}
+    ReturnGoodsLineV1:
+      type: object
+      additionalProperties: false
+      required: [case_line_id, received_quantity]
+      properties:
+        case_line_id: {type: string, format: uuid}
+        received_quantity: {type: integer, minimum: 0, maximum: 2147483647}
+    ReturnGoodsCommandV1:
+      type: object
+      additionalProperties: false
+      required: [scope_hash, lines, reason]
+      properties:
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: 'Trimmed nonempty reason limited to 1000 UTF-8 bytes; no NUL. Retained privately, never echoed.'}
+    ReturnGoodsReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, receipt_id, request_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, warehouse_id, received_by, status, revision, lines, received_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-goods-receipt.v1}
+        receipt_id: {type: string, format: uuid}
+        request_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        warehouse_id: {type: string, format: uuid}
+        received_by: {type: string, format: uuid}
+        status: {type: string, const: RECEIVED_PENDING_INSPECTION}
+        revision: {type: integer, const: 1}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
+        received_at: {type: string, format: date-time}
+      example:
+        contract_version: inventory-return-goods-receipt.v1
+        receipt_id: 77777777-7777-4777-8777-777777777777
+        request_id: 66666666-6666-4666-8666-666666666666
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        received_by: 99999999-9999-4999-8999-999999999999
+        status: RECEIVED_PENDING_INSPECTION
+        revision: 1
+        lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', received_quantity: 1}]
+        received_at: '2026-12-04T00:00:00Z'
+    ReturnGoodsContextV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, warehouse_id, approved_lines, receipt]
+      properties:
+        contract_version: {type: string, const: inventory-return-goods-context.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        warehouse_id: {type: string, format: uuid}
+        approved_lines: {$ref: '#/components/schemas/ReturnInspectionRequestV1/properties/lines'}
+        receipt:
+          oneOf:
+            - {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
+            - {type: 'null'}
+      example:
+        contract_version: inventory-return-goods-context.v1
+        warehouse_id: 88888888-8888-4888-8888-888888888888
+        registration:
+          contract_version: inventory-return-inspection-receipt.v1
+          request_id: 66666666-6666-4666-8666-666666666666
+          case_id: 11111111-1111-4111-8111-111111111111
+          decision_id: 22222222-2222-4222-8222-222222222222
+          decision_version: 1
+          order_id: 33333333-3333-4333-8333-333333333333
+          reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+          scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+          status: REQUESTED
+          revision: 1
+          created_at: '2026-12-04T00:00:00Z'
+        approved_lines: [{case_line_id: '55555555-5555-4555-8555-555555555555', order_line_id: line-1, sku: OCOP-TEST, approved_quantity: 1}]
+        receipt: null
+    ReturnCustodyProjectionV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, registration, receipt]
+      properties:
+        contract_version: {type: string, const: inventory-return-custody.v1}
+        registration: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+        receipt:
+          oneOf:
+            - {type: 'null'}
+            - {$ref: '#/components/schemas/ReturnCustodyReceiptV1'}
+    ReturnCustodyReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [receipt_id, warehouse_id, status, revision, lines, received_at]
+      properties:
+        receipt_id: {type: string, format: uuid}
+        warehouse_id: {type: string, format: uuid}
+        status: {type: string, const: RECEIVED_PENDING_INSPECTION}
+        revision: {type: integer, const: 1}
+        received_at: {type: string, format: date-time}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ReturnGoodsLineV1'}
+    ReturnInspectionRequestV1:
+      type: object
+      additionalProperties: false
+      example:
+        contract_version: inventory-return-inspection-request.v1
+        case_id: 11111111-1111-4111-8111-111111111111
+        decision_id: 22222222-2222-4222-8222-222222222222
+        decision_version: 1
+        order_id: 33333333-3333-4333-8333-333333333333
+        reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+        lines:
+          - case_line_id: 55555555-5555-4555-8555-555555555555
+            order_line_id: line-1
+            sku: OCOP-TEST
+            approved_quantity: 1
+      required: [contract_version, case_id, decision_id, decision_version, order_id, reverse_shipment_id, lines]
+      properties:
+        contract_version: {type: string, const: inventory-return-inspection-request.v1}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [case_line_id, order_line_id, sku, approved_quantity]
+            properties:
+              case_line_id: {type: string, format: uuid}
+              order_line_id: {type: string, minLength: 1, maxLength: 100, description: Trimmed identifier limited to 100 UTF-8 bytes; no NUL.}
+              sku: {type: string, maxLength: 100, description: Display label limited to 100 UTF-8 bytes; no NUL.}
+              approved_quantity: {type: integer, minimum: 1, maximum: 2147483647}
+    ReturnInspectionReceiptV1:
+      type: object
+      additionalProperties: false
+      required: [contract_version, request_id, case_id, decision_id, decision_version, order_id, reverse_shipment_id, scope_hash, status, revision, created_at]
+      properties:
+        contract_version: {type: string, const: inventory-return-inspection-receipt.v1}
+        request_id: {type: string, format: uuid}
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        decision_version: {type: integer, minimum: 1}
+        order_id: {type: string, format: uuid}
+        reverse_shipment_id: {type: string, format: uuid}
+        scope_hash: {type: string, pattern: '^[0-9a-f]{64}$'}
+        status: {type: string, const: REQUESTED}
+        revision: {type: integer, const: 1}
+        created_at: {type: string, format: date-time}
     ProcurementVarianceResolution:
       type: object
       additionalProperties: false
@@ -20816,6 +23491,118 @@ components:
           format: date-time
       additionalProperties: false
   responses:
+    ReturnDisposalCommandRecorded:
+      description: Frozen original command receipt; no assertion of physical disposal, stock release or refund.
+      content: {application/json: {schema: {type: object, additionalProperties: false, required: [data], properties: {data: {$ref: '#/components/schemas/ReturnDisposalCommandReceiptV1'}}}}}
+    ReturnExaminationRecorded:
+      description: Immutable factual examination retained; pending disposition/quarantine only.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnExaminationV1'}
+    ReturnGoodsReceived:
+      description: Immutable custody observation only; no inspection, sellable stock or refund authority. No-store.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnGoodsReceiptV1'}
+    TooManyRequests:
+      description: Per-actor throttling; respect Retry-After and manually retry the original command/key.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+    ReturnCustodyProjection:
+      description: Minimal retained registration and nullable physical custody observation; never inspection or financial execution.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnCustodyProjectionV1'}
+          examples:
+            awaitingReceipt:
+              value:
+                data:
+                  contract_version: inventory-return-custody.v1
+                  registration:
+                    contract_version: inventory-return-inspection-receipt.v1
+                    request_id: '10000000-0000-0000-0000-000000000001'
+                    case_id: '10000000-0000-0000-0000-000000000002'
+                    decision_id: '10000000-0000-0000-0000-000000000003'
+                    decision_version: 1
+                    order_id: '10000000-0000-0000-0000-000000000004'
+                    reverse_shipment_id: '10000000-0000-0000-0000-000000000005'
+                    scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    status: REQUESTED
+                    revision: 1
+                    created_at: '2026-12-04T01:00:00Z'
+                  receipt: null
+            receivedPendingInspection:
+              value:
+                data:
+                  contract_version: inventory-return-custody.v1
+                  registration:
+                    contract_version: inventory-return-inspection-receipt.v1
+                    request_id: '10000000-0000-0000-0000-000000000001'
+                    case_id: '10000000-0000-0000-0000-000000000002'
+                    decision_id: '10000000-0000-0000-0000-000000000003'
+                    decision_version: 1
+                    order_id: '10000000-0000-0000-0000-000000000004'
+                    reverse_shipment_id: '10000000-0000-0000-0000-000000000005'
+                    scope_hash: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                    status: REQUESTED
+                    revision: 1
+                    created_at: '2026-12-04T01:00:00Z'
+                  receipt:
+                    receipt_id: '10000000-0000-0000-0000-000000000006'
+                    warehouse_id: '10000000-0000-0000-0000-000000000007'
+                    status: RECEIVED_PENDING_INSPECTION
+                    revision: 1
+                    lines:
+                      - {case_line_id: '10000000-0000-0000-0000-000000000008', received_quantity: 1}
+                    received_at: '2026-12-04T02:00:00Z'
+    ReturnInspectionRegistered:
+      description: Immutable registration only; never physical receipt, inspection result, stock or refund confirmation. Cache-Control no-store.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnInspectionReceiptV1'}
+          example:
+            data:
+              contract_version: inventory-return-inspection-receipt.v1
+              request_id: 66666666-6666-4666-8666-666666666666
+              case_id: 11111111-1111-4111-8111-111111111111
+              decision_id: 22222222-2222-4222-8222-222222222222
+              decision_version: 1
+              order_id: 33333333-3333-4333-8333-333333333333
+              reverse_shipment_id: 44444444-4444-4444-8444-444444444444
+              scope_hash: d536e90d9361588fe4f34db73ba558223d427f20d0f0bd64bf3a4955ee573557
+              status: REQUESTED
+              revision: 1
+              created_at: '2026-12-04T00:00:00Z'
+    CareTicketError:
+      description: Care relay or Web adapter error. Stable code, safe message and requestId. 401 means missing/invalid authentication; 403 means known identity with insufficient permission, assignment or origin; 409 means stale version or idempotency conflict; 429 includes Retry-After when provided. Other provider failures never trigger an automatic mutation retry.
+      headers:
+        Retry-After:
+          schema: {type: integer, minimum: 1}
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
     ProcurementFacade404:
       description: Feature disabled or route/resource not found.
       content:

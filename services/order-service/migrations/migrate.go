@@ -50,6 +50,15 @@ var GuestCartMerge string
 //go:embed 000013_sku_prices_projection.up.sql
 var SkuPricesProjection string
 
+//go:embed 000015_care_return_holds.up.sql
+var CareReturnHolds string
+
+//go:embed 000016_care_return_admissions.up.sql
+var CareReturnAdmissions string
+
+//go:embed 000017_care_return_cancellations.up.sql
+var CareReturnCancellations string
+
 //go:embed 000014_promotion_checkout.up.sql
 var PromotionCheckout string
 
@@ -113,6 +122,15 @@ func Apply(ctx context.Context, db migrationDB) error {
 		var done bool
 		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM order_migrations WHERE version=$1)", version).Scan(&done); e != nil {
 			return e
+		}
+		if done && version == 14 {
+			var promotionPresent bool
+			if e = tx.QueryRow(ctx, "SELECT to_regclass('order_voucher_finalizations') IS NOT NULL").Scan(&promotionPresent); e != nil {
+				return e
+			}
+			if !promotionPresent {
+				return fmt.Errorf("Order version 14 is recorded without Promotion schema; reconcile pre-merge Care migration history before upgrade")
+			}
 		}
 		if !done {
 			if _, e = tx.Exec(ctx, step.ddl); e != nil {
