@@ -110,3 +110,51 @@ Kết quả live
 - Bổ sung 8 test cho tác vụ refresh và transport PostgreSQL, bao gồm fail trước
   khi export, deploy hai container, lỗi nguồn/build, điều kiện ghi READY và
   transaction chỉ đọc. Ruff qua. Các thay đổi này không đổi REST contract.
+
+**Tiếp tục S07/S08 sau khi khôi phục S09**
+
+S07 đã đưa phần Web liên quan từ #177 (`b780d1c6`) vào nhánh này: bỏ nút và
+placeholder mã mẫu không tồn tại, nhận token hoặc URL đúng origin cửa hàng,
+phân biệt 404/410, hiển thị rõ thông tin nghệ nhân/ATTP chưa công bố. Năm file
+được giữ giống #177 để thuận lợi tích hợp. Không ghép workflow backend của PR đó.
+Client bổ sung kiểm hình dạng dữ liệu, ngày và mã QR của phản hồi thành công;
+phản hồi rỗng/sai mã không được hiện nhãn “Hồ sơ hợp lệ”.
+
+S08 bổ sung xử lý ở form tạo và chi tiết Ticket
+
+- Context/chi tiết sai cấu trúc, JSON lỗi, HTML hoặc redirect không trở thành form
+  hoặc Ticket rỗng. BFF trả 502 `SUPPORT_RESPONSE_INVALID`, đã cập nhật OpenAPI.
+- Context hợp lệ nhưng thiếu danh sách chủ đề/ưu tiên vẫn trả 200; UI hiển thị
+  trạng thái rỗng và retry. Form chọn ưu tiên có trong cấu hình, không mặc định
+  gửi IMPORTANT khi server chỉ có NORMAL.
+- Chi tiết phân biệt 401/403/404/lỗi dịch vụ. Đăng nhập từ 401 giữ đúng đường quay
+  lại Ticket. Phản hồi đọc cũ không ghi đè kết quả sau khi chuyển request/retry.
+- Gửi lại create/reply trong form đang mở giữ cùng key và nội dung sau phản hồi
+  không xác định; sửa nội dung sinh key mới. Key hiện ở bộ nhớ component, chưa
+  có phục hồi qua reload. Không lưu bản nháp hỗ trợ nhạy cảm vào localStorage.
+
+Kiểm chứng local cuối lượt: 389 Web tests qua, typecheck qua, lint không có lỗi
+và giữ 4 cảnh báo cũ. MVP verifier qua 15 OpenAPI/codegen. Customer stable lint
+qua, giữ 26 cảnh báo cũ. Playwright qua mã và URL hợp lệ, origin ngoài bị từ chối,
+404/410/200 sai cấu trúc/503 và retry, trường công khai null, Support
+401/403/502/503/empty/recovery, ưu tiên cấu hình, create/reply retry giữ key,
+sửa nội dung đổi key và phản hồi context cũ đến muộn. Trình duyệt fixture và
+Next dev server được đóng sau kiểm tra.
+
+Đối chiếu live bằng Edge và terminal chỉ đọc xác nhận
+
+- Web chạy `a2941d23`, Traceability chạy `b752338e`. Có một profile Traceability
+  và không có profile ACTIVE đã công bố. QR mẫu trả 404 đúng trạng thái chưa có
+  dữ liệu. Chưa có mã công khai để nghiệm thu ca dương trên VPS.
+- Không có container Care hoặc database Care. Web legacy dùng Identity
+  `/api/v1/customer-api`; allowlist hiện tại không có đường Support. #190
+  (`2fb7be4f`) cung cấp đường `/care-api` và UI opt-in mới, vẫn chưa merge/rollout.
+- Theo yêu cầu tự đăng nhập của người dùng, đã đăng ký một Customer QA riêng
+  qua Web và đăng nhập bằng OIDC. `/api/auth/me` trả 200, principal CUSTOMER;
+  Support context vẫn trả 404 `SUPPORT_ERROR`. Tài khoản mới còn onboarding điện
+  thoại, không gán quyền staff. Thông tin đăng nhập nằm trong file riêng ngoài
+  repository, giới hạn quyền đọc theo user; không ghi giá trị vào báo cáo.
+- Không công bố chứng nhận/QR, bật cờ Care, migration, deploy service hoặc tạo
+  Ticket trên VPS. S07/S08 đã sửa và kiểm phần Web; ca live thành công vẫn cần
+  dữ liệu được duyệt/công bố và rollout tích hợp của #177/#190. Không đánh dấu
+  hai mục đã hoàn tất live chỉ từ các ca fixture.
