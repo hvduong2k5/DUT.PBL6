@@ -40,3 +40,9 @@ Care và cấu hình sau khi service sẵn sàng. Gợi ý giỏ trả
 quá cũ hoặc hết hạn theo kiểm tra của Analytics. Cần đối chiếu nguồn live và
 quy trình xuất snapshot trước khi quyết định thay đổi vận hành. Không biến lỗi
 nguồn thành kết quả rỗng hoặc dữ liệu demo.
+
+Đối chiếu chỉ đọc trên domain nhóm ngày 14/12 xác nhận GET gợi ý giỏ với
+`placement=cart&skuCodes=MX-500` trả 503 `RECOMMENDATION_SOURCE_UNAVAILABLE` và
+GET QR mẫu qua Web BFF trả 404. GET Support context không kèm phiên đăng nhập
+trả 401 `SUPPORT_ERROR`. Lượt này chưa xác nhận lại lỗi 404 của Customer đã
+đăng nhập. Không dùng các GET này làm bằng chứng rằng bản sửa local đã được triển khai.
