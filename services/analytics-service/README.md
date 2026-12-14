@@ -124,3 +124,35 @@ Exporter hỗ trợ `--watch`, mặc định Catalog 300 giây và sellability 6
 Tổng độ trễ xuất và nhận cần được kiểm soát theo giới hạn cấu hình đang dùng.
 Không tăng freshness limit hoặc trả mảng rỗng để che lỗi nguồn. Việc chạy lại
 exporter, sync hoặc đổi cấu hình trên production cần phạm vi vận hành được cho phép.
+
+**Tác vụ refresh trên VPS Docker**
+
+`scripts/refresh-analytics-recommendations.py` dành cho operator trên Docker host.
+Tác vụ lấy immutable image ID của đúng một container Analytics API đang chạy,
+xuất Catalog và sellability bằng publisher hiện có, rồi sync và build generation.
+Truy vấn owner chạy `REPEATABLE READ READ ONLY` qua `docker exec -i ... psql`,
+dùng xác thực socket hiện có. Tài khoản DB cần quyền SELECT trên các bảng nguồn.
+Không đọc mật khẩu PostgreSQL từ environment của container. Worker dùng env file
+hiện có và mount config/outbox chỉ đọc. Giữ nguyên scope, khóa subject và policy.
+
+Trước khi cài, kiểm tên PostgreSQL, UUID app, database, scope và đường dẫn secret.
+Ví dụ systemd trong `dev/recommendation-refresh.{service,timer}` dùng các định danh
+VPS đã đối chiếu ngày 14/12/2026. Các file cần đặt dưới `/opt/pbl6-recommendation-refresh`
+gồm hai script publisher/refresh và hai truy vấn SQL Catalog/Inventory, giữ đường dẫn
+như repo. Cần Python 3.11+ và Docker CLI trên host, không cần image exporter riêng.
+
+Chạy một lượt bằng lệnh `ExecStart` trước khi bật timer. Mỗi bước lỗi dừng tác vụ
+với exit 1 và trạng thái `FAILED`; chỉ ghi `READY` sau khi build trả generation.
+Sau khi xác nhận thành công, cài hai unit vào `/etc/systemd/system`, reload systemd,
+dừng scheduler cũ trùng chức năng và enable/start timer. Timer chạy lại 30 giây
+sau khi lượt trước kết thúc, không chạy chồng lượt. Không ghép thêm với worker
+`recommendation-sync` cho cùng scope. Nếu thời gian thực thi cộng 30 giây vượt
+ngưỡng sellability, điều tra độ trễ thay vì tăng giới hạn độ mới.
+
+Kiểm `systemctl show recommendation-refresh.service -p Result -p ExecMainStatus`,
+journal, revision/thời điểm của hai nguồn và GET gợi ý qua Web. Theo dõi qua nhiều
+chu kỳ, dài hơn giới hạn sellability 120 giây. Tác vụ này không refresh lịch sử
+mua hàng; khi nguồn đó cũ, phản hồi có thể dùng `FALLBACK` với reason tương ứng.
+Exporter giữ các file snapshot như pipeline hiện có; theo dõi dung lượng outbox
+và áp dụng chính sách retention của owner. Khi dừng tác vụ, disable timer rồi
+stop service; các guard nguồn và quyền phục vụ của API vẫn giữ nguyên.

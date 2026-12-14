@@ -1,9 +1,9 @@
 **Kiểm lại và sửa các phát hiện UI ngày 14/12/2026**
 
 Đối chiếu báo cáo UI ngày 10/12 và mã nguồn `origin/dev` tại `c339e250`.
-Bản sửa nằm trên nhánh `codex/ui-test-findings`. Tất cả kết quả dưới đây là
-kiểm thử local với fixture riêng. Đã push và mở draft PR #205 vào dev. Chưa triển khai
-hoặc nghiệm thu bản sửa mới trên VPS.
+Bản sửa nằm trên nhánh `codex/ui-test-findings`, draft PR #205 vào dev.
+Các bản vá ứng dụng dưới đây được kiểm local với fixture riêng và chưa triển khai.
+Riêng S09 đã sửa tác vụ vận hành và nghiệm thu live, có bằng chứng ở cuối tài liệu.
 
 | Mục | Thay đổi và bằng chứng local |
 |---|---|
@@ -67,3 +67,46 @@ trả 401 `SUPPORT_ERROR`. Lượt này chưa xác nhận lại lỗi 404 của 
 - Chưa xác nhận hoặc sửa được trạng thái nguồn trên VPS. MCP Edge không phản hồi lệnh đọc và
   endpoint debug hiện có cũng không trả dữ liệu. Đã yêu cầu kết nối lại, không khởi động lại browser
   hoặc lấy credential từ profile. Chưa thay đổi production.
+
+**S09 — khôi phục pipeline nguồn trên VPS ngày 14/12/2026**
+
+Sau khi người dùng bật debugging và cho phép Edge, kết nối tới browser đang mở
+đã hoạt động. MCP bị timeout ở `Network.enable`; đọc tab Coolify bằng CDP của
+chính browser đó, giữ phiên đăng nhập trong browser. Không tạo profile mới.
+
+Nguyên nhân được xác nhận trước khi sửa
+
+- Ba app Analytics chạy `c339e250`, restart count 0. API có mount config/outbox,
+  hai app còn lại chạy `builder` và `collector`, không phải Recommendation sync.
+- `recommendation-status` live có Catalog revision 3 và sellability revision 1417
+  từ 18/11. Serving generation cũng cũ. GET giỏ trả 503 `RECOMMENDATION_SOURCE_UNAVAILABLE`.
+- `rec-fresh.service` vẫn active nhưng gọi `rec-exporter:1` và Analytics image
+  `562eb26c` đã bị xóa. Script bỏ stdout/stderr, không kiểm exit code, vẫn ghi
+  `cycle done`. Nó chỉ xuất sellability, không refresh Catalog hoặc build mô hình.
+
+Đã cài tác vụ được lưu trong repo vào `/opt/pbl6-recommendation-refresh`, chạy
+một lượt thành công rồi thay scheduler cũ bằng `recommendation-refresh.timer`.
+Tác vụ lấy image ID của API đang chạy, xuất Catalog/Inventory qua transaction chỉ
+đọc trên `om_catalog_db`/`inventory_db`, sync và build bằng credential worker hiện
+có. Giữ nguyên scope `order-v3`, kho, fallback policy và mọi freshness guard.
+Không migration, đổi feature flag hoặc restart ba app Analytics.
+
+Kết quả live
+
+- Publisher xuất 47 bản ghi Catalog và 6 bản ghi sellability. Timer chạy liên tiếp
+  qua nhiều lượt; quan sát Catalog revision 9, sellability 1423, độ trễ cùng 15 giây.
+  `Result=success`, exit 0, timer enabled, `rec-fresh.service` inactive.
+- GET Web `placement=cart&skuCodes=MX-500` trả 200 với 4 gợi ý. Tiếp tục kiểm qua
+  nhiều chu kỳ dài hơn 120 giây, generation/revision tăng và API giữ 200.
+- Trên Edge, giỏ ban đầu trống. Thêm đúng một SKU `SKU-002-200` qua UI sản phẩm,
+  mở giỏ và thấy “Gợi ý thêm cho bạn” với 4 thẻ sản phẩm. GET trong browser trả
+  200, generation `8971e57c-0248-4bbc-801b-29ae55f5f0b0`, không có SKU đang ở giỏ.
+  Sau test xóa riêng dòng QA, không checkout hoặc tạo Order.
+  Kiểm đích gợi ý Hộp Quà Cố Đô Ngự Thiện có đúng giá 450.000đ và nút thêm giỏ
+  khả dụng. Giỏ được trả lại trạng thái trống ban đầu.
+- Nguồn `completed_baskets` vẫn cũ, chưa được refresh trong phạm vi này. Strategy
+  là `FALLBACK`, reason `STALE_ORDER_SOURCE` và `INSUFFICIENT_BASKETS`, phù hợp
+  policy hiện có. Chưa nghiệm thu cá nhân hóa hoặc gợi ý từ lịch sử mua hàng.
+- Bổ sung 8 test cho tác vụ refresh và transport PostgreSQL, bao gồm fail trước
+  khi export, deploy hai container, lỗi nguồn/build, điều kiện ghi READY và
+  transaction chỉ đọc. Ruff qua. Các thay đổi này không đổi REST contract.
