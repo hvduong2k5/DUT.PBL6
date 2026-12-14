@@ -36,7 +36,7 @@ async function upstream(path: string, method: string, request: NextRequest, cred
   if (body) headers.set("Content-Type", "application/json");
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   if (process.env.NODE_ENV !== "production" && scenario) headers.set("X-Mock-Scenario", scenario);
-  const response = await fetch(`${base}/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual" });
+  const response = await fetch(`${base}/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000) });
   const contentType = response.headers.get("content-type") ?? "";
   const payload: unknown = contentType.includes("application/json") ? await response.json() : {};
   if (!response.ok) throw new UpstreamHttpError(response.status, record(payload) ? payload : {});
@@ -109,7 +109,12 @@ async function handleSupportRequestWithCredential(request: NextRequest, path: st
   }
   if (request.method === "GET" && route.kind === "context") {
     try { return NextResponse.json(mapContext(await upstream("support/context", "GET", request, credential, scenario))); }
-    catch (cause) { return handleError(cause); }
+    catch (cause) {
+      if (cause instanceof UpstreamHttpError && cause.status === 404) {
+        return errorResponse("SUPPORT_CONTEXT_UNAVAILABLE", "Trung tâm hỗ trợ chưa sẵn sàng. Vui lòng thử lại sau.", 503);
+      }
+      return handleError(cause);
+    }
   }
   if (request.method === "POST" && route.kind === "tickets") {
     if (!hasTrustedOrigin(request)) return errorResponse("UNTRUSTED_ORIGIN", "Origin không hợp lệ.", 403);
@@ -140,5 +145,5 @@ async function handleSupportRequestWithCredential(request: NextRequest, path: st
 
 function handleError(cause: unknown) {
   if (cause instanceof UpstreamHttpError) return errorResponse(cause.body.code || "SUPPORT_ERROR", cause.body.message || "Không thể xử lý yêu cầu hỗ trợ lúc này.", cause.status >= 400 && cause.status <= 599 ? cause.status : 500, { errors: cause.body.errors ?? [], retryAfterSeconds: cause.body.retryAfterSeconds, existingTicketId: cause.body.existingTicketId });
-  return errorResponse("SUPPORT_UPSTREAM_UNAVAILABLE", "Không thể kết nối dịch vụ Support. Hãy kiểm tra Mockoon hoặc API Gateway.", 503);
+  return errorResponse("SUPPORT_UPSTREAM_UNAVAILABLE", "Trung tâm hỗ trợ đang tạm gián đoạn. Vui lòng thử lại sau.", 503);
 }

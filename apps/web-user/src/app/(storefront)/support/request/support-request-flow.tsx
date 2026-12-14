@@ -15,6 +15,7 @@ export function SupportRequestFlow() {
   const [context, setContext] = useState<SupportContext | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [loadStatus, setLoadStatus] = useState<number>();
   const [subject, setSubject] = useState<SupportSubjectCode | "">("");
   const [title, setTitle] = useState("");
   const [message, setMessage] = useState("");
@@ -30,12 +31,15 @@ export function SupportRequestFlow() {
   const [submitting, setSubmitting] = useState(false);
 
   const load = useCallback(async () => {
-    setLoading(true); setLoadError("");
+    setLoading(true); setLoadError(""); setLoadStatus(undefined);
     try {
       const next = await supportService.context(scenario);
       setContext(next);
       if (next.subjects.length) setSubject(next.subjects[0].code);
-    } catch (cause) { setLoadError(cause instanceof SupportApiError ? cause.message : "Không thể tải thông tin hỗ trợ."); }
+    } catch (cause) {
+      setLoadError(cause instanceof SupportApiError ? cause.message : "Không thể tải thông tin hỗ trợ.");
+      setLoadStatus(cause instanceof SupportApiError ? cause.status : undefined);
+    }
     finally { setLoading(false); }
   }, [scenario]);
 
@@ -75,7 +79,7 @@ export function SupportRequestFlow() {
   }
 
   if (loading) return <main className="support-page"><div className="support-loading" aria-busy="true"><div /><div /></div></main>;
-  if (!context) return <main className="support-page"><section className="return-state error"><span>!</span><h1>Chưa thể mở trung tâm hỗ trợ</h1><p>{loadError}</p><div><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="primary-link" href="/">Về trang chủ</Link></div></section></main>;
+  if (!context) return <main className="support-page"><section className="return-state error" role="alert"><span>!</span><h1>{loadStatus === 401 ? "Đăng nhập để tiếp tục" : loadStatus === 403 ? "Bạn chưa có quyền mở trung tâm hỗ trợ" : "Chưa thể mở trung tâm hỗ trợ"}</h1><p>{loadStatus === 401 ? "Vui lòng đăng nhập để tiếp tục yêu cầu hỗ trợ." : loadError}</p><div>{loadStatus === 401 ? <Link className="primary-link" href="/login?returnUrl=%2Fsupport%2Frequest">Đăng nhập</Link> : null}<button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="secondary-link" href="/">Về trang chủ</Link></div></section></main>;
 
   return <main className="support-page">
     <nav className="detail-breadcrumbs"><Link href="/">Trang chủ</Link><span>›</span><strong>Gửi yêu cầu hỗ trợ</strong></nav>
