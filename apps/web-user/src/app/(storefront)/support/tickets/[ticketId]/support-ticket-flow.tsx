@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { SupportMessage, SupportTicketDetail } from "@/lib/support/types";
 import { SupportApiError } from "@/lib/support/types";
@@ -15,25 +15,33 @@ export function SupportTicketFlow({ ticketId }: { ticketId: string }) {
   const [data, setData] = useState<SupportTicketDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [loadStatus, setLoadStatus] = useState<number>();
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState("");
+  const loadSequence = useRef(0);
+  const pendingReply = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const load = useCallback(async () => {
-    setLoading(true); setError("");
-    try { setData(await supportService.detail(ticketId, scenario)); }
-    catch (cause) { setError(cause instanceof SupportApiError ? cause.message : "Không thể tải Ticket hỗ trợ."); }
-    finally { setLoading(false); }
+    const sequence = ++loadSequence.current;
+    setLoading(true); setError(""); setLoadStatus(undefined);
+    try { const next = await supportService.detail(ticketId, scenario); if (sequence === loadSequence.current) setData(next); }
+    catch (cause) { if (sequence !== loadSequence.current) return; setData(null); setError(cause instanceof SupportApiError ? cause.message : "Không thể tải yêu cầu hỗ trợ."); setLoadStatus(cause instanceof SupportApiError ? cause.status : undefined); }
+    finally { if (sequence === loadSequence.current) setLoading(false); }
   }, [ticketId, scenario]);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { const sequence = loadSequence; let active = true; void Promise.resolve().then(() => { if (active) void load(); }); return () => { active = false; sequence.current++; }; }, [load]);
 
   async function sendMessage(event: FormEvent) {
     event.preventDefault(); const value = message.trim();
+    if (sending) return;
     if (value.length < 10) { setSendError("Nội dung phản hồi cần ít nhất 10 ký tự."); return; }
     setSending(true); setSendError("");
+    const fingerprint = JSON.stringify([ticketId, value]);
+    if (pendingReply.current?.fingerprint !== fingerprint) pendingReply.current = { fingerprint, key: `support-message-${globalThis.crypto.randomUUID()}` };
     try {
-      const result = await supportService.message(ticketId, value, [], `support-message-${globalThis.crypto.randomUUID()}`, scenario);
+      const result = await supportService.message(ticketId, value, [], pendingReply.current.key, scenario);
+      pendingReply.current = null;
       setData((current) => current ? { ...current, messages: [...current.messages, { ...result, message: value } as SupportMessage], updatedAt: result.occurredAt } : current);
       setMessage("");
     } catch (cause) { setSendError(cause instanceof SupportApiError ? cause.message : "Không thể gửi phản hồi."); }
@@ -41,7 +49,7 @@ export function SupportTicketFlow({ ticketId }: { ticketId: string }) {
   }
 
   if (loading) return <main className="support-page"><div className="ticket-loading" aria-busy="true"><div /><div /><div /></div></main>;
-  if (!data) return <main className="support-page"><section className="return-state error"><span>!</span><h1>Chưa thể mở Ticket</h1><p>{error || "Ticket không tồn tại hoặc bạn không có quyền xem."}</p><div><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="primary-link" href="/support/request">Gửi yêu cầu mới</Link></div></section></main>;
+  if (!data) return <main className="support-page"><section className="return-state error" role="alert"><span>!</span><h1>{loadStatus === 401 ? "Đăng nhập để xem yêu cầu hỗ trợ" : loadStatus === 403 ? "Bạn chưa có quyền xem yêu cầu hỗ trợ" : loadStatus === 404 ? "Không tìm thấy yêu cầu hỗ trợ" : "Chưa thể mở yêu cầu hỗ trợ"}</h1><p>{loadStatus === 401 ? "Vui lòng đăng nhập để tiếp tục xem yêu cầu này." : error || "Yêu cầu không tồn tại hoặc bạn không có quyền xem."}</p><div>{loadStatus === 401 ? <Link className="primary-link" href={`/login?returnUrl=${encodeURIComponent(`/support/tickets/${encodeURIComponent(ticketId)}`)}`}>Đăng nhập</Link> : null}<button className="secondary-button" onClick={() => void load()}>Thử lại</button>{loadStatus !== 401 ? <Link className="primary-link" href="/support/request">Gửi yêu cầu mới</Link> : null}</div></section></main>;
 
   const resolved = data.status === "RESOLVED" || data.status === "CLOSED";
   return <main className="support-page">

@@ -13,6 +13,12 @@ Support context errors distinguish authentication, authorization and service ava
 offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
 context route is 503 `SUPPORT_CONTEXT_UNAVAILABLE`, with retry and no editable support form. Individual
 ticket ownership/not-found responses retain 404. Network failures are retryable and show safe copy.
+The same 401 sign-in recovery applies to ticket detail and retains that ticket's return path. Empty
+subject or priority lists remain 200 and show a retryable empty state without an editable form.
+Malformed, incomplete or redirected upstream success is 502 `SUPPORT_RESPONSE_INVALID`, never an
+invented empty context/ticket. While the form remains open, create and reply retries keep the original key for unchanged content;
+editing the content starts a new command. Superseded read responses cannot overwrite newer results.
+The legacy Support contract remains separate from the opt-in Care integration in PR #190.
 
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 

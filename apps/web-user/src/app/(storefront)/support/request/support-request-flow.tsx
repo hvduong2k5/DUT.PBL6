@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SupportAttachmentMetadata, SupportContext, SupportPriority, SupportSubjectCode } from "@/lib/support/types";
 import { SupportApiError } from "@/lib/support/types";
 import { supportService } from "@/services/support-service";
@@ -29,21 +29,28 @@ export function SupportRequestFlow() {
   const [submitError, setSubmitError] = useState("");
   const [existingTicketId, setExistingTicketId] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const loadSequence = useRef(0);
+  const pendingCreate = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const load = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     setLoading(true); setLoadError(""); setLoadStatus(undefined);
     try {
       const next = await supportService.context(scenario);
+      if (sequence !== loadSequence.current) return;
       setContext(next);
       if (next.subjects.length) setSubject(next.subjects[0].code);
+      setPriority(next.priorities.find(item => item.code === "IMPORTANT")?.code ?? next.priorities[0]?.code ?? "NORMAL");
     } catch (cause) {
+      if (sequence !== loadSequence.current) return;
+      setContext(null);
       setLoadError(cause instanceof SupportApiError ? cause.message : "Không thể tải thông tin hỗ trợ.");
       setLoadStatus(cause instanceof SupportApiError ? cause.status : undefined);
     }
-    finally { setLoading(false); }
+    finally { if (sequence === loadSequence.current) setLoading(false); }
   }, [scenario]);
 
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { const sequence = loadSequence; let active = true; void Promise.resolve().then(() => { if (active) void load(); }); return () => { active = false; sequence.current++; }; }, [load]);
   const selectedOrder = useMemo(() => context?.linkableOrders.find((order) => order.orderId === linkedOrderId), [context, linkedOrderId]);
 
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
@@ -64,13 +71,18 @@ export function SupportRequestFlow() {
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setSubmitError(""); setExistingTicketId("");
-    if (!context || !subject) { setSubmitError("Hãy chọn chủ đề cần hỗ trợ."); return; }
+    if (submitting) return;
+    if (!context || !subject || !context.priorities.some(item => item.code === priority)) { setSubmitError("Hãy chọn chủ đề và mức độ ưu tiên cần hỗ trợ."); return; }
     if (title.trim().length < 5) { setSubmitError("Tiêu đề cần ít nhất 5 ký tự."); return; }
     if (message.trim().length < 10) { setSubmitError("Nội dung cần ít nhất 10 ký tự."); return; }
     if (context.customerMode === "GUEST" && (displayName.trim().length < 2 || !email.includes("@"))) { setSubmitError("Guest cần nhập họ tên và email hợp lệ."); return; }
     setSubmitting(true);
+    const input = { subjectCode: subject, title: title.trim(), message: message.trim(), requestedPriority: priority, linkedOrderId: linkedOrderId || undefined, contact: context.customerMode === "GUEST" ? { displayName: displayName.trim(), email: email.trim(), phone: phone.trim() || undefined } : undefined, attachments };
+    const fingerprint = JSON.stringify(input);
+    if (pendingCreate.current?.fingerprint !== fingerprint) pendingCreate.current = { fingerprint, key: `support-ticket-${globalThis.crypto.randomUUID()}` };
     try {
-      const result = await supportService.create({ subjectCode: subject, title: title.trim(), message: message.trim(), requestedPriority: priority, linkedOrderId: linkedOrderId || undefined, contact: context.customerMode === "GUEST" ? { displayName: displayName.trim(), email: email.trim(), phone: phone.trim() || undefined } : undefined, attachments, idempotencyKey: `support-ticket-${globalThis.crypto.randomUUID()}` }, scenario);
+      const result = await supportService.create({ ...input, idempotencyKey: pendingCreate.current.key }, scenario);
+      pendingCreate.current = null;
       router.push(result.ticketPath);
     } catch (cause) {
       if (cause instanceof SupportApiError) { setSubmitError(cause.message); setExistingTicketId(cause.existingTicketId ?? ""); }
@@ -80,6 +92,7 @@ export function SupportRequestFlow() {
 
   if (loading) return <main className="support-page"><div className="support-loading" aria-busy="true"><div /><div /></div></main>;
   if (!context) return <main className="support-page"><section className="return-state error" role="alert"><span>!</span><h1>{loadStatus === 401 ? "Đăng nhập để tiếp tục" : loadStatus === 403 ? "Bạn chưa có quyền mở trung tâm hỗ trợ" : "Chưa thể mở trung tâm hỗ trợ"}</h1><p>{loadStatus === 401 ? "Vui lòng đăng nhập để tiếp tục yêu cầu hỗ trợ." : loadError}</p><div>{loadStatus === 401 ? <Link className="primary-link" href="/login?returnUrl=%2Fsupport%2Frequest">Đăng nhập</Link> : null}<button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="secondary-link" href="/">Về trang chủ</Link></div></section></main>;
+  if (!context.subjects.length || !context.priorities.length) return <main className="support-page"><section className="return-state" role="status"><h1>Chưa có lựa chọn hỗ trợ</h1><p>Trung tâm hỗ trợ chưa có chủ đề hoặc mức độ ưu tiên để tiếp nhận yêu cầu. Vui lòng thử lại sau.</p><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="secondary-link" href="/">Về trang chủ</Link></section></main>;
 
   return <main className="support-page">
     <nav className="detail-breadcrumbs"><Link href="/">Trang chủ</Link><span>›</span><strong>Gửi yêu cầu hỗ trợ</strong></nav>

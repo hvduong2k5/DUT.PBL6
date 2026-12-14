@@ -13,6 +13,34 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("Support context failure handling", () => {
+  it.each([
+    () => new Response("<html>Sign in</html>", { headers: { "Content-Type": "text/html" } }),
+    () => new Response("{broken", { headers: { "Content-Type": "application/json" } }),
+    () => Response.json(null),
+    () => Response.json([]),
+    () => Response.json({}),
+    () => new Response(null, { status: 302, headers: { Location: "https://login.fixture" } }),
+  ])("rejects malformed or redirected context instead of opening an empty form", async fixture => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(fixture()));
+    const response = await handleSupportRequest(new NextRequest("https://store.fixture/api/support/context"), ["context"]);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: "SUPPORT_RESPONSE_INVALID" });
+  });
+
+  it("preserves a valid context with empty configuration lists", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ customerMode: "REGISTERED", customer: null, subjects: [], priorities: [], linkableOrders: [], servicePromise: "", attachmentPolicy: {} })));
+    const response = await handleSupportRequest(new NextRequest("https://store.fixture/api/support/context"), ["context"]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ subjects: [], priorities: [], linkableOrders: [] });
+  });
+
+  it("rejects incomplete ticket details rather than inventing an empty ticket", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ messages: [] })));
+    const response = await handleSupportRequest(new NextRequest("https://store.fixture/api/support/tickets/ticket-1"), ["tickets", "ticket-1"]);
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({ code: "SUPPORT_RESPONSE_INVALID" });
+  });
+
   it("reports a missing context route as service unavailability", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ code: "NOT_FOUND" }, { status: 404 }));
     vi.stubGlobal("fetch", fetcher);
@@ -43,5 +71,13 @@ describe("Support context failure handling", () => {
     const body = await response.json();
     expect(body.code).toBe("SUPPORT_UPSTREAM_UNAVAILABLE");
     expect(body.message).not.toMatch(/Mockoon|Gateway|timeout/iu);
+  });
+
+  it("keeps a transport failure while reading JSON retryable as 503", async () => {
+    const body = new ReadableStream({ start(controller) { controller.error(new DOMException("Fixture body aborted", "AbortError")); } });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(body, { headers: { "Content-Type": "application/json" } })));
+    const response = await handleSupportRequest(new NextRequest("https://store.fixture/api/support/context"), ["context"]);
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "SUPPORT_UPSTREAM_UNAVAILABLE" });
   });
 });

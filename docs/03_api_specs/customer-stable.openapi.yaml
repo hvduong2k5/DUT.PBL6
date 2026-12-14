@@ -6546,13 +6546,16 @@ paths:
         A missing upstream context route is service unavailability, returned as 503
         SUPPORT_CONTEXT_UNAVAILABLE. Transport failures return 503 SUPPORT_UPSTREAM_UNAVAILABLE.
         The Web offers sign-in on 401 and distinguishes 403 access denial from retryable availability
-        errors. Individual ticket 404 responses are preserved.
+        errors. Individual ticket 404 responses are preserved. Malformed, incomplete or redirected
+        upstream responses return 502 SUPPORT_RESPONSE_INVALID. Empty subject/priority lists stay
+        200 and the Web shows a retryable empty state without an editable form.
       x-lifecycle: stable
       x-backlog:
       - EPIC_16
       x-ui-states:
       - loading
       - success
+      - empty
       - error
       - unauthorized
       - forbidden
@@ -6676,6 +6679,23 @@ paths:
                     additionalProperties: false
                 additionalProperties: false
               examples:
+                emptyConfiguration:
+                  summary: Support has no configured choices; show a retryable empty state.
+                  value:
+                    customerMode: REGISTERED
+                    customer:
+                      displayName: QA Customer
+                      emailDisplay: qa@example.test
+                      phoneDisplay: ''
+                      membershipLabel: ''
+                    subjects: []
+                    priorities: []
+                    linkableOrders: []
+                    servicePromise: ''
+                    attachmentPolicy:
+                      allowedMediaTypes: []
+                      maxFiles: 0
+                      maxBytesPerFile: 10485760
                 success:
                   summary: Successful response
                   value:
@@ -6746,6 +6766,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/support/tickets:
@@ -6753,6 +6783,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTickets
+      description: Retry unchanged content with the original idempotency key after timeout or an uncertain response. Editing content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C02 idempotent Ticket creation.
       x-lifecycle: stable
       x-backlog:
@@ -6817,6 +6848,16 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       requestBody:
@@ -6865,6 +6906,7 @@ paths:
       tags:
       - Customer support
       operationId: getSupportTicketsTicketId
+      description: The Web offers sign-in on 401 with a return path to this ticket, distinguishes 403 from ownership-safe 404, and allows retry on availability failures. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C03 customer-safe Ticket detail.
       x-lifecycle: stable
       x-backlog:
@@ -7123,6 +7165,16 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
@@ -7137,6 +7189,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTicketsTicketIdMessages
+      description: Retry the unchanged message with its original idempotency key after an uncertain response. Changed content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C04 idempotent public Customer reply.
       x-lifecycle: stable
       x-backlog:
@@ -7209,6 +7262,16 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:

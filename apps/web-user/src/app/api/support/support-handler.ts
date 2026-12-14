@@ -13,6 +13,7 @@ const STATUSES = new Set<SupportTicketStatus>(["NEW", "IN_PROGRESS", "WAITING_CU
 
 interface UpstreamErrorBody { code?: string; message?: string; requestId?: string; retryAfterSeconds?: number; existingTicketId?: string; errors?: Array<{ field: string; message: string }> }
 class UpstreamHttpError extends Error { constructor(readonly status: number, readonly body: UpstreamErrorBody = {}) { super(body.message || `Support upstream returned ${status}`); } }
+const invalidResponse = () => new UpstreamHttpError(502, { code: "SUPPORT_RESPONSE_INVALID", message: "Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau." });
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === "object" && !Array.isArray(value);
 const string = (value: unknown, fallback = "") => typeof value === "string" ? value : fallback;
@@ -38,9 +39,11 @@ async function upstream(path: string, method: string, request: NextRequest, cred
   if (process.env.NODE_ENV !== "production" && scenario) headers.set("X-Mock-Scenario", scenario);
   const response = await fetch(`${base}/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000) });
   const contentType = response.headers.get("content-type") ?? "";
-  const payload: unknown = contentType.includes("application/json") ? await response.json() : {};
+  const payload: unknown = contentType.includes("application/json") ? await response.json().catch((cause: unknown) => { if (cause instanceof SyntaxError) return undefined; throw cause; }) : undefined;
+  if (response.status >= 300 && response.status < 400) throw invalidResponse();
   if (!response.ok) throw new UpstreamHttpError(response.status, record(payload) ? payload : {});
-  return record(payload) ? payload : {};
+  if (!record(payload)) throw invalidResponse();
+  return payload;
 }
 
 function mapAttachment(value: unknown): SupportPublicAttachment {
@@ -57,6 +60,9 @@ function mapMessage(value: unknown): SupportMessage {
 }
 
 function mapContext(payload: Record<string, unknown>): SupportContext {
+  if (!["GUEST", "REGISTERED"].includes(string(payload.customerMode))
+    || !Array.isArray(payload.subjects) || !Array.isArray(payload.priorities)
+    || !Array.isArray(payload.linkableOrders) || !record(payload.attachmentPolicy)) throw invalidResponse();
   const rawMode = string(payload.customerMode);
   const customer = record(payload.customer) ? payload.customer : null;
   const policy = record(payload.attachmentPolicy) ? payload.attachmentPolicy : {};
@@ -72,6 +78,7 @@ function mapContext(payload: Record<string, unknown>): SupportContext {
 }
 
 function mapDetail(payload: Record<string, unknown>): SupportTicketDetail {
+  if (!string(payload.ticketId) || !string(payload.ticketNumber) || !Array.isArray(payload.messages)) throw invalidResponse();
   const statusRaw = string(payload.status) as SupportTicketStatus;
   const priorityRaw = string(payload.requestedPriority) as SupportPriority;
   const promise = record(payload.servicePromise) ? payload.servicePromise : {};
@@ -123,6 +130,7 @@ async function handleSupportRequestWithCredential(request: NextRequest, path: st
     try {
       const { idempotencyKey, ...body } = parsed.data;
       const payload = await upstream("support/tickets", "POST", request, credential, scenario, body, idempotencyKey);
+      if (!string(payload.ticketId) || !string(payload.ticketNumber) || !string(payload.createdAt)) throw invalidResponse();
       const result: CreateSupportTicketResult = { ticketId: string(payload.ticketId), ticketNumber: string(payload.ticketNumber), status: "NEW", ticketPath: `/support/tickets/${encodeURIComponent(string(payload.ticketId))}`, createdAt: date(payload.createdAt), message: string(payload.message, "Yêu cầu hỗ trợ đã được tiếp nhận.") };
       return NextResponse.json(result, { status: 201 });
     } catch (cause) { return handleError(cause); }
@@ -137,6 +145,7 @@ async function handleSupportRequestWithCredential(request: NextRequest, path: st
     if (!parsed.ok) return errorResponse("VALIDATION_ERROR", "Nội dung phản hồi chưa hợp lệ.", 422, { errors: parsed.errors });
     try {
       const payload = await upstream(`support/tickets/${encodeURIComponent(route.ticketId)}/messages`, "POST", request, credential, scenario, { message: parsed.data.message, attachments: parsed.data.attachments }, parsed.data.idempotencyKey);
+      if (!string(payload.messageId) || !string(payload.occurredAt)) throw invalidResponse();
       return NextResponse.json(mapMessage(payload), { status: 201 });
     } catch (cause) { return handleError(cause); }
   }
