@@ -7,6 +7,7 @@ on:
       - 'services/procurement-service/**'
       - 'services/promotion-service/**'
       - 'services/media-service/**'
+      - 'docs/03_api_specs/media-service.openapi.yaml'
       - 'packages/proto/**'
       - '.github/workflows/service-delivery.yml'
 
@@ -94,6 +95,11 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Lint Media operational OpenAPI contract
+        run: npx --yes @redocly/cli lint docs/03_api_specs/media-service.openapi.yaml
       - name: Build and test Media on ARM64
         run: |
           docker build -f services/media-service/Dockerfile.coolify --target builder -t media:builder .

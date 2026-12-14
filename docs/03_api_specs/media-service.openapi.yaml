@@ -1,13 +1,16 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: Media Service Operational API
   version: 1.0.0
-  description: Internal container readiness for Coolify and local deployment checks.
+  description: >-
+    Internal container readiness for Coolify and local deployment checks.
+    Business APIs are defined in the customer and admin frontend handoff contracts.
 servers:
   - url: http://localhost:8007
     description: Local development or container loopback
 tags:
   - name: Health
+    description: Internal PostgreSQL readiness probe
 paths:
   /health/ready:
     get:
