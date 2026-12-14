@@ -1,8 +1,13 @@
 # Customer API State Matrix
 
 Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
-lookup form instead of a fixed example record. The form accepts the code printed on the product label.
-Removal of the fixed sample button and support for links from the label remain in companion PR #177.
+lookup form instead of a fixed example record. The form accepts the code printed on the product label
+or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and
+fragments. The fixed sample button is removed using the same implementation as companion PR #177.
+Public 404 and 410 have distinct states; 410 does not offer a connection retry. Optional public
+artisan/food-safety fields show that information is unpublished instead of implying a certificate.
+Malformed success payloads or a record for a different QR never render the verification badge;
+the client shows a retryable invalid-response state (`TRACE_RESPONSE_INVALID`).
 
 Support context errors distinguish authentication, authorization and service availability. A 401
 offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
