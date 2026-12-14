@@ -2,7 +2,8 @@
 
 Đối chiếu báo cáo UI ngày 10/12 và mã nguồn `origin/dev` tại `c339e250`.
 Bản sửa nằm trên nhánh `codex/ui-test-findings`. Tất cả kết quả dưới đây là
-kiểm thử local với fixture riêng. Chưa push, triển khai hoặc nghiệm thu lại trên VPS.
+kiểm thử local với fixture riêng. Đã push và mở draft PR #205 vào dev. Chưa triển khai
+hoặc nghiệm thu bản sửa mới trên VPS.
 
 | Mục | Thay đổi và bằng chứng local |
 |---|---|
@@ -46,3 +47,23 @@ nguồn thành kết quả rỗng hoặc dữ liệu demo.
 GET QR mẫu qua Web BFF trả 404. GET Support context không kèm phiên đăng nhập
 trả 401 `SUPPORT_ERROR`. Lượt này chưa xác nhận lại lỗi 404 của Customer đã
 đăng nhập. Không dùng các GET này làm bằng chứng rằng bản sửa local đã được triển khai.
+
+**Phần tiếp tục sau khi mở draft PR #205**
+
+- S07 được đối chiếu thêm với #177. PR đó đã bỏ nút mã mẫu và nhận mã hoặc URL trên tem.
+  #205 sửa liên kết mẫu còn sót ở trang sản phẩm sang form tra cứu. Phần form và chuẩn hóa mã
+  tiếp tục thuộc #177. Playwright kiểm từ trang sản phẩm đến form và tra cứu mã nhập tay.
+- S08 bổ sung đường đăng nhập giữ `returnUrl` khi context trả 401, phân biệt 403 với lỗi dịch vụ,
+  giới hạn chờ upstream và đổi upstream context 404 thành 503 `SUPPORT_CONTEXT_UNAVAILABLE`.
+  Ticket riêng lẻ vẫn giữ 404. Thông báo lỗi không yêu cầu khách kiểm Mockoon/Gateway.
+  Playwright qua 401/403/503 và retry sau khi context hồi phục. Phần tích hợp Care vẫn thuộc #190.
+- S09 bổ sung trạng thái nguồn cho lệnh chỉ đọc `recommendation-status`. Kết quả phân biệt nguồn
+  chưa nhận, quá cũ, hết hạn hoặc còn hiệu lực, cùng ngưỡng cấu hình. Không in dữ liệu mua hàng
+  hoặc credential, không nới điều kiện phục vụ và không thay serving pointer.
+- Web có 363 test qua. Các kiểm tra Recommendation với PostgreSQL riêng có 35 test qua, gồm
+  các ngưỡng độ mới và lệnh status. Hai test HTTP dành cho Compose đã được thử trực tiếp nhưng
+  không chạy đúng fixture do thiếu hostname API và database analytics. Không ghi nhận chúng là đạt.
+  Typecheck, lint, Ruff và lint bốn OpenAPI đều qua, còn các cảnh báo có sẵn.
+- Chưa xác nhận hoặc sửa được trạng thái nguồn trên VPS. MCP Edge không phản hồi lệnh đọc và
+  endpoint debug hiện có cũng không trả dữ liệu. Đã yêu cầu kết nối lại, không khởi động lại browser
+  hoặc lấy credential từ profile. Chưa thay đổi production.
