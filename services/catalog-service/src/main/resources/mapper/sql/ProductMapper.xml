@@ -84,12 +84,12 @@
     <sql id="publicSearchCondition">
         <if test="query != null and query != ''">
             AND (
-                p.name ILIKE '%' || #{query} || '%'
-                OR p.description ILIKE '%' || #{query} || '%'
+                catalog_search_fold(p.name) LIKE '%' || catalog_search_fold(#{query}) || '%'
+                OR catalog_search_fold(p.description) LIKE '%' || catalog_search_fold(#{query}) || '%'
                 OR EXISTS (
                     SELECT 1 FROM product_variants pv
                     WHERE pv.product_id = p.id
-                      AND pv.sku_code ILIKE '%' || #{query} || '%'
+                      AND catalog_search_fold(pv.sku_code) LIKE '%' || catalog_search_fold(#{query}) || '%'
                 )
             )
         </if>
@@ -138,7 +138,7 @@
                       AND cp.status = 'ACTIVE'
                       AND cp.effective_from &lt;= NOW()
                       AND (cp.effective_to IS NULL OR cp.effective_to &gt; NOW())
-                ) ASC
+                ) ASC, p.id ASC
             </when>
             <when test="sortBy == 'PRICE_DESC'">
                 ORDER BY (
@@ -151,13 +151,13 @@
                       AND cp.status = 'ACTIVE'
                       AND cp.effective_from &lt;= NOW()
                       AND (cp.effective_to IS NULL OR cp.effective_to &gt; NOW())
-                ) DESC
+                ) DESC, p.id ASC
             </when>
             <when test="sortBy == 'NEWEST'">
-                ORDER BY p.created_at DESC
+                ORDER BY p.created_at DESC, p.id ASC
             </when>
             <otherwise>
-                ORDER BY p.created_at DESC
+                ORDER BY p.created_at DESC, p.id ASC
             </otherwise>
         </choose>
         LIMIT #{limit} OFFSET #{offset}
