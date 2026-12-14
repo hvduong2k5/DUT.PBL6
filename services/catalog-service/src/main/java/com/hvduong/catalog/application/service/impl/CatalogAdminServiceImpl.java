@@ -1053,6 +1053,12 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             ErrorCode.CATALOG_VARIANT_INVALID,
             "saleStatus không hợp lệ: " + request.getSaleStatus());
       }
+      if (status == ListingStatus.ACTIVE
+          && channelPriceMapper
+              .findActiveByVariantAndChannel(variantId, SalesChannel.D2C_WEB.getValue())
+              .isEmpty()) {
+        throw new CatalogException(ErrorCode.CATALOG_SKU_PRICE_REQUIRED);
+      }
       variant.setListingStatus(status);
     }
 
