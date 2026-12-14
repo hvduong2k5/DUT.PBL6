@@ -4996,7 +4996,11 @@ paths:
       tags:
       - Catalog
       operationId: getProductsSearch
-      summary: Tìm kiếm sản phẩm toàn văn bằng ElasticSearch
+      summary: Tìm kiếm sản phẩm theo từ khóa
+      description: >-
+        Search matches product names, descriptions and SKU codes with or without Vietnamese accents.
+        Explicit price sorting is preserved with keywords and category filters. Equal prices or creation
+        timestamps use product UUID ascending as a deterministic pagination tie-breaker.
       x-lifecycle: stable
       x-backlog:
       - EPIC_03
@@ -8312,6 +8316,9 @@ components:
         order_id is null until atomic placement. SUCCEEDED requires non-null order_id; FAILED requires error_code.
         MANUAL_REVIEW preserves unresolved obligations. Before placement poll this operation, not the planned
         Order UUID.
+        An authoritative stock rejection during reservation completes the operation with status FAILED,
+        error_code INSUFFICIENT_STOCK and null order_id. It releases the submission guard without retrying
+        or creating an Order. Transport failures with unknown reservation outcomes remain retryable.
       oneOf:
         - properties:
             status:

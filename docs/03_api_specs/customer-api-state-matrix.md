@@ -10,6 +10,17 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 
 ## State semantics
 
+Checkout reservation rejection (2026-12-14). If Inventory definitively rejects the reservation for
+insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Order reference. Stop
+polling, show the stock error and let the customer adjust the cart. The submission guard is released.
+Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
+
+Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
+Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
+Pagination resolves equal prices or creation timestamps by product UUID ascending.
+Checkout uses a single column below 900 px so address fields and confirmation stay usable at
+390 px. The promotion estimator accepts every positive integer VND amount, including 345000.
+
 - **Loading:** client state while a request is pending; test with controlled latency. It has no dedicated HTTP status.
 - **Empty:** successful `200` response with an empty collection and zero totals, never `404`.
 - **Unauthorized:** `401` when credentials/session/grant are missing, invalid or expired.
