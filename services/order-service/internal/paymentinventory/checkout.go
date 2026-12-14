@@ -56,6 +56,9 @@ func (a Adapter) reserve(ctx context.Context, s core.SnapshotInput, key string, 
 		}
 		response, err := a.Client.ReserveStock(ctx, &inventory.ReserveStockRequest{IdempotencyKey: key, OrderId: s.OrderID, Items: items, TtlMinutes: 15, Channel: "D2C_WEB", PreferredWarehouseId: &s.WarehouseID, ContractVersion: "order-3.2", RequestHash: requestHash, ItemsDigest: digest, CorrelationId: s.OrderID})
 		if err != nil {
+			if status.Code(err) == codes.ResourceExhausted {
+				return core.ResourceProof{}, core.ErrInsufficientStock
+			}
 			return core.ResourceProof{}, err
 		}
 		out = response.GetOutcome()
