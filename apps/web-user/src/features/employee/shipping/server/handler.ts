@@ -50,7 +50,12 @@ function shippingManagementUpstream(request: NextRequest, path: string) {
 async function session(request: NextRequest) { return requireEmployeeSession(request); }
 function shipmentStatus(value: unknown): ShipmentStatus { const result = string(value) as ShipmentStatus; return STATUSES.has(result) ? result : "CREATING"; }
 function exceptionState(value: unknown): ShipmentExceptionState { const result = string(value) as ShipmentExceptionState; return EXCEPTIONS.has(result) ? result : "NONE"; }
-function mappingResult(value: unknown): ShipmentMappingResult { const result = string(value) as ShipmentMappingResult; return MAPPING_RESULTS.has(result) ? result : "UNMAPPED"; }
+function mappingResult(value: unknown): ShipmentMappingResult {
+  if (value === "STALE") return "IGNORED_STALE";
+  if (value === "DUPLICATE") return "IGNORED_DUPLICATE";
+  const result = string(value) as ShipmentMappingResult;
+  return MAPPING_RESULTS.has(result) ? result : "UNMAPPED";
+}
 function mapSummary(value: unknown): ShipmentSummary {
   const item = record(value) ? value : {}; const assignee = record(item.deliveryAssignee) ? item.deliveryAssignee : null;
   return { shipmentId: string(item.shipmentId), shipmentNumber: string(item.shipmentNumber), orderId: string(item.orderId), orderNumber: string(item.orderNumber), orderSource: string(item.orderSource), orderSourceLabel: string(item.orderSourceLabel), packageReference: string(item.packageReference), providerCode: string(item.providerCode), providerLabel: string(item.providerLabel), serviceLabel: string(item.serviceLabel), trackingCode: nullableString(item.trackingCode), status: shipmentStatus(item.status), statusLabel: string(item.statusLabel), deliveryAssignee: assignee && string(assignee.employeeId) ? { employeeId: string(assignee.employeeId), displayName: string(assignee.displayName) } : null, orderStatus: string(item.orderStatus), orderStatusLabel: string(item.orderStatusLabel), codAmountVnd: Math.max(0, number(item.codAmountVnd)), codStatusLabel: string(item.codStatusLabel), exceptionState: exceptionState(item.exceptionState), exceptionLabel: string(item.exceptionLabel), exceptionReason: nullableString(item.exceptionReason), estimatedDeliveryAt: nullableDate(item.estimatedDeliveryAt), lastEventAt: nullableDate(item.lastEventAt), updatedAt: date(item.updatedAt), revision: Math.max(1, number(item.revision, 1)) };
@@ -151,7 +156,10 @@ function providerDetail(payload: Record<string, unknown>, canViewSensitive: bool
       mappedStatus: status,
       mappedStatusLabel: STATUS_LABELS[status] ?? "—",
       mappingResult: mapping,
-      mappingResultLabel: mapping,
+      mappingResultLabel: {
+        APPLIED: "Đã áp dụng", IGNORED_DUPLICATE: "Đã bỏ qua sự kiện trùng",
+        IGNORED_STALE: "Đã bỏ qua sự kiện cũ", UNMAPPED: "Chưa ánh xạ", REJECTED_SOURCE: "Nguồn không hợp lệ",
+      }[mapping],
       eventAt: event.event_at,
       receivedAt: event.received_at,
       sourceLabel: event.carrier_code,

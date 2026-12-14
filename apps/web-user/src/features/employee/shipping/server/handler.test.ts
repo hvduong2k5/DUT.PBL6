@@ -73,4 +73,21 @@ describe("Shipping management BFF", () => {
     expect((await handleAdminShipping(request(), ["shipments"])).status).toBe(403);
     expect(fetcher).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["STALE", "IGNORED_STALE", "Đã bỏ qua sự kiện cũ"],
+    ["DUPLICATE", "IGNORED_DUPLICATE", "Đã bỏ qua sự kiện trùng"],
+    ["UNKNOWN", "UNMAPPED", "Chưa ánh xạ"],
+  ])("normalizes provider tracking result %s without changing shipment state", async (providerResult, expectedResult, label) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({
+      shipment: { ...shipments[0], status: "DELIVERED" },
+      tracking_events: [{ id: "fixture-event", mapping_result: providerResult, mapped_status: "IN_TRANSIT" }],
+    })));
+    const response = await handleAdminShipping(request(), ["shipments", shipments[0].shipment_id]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      status: "DELIVERED",
+      trackingEvents: [{ mappingResult: expectedResult, mappingResultLabel: label }],
+    });
+  });
 });
