@@ -77,7 +77,7 @@ func (a *Adapter) Revision(ctx context.Context, id string, version int64) (persi
 	if r.GetShipmentId() != id || r.GetResourceVersion() != version || r.GetReadyGeneration() < 1 || r.GetSealCode() == "" || r.GetOccurredAt() == nil || r.GetOccurredAt().CheckValid() != nil || r.GetOccurredAt().AsTime().After(time.Now().Add(time.Second)) {
 		return persistence.SourceEvidence{}, domain.E("INVALID_SHIPPING_PROOF", 422)
 	}
-	return persistence.SourceEvidence{Order: r.GetOrderId(), Resource: id, Source: "shipping", Kind: r.GetKind(), Version: version, Generation: r.GetReadyGeneration(), Seal: r.GetSealCode(), Occurred: r.GetOccurredAt().AsTime(), Settled: r.GetSettlementVerified()}, nil
+	return persistence.SourceEvidence{Order: r.GetOrderId(), Resource: id, Package: r.GetPackageId(), Source: "shipping", Kind: r.GetKind(), Version: version, Generation: r.GetReadyGeneration(), Seal: r.GetSealCode(), Occurred: r.GetOccurredAt().AsTime(), Settled: r.GetSettlementVerified()}, nil
 }
 
 // Kafka is a notification, never authority for a delivery/settlement decision.

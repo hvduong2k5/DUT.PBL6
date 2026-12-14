@@ -160,12 +160,19 @@ type Quote struct {
 	ShippingExpiresAt   time.Time `json:"shipping_expires_at"`
 }
 
+// ShippingQuoteSelection is the original request to Shipping, before the provider resolves a service.
+type ShippingQuoteSelection struct {
+	PreferredCarrier string `json:"preferred_carrier"`
+	RequestedService string `json:"requested_service"`
+}
+
 // StoredQuote retains server ownership; Quote's public JSON intentionally omits scope/principal.
 type StoredQuote struct {
-	Core      *core.SnapshotInput `json:"core,omitempty"`
-	Quote     Quote               `json:"quote"`
-	Scope     string              `json:"scope"`
-	Principal Principal           `json:"principal"`
+	Core                   *core.SnapshotInput     `json:"core,omitempty"`
+	Quote                  Quote                   `json:"quote"`
+	Scope                  string                  `json:"scope"`
+	Principal              Principal               `json:"principal"`
+	ShippingQuoteSelection *ShippingQuoteSelection `json:"shipping_quote_selection,omitempty"`
 }
 type Operation struct {
 	ID          string    `json:"operation_id"`

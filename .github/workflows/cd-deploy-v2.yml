@@ -377,7 +377,7 @@ jobs:
 
   smoke:
     name: Smoke check
-    needs: [deploy, kong]
+    needs: [advance, detect, deploy, kong]
     if: |
       always() && needs.deploy.result == 'success'
     runs-on: ubuntu-latest

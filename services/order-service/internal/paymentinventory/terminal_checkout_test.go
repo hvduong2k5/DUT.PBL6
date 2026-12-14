@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/domain/core"
 	"github.com/omamx/order-service/internal/persistence"
 	"github.com/omamx/order-service/migrations"
@@ -23,7 +24,9 @@ import (
 // The checkout worker, encrypted Order database and Inventory are real.
 type acceptedPeerTerms struct{}
 
-func (acceptedPeerTerms) Revalidate(context.Context, core.SnapshotInput) error { return nil }
+func (acceptedPeerTerms) Revalidate(context.Context, core.SnapshotInput, *domain.ShippingQuoteSelection) error {
+	return nil
+}
 
 func testTerminalCheckoutWorker(t *testing.T, a Adapter) {
 	t.Helper()
