@@ -96,7 +96,7 @@ env:
   APP_UUID_WEB: "plf5cnfxylu2d1cl6cginegx"
   APP_UUID_PROCUREMENT: "svv5kaon5iwpnyn6l80d8hph"
   APP_UUID_PROMOTION: "8xydk3xmkve75csg6f4qg2ip"
-  APP_UUID_MEDIA: "nrrahc3unjy5uexzkwgmi3i0"
+  APP_UUID_MEDIA: ${{ vars.COOLIFY_APP_UUID_MEDIA || 'nrrahc3unjy5uexzkwgmi3i0' }}
   # Kong is a Coolify Service (docker-compose resource), not an Application.
   KONG_UUID: "1tmlaxcmgpkgqadugbfaaddz"
 
@@ -181,11 +181,12 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin '+refs/tags/deployed/*:refs/tags/deployed/*' || true
-          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector web"
+          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector"
           # New apps enter the matrix only after their delivery gate is on the candidate.
           if git cat-file -e "$CANDIDATE:.github/workflows/service-delivery.yml" 2>/dev/null; then
             ALL_APPS+=" procurement promotion media"
           fi
+          ALL_APPS+=" web"
           apps=()
           add() { local a="$1"; for x in "${apps[@]:-}"; do [ "$x" = "$a" ] && return; done; apps+=("$a"); }
           add_analytics() { add analytics-api; add analytics-builder; add analytics-collector; }
@@ -256,7 +257,14 @@ jobs:
               done <<< "$files"
             done
           fi
-          json=$(printf '%s\n' "${apps[@]:-}" | jq -R 'select(length>0)' | jq -sc .)
+          # Apply dependency order even when dispatch inputs list web before media.
+          ordered_apps=()
+          for app in $ALL_APPS; do
+            for selected in "${apps[@]:-}"; do
+              if [ "$selected" = "$app" ]; then ordered_apps+=("$app"); fi
+            done
+          done
+          json=$(printf '%s\n' "${ordered_apps[@]:-}" | jq -R 'select(length>0)' | jq -sc .)
           echo "Apps to deploy: $json"
           echo "apps=$json" >> "$GITHUB_OUTPUT"
 
@@ -269,22 +277,52 @@ jobs:
       - name: Check Coolify API access
         env:
           TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
+          APPS: ${{ needs.detect.outputs.apps }}
         run: |
           set -euo pipefail
           if [ -z "$TOKEN" ]; then
             echo "::error::COOLIFY_API_TOKEN is not set."
             exit 1
           fi
-          status=$(curl -sS --connect-timeout 5 --max-time 15 -o /dev/null -w '%{http_code}' \
+          # GET proves Read access at this time. Deploy is checked by the actual POST.
+          response_file=$(mktemp)
+          trap 'rm -f "$response_file"' EXIT
+          status=$(curl -sS --retry 2 --retry-delay 2 --retry-max-time 45 --connect-timeout 5 --max-time 15 -o "$response_file" -w '%{http_code}' \
             --resolve "coolify.hvduong.qzz.io:443:$VPS_IP" \
             -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
             "$COOLIFY_BASE/api/v1/applications")
           case "$status" in
             200) ;;
             401) echo "::error::Coolify rejected COOLIFY_API_TOKEN (HTTP 401). Check that the token is active and belongs to the deployment team."; exit 1 ;;
-            403) echo "::error::Coolify denied API access (HTTP 403). Check Read + Deploy permissions and the API IP allowlist."; exit 1 ;;
+            403) echo "::error::Coolify denied API Read access (HTTP 403). Check Read permission and the API IP allowlist."; exit 1 ;;
             *) echo "::error::Coolify API preflight returned HTTP $status."; exit 1 ;;
           esac
+          # Fail before any deployment if a selected new app is misconfigured.
+          for app in $(jq -r '.[]' <<<"$APPS"); do
+            case "$app" in
+              procurement) uuid="$APP_UUID_PROCUREMENT" ;;
+              promotion) uuid="$APP_UUID_PROMOTION" ;;
+              media) uuid="$APP_UUID_MEDIA" ;;
+              *) continue ;;
+            esac
+            if [ -z "$uuid" ]; then
+              echo "::error::Coolify application UUID is not configured for $app."
+              exit 1
+            fi
+            app_config=$(curl -fsS --retry 2 --retry-delay 2 --retry-max-time 45 --connect-timeout 5 --max-time 15 \
+              --resolve "coolify.hvduong.qzz.io:443:$VPS_IP" \
+              -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
+              "$COOLIFY_BASE/api/v1/applications/$uuid")
+            if ! jq -e '.git_branch == "cd-candidate" and .git_commit_sha == "HEAD" and .health_check_enabled == true' <<<"$app_config" >/dev/null; then
+              echo "::error::$app must build cd-candidate at HEAD and have a health check enabled in Coolify."
+              exit 1
+            fi
+            if [ "$app" = "media" ] && ! jq -e 'has("fqdn") and ((.fqdn // "") == "")' <<<"$app_config" >/dev/null; then
+              echo "::error::Media must have no public Coolify domain before CD can deploy it."
+              exit 1
+            fi
+          done
+          echo "::notice::Read access and selected new app configuration passed. Each matrix job rechecks access. Deploy permission is verified by its deployment request."
 
   deploy:
     name: Deploy ${{ matrix.app }}
@@ -333,11 +371,12 @@ jobs:
             echo "::error::Coolify application UUID is not configured for $APP. Set the matching repository variable before deploying."
             exit 1
           fi
-          if [[ "$APP" =~ ^(procurement|promotion|media)$ ]]; then
-            app_config=$(curl -fsS --connect-timeout 5 --max-time 15 \
+          # Refresh Read access for every app after waiting in the sequential matrix.
+          app_config=$(curl -fsS --retry 2 --retry-delay 2 --retry-max-time 45 --connect-timeout 5 --max-time 15 \
               --resolve "coolify.hvduong.qzz.io:443:$VPS_IP" \
               -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
               "$COOLIFY_BASE/api/v1/applications/$uuid")
+          if [[ "$APP" =~ ^(procurement|promotion|media)$ ]]; then
             if ! jq -e '.git_branch == "cd-candidate" and .git_commit_sha == "HEAD" and .health_check_enabled == true' <<<"$app_config" >/dev/null; then
               echo "::error::$APP must build cd-candidate at HEAD and have a health check enabled in Coolify."
               exit 1
