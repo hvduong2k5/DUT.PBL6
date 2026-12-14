@@ -1,5 +1,14 @@
 # Customer API State Matrix
 
+Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
+lookup form instead of a fixed example record. The form accepts the code printed on the product label.
+Removal of the fixed sample button and support for links from the label remain in companion PR #177.
+
+Support context errors distinguish authentication, authorization and service availability. A 401
+offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
+context route is 503 `SUPPORT_CONTEXT_UNAVAILABLE`, with retry and no editable support form. Individual
+ticket ownership/not-found responses retain 404. Network failures are retryable and show safe copy.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.

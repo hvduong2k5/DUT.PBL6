@@ -6542,6 +6542,11 @@ paths:
       - Customer support
       operationId: getSupportContext
       summary: SUP-C01 customer-safe support form context.
+      description: >-
+        A missing upstream context route is service unavailability, returned as 503
+        SUPPORT_CONTEXT_UNAVAILABLE. Transport failures return 503 SUPPORT_UPSTREAM_UNAVAILABLE.
+        The Web offers sign-in on 401 and distinguishes 403 access denial from retryable availability
+        errors. Individual ticket 404 responses are preserved.
       x-lifecycle: stable
       x-backlog:
       - EPIC_16
