@@ -110,7 +110,9 @@ jobs:
         run: |
           set -euo pipefail
           docker build -f services/media-service/Dockerfile.coolify -t media:delivery-ci .
-          docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true media:delivery-ci
+          # MEDIA_AUTH_ENABLED=false uses the documented local-dev guard bypass so this
+          # unauthenticated smoke can reach the handler; keep it in sync with JwtAuthGuard.
+          docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true -e MEDIA_AUTH_ENABLED=false media:delivery-ci
           # A missing file confirms the handler reached PostgreSQL after Prisma migrated it.
           file_id=10000000-0000-4000-8000-000000000001
           for attempt in $(seq 1 30); do
