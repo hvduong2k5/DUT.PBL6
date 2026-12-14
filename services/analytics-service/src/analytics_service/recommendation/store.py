@@ -22,6 +22,16 @@ class Error(Exception):
         super().__init__(code)
 
 
+def _source_state(row, max_age, now):
+    if not row:
+        return "MISSING"
+    if engine.timestamp(row["manifest"]["expiresAt"]) <= now:
+        return "EXPIRED"
+    if (now - row["source_as_of"]).total_seconds() > max_age:
+        return "STALE"
+    return "FRESH"
+
+
 class Store:
     def __init__(self, config):
         self.config = config
@@ -320,17 +330,35 @@ class Store:
             )
             return str(generation)
 
+    def source_status(self, sources, now):
+        result = {}
+        for name, max_age in (
+            ("catalog", self.config.catalog_age),
+            ("sellability", self.config.inventory_age),
+            ("completed_baskets", self.config.order_age),
+        ):
+            row = sources.get(name)
+            status = {"state": _source_state(row, max_age, now), "maxAgeSeconds": max_age}
+            if row:
+                age = (now - row["source_as_of"]).total_seconds()
+                expires = engine.timestamp(row["manifest"]["expiresAt"])
+                status.update(
+                    revision=row["source_revision"],
+                    asOf=row["source_as_of"].isoformat(),
+                    expiresAt=expires.isoformat(),
+                    ageSeconds=age,
+                    recordCount=row["manifest"]["recordCount"],
+                )
+            result[name] = status
+        return result
+
     def check_sources(self, sources, now):
+        # Optional purchase history does not block recommendations from fresh public sources.
         for name, max_age in (
             ("catalog", self.config.catalog_age),
             ("sellability", self.config.inventory_age),
         ):
-            row = sources.get(name)
-            if (
-                not row
-                or (now - row["source_as_of"]).total_seconds() > max_age
-                or engine.timestamp(row["manifest"]["expiresAt"]) <= now
-            ):
+            if _source_state(sources.get(name), max_age, now) != "FRESH":
                 raise Error(503, "RECOMMENDATION_SOURCE_UNAVAILABLE")
 
     def recommend(self, placement, context, limit, subject, now):

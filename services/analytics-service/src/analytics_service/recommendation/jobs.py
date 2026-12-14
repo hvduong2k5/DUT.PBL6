@@ -19,7 +19,8 @@ def run(command, generation=None):
         print(json.dumps({"generationId": store.build(datetime.now(UTC))}))
     elif command == "recommendation-status":
         with store.connect() as conn:
-            sources = store.sources(conn)
+            sources = store.sources(conn, baskets=False)
+            status = store.source_status(sources, datetime.now(UTC))
             pointer = conn.execute(
                 "SELECT generation_id FROM serving_pointer WHERE scope_id=%s", (store.config.scope,)
             ).fetchone()
@@ -28,14 +29,10 @@ def run(command, generation=None):
                     {
                         "scopeId": store.config.scope,
                         "generationId": str(pointer["generation_id"]) if pointer else None,
-                        "sources": {
-                            name: {
-                                "revision": r["source_revision"],
-                                "asOf": r["source_as_of"].isoformat(),
-                                "recordCount": r["manifest"]["recordCount"],
-                            }
-                            for name, r in sources.items()
-                        },
+                        "requiredSourcesReady": all(
+                            status[name]["state"] == "FRESH" for name in ("catalog", "sellability")
+                        ),
+                        "sources": status,
                     },
                     indent=2,
                 )

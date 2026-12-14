@@ -103,3 +103,24 @@ Các truy vấn Supply hỗ trợ JWT staff đã có và phiên Identity của W
 - `GET /api/v1/admin/analytics/supply/expiry-risk?skuCode=SKU-01&warehouseId=warehouse-hue&horizonDays=30`
 
 [Định nghĩa chỉ số và điều kiện dữ liệu](../../docs/02_architecture/services/analytics-service/09_supply_analytics_v1.md)
+
+**Chẩn đoán nguồn gợi ý khi Web trả 503**
+
+Trong container Analytics đã có cấu hình Recommendation, chạy lệnh chỉ đọc
+`python -m analytics_service recommendation-status`. Lệnh không import, build,
+cleanup, đổi serving pointer hoặc xuất bản dữ liệu.
+
+`requiredSourcesReady` chỉ đúng khi Catalog và sellability đều còn hiệu lực.
+Mỗi nguồn có `state`, `maxAgeSeconds` và, nếu đã nhận snapshot, revision, thời
+điểm nguồn, hạn, độ trễ và số bản ghi. Lệnh không in credential hoặc bản ghi
+lịch sử mua hàng. Nguồn có thể ở `MISSING`, `STALE`, `EXPIRED` hoặc `FRESH`.
+Lịch sử mua hàng có thể thiếu hoặc cũ mà không chặn gợi ý từ nguồn công khai.
+Generation hiện tại được hiển thị riêng, readiness nguồn không chứng minh toàn
+bộ luồng Web hoặc cá nhân hóa đã hoạt động.
+
+Kiểm exporter Catalog/sellability của đúng scope và worker `recommendation-sync`.
+Pipeline gợi ý dùng worker `recommendation-sync`, tách với `builder` xử lý snapshot Order.
+Exporter hỗ trợ `--watch`, mặc định Catalog 300 giây và sellability 60 giây.
+Tổng độ trễ xuất và nhận cần được kiểm soát theo giới hạn cấu hình đang dùng.
+Không tăng freshness limit hoặc trả mảng rỗng để che lỗi nguồn. Việc chạy lại
+exporter, sync hoặc đổi cấu hình trên production cần phạm vi vận hành được cho phép.
