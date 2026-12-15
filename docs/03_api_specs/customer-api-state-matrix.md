@@ -1,5 +1,25 @@
 # Customer API State Matrix
 
+Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
+lookup form instead of a fixed example record. The form accepts the code printed on the product label
+or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and
+fragments. The fixed sample button is removed using the same implementation as companion PR #177.
+Public 404 and 410 have distinct states; 410 does not offer a connection retry. Optional public
+artisan/food-safety fields show that information is unpublished instead of implying a certificate.
+Malformed success payloads or a record for a different QR never render the verification badge;
+the client shows a retryable invalid-response state (`TRACE_RESPONSE_INVALID`).
+
+Support context errors distinguish authentication, authorization and service availability. A 401
+offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
+context route is 503 `SUPPORT_CONTEXT_UNAVAILABLE`, with retry and no editable support form. Individual
+ticket ownership/not-found responses retain 404. Network failures are retryable and show safe copy.
+The same 401 sign-in recovery applies to ticket detail and retains that ticket's return path. Empty
+subject or priority lists remain 200 and show a retryable empty state without an editable form.
+Malformed, incomplete or redirected upstream success is 502 `SUPPORT_RESPONSE_INVALID`, never an
+invented empty context/ticket. While the form remains open, create and reply retries keep the original key for unchanged content;
+editing the content starts a new command. Superseded read responses cannot overwrite newer results.
+The legacy Support contract remains separate from the opt-in Care integration in PR #190.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
@@ -9,6 +29,17 @@ Updated: 2026-11-14
 This matrix and the OpenAPI files are the backend handoff. It is intentionally independent from test-fixture implementation.
 
 ## State semantics
+
+Checkout reservation rejection (2026-12-14). If Inventory definitively rejects the reservation for
+insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Order reference. Stop
+polling, show the stock error and let the customer adjust the cart. The submission guard is released.
+Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
+
+Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
+Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
+Pagination resolves equal prices or creation timestamps by product UUID ascending.
+Checkout uses a single column below 900 px so address fields and confirmation stay usable at
+390 px. The promotion estimator accepts every positive integer VND amount, including 345000.
 
 - **Loading:** client state while a request is pending; test with controlled latency. It has no dedicated HTTP status.
 - **Empty:** successful `200` response with an empty collection and zero totals, never `404`.

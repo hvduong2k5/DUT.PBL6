@@ -20,6 +20,13 @@ describe("parseCatalogQuery", () => {
 });
 
 describe("toCustomerCoreQuery", () => {
+  it.each(["PRICE_ASC", "PRICE_DESC"])("preserves %s with a keyword and category", (sort) => {
+    const validation = parseCatalogQuery(new URLSearchParams({ q: "mè xửng", category: "me-xung-keo-hue", sort }));
+    expect(Object.fromEntries(toCustomerCoreQuery(validation.query!))).toMatchObject({
+      q: "mè xửng", category_id: "me-xung-keo-hue", sort_by: sort,
+    });
+  });
+
   it("maps the existing UI query to the customer product API", () => {
     const validation = parseCatalogQuery(new URLSearchParams("category=banh-cung-dinh&ocopStars=5&weights=150,250&inStock=true&sort=PRICE_DESC"));
     const mapped = toCustomerCoreQuery(validation.query!);

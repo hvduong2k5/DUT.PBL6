@@ -56,7 +56,7 @@ def publisher_lock(path):
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
 
-def export(dataset, scope, target):
+def export(dataset, scope, target, *, psql_command=None):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", scope["scopeId"]):
         raise ValueError("Invalid scope")
     warehouse = str(UUID(scope["warehouseId"]))
@@ -75,7 +75,7 @@ def export(dataset, scope, target):
         query = ROOT / "services" / owner / "scripts" / QUERIES[dataset]
         result = subprocess.run(
             [
-                "psql",
+                *(psql_command or ["psql"]),
                 "-X",
                 "-q",
                 "-t",
