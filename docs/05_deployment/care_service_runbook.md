@@ -1,5 +1,76 @@
 # Care Service Operations Runbook
 
+## Ticket production rollout and rollback (2026-12-16)
+
+These steps supersede older migration numbers and scanner defaults below.
+Keep both Ticket flags false until the indicated checkpoints. Keep Return,
+examination and disposal features off throughout this Ticket exercise.
+
+1. Record the deployed revisions, back up the databases and private objects,
+   and restore a copy without workers. Reconcile the migration ledgers with
+   the release before proceeding. Use the existing Inventory job through
+   000015, Order Apply through 000017 (Promotion must own 000014), Identity
+   Flyway through V38 and the matching standalone care-migrate through
+   000012. Each owns a separate database. These are per-service prerequisites,
+   independent of the order between databases. Repeat the jobs and expect
+   zero new migrations. Never reassign an applied version. If history differs,
+   stop and investigate. Grant Care runtime SELECT only on care_schema_migrations
+   and no schema CREATE. Use a separate migration credential.
+2. Provision the configured KAFKA_CARE_TOPIC (default care.events.v1) with
+   a healthy leader, appropriate replication, producer ACLs and monitoring.
+   Check topic metadata before startup. PostgreSQL and bucket readiness alone
+   can stay green while the outbox is accumulating retries.
+3. Set ENVIRONMENT=production. Explicitly supply DATABASE_URL, KAFKA_BROKERS,
+   S3_ENDPOINT, S3_PUBLIC_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY and S3_SECRET_KEY.
+   Use a private pre-created bucket, S3_USE_SSL=true and S3_AUTO_CREATE_BUCKET=false.
+   Trust the issuing CA and verify both DNS names. Use a dedicated service
+   credential scoped to the bucket and care/* objects. Deny anonymous reads
+   and writes. Allow only the storefront origin for browser PUT with Content-Type
+   and X-Amz-Meta-Sha256. Check a disallowed origin too. Mount writable, bounded
+   /tmp for UID 10001 on read-only containers. Size it for concurrent 100 MiB
+   captures. The startup write probe does not reserve disk space.
+4. Run clamd in UTC. See services/care-service/deploy/clamav/clamd.conf.example.
+   Install verified official databases before startup, run FreshClam regularly
+   and monitor reloads and age. Share /run/clamav with the Care process using
+   the socket group. Set SCANNER_MODE=clamav, CLAMAV_NETWORK=unix,
+   CLAMAV_ADDRESS=/run/clamav/clamd.sock and CLAMAV_ALLOW_INSECURE_TCP=false.
+   CLAMAV_MAX_SIGNATURE_AGE defaults to 72h in production and can be tightened
+   to a positive duration up to 72h. Startup and each scan check the daemon
+   VERSION daily timestamp. Missing, stale or future metadata blocks scanning.
+   VERSION alone cannot prove the provenance or completeness of definitions.
+5. Start Care and verify /health/ready, then set IDENTITY_CARE_API_ENABLED=true
+   only on the intended Identity deployment with a trusted HTTPS upstream and
+   matching private CARE_INTERNAL_TOKEN / IDENTITY_CARE_INTERNAL_TOKEN
+   (at least 32 bytes). Leave the Web flag off. With a designated test customer
+   verify authentication, list, direct signed upload, CLEAN completion, Ticket
+   creation, owner download and denial for a different customer.
+6. Before enabling Web, use a read-only psql session against Care. Set
+   ticket_id to the new smoke ticket UUID and expected_topic to KAFKA_CARE_TOPIC.
+   Require one matching publication, no overdue backlog and broker confirmation.
+   If pending, restore broker/topic access and wait for normal retry. Never edit
+   published_at, reset attempts or create a replacement ticket to clear this check.
+
+```sql
+BEGIN READ ONLY;
+SELECT count(*) = 1 AND count(published_at) = 1 AS smoke_published
+FROM outbox_events
+WHERE aggregate_id = :'ticket_id'::uuid::text
+  AND event_type = 'vn.omama.care.ticket.created.v1'
+  AND topic = :'expected_topic';
+SELECT count(*) AS overdue_events
+FROM outbox_events WHERE published_at IS NULL AND next_attempt_at < now();
+COMMIT;
+```
+
+7. Set CARE_TICKETS_ENABLED=true last with CUSTOMER_SUPPORT_API_MODE=live.
+   Verify the actual user session, upload, access control and ticket detail.
+   Confirm attachments require a clean result. Perform fault injection and
+   custom-signature tests only in isolated staging.
+8. Roll back Web first, verify legacy Support and hidden media routes, then
+   disable Identity after draining requests. Keep the publisher and cleanup
+   workers running until pending work is reconciled. Preserve the ledger,
+   evidence, outbox and private objects. Do not run down migrations.
+
 ## PR review checkpoint - 2026-12-06: safe Ticket rollout and media recovery
 
 Web customer Ticket is independently opt-in: `CARE_TICKETS_ENABLED=false` by

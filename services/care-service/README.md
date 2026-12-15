@@ -271,7 +271,9 @@ SELECT(case_id) on return_intake_cancellations. All rollout defaults stay off.
 
 - Opt-in ClamAV adapter: stream exact verified-candidate bytes using conditional
   ETag reads and compare size/SHA-256 before accepting a clean daemon reply. Startup
-  probes PING/INSTREAM support; failures never fall back to noop. Production still
+  checks PING/INSTREAM support. Production also validates the loaded daily
+  signature timestamp in UTC at startup and before each scan. Failures never
+  fall back to noop. Production still
   rejects noop. Prefer a private Unix socket; TCP needs explicit opt-in and network
   isolation. Protocol regressions and a real-daemon harmless custom-signature
   smoke test are available; official signature freshness, daemon scan limits,
@@ -590,6 +592,12 @@ Current staff read endpoints:
 requires valid CLAMAV_NETWORK/ADDRESS/TIMEOUT configuration and a successful startup
 protocol probe. There is no fallback on scan failure. See the runbook before enabling
 the adapter: startup connectivity is not production security acceptance.
+
+For production settings, migration prerequisites, private storage, ClamAV,
+outbox confirmation and the two Ticket flags, follow the
+[rollout checklist](../../docs/05_deployment/care_service_runbook.md).
+The default development credentials and automatic bucket creation are refused
+in production. A writable scratch directory is required for verified snapshots.
 
 The service uses `S3_ENDPOINT` for server-side storage operations and `S3_PUBLIC_ENDPOINT` when signing URLs returned to clients. In local Compose these are `care-object-storage:9000` and `localhost:9010`, respectively; production must set the public endpoint to the externally reachable object-storage host.
 

@@ -11,6 +11,13 @@ The committed ConfigMap intentionally uses `ENVIRONMENT=staging` and
 freshness, daemon limits, private storage and operations runbook are accepted.
 The adapter exists, but a test-definition smoke does not establish these policies.
 
+The deployment keeps its root filesystem read-only and mounts a 512 MiB
+emptyDir at /tmp for upload verification. Budget node storage for simultaneous
+captures. The production overlay also needs a private socket mount and matching
+supplemental group for clamd, plus trusted S3 CA certificates. Follow the
+[Ticket rollout checklist](../../../../docs/05_deployment/care_service_runbook.md)
+before enabling either customer relay.
+
 Required secret keys:
 
 - `CARE_INTERNAL_TOKEN`
