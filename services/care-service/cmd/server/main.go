@@ -31,6 +31,17 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+// Media verification spools candidate bytes before scanning. Check the same
+// temporary directory at startup, including in read-only containers.
+func checkMediaScratch(dir string) error {
+	f, err := os.CreateTemp(dir, "care-probe-*")
+	if err != nil {
+		return err
+	}
+	_, writeErr := f.Write([]byte{0})
+	return errors.Join(writeErr, f.Close(), os.Remove(f.Name()))
+}
+
 func main() {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	log.Logger = zerolog.New(os.Stdout).With().Timestamp().Str("service", "care-service").Logger()
@@ -124,6 +135,9 @@ func main() {
 		log.Fatal().Err(err).Msg("ensure private media bucket")
 	}
 
+	if err := checkMediaScratch(""); err != nil {
+		log.Fatal().Msg("media verification requires a writable temporary directory")
+	}
 	mediaRepository := postgresrepo.NewMediaRepository(pool)
 	ticketRepository := postgresrepo.NewTicketRepository(pool, cfg.KafkaCareTopic, cfg.TicketReopenWindow)
 	var malwareScanner domain.MalwareScanner = scanner.Noop{}
@@ -136,7 +150,7 @@ func main() {
 		err = client.Health(probeCtx)
 		cancel()
 		if err != nil {
-			log.Fatal().Msg("ClamAV startup protocol probe failed")
+			log.Fatal().Msg("ClamAV startup check failed: verify connectivity, protocol support and signature freshness")
 		}
 		malwareScanner = client
 	}

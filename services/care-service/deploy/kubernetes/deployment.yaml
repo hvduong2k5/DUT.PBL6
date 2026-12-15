@@ -31,10 +31,17 @@ spec:
         fsGroup: 10001
         seccompProfile:
           type: RuntimeDefault
+      volumes:
+        - name: verification-scratch
+          emptyDir:
+            sizeLimit: 512Mi
       containers:
         - name: care-service
           image: care-service:local
           imagePullPolicy: IfNotPresent
+          volumeMounts:
+            - name: verification-scratch
+              mountPath: /tmp
           ports:
             - name: http
               containerPort: 8006
@@ -96,9 +103,11 @@ spec:
             requests:
               cpu: 100m
               memory: 128Mi
+              ephemeral-storage: 512Mi
             limits:
               cpu: 1000m
               memory: 512Mi
+              ephemeral-storage: 1Gi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

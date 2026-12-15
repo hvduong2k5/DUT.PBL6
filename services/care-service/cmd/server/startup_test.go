@@ -106,3 +106,12 @@ func TestServerChecksSchemaBeforeExternalDependencies(t *testing.T) {
 		})
 	}
 }
+
+func TestMediaScratch(t *testing.T) {
+	dir := t.TempDir()
+	require.NoError(t, checkMediaScratch(dir))
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Empty(t, entries)
+	require.Error(t, checkMediaScratch(filepath.Join(dir, "unmounted")))
+}
