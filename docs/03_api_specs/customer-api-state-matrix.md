@@ -19,6 +19,12 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 
 Customer APIs distinguish Guest, Registered Customer and verified B2B Customer capabilities. Ownership/grants must be checked server-side.
 
+## Checkout recovery
+
+- After confirmation, the storefront keeps the acceptance body and idempotency key in the current tab and records the operation ID when it arrives. Reload resumes the known operation or replays the exact acceptance when the response was lost. The recovery state takes precedence over an empty cart.
+- Checkout opens the original Order confirmation for COD or the original Order payment page for VietQR after the operation succeeds. Unknown results keep the same operation or key available for retry.
+- A stale cart or mismatched quote shows the reason and offers to re-quote with the current cart revision and previously entered information. Expired quotes display a distinct message and also require a fresh quote before confirmation.
+
 ## Promotion checkout integration (2026-11-14)
 
 - Web shows and sends voucher_code only for a signed-in customer using VietQR. The authoritative
@@ -64,7 +70,7 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `PUT /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `DELETE /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/categories` | EPIC_03 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
-| `POST /api/v1/checkout` | EPIC_06 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/checkout` | EPIC_06 | stable | 201/202 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `GET /api/v1/customer/capabilities` | EPIC_01, EPIC_18 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/locations/checkout` | EPIC_02, EPIC_06 | stable | 200 | N/A | 400/— | — | — | — | — | — | 500/503 |
 | `GET /api/v1/loyalty/points` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |

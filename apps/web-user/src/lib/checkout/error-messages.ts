@@ -18,7 +18,7 @@ const CODE_MESSAGES: Record<string, string> = {
   ADDRESS_CHANGED: "Địa chỉ giao hàng vừa thay đổi. Kiểm tra lại thông tin trước khi đặt hàng.",
   AMBIGUOUS_ADDRESS: "Địa chỉ chưa rõ ràng. Kiểm tra lại Tỉnh/Thành phố, Phường/Xã và địa chỉ cụ thể.",
   INVALID_QUOTE_INPUT: "Thông tin báo giá chưa hợp lệ. Kiểm tra lại giỏ hàng và địa chỉ giao hàng.",
-  INVALID_QUOTE: "Quote không hợp lệ. Hệ thống sẽ tạo quote mới.",
+  INVALID_QUOTE: "Báo giá không hợp lệ. Hãy báo giá lại.",
   INVALID_PAYMENT_METHOD: "Phương thức thanh toán không hợp lệ. Vui lòng chọn lại phương thức thanh toán.",
   INVALID_QUANTITY: "Số lượng sản phẩm không hợp lệ.",
   INVALID_ITEMS: "Danh sách sản phẩm trong giỏ không hợp lệ.",
@@ -27,15 +27,15 @@ const CODE_MESSAGES: Record<string, string> = {
   TOO_MANY_ITEMS: "Giỏ hàng vượt quá số lượng sản phẩm tối đa cho phép.",
 
   // Quote lifecycle: usually resolved by letting the page re-quote.
-  QUOTE_EXPIRED: "Quote đã hết hạn. Hệ thống đang tạo quote mới, đợi một chút rồi thử lại.",
-  QUOTE_NOT_FOUND: "Quote không còn hiệu lực. Hệ thống sẽ tạo quote mới.",
-  QUOTE_ALREADY_USED: "Quote này đã được dùng. Hệ thống sẽ tạo quote mới.",
+  QUOTE_EXPIRED: "Báo giá đã hết hạn. Hãy báo giá lại trước khi xác nhận.",
+  QUOTE_NOT_FOUND: "Báo giá không còn hiệu lực. Hãy báo giá lại.",
+  QUOTE_ALREADY_USED: "Báo giá này đã được dùng. Hãy kiểm tra đơn đã đặt.",
   QUOTE_UNAVAILABLE: "Chưa thể báo giá cho giỏ hàng hiện tại. Thử lại sau ít phút.",
-  QUOTE_INPUT_MISMATCH: "Giỏ hàng hoặc địa chỉ đã thay đổi so với lúc báo giá. Hệ thống sẽ tạo quote mới.",
+  QUOTE_INPUT_MISMATCH: "Báo giá cũ không còn khớp với giỏ hàng hoặc địa chỉ. Hãy báo giá lại.",
 
   // Cart and catalogue drift.
-  CART_CHANGED: "Giỏ hàng vừa thay đổi. Trang đang tải lại thông tin mới nhất.",
-  CART_REPLACED: "Giỏ hàng vừa được thay thế bởi một phiên khác. Trang đang tải lại thông tin mới nhất.",
+  CART_CHANGED: "Giỏ hàng đã thay đổi kể từ lúc báo giá. Hãy báo giá lại để kiểm tra tổng tiền.",
+  CART_REPLACED: "Giỏ hàng đã được thay thế ở phiên khác. Hãy báo giá lại từ giỏ hàng hiện tại.",
   VERSION_CONFLICT: "Dữ liệu vừa thay đổi ở nơi khác. Tải lại trang rồi thử lại.",
   PRICE_CHANGED: "Giá sản phẩm vừa thay đổi. Kiểm tra lại tổng tiền trước khi đặt hàng.",
   INSUFFICIENT_STOCK: "Một sản phẩm trong giỏ không đủ tồn kho. Kiểm tra lại giỏ hàng.",

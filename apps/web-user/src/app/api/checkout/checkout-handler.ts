@@ -8,6 +8,7 @@ import {
 } from "@/lib/api-contract";
 import { customerAccessFailure } from "@/lib/auth/customer-access-server";
 import { applyStorefrontAuthorization, authorizeStorefrontCapability, withGuestCookie, storefrontUpstream, guestCredential, GuestRateLimitError } from "@/lib/auth/storefront-credential";
+import { userErrorCodeMessage } from "@/lib/checkout/error-messages";
 import { MVP_FEATURE_GATES } from "@/lib/mvp-feature-gates";
 import {
   parseMvpCheckoutRoute,
@@ -22,9 +23,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-
-
-async function readJsonBody(request: NextRequest): Promise<unknown> {
+async function readJsonBody(request: Request | Response): Promise<unknown> {
   try {
     return await request.json() as unknown;
   } catch {
@@ -68,8 +67,10 @@ async function callUpstream(
     cache: "no-store",
     redirect: "manual"
   });
-  const contentType = response.headers.get("content-type") ?? "";
-  const payload = contentType.includes("application/json") ? await response.json() as unknown : undefined;
+  const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  const payload = mediaType === "application/json" || mediaType?.endsWith("+json")
+    ? await readJsonBody(response)
+    : undefined;
   return { response, payload };
 }
 
@@ -83,12 +84,22 @@ function responseHeaders(upstream: Response): Headers {
 }
 
 function relayUpstreamError(payload: unknown, upstream: Response): Response {
-  const error = normalizePublicError(payload, {
+  const body = isRecord(payload) ? payload : {};
+  // Order's legacy transport wraps the error. The customer proxy also relays
+  // flat public errors and checkout operation errors from the same endpoint.
+  const nested = isRecord(body.error) ? body.error : undefined;
+  const error = normalizePublicError(nested ?? body, {
     code: "CHECKOUT_UPSTREAM_ERROR",
-    message: "Không thể tiếp tục Checkout lúc này.",
-    requestId: upstream.headers.get("x-request-id") ?? "BFF-CHECKOUT-UPSTREAM"
+    requestId: upstream.headers.get("x-request-id") ?? normalizePublicError(body, { requestId: "BFF-CHECKOUT-UPSTREAM" }).requestId
   });
-  return Response.json(error, { status: upstream.status, headers: responseHeaders(upstream) });
+  const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(error.code) ? error.code : "CHECKOUT_UPSTREAM_ERROR";
+  return Response.json({
+    code,
+    message: userErrorCodeMessage(code, 0, "Không thể tiếp tục Checkout lúc này."),
+    requestId: error.requestId,
+    ...(error.retryable !== undefined ? { retryable: error.retryable } : {}),
+    ...(error.operation_id && UUID_PATTERN.test(error.operation_id) ? { operation_id: error.operation_id } : {})
+  } satisfies PublicErrorBody, { status: upstream.status, headers: responseHeaders(upstream) });
 }
 
 function isIsoDateTime(value: unknown): value is string {

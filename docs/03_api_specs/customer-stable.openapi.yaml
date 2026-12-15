@@ -3412,7 +3412,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/MvpPublicError'
         '409':
-          description: Mapped public error; provider data is sanitized.
+          description: >-
+            QUOTE_EXPIRED means the quote has expired. CART_CHANGED, CART_REPLACED, and
+            QUOTE_INPUT_MISMATCH indicate that a fresh quote is required. IDEMPOTENCY_CONFLICT
+            means the same key was sent with different input. A failed operation replay may
+            include operation_id. Provider diagnostics are sanitized.
           content:
             application/json:
               schema:
@@ -3495,7 +3499,7 @@ paths:
         commercial conditions and reserves resources asynchronously. Expired terminal replay is 410; keys never
         become reusable automatically. Key scope is authenticated principal/action; canonical body hash is
         persisted. Same key with different input returns 409. Transport timeout after sending requires same-key
-        replay/query. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
+        replay with the same acceptance body, or query by the known operation ID. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
         the original non-null Order reference.
       x-provider-contract: order-service
       x-implementation-status: provider-or-adapter-verification-required
