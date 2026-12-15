@@ -187,3 +187,21 @@ func TestClamAVRealDaemon(t *testing.T) {
 		}
 	}
 }
+
+func TestFreshVersion(t *testing.T) {
+	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	const prefix = "ClamAV 1.5.4/28212/"
+	require.True(t, freshVersion(prefix+now.Add(-72*time.Hour).Format(time.ANSIC), now, 72*time.Hour))
+	for _, reply := range []string{"ClamAV 1.5.4", prefix + "invalid", prefix + now.Add(-73*time.Hour).Format(time.ANSIC), prefix + now.Add(time.Hour).Format(time.ANSIC), "ClamAV 1.5.4/0/" + now.Format(time.ANSIC)} {
+		require.False(t, freshVersion(reply, now, 72*time.Hour))
+	}
+}
+
+func TestMissingSignatureMetadataFailsClosed(t *testing.T) {
+	addr, received := daemonDouble(t, "stream: OK\x00")
+	client, err := NewClamAV(ClamAVConfig{Network: "tcp", Address: addr, AllowInsecureTCP: true, Timeout: time.Second, MaxSignatureAge: 72 * time.Hour}, memoryCandidate("proof"))
+	require.NoError(t, err)
+	require.ErrorIs(t, client.Health(context.Background()), domain.ErrDependencyUnavailable)
+	require.ErrorIs(t, client.Scan(context.Background(), "care/verified-candidates/"+uuid.NewString(), scanObject([]byte("proof"))), domain.ErrDependencyUnavailable)
+	require.Empty(t, received)
+}

@@ -30,9 +30,13 @@ type ClamAVConfig struct {
 	Address          string
 	AllowInsecureTCP bool
 	Timeout          time.Duration
+	MaxSignatureAge  time.Duration
 }
 
 func (c ClamAVConfig) Validate() error {
+	if c.MaxSignatureAge < 0 {
+		return errors.New("ClamAV signature age cannot be negative")
+	}
 	if c.Timeout < time.Second || c.Timeout > 90*time.Second {
 		return errors.New("ClamAV timeout must be between 1s and 90s")
 	}
@@ -90,8 +94,40 @@ func readClamdReply(connection net.Conn) (string, error) {
 	return string(data[:len(data)-1]), nil
 }
 
-// Health checks reachability and protocol support, NOT signature freshness or
-// the daemon's scan-limit policy. Those remain explicit deployment acceptance.
+// clamd reports the loaded daily database timestamp in daemon local time.
+// Production daemons must use UTC. A version string cannot attest signature origin.
+func freshVersion(reply string, now time.Time, limit time.Duration) bool {
+	parts := strings.Split(reply, "/")
+	if len(parts) != 3 || !strings.HasPrefix(parts[0], "ClamAV ") || strings.TrimSpace(strings.TrimPrefix(parts[0], "ClamAV ")) == "" {
+		return false
+	}
+	version, err := strconv.ParseUint(parts[1], 10, 64)
+	if err != nil || version == 0 {
+		return false
+	}
+	stamp, err := time.Parse(time.ANSIC, parts[2])
+	return err == nil && !stamp.After(now) && now.Sub(stamp) <= limit
+}
+
+func (s *ClamAV) checkSignatures(ctx context.Context) error {
+	if s.config.MaxSignatureAge == 0 {
+		return nil
+	}
+	conn, done, err := s.dial(ctx)
+	if err != nil {
+		return err
+	}
+	defer done()
+	if _, err = io.WriteString(conn, "zVERSION\x00"); err != nil {
+		return domain.ErrDependencyUnavailable
+	}
+	reply, err := readClamdReply(conn)
+	if err != nil || !freshVersion(reply, time.Now(), s.config.MaxSignatureAge) {
+		return domain.ErrDependencyUnavailable
+	}
+	return nil
+}
+
 func (s *ClamAV) Health(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, s.config.Timeout)
 	defer cancel()
@@ -125,7 +161,7 @@ func (s *ClamAV) Health(ctx context.Context) error {
 			}
 		}
 	}
-	return nil
+	return s.checkSignatures(ctx)
 }
 
 // Only a single, well-formed INSTREAM detection is conclusive.
@@ -148,6 +184,9 @@ func (s *ClamAV) Scan(ctx context.Context, key string, expected domain.StoredObj
 		defer func() { <-s.slots }()
 	case <-ctx.Done():
 		return domain.ErrDependencyUnavailable
+	}
+	if err := s.checkSignatures(ctx); err != nil {
+		return err
 	}
 	connection, closeConn, err := s.dial(ctx)
 	if err != nil {

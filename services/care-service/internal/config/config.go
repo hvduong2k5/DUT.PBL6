@@ -146,10 +146,24 @@ func Load() (Config, error) {
 		OTelServiceName: getString("OTEL_SERVICE_NAME", "care-service"),
 	}
 
+	if cfg.production() {
+		cfg.ClamAV.MaxSignatureAge = 72 * time.Hour
+		if raw := strings.TrimSpace(os.Getenv("CLAMAV_MAX_SIGNATURE_AGE")); raw != "" {
+			age, err := time.ParseDuration(raw)
+			if err != nil || age <= 0 || age > 72*time.Hour {
+				return cfg, errors.New("CLAMAV_MAX_SIGNATURE_AGE must be positive and at most 72h")
+			}
+			cfg.ClamAV.MaxSignatureAge = age
+		}
+	}
 	if err := validateExaminationEvents(os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED"), os.Getenv("KAFKA_BROKERS")); err != nil {
 		return cfg, err
 	}
 	return cfg, cfg.Validate()
+}
+
+func (c Config) production() bool {
+	return strings.EqualFold(c.Environment, "production") || strings.EqualFold(c.Environment, "prod")
 }
 
 func (c Config) Validate() error {
@@ -254,8 +268,27 @@ func (c Config) Validate() error {
 	if c.ScannerMode == "clamav" {
 		validationErrors = append(validationErrors, c.ClamAV.Validate())
 	}
-	if strings.EqualFold(c.Environment, "production") && c.ScannerMode == "noop" {
-		validationErrors = append(validationErrors, errors.New("SCANNER_MODE=noop is forbidden in production"))
+	if c.production() {
+		if c.ScannerMode == "noop" {
+			validationErrors = append(validationErrors, errors.New("SCANNER_MODE=noop is forbidden in production"))
+		}
+		if c.ClamAV.MaxSignatureAge <= 0 || c.ClamAV.MaxSignatureAge > 72*time.Hour {
+			validationErrors = append(validationErrors, errors.New("production requires a bounded ClamAV signature age"))
+		}
+		if len(strings.TrimSpace(c.InternalToken)) < 32 || strings.TrimSpace(c.InternalToken) != c.InternalToken {
+			validationErrors = append(validationErrors, errors.New("CARE_INTERNAL_TOKEN requires at least 32 bytes without surrounding whitespace"))
+		}
+		for _, name := range []string{"DATABASE_URL", "KAFKA_BROKERS", "S3_ENDPOINT", "S3_PUBLIC_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY", "S3_SECRET_KEY"} {
+			if strings.TrimSpace(os.Getenv(name)) == "" {
+				validationErrors = append(validationErrors, fmt.Errorf("%s must be explicit in production", name))
+			}
+		}
+		if c.S3AccessKey == "carelocaladmin" || c.S3SecretKey == "carelocaladminsecret" || c.S3AccessKey == "minioadmin" || c.S3SecretKey == "minioadmin" {
+			validationErrors = append(validationErrors, errors.New("production forbids default S3 credentials"))
+		}
+		if !c.S3UseSSL || c.S3AutoCreateBucket {
+			validationErrors = append(validationErrors, errors.New("production requires S3_USE_SSL=true and S3_AUTO_CREATE_BUCKET=false"))
+		}
 	}
 	return errors.Join(validationErrors...)
 }
