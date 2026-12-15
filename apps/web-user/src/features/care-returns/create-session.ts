@@ -21,7 +21,12 @@ class ChangedCustomer extends Error {}
 class CreateInputError extends Error {}
 
 export async function readCreateJSON(response: Response, limit = 65536): Promise<string> {
-  if (!response.ok || !/^application\/json(?:\s*;|$)/iu.test(response.headers.get("content-type") ?? "") || !response.body) throw new Error("Không thể xác minh dữ liệu. Kiểm tra đăng nhập và thử tra cứu lại.");
+  if (!response.ok) throw new Error("Không thể xác minh dữ liệu. Kiểm tra đăng nhập và thử tra cứu lại.");
+  return readBoundedJSON(response, limit);
+}
+
+export async function readBoundedJSON(response: Response, limit: number): Promise<string> {
+  if (!/^application\/json(?:\s*;|$)/iu.test(response.headers.get("content-type") ?? "") || !response.body) throw new Error("Không thể xác minh dữ liệu. Kiểm tra đăng nhập và thử tra cứu lại.");
   const reader = response.body.getReader(); const chunks: Uint8Array[] = []; let length = 0;
   try { while (true) { const next = await reader.read(); if (next.done) break; length += next.value.length; if (length > limit) { await reader.cancel(); throw new Error("Phản hồi vượt giới hạn."); } chunks.push(next.value); } }
   finally { reader.releaseLock(); }

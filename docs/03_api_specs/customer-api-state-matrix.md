@@ -20,7 +20,9 @@ With Care tickets enabled, a guest sees store contacts and sign-in with a return
 |---|---|
 | Complete success | Attach only the same owned file_id, correct purpose/MIME/size and READY/CLEAN. Replayed complete can return the retained winner. |
 | Complete loading | Keep file/session/original phase keys and successful PUT marker in RAM. Disable submission and conflicting operations; no automatic retry. |
-| Timeout/network/error | Show unverified pending attachment with explicit retry/remove. Retry the same complete/file_id/key without new session/PUT after successful upload. Never discard the only reference or silently attach an unverified file. |
+| 422 MEDIA_UNSAFE | Block submission with this attachment. Show a safe warning and removal action. No retry for this job. |
+| 503 MEDIA_SCAN_UNAVAILABLE | Explain temporary scanning failure. Keep the file pending and offer manual verification retry or removal. |
+| Other timeout/network/error | Show unverified pending attachment with explicit retry/remove. Retry the same complete/file_id/key without new session/PUT after successful upload. Never discard the only reference or silently attach an unverified file. |
 | Authentication change | Verify current customer identity before upload/retry and before accepting readiness; a changed owner cannot reuse the job. Server ownership checks remain authoritative. |
 | Removal/page exit | Explicit remove abandons the local job; unmount aborts work. No URLs, files or keys are persisted in browser storage. Lost RAM cannot be recovered by guessing/replacing keys. |
 
@@ -196,11 +198,14 @@ never infer final eligibility or create a replacement request on uncertainty.
 
 Care media scanning: optional SCANNER_MODE=clamav verifies actual bytes of the
 server-only candidate against its recorded size/SHA-256 and conditional ETag.
-Only an exact clean response can permit a new READY record. Detection, timeout,
-candidate mismatch and daemon failure leave readiness unpublished and return the
-existing safe 503 without provider details. Existing completed records replay
-unchanged. No new UI status, INFECTED transition or upload-session extension;
-production signature freshness/private-network/storage acceptance remains gated.
+Only an exact clean response can permit a new READY record. For ticket attachments,
+422 MEDIA_UNSAFE requires removal or replacement, with no retry action.
+503 MEDIA_SCAN_UNAVAILABLE (timeout, unavailable daemon or inconclusive scan)
+allows manual completion retry with the same file ID and key, without a new PUT.
+Both block submission with that file and publish no readiness. Unknown errors
+remain unverified. Other purposes keep the original 503 on scan failure.
+Completed records replay unchanged. No INFECTED transition or TTL extension.
+Production signature freshness/private-network/storage acceptance remains gated.
 
 Private Order Care admission foundation: default-off POST
 `/api/v1/internal/orders/{orderId}/care-return-admissions` requires a distinct

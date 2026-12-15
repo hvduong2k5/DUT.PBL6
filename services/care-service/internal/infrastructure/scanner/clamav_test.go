@@ -103,7 +103,7 @@ func TestClamAVStreamsExactVerifiedBytes(t *testing.T) {
 }
 
 func TestClamAVRejectsNonCleanOrAmbiguousResults(t *testing.T) {
-	for _, reply := range []string{"stream: Test-Signature FOUND\x00", "stream: secret ERROR\x00", "OK\x00", "stream: OK\n", "stream: OK\x00stream: Bad FOUND\x00", strings.Repeat("x", 4097), "", "STALL"} {
+	for _, reply := range []string{"stream: Test-Signature FOUND\x00", "stream:  FOUND\x00", "stream: OK\nstream: Test FOUND\x00", "stream: secret ERROR\x00", "OK\x00", "stream: OK\n", "stream: OK\x00stream: Bad FOUND\x00", strings.Repeat("x", 4097), "", "STALL"} {
 		t.Run(strings.ReplaceAll(reply[:min(len(reply), 30)], "\x00", "_"), func(t *testing.T) {
 			address, _ := daemonDouble(t, reply)
 			client, err := NewClamAV(ClamAVConfig{Network: "tcp", Address: address, AllowInsecureTCP: true, Timeout: time.Second}, memoryCandidate("proof"))
@@ -111,7 +111,11 @@ func TestClamAVRejectsNonCleanOrAmbiguousResults(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 			defer cancel()
 			err = client.Scan(ctx, "care/verified-candidates/"+uuid.NewString(), scanObject([]byte("proof")))
-			require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+			if reply == "stream: Test-Signature FOUND\x00" {
+				require.ErrorIs(t, err, domain.ErrMediaUnsafe)
+			} else {
+				require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+			}
 			require.NotContains(t, err.Error(), "secret")
 			require.NotContains(t, err.Error(), "Signature")
 		})
@@ -179,7 +183,7 @@ func TestClamAVRealDaemon(t *testing.T) {
 		if data == "care-clean-smoke" {
 			require.NoError(t, err)
 		} else {
-			require.True(t, errors.Is(err, domain.ErrDependencyUnavailable), "test signature must be detected")
+			require.True(t, errors.Is(err, domain.ErrMediaUnsafe), "test signature must be detected")
 		}
 	}
 }

@@ -36,7 +36,7 @@ x-shipping-address-canonicalization:
     rewritten; code-as-name records require reconciliation before live fulfillment.
 info:
   title: Customer Web API - Stable
-  version: 2.0.0
+  version: 3.0.0
   description: Implementation-ready contract for Guest, Registered Customer, and verified
     B2B Customer journeys. Marketplace and Offline are channels, not web login roles.
     Version 2 aligns checkout with the implemented quote, idempotent acceptance and operation-polling
@@ -701,12 +701,32 @@ paths:
           $ref: '#/components/responses/CareTicketError'
         '415':
           $ref: '#/components/responses/CareTicketError'
+        '422':
+          description: Ticket attachment blocked. Remove it and choose a safe file. Do not retry this upload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: MEDIA_UNSAFE
+                message: Unable to process Care request.
+                requestId: 8aac9b92-77bf-4a92-b53d-b44aca1df6c4
+                errors: []
         '429':
           $ref: '#/components/responses/CareTicketError'
         '502':
           $ref: '#/components/responses/CareTicketError'
         '503':
-          $ref: '#/components/responses/CareTicketError'
+          description: Verification unavailable. For MEDIA_SCAN_UNAVAILABLE retry completion manually with the same file ID and idempotency key before expiry. Other dependency failures remain possible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: MEDIA_SCAN_UNAVAILABLE
+                message: Unable to process Care request.
+                requestId: 8aac9b92-77bf-4a92-b53d-b44aca1df6c4
+                errors: []
       requestBody:
         required: true
         content:
@@ -1393,12 +1413,32 @@ paths:
           $ref: '#/components/responses/CareTicketError'
         '415':
           $ref: '#/components/responses/CareTicketError'
+        '422':
+          description: Ticket attachment blocked. Remove it and choose a safe file. Do not retry this upload.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: MEDIA_UNSAFE
+                message: Unable to process Care request.
+                requestId: 8aac9b92-77bf-4a92-b53d-b44aca1df6c4
+                errors: []
         '429':
           $ref: '#/components/responses/CareTicketError'
         '502':
           $ref: '#/components/responses/CareTicketError'
         '503':
-          $ref: '#/components/responses/CareTicketError'
+          description: Verification unavailable. For MEDIA_SCAN_UNAVAILABLE retry completion manually with the same file ID and idempotency key before expiry. Other dependency failures remain possible.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: MEDIA_SCAN_UNAVAILABLE
+                message: Unable to process Care request.
+                requestId: 8aac9b92-77bf-4a92-b53d-b44aca1df6c4
+                errors: []
       requestBody:
         required: true
         content:

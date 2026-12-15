@@ -260,3 +260,22 @@ func TestAccessRejectsExpiredUnattachedMediaButAllowsAttachedMedia(t *testing.T)
 	_, _, err = service.Access(context.Background(), ownerID, fileID)
 	require.NoError(t, err)
 }
+
+func TestTicketScanFailureDoesNotPublish(t *testing.T) {
+	for _, tc := range []struct {
+		purpose    domain.MediaPurpose
+		scan, want error
+	}{
+		{domain.MediaPurposeTicketAttachment, domain.ErrMediaUnsafe, domain.ErrMediaUnsafe},
+		{domain.MediaPurposeTicketAttachment, domain.ErrDependencyUnavailable, domain.ErrMediaScanUnavailable},
+		{domain.MediaPurposeReturnEvidence, domain.ErrMediaUnsafe, domain.ErrDependencyUnavailable},
+	} {
+		now := time.Now()
+		repo := &fakeMediaRepository{file: domain.MediaFile{ID: uuid.New(), OwnerID: uuid.New(), Purpose: tc.purpose, Status: domain.MediaStatusPendingUpload, CreatedAt: now, ExpiresAt: now.Add(time.Hour)}}
+		scan := scannerFunc(func(context.Context, string, domain.StoredObject) error { return tc.scan })
+		service := NewService(repo, &fakeStorage{}, scan, Config{UploadTTL: time.Minute})
+		_, err := service.Complete(context.Background(), repo.file.OwnerID, repo.file.ID)
+		require.ErrorIs(t, err, tc.want)
+		require.Equal(t, domain.MediaStatusPendingUpload, repo.file.Status)
+	}
+}

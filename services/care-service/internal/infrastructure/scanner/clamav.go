@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -127,6 +128,9 @@ func (s *ClamAV) Health(ctx context.Context) error {
 	return nil
 }
 
+// Only a single, well-formed INSTREAM detection is conclusive.
+var detectedStream = regexp.MustCompile("^stream: [!-~]+ FOUND$")
+
 // Scan submits only actual bytes from the exact verified candidate. Only one
 // complete, unambiguous clean response AND matching byte size/SHA-256 may pass.
 // No path, object URL, key, credentials or raw daemon response is sent/logged.
@@ -195,6 +199,9 @@ func (s *ClamAV) Scan(ctx context.Context, key string, expected domain.StoredObj
 		return domain.ErrDependencyUnavailable
 	}
 	reply, err := readClamdReply(connection)
+	if err == nil && detectedStream.MatchString(reply) {
+		return domain.ErrMediaUnsafe
+	}
 	if err != nil || reply != "stream: OK" {
 		return domain.ErrDependencyUnavailable
 	}

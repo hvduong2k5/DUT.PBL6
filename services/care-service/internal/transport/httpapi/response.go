@@ -51,6 +51,10 @@ func writeDomainError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, r, http.StatusNotFound, "NOT_FOUND", "The requested resource was not found", nil)
 	case errors.Is(err, domain.ErrIdempotencyConflict):
 		writeError(w, r, http.StatusConflict, "IDEMPOTENCY_CONFLICT", err.Error(), nil)
+	case errors.Is(err, domain.ErrMediaUnsafe):
+		writeError(w, r, http.StatusUnprocessableEntity, "MEDIA_UNSAFE", "The attachment was blocked", nil)
+	case errors.Is(err, domain.ErrMediaScanUnavailable):
+		writeError(w, r, http.StatusServiceUnavailable, "MEDIA_SCAN_UNAVAILABLE", "Attachment scanning is temporarily unavailable", nil)
 	case errors.Is(err, domain.ErrMediaNotReady):
 		writeError(w, r, http.StatusConflict, "MEDIA_NOT_READY", err.Error(), nil)
 	case errors.Is(err, domain.ErrConflict):

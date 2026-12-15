@@ -58,13 +58,13 @@ export function CustomerTicketWorkspace({ ticketId, create = false }: { ticketId
         const entry: Attachment = { job: new TicketAttachmentJob(file, fetch, () => crypto.randomUUID(), window.location.origin) };
         accepted.push(entry); setFiles([...accepted]); // retain the job before any uncertain request
         try { accepted[accepted.length - 1] = { ...entry, id: await entry.job.run(controller.signal) }; }
-        catch (cause) { accepted[accepted.length - 1] = { ...entry, error: cause instanceof Error ? cause.message : "Tệp chưa xác minh." }; throw cause; }
+        catch (cause) { accepted[accepted.length - 1] = { ...entry, error: cause instanceof Error ? cause.message : "Tệp chưa xác minh." }; break; }
         finally { if (!controller.signal.aborted) setFiles([...accepted]); }
       }
     } catch (cause) { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Không tải được tệp."); } finally { uploadLock.current = false; setBusy(false); }
   }
   async function retryAttachment(entry: Attachment) {
-    if (busy || uploadLock.current || entry.id) return;
+    if (busy || uploadLock.current || entry.id || entry.job.isBlocked) return;
     uploadLock.current = true; setBusy(true); setError("");
     const controller = new AbortController(); uploadController.current = controller;
     try { const id = await entry.job.run(controller.signal); if (!controller.signal.aborted) setFiles(current => current.map(item => item.job === entry.job ? { ...item, id, error: undefined } : item)); }
@@ -86,7 +86,18 @@ export function CustomerTicketWorkspace({ ticketId, create = false }: { ticketId
     </main>;
   }
   const unverified = files.some(file => !file.id);
-  const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label><ul>{files.map(file => <li key={file.job.localID}>{file.job.file.name} — {file.id ? "Đã xác minh READY/CLEAN" : "Chưa xác minh, chưa thể đính kèm"}{file.error ? <p role="alert">{file.error}</p> : null} {!file.id ? <button type="button" disabled={busy} onClick={() => void retryAttachment(file)}>Tiếp tục xác minh tệp</button> : null} <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item !== file))}>Bỏ tệp</button></li>)}</ul></div>;
+  const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label>
+    <ul>{files.map(file => (
+      <li key={file.job.localID}>
+        {file.job.file.name} — {file.id ? "Đã xác minh READY/CLEAN" : file.job.isBlocked ? "Đã chặn" : "Chưa xác minh, chưa thể đính kèm"}
+        {file.error ? <p role="alert">{file.error}</p> : null}
+        {!file.id && !file.job.isBlocked ? (
+          <button type="button" disabled={busy} onClick={() => void retryAttachment(file)}>Tiếp tục xác minh tệp</button>
+        ) : null}
+        <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item !== file))}>Bỏ tệp</button>
+      </li>
+    ))}</ul>
+  </div>;
   return <main className="support-page"><header><h1>{detail ? `Ticket ${detail.code}` : create ? "Gửi yêu cầu hỗ trợ" : "Ticket của tôi"}</h1><p>Hỗ trợ khách hàng đã đăng ký. Trao đổi trong ứng dụng; thời hạn mục tiêu được ghi trên từng Ticket.</p><nav><Link href="/support/tickets">Ticket của tôi</Link> · <Link href="/support/request">Tạo Ticket</Link></nav><button type="button" disabled={loading || busy} onClick={() => void load()}>Làm mới</button></header>
     {error ? <p className="status-notice error" role="alert">{error}</p> : null}{loading ? <p role="status">Đang tải…</p> : null}
     {create && !loading && page && !error.startsWith("403:") ? <form className="support-card" onSubmit={event => void send(event, false)}>

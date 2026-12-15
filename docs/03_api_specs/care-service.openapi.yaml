@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: O Ma Mai Care Service API
-  version: 0.1.0
+  version: 0.2.0
   license:
     name: Proprietary
     url: urn:license:proprietary
@@ -623,8 +623,9 @@ paths:
         INSTREAM and independently matches its actual size and SHA-256. Only an
         exact clean reply may publish READY; detection, timeout, unavailable engine,
         malformed reply or candidate mismatch never publishes new readiness.
-        Scanner failures remain the existing safe 503; no signature/object details
-        are exposed and no INFECTED status transition is claimed by this slice.
+        Only TICKET_ATTACHMENT distinguishes confirmed detection from unavailable
+        scanning. Other purposes retain 503 on scan failure. No signature or object
+        details are exposed. No INFECTED status transition is persisted.
       parameters:
         - $ref: '#/components/parameters/FileId'
       responses:
@@ -635,8 +636,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/MediaResponse'
         '400': { $ref: '#/components/responses/BadRequest' }
+        '422':
+          description: MEDIA_UNSAFE for a detected unsafe ticket attachment. Remove the file.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorEnvelope'}
+              example:
+                error: {code: MEDIA_UNSAFE, message: The attachment was blocked, request_id: qa-example}
         '503':
-          description: Snapshot storage or configured scanner is unavailable; no new readiness is published.
+          description: MEDIA_SCAN_UNAVAILABLE for inconclusive ticket scans. Retry completion before expiry. Other dependencies may return DEPENDENCY_UNAVAILABLE.
           content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }

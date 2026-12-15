@@ -53,6 +53,24 @@ describe("Care Ticket is independently opt-in",()=>{
     const request=new NextRequest("https://web.test/api/support/tickets",{method:"POST",headers:{origin:"https://web.test","content-type":"application/json","idempotency-key":"original-care-key-001"},body:JSON.stringify({subject:"Care",category:"OTHER",message:"Help"})});
     expect((await handleSupportRequest(request,["tickets"])).status).toBe(503);expect(fetcher).toHaveBeenCalledTimes(1);expect(fetcher.mock.calls[0][0]).toContain("/care-api/tickets");
   });
+  it.each([
+    [422, "MEDIA_UNSAFE"],
+    [503, "MEDIA_SCAN_UNAVAILABLE"],
+  ] as const)("preserves completion status %i and code %s from Identity", async (status, code) => {
+    vi.stubEnv("CARE_TICKETS_ENABLED", "true");
+    const failure = { code, message: "Unable to process Care request.", requestId: id, errors: [] };
+    fetcher.mockResolvedValue(Response.json(failure, { status }));
+    const path = ["media", "upload-sessions", id, "complete"];
+    const request = new NextRequest(`https://web.test/api/support/${path.join("/")}`, {
+      method: "POST",
+      headers: { origin: "https://web.test", "content-type": "application/json", "idempotency-key": id },
+      body: "{}",
+    });
+    const response = await handleSupportRequest(request, path);
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual(failure);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("never enables explicit local mock in production",async()=>{
     vi.stubEnv("CARE_TICKETS_ENABLED","true");vi.stubEnv("CUSTOMER_SUPPORT_API_MODE","mock");
     expect((await handleSupportRequest(new NextRequest("https://web.test/api/support/context"),["context"])).status).toBe(503);expect(fetcher).not.toHaveBeenCalled();

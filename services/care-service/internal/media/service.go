@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -173,6 +174,14 @@ func (s *Service) Complete(ctx context.Context, ownerID, fileID uuid.UUID) (doma
 		return domain.MediaFile{}, err
 	}
 	if err := s.scanner.Scan(operationCtx, key, object); err != nil {
+		if file.Purpose == domain.MediaPurposeTicketAttachment {
+			if errors.Is(err, domain.ErrMediaUnsafe) {
+				return domain.MediaFile{}, domain.ErrMediaUnsafe
+			}
+			if errors.Is(err, domain.ErrDependencyUnavailable) {
+				return domain.MediaFile{}, domain.ErrMediaScanUnavailable
+			}
+		}
 		return domain.MediaFile{}, domain.ErrDependencyUnavailable
 	}
 	return repository.PublishFinalization(operationCtx, file.ID, ownerID, key, object)

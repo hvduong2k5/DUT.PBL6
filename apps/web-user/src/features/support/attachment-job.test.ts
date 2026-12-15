@@ -13,6 +13,9 @@ function fixture(fault=""){
     }
     if(init?.method==="PUT"){if(fault==="put"&&failures++===0)throw new Error("uncertain PUT");return new Response(null,{status:200});}
     if(String(url).endsWith("/complete")){
+      if (fault === "unsafe") return Response.json({ code: "MEDIA_UNSAFE", message: "private" }, { status: 422 });
+      if (fault === "offline" && failures++ === 0) return Response.json({ code: "MEDIA_SCAN_UNAVAILABLE" }, { status: 503 });
+      if (fault === "ambiguous") return Response.json({ code: "MEDIA_UNSAFE" }, { status: 503 });
       if(fault==="complete"&&failures++===0)throw new Error("Identity timeout / lost winner response");
       return Response.json({data:{file_id:fault==="wrong-id"?owner:id,purpose:fault==="wrong-purpose"?"RETURN_EVIDENCE":"TICKET_ATTACHMENT",status:"READY",scan_status:fault==="scan"?"PENDING":"CLEAN",mime_type:file.type,size_bytes:file.size}});
     }throw new Error("Unexpected route");
@@ -20,6 +23,30 @@ function fixture(fault=""){
   return {job:new TicketAttachmentJob(file,fetcher,()=>crypto.randomUUID(),"https://web.test"),calls,fetcher,who:(v:string)=>{who=v;}};
 }
 describe("Ticket attachment retains upload through uncertain verification",()=>{
+  it("blocks confirmed unsafe files even when retry is invoked directly", async () => {
+    const { job, calls } = fixture("unsafe");
+    const signal = new AbortController().signal;
+    await expect(job.run(signal)).rejects.toThrow("dấu hiệu nguy hiểm");
+    expect(job.isBlocked).toBe(true);
+    await expect(job.run(signal)).rejects.toThrow("dấu hiệu nguy hiểm");
+    expect(calls.filter(c => c.url.endsWith("/complete"))).toHaveLength(1);
+  });
+  it("retries a scanner outage with the same completion key and no second PUT", async () => {
+    const { job, calls } = fixture("offline");
+    const signal = new AbortController().signal;
+    await expect(job.run(signal)).rejects.toThrow("tạm thời gián đoạn");
+    expect(job.isBlocked).toBe(false);
+    await expect(job.run(signal)).resolves.toBe(id);
+    expect(calls.filter(c => c.init?.method === "PUT")).toHaveLength(1);
+    const attempts = calls.filter(c => c.url.endsWith("/complete"));
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+  });
+  it("does not label an ambiguous response as unsafe", async () => {
+    const { job } = fixture("ambiguous");
+    await expect(job.run(new AbortController().signal)).rejects.toThrow("READY/CLEAN");
+    expect(job.isBlocked).toBe(false);
+  });
   it("retries the same file_id and complete key without creating or uploading again",async()=>{
     const f=fixture("complete");await expect(f.job.run(new AbortController().signal)).rejects.toThrow("READY/CLEAN");
     expect(await f.job.run(new AbortController().signal)).toBe(id);
