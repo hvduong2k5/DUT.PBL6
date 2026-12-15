@@ -816,7 +816,10 @@ Stream only the pre-registered verified candidate, never a user path/URL. Bind t
 S3 GET to its recorded ETag and compare actual byte count/SHA-256 with SnapshotTo's
 result. Require one exact complete clean response before PublishFinalization;
 detection, malformed/oversized/multiple replies, source mismatch and daemon failure
-all fail closed with the existing safe 503. No raw daemon findings are exposed.
+all fail closed. Ticket attachments now distinguish a confirmed detection
+(422 MEDIA_UNSAFE, remove the file) from an unavailable or inconclusive scan
+(503 MEDIA_SCAN_UNAVAILABLE, retry completion). Other purposes retain the original
+503 on scanner failure. No raw daemon findings are exposed.
 This slice does not persist an INFECTED state, change already-completed files or
 extend the upload window. Unpublished candidates retain existing cleanup ownership.
 

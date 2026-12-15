@@ -29,9 +29,11 @@ proxy request and response timeouts exceed these budgets before enabling; no
 deployment-side timeout has been changed by this fix.
 
 The Ticket browser retains a RAM-only per-file upload job, original session-create
-and completion keys, file_id and confirmed PUT marker. A timeout/invalid/unclean
-completion leaves an unverified entry, with explicit retry/remove. After confirmed
-PUT, retry uses the same complete/file_id/key and never creates/uploads again.
+and completion keys, file_id and confirmed PUT marker. A 422 MEDIA_UNSAFE
+requires removal or replacement. The browser offers no retry for that file.
+A 503 MEDIA_SCAN_UNAVAILABLE, timeout or invalid reply leaves an unverified entry
+with manual retry or removal. After a confirmed PUT, retry the same completion
+with the original file_id and key before expiry, without another upload.
 Only matching owner/purpose/size/MIME and READY/CLEAN release an attachable ID.
 Creation/reply stay blocked while an unverified attachment remains. Manual removal
 abandons the local job; unmount aborts it. No browser persistence, automatic polling,
@@ -1206,8 +1208,11 @@ GET, sends actual bytes (not an object URL/key) and checks exact size/SHA-256 be
 accepting one complete clean reply. It permits four concurrent scans per replica,
 caps input at 100 MiB and response at 4096 bytes, and respects cancellation and a
 bounded deadline. Detection, daemon limit errors, unknown/multiple/truncated
-replies, storage mismatch or timeout never publish new READY state. They return
-the existing generic 503 without raw findings. They do not yet persist INFECTED or
+replies, storage mismatch or timeout never publish new READY state. For ticket
+attachments, a confirmed detection returns 422 MEDIA_UNSAFE. An unavailable
+scanner or inconclusive daemon response returns 503 MEDIA_SCAN_UNAVAILABLE.
+Other upload purposes retain the generic 503 on scanner failure. Raw findings
+stay private. These failures do not persist INFECTED or
 provide a quarantine UI. Keep the original upload deadline and existing durable
 candidate cleanup; do not manually mark the record clean to bypass scanning.
 Previously completed READY/ATTACHED records are not automatically reverified.
