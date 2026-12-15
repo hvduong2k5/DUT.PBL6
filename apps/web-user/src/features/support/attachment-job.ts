@@ -26,10 +26,12 @@ export class TicketAttachmentJob {
   }
   async run(signal: AbortSignal): Promise<string> {
     if (this.busy) throw new Error("Tệp đang được xác minh.");
+    // A method call would pass the job as the receiver of the browser's native fetch.
+    const { fetcher } = this;
     this.busy=true;
     try {
       signal.throwIfAborted();
-      const owner=await readCreateOwner(this.fetcher,signal);
+      const owner=await readCreateOwner(fetcher,signal);
       if (this.owner && this.owner!==owner) throw new Error("Owner changed");
       this.owner=owner;
       if (this.ready) return this.ready;
@@ -39,7 +41,7 @@ export class TicketAttachmentJob {
         this.body=JSON.stringify({purpose:"TICKET_ATTACHMENT",filename:this.file.name,mime_type:this.file.type,size_bytes:this.file.size,checksum_sha256:checksum});
       }
       if (!this.session) {
-        const response=await this.fetcher("/api/support/media/upload-sessions",{method:"POST",credentials:"include",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","Idempotency-Key":this.createKey},body:this.body,signal});
+        const response=await fetcher("/api/support/media/upload-sessions",{method:"POST",credentials:"include",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","Idempotency-Key":this.createKey},body:this.body,signal});
         const value=data(await readCreateJSON(response));
         if (typeof value.file_id!=="string" || !orderIdPattern.test(value.file_id) || value.purpose!=="TICKET_ATTACHMENT" || value.status!=="PENDING_UPLOAD" || value.method!=="PUT"
           || typeof value.upload_url!=="string" || !object(value.required_headers) || typeof value.upload_url_expires_at!=="string" || !Number.isFinite(Date.parse(value.upload_url_expires_at)) || Date.parse(value.upload_url_expires_at)<=Date.now()) throw new Error("Invalid session");
@@ -57,14 +59,14 @@ export class TicketAttachmentJob {
         this.session={id:value.file_id,url:url.href,headers};
       }
       if (!this.stored) {
-        const response=await this.fetcher(this.session.url,{method:"PUT",headers:this.session.headers,body:this.file,credentials:"omit",redirect:"error",signal});
+        const response=await fetcher(this.session.url,{method:"PUT",headers:this.session.headers,body:this.file,credentials:"omit",redirect:"error",signal});
         if (!response.ok) {await response.body?.cancel(); throw new Error("Upload uncertain");}
         await response.body?.cancel(); this.stored=true;
       }
-      const response=await this.fetcher(`/api/support/media/upload-sessions/${this.session.id}/complete`,{method:"POST",credentials:"include",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","Idempotency-Key":this.completeKey},body:"{}",signal});
+      const response=await fetcher(`/api/support/media/upload-sessions/${this.session.id}/complete`,{method:"POST",credentials:"include",cache:"no-store",redirect:"error",headers:{"Content-Type":"application/json","Idempotency-Key":this.completeKey},body:"{}",signal});
       const value=data(await readCreateJSON(response));
       if (value.file_id!==this.session.id || value.purpose!=="TICKET_ATTACHMENT" || value.status!=="READY" || value.scan_status!=="CLEAN" || value.size_bytes!==this.file.size || value.mime_type!==this.file.type) throw new Error("Unverified file");
-      if (await readCreateOwner(this.fetcher,signal)!==this.owner) throw new Error("Owner changed");
+      if (await readCreateOwner(fetcher,signal)!==this.owner) throw new Error("Owner changed");
       signal.throwIfAborted(); this.ready=this.session.id; return this.ready;
     } catch {throw new Error("Tệp chưa xác minh READY/CLEAN. Hãy tiếp tục xác minh đúng tệp này hoặc bỏ tệp; chưa cần chọn và tải lại.");}
     finally {this.busy=false;}

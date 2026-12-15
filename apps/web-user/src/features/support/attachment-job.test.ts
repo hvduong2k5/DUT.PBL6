@@ -37,6 +37,11 @@ describe("Ticket attachment retains upload through uncertain verification",()=>{
     const f=fixture("complete");await expect(f.job.run(new AbortController().signal)).rejects.toThrow();f.who(id);await expect(f.job.run(new AbortController().signal)).rejects.toThrow();expect(f.calls.filter(c=>c.url.endsWith("/complete"))).toHaveLength(1);
     const g=fixture();const controller=new AbortController();controller.abort();await expect(g.job.run(controller.signal)).rejects.toThrow();expect(g.calls).toHaveLength(0);
   });
+  it("calls browser fetch without using the attachment job as its receiver", async () => {
+    const { job, fetcher } = fixture();
+    await expect(job.run(new AbortController().signal)).resolves.toBe(id);
+    expect(fetcher.mock.contexts).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
   it("does not send customer cookies or authorization to storage",async()=>{
     const f=fixture();expect(await f.job.run(new AbortController().signal)).toBe(id);const put=f.calls.find(c=>c.init?.method==="PUT")!;expect(put.init?.credentials).toBe("omit");expect(put.init?.redirect).toBe("error");expect(Object.keys(put.init?.headers??{})).toEqual(["content-type","x-amz-meta-sha256"]);
   });
