@@ -14,6 +14,8 @@ ticket list and media routes are unavailable while off. Explicit local mock mode
 stays legacy and remains forbidden in production. No fallback after a Care error
 (especially an uncertain write); do not create a duplicate Ticket in legacy.
 
+With Care tickets enabled, a guest sees store contacts and sign-in with a return path to the requested page. The create form waits for an authorized ticket list. A 403 keeps the form unavailable.
+
 | State | Behavior |
 |---|---|
 | Complete success | Attach only the same owned file_id, correct purpose/MIME/size and READY/CLEAN. Replayed complete can return the retained winner. |

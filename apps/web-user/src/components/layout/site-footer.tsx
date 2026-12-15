@@ -2,6 +2,10 @@ import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { COLLECTIONS } from "./collections";
 
+export function StoreContact() {
+  return <p><a href="tel:+842343889988">(0234) 388 9988</a> · <a href="mailto:thuquan@omahue.vn">thuquan@omahue.vn</a></p>;
+}
+
 export function SiteFooter() {
   return (
     <footer className="gh-footer gh-surface-imperial">
@@ -27,7 +31,7 @@ export function SiteFooter() {
           <div>
             <h2>Phòng trưng bày &amp; xưởng bánh</h2>
             <p>128 Lê Lợi, Phường Phú Nhuận, Thành phố Huế</p>
-            <p>(0234) 388 9988 · thuquan@omahue.vn</p>
+            <StoreContact />
           </div>
         </div>
         <div className="gh-footer__bottom">© 2026 Gói Huế · Tinh tuyển di sản · Chuẩn hóa OCOP</div>

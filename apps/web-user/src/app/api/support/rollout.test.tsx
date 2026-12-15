@@ -30,6 +30,10 @@ describe("Care Ticket is independently opt-in",()=>{
     } expect(fetcher).not.toHaveBeenCalled();
   });
   it("keeps legacy context/create/detail on the existing upstream in production",async()=>{
+    fetcher.mockResolvedValueOnce(Response.json({
+      customerMode: "REGISTERED", customer: null, subjects: [], priorities: [],
+      linkableOrders: [], servicePromise: "", attachmentPolicy: {},
+    }));
     fetcher.mockImplementation(async()=>Response.json({ticketId:id,ticketNumber:"SUP-1",createdAt:new Date().toISOString(),messages:[]}));
     expect((await handleSupportRequest(new NextRequest("https://web.test/api/support/context"),["context"])).status).toBe(200);
     const input={subjectCode:"OTHER",title:"Support request",message:"Please help with my order",requestedPriority:"NORMAL",attachments:[],idempotencyKey:"original-legacy-key-001"};

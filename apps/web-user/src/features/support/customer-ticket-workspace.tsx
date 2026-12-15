@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { StoreContact } from "@/components/layout/site-footer";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TicketAttachmentJob } from "./attachment-job";
@@ -73,11 +74,22 @@ export function CustomerTicketWorkspace({ ticketId, create = false }: { ticketId
   async function openFile(id: string) {
     setError(""); try { const result = (await api<{ data: { access_url: string } }>(`media/${id}/access`)).data; const url = new URL(result.access_url); if (!["https:", "http:"].includes(url.protocol)) throw new Error("URL tệp không hợp lệ"); window.open(url, "_blank", "noopener,noreferrer"); } catch (cause) { setError(cause instanceof Error ? cause.message : "Không mở được tệp."); }
   }
+  const returnUrl = create ? "/support/request" : ticketId ? `/support/tickets/${encodeURIComponent(ticketId)}` : "/support/tickets";
+  if (error.startsWith("401:")) {
+    return <main className="support-page" id="main-content">
+      <section className="return-state">
+        <h1>Đăng nhập để tiếp tục</h1>
+        <p>Đăng nhập để gửi yêu cầu và theo dõi phản hồi, hoặc liên hệ trực tiếp với cửa hàng.</p>
+        <StoreContact />
+        <Link className="primary-link" href={`/login?returnUrl=${encodeURIComponent(returnUrl)}`}>Đăng nhập</Link>
+      </section>
+    </main>;
+  }
   const unverified = files.some(file => !file.id);
   const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label><ul>{files.map(file => <li key={file.job.localID}>{file.job.file.name} — {file.id ? "Đã xác minh READY/CLEAN" : "Chưa xác minh, chưa thể đính kèm"}{file.error ? <p role="alert">{file.error}</p> : null} {!file.id ? <button type="button" disabled={busy} onClick={() => void retryAttachment(file)}>Tiếp tục xác minh tệp</button> : null} <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item !== file))}>Bỏ tệp</button></li>)}</ul></div>;
-  return <main className="support-page"><header><h1>{detail ? `Ticket ${detail.code}` : create ? "Gửi yêu cầu hỗ trợ" : "Ticket của tôi"}</h1><p>Hỗ trợ khách hàng đã đăng ký. Trao đổi trong ứng dụng; thời hạn mục tiêu được ghi trên từng Ticket.</p><nav><Link href="/support/tickets">Ticket của tôi</Link> · <Link href="/support/request">Tạo Ticket</Link> · <Link href="/login?returnUrl=/support/tickets">Đăng nhập</Link></nav><button type="button" disabled={loading || busy} onClick={() => void load()}>Làm mới</button></header>
+  return <main className="support-page"><header><h1>{detail ? `Ticket ${detail.code}` : create ? "Gửi yêu cầu hỗ trợ" : "Ticket của tôi"}</h1><p>Hỗ trợ khách hàng đã đăng ký. Trao đổi trong ứng dụng; thời hạn mục tiêu được ghi trên từng Ticket.</p><nav><Link href="/support/tickets">Ticket của tôi</Link> · <Link href="/support/request">Tạo Ticket</Link></nav><button type="button" disabled={loading || busy} onClick={() => void load()}>Làm mới</button></header>
     {error ? <p className="status-notice error" role="alert">{error}</p> : null}{loading ? <p role="status">Đang tải…</p> : null}
-    {create && !/^(401|403):/u.test(error) ? <form className="support-card" onSubmit={event => void send(event, false)}>
+    {create && !loading && page && !error.startsWith("403:") ? <form className="support-card" onSubmit={event => void send(event, false)}>
       <label className="support-field">Tiêu đề<input required minLength={3} maxLength={200} value={subject} disabled={busy} onChange={event => setSubject(event.target.value)} /></label>
       <label className="support-field">Chủ đề<select value={category} disabled={busy} onChange={event => setCategory(event.target.value)}>{["ORDER", "PAYMENT", "SHIPPING", "PRODUCT_QUALITY", "RETURN_REFUND", "ACCOUNT", "OTHER"].map(value => <option key={value}>{value}</option>)}</select></label>
       <label className="support-field">Mã ID đơn hàng liên quan (không bắt buộc)<input value={order} disabled={busy} onChange={event => setOrder(event.target.value)} placeholder="UUID của đơn hàng; hệ thống sẽ xác minh sở hữu" /></label>
