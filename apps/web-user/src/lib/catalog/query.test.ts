@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { canonicalCategory } from "./categories";
 import { parseCatalogQuery, toCustomerCoreQuery } from "./query";
+
+it("keeps old collection links and leaves new categories alone", () => {
+  expect(canonicalCategory("qua-bieu")).toBe("hop-qua");
+  expect(canonicalCategory("me-xung-keo-hue")).toBe("me-xung");
+  expect(canonicalCategory("tra-moi")).toBe("tra-moi");
+});
 
 describe("parseCatalogQuery", () => {
   it("normalizes a valid combined query", () => {
@@ -14,8 +21,9 @@ describe("parseCatalogQuery", () => {
     expect(result.errors.map((error) => error.field)).toEqual(expect.arrayContaining(["q", "productType", "price", "ocopStars", "sort", "page"]));
   });
 
-  it("uses relevance for keyword searches", () => {
-    expect(parseCatalogQuery(new URLSearchParams("q=sen")).query?.sort).toBe("RELEVANCE");
+  it.each(["", "q=sen", "sort=CURATED", "q=sen&sort=RELEVANCE", "sort=NEWEST"])("orders %s by date", (params) => {
+    const query = parseCatalogQuery(new URLSearchParams(params)).query!;
+    expect(toCustomerCoreQuery(query).get("sort_by")).toBe("NEWEST");
   });
 });
 

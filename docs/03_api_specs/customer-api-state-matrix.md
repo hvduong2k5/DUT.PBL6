@@ -35,6 +35,8 @@ insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Or
 polling, show the stock error and let the customer adjust the cart. The submission guard is released.
 Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
 
+Web catalog (2026-12-15). Browse and search default to Mới nhất (NEWEST, creation date descending). Both price directions use the active web price. Legacy sort links open the newest view. The product gallery identifies illustrative photos. Unknown stock still disables purchase and carries no availability promise.
+
 Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
 Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
 Pagination resolves equal prices or creation timestamps by product UUID ascending.

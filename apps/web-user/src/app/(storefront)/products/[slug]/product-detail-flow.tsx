@@ -162,28 +162,29 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
             {activeImage ? <ProductImage src={activeImage} alt={product.images.find((image) => image.url === activeImage)?.alt ?? product.name} fill priority loading="eager" sizes="(max-width: 860px) 100vw, 52vw" /> : <div className="gallery-empty">Chưa có ảnh sản phẩm</div>}
             {product.ocopCertification ? <span className="gallery-certification">{product.ocopCertification.label}</span> : null}
           </div>
+          {activeImage?.includes("/images/catalog/v1/") ? <small>Ảnh minh họa · Quy cách theo thông tin sản phẩm</small> : null}
           {product.images.length > 1 ? <div className="gallery-thumbnails" aria-label="Ảnh sản phẩm">{product.images.map((image) => <button type="button" className={activeImage === image.url ? "active" : ""} aria-pressed={activeImage === image.url} onClick={() => setActiveImageUrl(image.url)} key={image.id}><ProductImage src={image.url} alt={image.alt} fill sizes="92px" /></button>)}</div> : null}
         </div>
 
         <div className="detail-purchase-panel">
-          <p className="eyebrow">{product.category?.name ?? "Đặc sản OCOP"}</p>
+          <p className="eyebrow">{product.category?.name ?? "Đặc sản Huế"}</p>
           <h1>{product.name}</h1>
           <p className="detail-lead">{product.shortDescription}</p>
 
           <div className="detail-price" aria-live="polite">
-            <span>{selectedSku ? `Tạm tính cho ${quantity} sản phẩm` : "Khoảng giá theo quy cách"}</span>
+            <span>{selectedSku ? `Tạm tính cho ${quantity} sản phẩm` : product.skus.length === 1 ? "Giá bán" : "Khoảng giá theo quy cách"}</span>
             <strong>{selectedSku ? VND.format(selectedSku.priceVnd * quantity) : formatPrice(product)}</strong>
             <small>{selectedSku ? `Đơn giá ${VND.format(selectedSku.priceVnd)} · Chưa áp dụng khuyến mãi.` : "Giá bán Website, chưa áp dụng khuyến mãi."}</small>
           </div>
 
           <fieldset className="sku-picker" aria-describedby="sku-guidance sku-message">
-            <legend>Chọn quy cách sản phẩm</legend>
-            <p id="sku-guidance">{product.skus.length > 1 ? "Chọn rõ một SKU trước khi chuyển sang luồng mua." : "Sản phẩm này có một quy cách công khai."}</p>
+            <legend>Quy cách sản phẩm</legend>
+            <p id="sku-guidance">{product.skus.length > 1 ? "Chọn một quy cách để thêm vào giỏ hàng." : "Sản phẩm có một quy cách."}</p>
             <div>{product.skus.map((sku) => (
               <label className={`${selectedSkuId === sku.skuId ? "selected" : ""} ${sku.availability !== "AVAILABLE" ? "unavailable" : ""}`} key={sku.skuId}>
                 <input type="radio" name="product-sku" value={sku.skuId} checked={selectedSkuId === sku.skuId} disabled={sku.availability !== "AVAILABLE"} onChange={() => selectSku(sku)} />
                 <span className="sku-radio" aria-hidden="true" />
-                <span className="sku-copy"><strong>{sku.label}</strong><small>{sku.weightGrams}g · {sku.flavor || "Hương vị nguyên bản"} · {sku.packageType}</small><b>{VND.format(sku.priceVnd)}</b>{sku.availability !== "AVAILABLE" ? <em>{sku.unavailableReason || "Tạm thời không khả dụng"}</em> : null}</span>
+                <span className="sku-copy"><strong>{sku.label}</strong>{sku.flavor ? <small>{sku.flavor}</small> : null}<b>{VND.format(sku.priceVnd)}</b>{sku.availability !== "AVAILABLE" ? <em>{sku.unavailableReason || "Tạm thời không khả dụng"}</em> : null}</span>
               </label>
             ))}</div>
           </fieldset>
@@ -206,7 +207,7 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
         </div>
       </section>
 
-      {!hasAvailableSku ? <section className="availability-banner" role="status"><span className="gh-emblem" aria-hidden="true" /><div><h2>{hasUnknownSku ? "Tồn kho sản phẩm đang được đồng bộ" : "Sản phẩm đang tạm hết khả dụng"}</h2><p>{hasUnknownSku ? "Hệ thống chưa có dữ liệu tồn kho đủ tin cậy nên chưa cho phép chọn SKU này." : "Bạn vẫn có thể xem thông tin sản phẩm. Các SKU sẽ không thể chọn cho đến khi trạng thái bán được cập nhật."}</p></div></section> : null}
+      {!hasAvailableSku ? <section className="availability-banner" role="status"><span className="gh-emblem" aria-hidden="true" /><div><h2>{hasUnknownSku ? "Tồn kho sản phẩm đang được đồng bộ" : "Sản phẩm đang tạm hết khả dụng"}</h2><p>{hasUnknownSku ? "Chưa thể thêm vào giỏ hàng cho đến khi cửa hàng xác nhận số lượng còn lại." : "Bạn vẫn có thể xem thông tin sản phẩm. Các SKU sẽ không thể chọn cho đến khi trạng thái bán được cập nhật."}</p></div></section> : null}
 
       <section className="product-story" aria-labelledby="product-story-title">
         <div><p className="eyebrow">Thông tin đã công bố</p><h2 id="product-story-title">Câu chuyện của thức quà</h2><p>{product.longDescription}</p></div>
