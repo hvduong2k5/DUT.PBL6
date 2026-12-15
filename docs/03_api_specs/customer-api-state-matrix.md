@@ -1,5 +1,9 @@
 # Customer API State Matrix
 
+Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
+
+Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
+
 ## Care Ticket review fixes: opt-in rollout and recoverable media completion
 
 `CARE_TICKETS_ENABLED=false` by default. Exact true switches customer pages and
@@ -228,10 +232,6 @@ tombstone and cancelling only the exact PENDING admission. Other active cases,
 pending admissions and unexplained legacy holds are not cleared. Late admission
 replay returns the existing 409 conflict; a 404/timeout never releases a hold.
 There is still no public/staff cancellation API, automatic worker or UI action.
-
-Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
-
-Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
 
 Updated: 2026-11-14
 
