@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.ConcurrentModificationException;
 import java.util.List;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -166,7 +167,9 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
                     null,
                     null,
                     null,
-                    Map.of("reason", reason != null ? reason : "")
+                    Map.of("reason", reason != null ? reason : "",
+                            "before", assignmentAuditState(existing, existing.getAssignmentStatus(), existing.getVersion()),
+                            "after", assignmentAuditState(existing, "REVOKED", existing.getVersion() == null ? null : existing.getVersion() + 1))
             );
             return true;
         }
@@ -255,6 +258,19 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
         );
         if (rows == null) return Collections.emptyList();
         return rows.stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    private Map<String, Object> assignmentAuditState(IamRoleAssignmentRow row, String status, Long version) {
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("principalId", row.getPrincipalId());
+        state.put("roleId", row.getRoleId());
+        state.put("scopeType", row.getScopeType());
+        state.put("scopeId", row.getScopeId());
+        state.put("assignmentStatus", status);
+        state.put("version", version);
+        state.put("validFrom", row.getValidFrom() == null ? null : row.getValidFrom().toString());
+        state.put("validUntil", row.getValidUntil() == null ? null : row.getValidUntil().toString());
+        return state;
     }
 
     private RoleAssignmentResponse toResponse(IamRoleAssignmentRow row) {

@@ -334,6 +334,9 @@ func (r *CheckoutRuntime) Work(ctx context.Context) (bool, error) {
 		}
 		var proof core.ResourceProof
 		proof, e = r.Inventory.Reserve(ctx, terms, "inventory:reserve:"+w.Planned)
+		if errors.Is(e, core.ErrInsufficientStock) {
+			return true, r.fail(ctx, w, "INSUFFICIENT_STOCK")
+		}
 		if e != nil {
 			break
 		}

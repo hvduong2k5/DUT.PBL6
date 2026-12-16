@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { OrderDetail } from "@/lib/orders/types";
+import { useAuth } from "@/components/auth/auth-provider";
+import { clearPendingCheckout } from "@/lib/checkout/pending-checkout";
+import { recordGuestOrder } from "@/lib/orders/guest-orders";
 import { PublicApiError } from "@/lib/api-contract";
 import { orderService } from "@/services/order-service";
 import { useCustomerSession } from "@/components/auth/customer-session-provider";
@@ -11,6 +14,7 @@ import { useCustomerSession } from "@/components/auth/customer-session-provider"
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 export function OrderConfirmationFlow({ orderId }: { orderId: string }) {
+  const { status: authStatus } = useAuth();
   const { hasCapability } = useCustomerSession();
   const searchParams = useSearchParams();
   const scenario = searchParams.get("mockScenario") ?? undefined;
@@ -20,12 +24,22 @@ export function OrderConfirmationFlow({ orderId }: { orderId: string }) {
 
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    try { setOrder(await orderService.detail(orderId, scenario)); }
+    try {
+      const confirmed = await orderService.detail(orderId, scenario);
+      clearPendingCheckout({ orderId: confirmed.orderId });
+      setOrder(confirmed);
+    }
     catch (cause) { setError(cause instanceof PublicApiError ? cause.message : "Không thể mở xác nhận Order."); }
     finally { setLoading(false); }
   }, [orderId, scenario]);
 
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
+
+  useEffect(() => {
+    if (authStatus === "guest" && order) {
+      recordGuestOrder({ orderId: order.orderId, orderCode: order.orderNumber, totalVnd: order.pricing.totalVnd, placedAt: order.placedAt });
+    }
+  }, [authStatus, order]);
 
   if (loading) return <main className="order-confirmation-page"><div className="order-confirmation-loading" aria-busy="true" /></main>;
   if (!order) return <main className="order-confirmation-page"><section className="orders-state error"><span>!</span><h1>Chưa thể mở xác nhận</h1><p>{error}</p><button className="secondary-button" onClick={() => void load()}>Thử lại</button></section></main>;

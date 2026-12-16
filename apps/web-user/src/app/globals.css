@@ -1528,6 +1528,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .payment-state > div { display: flex; justify-content: center; gap: 9px; }
 
 @media (max-width: 900px) {
+  .checkout-layout, .checkout-loading { grid-template-columns: minmax(0, 1fr); }
+  .checkout-summary { position: static; }
   .payment-grid { grid-template-columns: 1fr; }
   .payment-summary-card { grid-template-columns: 1fr; gap: 12px; }
   .payment-summary-card dl { grid-template-columns: repeat(2, 1fr); }
@@ -1535,6 +1537,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 }
 
 @media (max-width: 680px) {
+  .checkout-page { padding: 14px 14px 55px; }
+  .checkout-form-grid { grid-template-columns: minmax(0, 1fr); }
+  .checkout-field { min-width: 0; }
   .payment-page { padding: 14px 14px 55px; }
   .payment-steps { margin-bottom: 17px; }
   .payment-steps li { justify-content: center; }
