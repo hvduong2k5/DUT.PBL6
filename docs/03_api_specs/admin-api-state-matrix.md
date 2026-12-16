@@ -1,5 +1,20 @@
 # Internal Employee API State Matrix
 
+Catalog SKU activation (contract 4.0.0, 2026-12-14). Explicit `ON_SALE` requires an ACTIVE D2C_WEB
+price whose effective interval contains the current database time. Reject missing, future, expired,
+superseded or other-channel prices with 422 `CATALOG_SKU_PRICE_REQUIRED`, keeping SKU state unchanged.
+Show the safe error and let the employee configure a current Web price before retrying. Product
+approval is unchanged, and PAUSED/DISCONTINUED or edits without saleStatus do not require a price.
+
+Shipping timeline correction (2026-12-14). Normalize provider tracking results `STALE` to
+`IGNORED_STALE` and `DUPLICATE` to `IGNORED_DUPLICATE`, with Vietnamese labels explaining that
+the event was ignored. Retain the current shipment status. Unknown codes remain `UNMAPPED`.
+
+Account audit correction (2026-12-14). Administrative account lifecycle actions record actor kind
+`EMPLOYEE` and the target principal. Suspension/reactivation audit details include the previous and
+resulting provisioning status and reason. Role revocation audit details include the affected principal,
+role, scope, validity, status and version before and after the change.
+
 ### Procurement validation corrections (contract 3.0.0)
 
 Valid employee JWTs may contain GLOBAL, WAREHOUSE, BRANCH and CHANNEL grants

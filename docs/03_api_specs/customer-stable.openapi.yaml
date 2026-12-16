@@ -3412,7 +3412,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/MvpPublicError'
         '409':
-          description: Mapped public error; provider data is sanitized.
+          description: >-
+            QUOTE_EXPIRED means the quote has expired. CART_CHANGED, CART_REPLACED, and
+            QUOTE_INPUT_MISMATCH indicate that a fresh quote is required. IDEMPOTENCY_CONFLICT
+            means the same key was sent with different input. A failed operation replay may
+            include operation_id. Provider diagnostics are sanitized.
           content:
             application/json:
               schema:
@@ -3495,7 +3499,7 @@ paths:
         commercial conditions and reserves resources asynchronously. Expired terminal replay is 410; keys never
         become reusable automatically. Key scope is authenticated principal/action; canonical body hash is
         persisted. Same key with different input returns 409. Transport timeout after sending requires same-key
-        replay/query. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
+        replay with the same acceptance body, or query by the known operation ID. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
         the original non-null Order reference.
       x-provider-contract: order-service
       x-implementation-status: provider-or-adapter-verification-required
@@ -4996,7 +5000,11 @@ paths:
       tags:
       - Catalog
       operationId: getProductsSearch
-      summary: Tìm kiếm sản phẩm toàn văn bằng ElasticSearch
+      summary: Tìm kiếm sản phẩm theo từ khóa
+      description: >-
+        Search matches product names, descriptions and SKU codes with or without Vietnamese accents.
+        Explicit price sorting is preserved with keywords and category filters. Equal prices or creation
+        timestamps use product UUID ascending as a deterministic pagination tie-breaker.
       x-lifecycle: stable
       x-backlog:
       - EPIC_03
@@ -6538,12 +6546,20 @@ paths:
       - Customer support
       operationId: getSupportContext
       summary: SUP-C01 customer-safe support form context.
+      description: >-
+        A missing upstream context route is service unavailability, returned as 503
+        SUPPORT_CONTEXT_UNAVAILABLE. Transport failures return 503 SUPPORT_UPSTREAM_UNAVAILABLE.
+        The Web offers sign-in on 401 and distinguishes 403 access denial from retryable availability
+        errors. Individual ticket 404 responses are preserved. Malformed, incomplete or redirected
+        upstream responses return 502 SUPPORT_RESPONSE_INVALID. Empty subject/priority lists stay
+        200 and the Web shows a retryable empty state without an editable form.
       x-lifecycle: stable
       x-backlog:
       - EPIC_16
       x-ui-states:
       - loading
       - success
+      - empty
       - error
       - unauthorized
       - forbidden
@@ -6667,6 +6683,23 @@ paths:
                     additionalProperties: false
                 additionalProperties: false
               examples:
+                emptyConfiguration:
+                  summary: Support has no configured choices; show a retryable empty state.
+                  value:
+                    customerMode: REGISTERED
+                    customer:
+                      displayName: QA Customer
+                      emailDisplay: qa@example.test
+                      phoneDisplay: ''
+                      membershipLabel: ''
+                    subjects: []
+                    priorities: []
+                    linkableOrders: []
+                    servicePromise: ''
+                    attachmentPolicy:
+                      allowedMediaTypes: []
+                      maxFiles: 0
+                      maxBytesPerFile: 10485760
                 success:
                   summary: Successful response
                   value:
@@ -6737,6 +6770,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/support/tickets:
@@ -6744,6 +6787,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTickets
+      description: Retry unchanged content with the original idempotency key after timeout or an uncertain response. Editing content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C02 idempotent Ticket creation.
       x-lifecycle: stable
       x-backlog:
@@ -6808,6 +6852,16 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       requestBody:
@@ -6856,6 +6910,7 @@ paths:
       tags:
       - Customer support
       operationId: getSupportTicketsTicketId
+      description: The Web offers sign-in on 401 with a return path to this ticket, distinguishes 403 from ownership-safe 404, and allows retry on availability failures. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C03 customer-safe Ticket detail.
       x-lifecycle: stable
       x-backlog:
@@ -7114,6 +7169,16 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
@@ -7128,6 +7193,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTicketsTicketIdMessages
+      description: Retry the unchanged message with its original idempotency key after an uncertain response. Changed content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C04 idempotent public Customer reply.
       x-lifecycle: stable
       x-backlog:
@@ -7200,6 +7266,16 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
@@ -8312,6 +8388,9 @@ components:
         order_id is null until atomic placement. SUCCEEDED requires non-null order_id; FAILED requires error_code.
         MANUAL_REVIEW preserves unresolved obligations. Before placement poll this operation, not the planned
         Order UUID.
+        An authoritative stock rejection during reservation completes the operation with status FAILED,
+        error_code INSUFFICIENT_STOCK and null order_id. It releases the submission guard without retrying
+        or creating an Order. Transport failures with unknown reservation outcomes remain retryable.
       oneOf:
         - properties:
             status:

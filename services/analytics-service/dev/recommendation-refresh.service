@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh required recommendation sources and serving generation
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/pbl6-recommendation-refresh
+ExecStart=/usr/bin/python3 scripts/refresh-analytics-recommendations.py --api-prefix znghddkqoy9ah9ffxszexosx --postgres-container zjbgvuiw6hxnw2kshegiqqtb --catalog-db om_catalog_db --inventory-db inventory_db --config /root/rec-config --outbox /root/recommendation-exports --worker-env /root/rec-config/rec-worker.env
+TimeoutStartSec=240
+UMask=0027

@@ -8,6 +8,7 @@ import type {
   VoucherValidation
 } from "@/lib/customer-core/types";
 import { CustomerCoreApiError } from "@/lib/customer-core/types";
+import { isPublicTraceRecord } from "@/lib/customer-core/trace-record";
 
 async function request<T>(path: string, init: RequestInit = {}, mockScenario?: string): Promise<T> {
   const params = new URLSearchParams();
@@ -34,8 +35,10 @@ export const customerCoreService = {
       body: JSON.stringify(input)
     }, mockScenario);
   },
-  getTraceability(qrCode: string, mockScenario?: string) {
-    return request<TraceabilityRecord>(`trace/${encodeURIComponent(qrCode)}`, {}, mockScenario);
+  async getTraceability(qrCode: string, mockScenario?: string): Promise<TraceabilityRecord> {
+    const payload = await request<unknown>(`trace/${encodeURIComponent(qrCode)}`, {}, mockScenario);
+    if (!isPublicTraceRecord(payload, qrCode)) throw new CustomerCoreApiError(502, { code: "TRACE_RESPONSE_INVALID", message: "Chưa thể xác minh dữ liệu hồ sơ truy xuất. Vui lòng thử lại sau." });
+    return payload;
   },
   getVouchers(mockScenario?: string) {
     return request<VoucherList>("promotions/vouchers", {}, mockScenario);

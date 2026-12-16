@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -234,6 +235,7 @@ class UserLifecycleServiceTest {
         row.setPrincipalId(principalId);
         row.setIdpSubject("kc-user-456");
         row.setVersion(1L);
+        row.setProvisioningStatus("ACTIVE");
 
         when(principalMapper.findById(principalId)).thenReturn(row);
         when(principalMapper.updateProvisioningStatus(principalId, "SUSPENDED", "kc-user-456", 1L)).thenReturn(1);
@@ -242,7 +244,7 @@ class UserLifecycleServiceTest {
 
         verify(keycloakAdminClient).setUserEnabled("kc-user-456", false);
         verify(auditService).recordAudit(
-                eq("USER"),
+                eq("EMPLOYEE"),
                 eq(actorId),
                 isNull(),
                 eq("SUSPEND_ACCOUNT"),
@@ -252,7 +254,8 @@ class UserLifecycleServiceTest {
                 eq("Violation of terms"),
                 isNull(),
                 isNull(),
-                anyMap()
+                argThat(details -> ((Map<?, ?>) details.get("before")).get("provisioningStatus").equals("ACTIVE")
+                        && ((Map<?, ?>) details.get("after")).get("provisioningStatus").equals("SUSPENDED"))
         );
         verify(outboxEventMapper).insert(any(OutboxEventRow.class));
     }
@@ -276,6 +279,7 @@ class UserLifecycleServiceTest {
         row.setPrincipalId(principalId);
         row.setIdpSubject("kc-user-456");
         row.setVersion(2L);
+        row.setProvisioningStatus("SUSPENDED");
 
         when(principalMapper.findById(principalId)).thenReturn(row);
         when(principalMapper.updateProvisioningStatus(principalId, "ACTIVE", "kc-user-456", 2L)).thenReturn(1);
@@ -284,7 +288,7 @@ class UserLifecycleServiceTest {
 
         verify(keycloakAdminClient).setUserEnabled("kc-user-456", true);
         verify(auditService).recordAudit(
-                eq("USER"),
+                eq("EMPLOYEE"),
                 eq(actorId),
                 isNull(),
                 eq("REACTIVATE_ACCOUNT"),

@@ -40,14 +40,16 @@ candidate → draft-planned → stable (breaking change → version bump)
 ## Lint / Validation
 
 ```powershell
-# Validate cả 4 file OpenAPI (chạy từ repo root)
+# Validate 4 file OpenAPI handoff và contract vận hành Media (chạy từ repo root)
 npx @redocly/cli lint .\docs\03_api_specs\customer-stable.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\customer-draft-planned.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\admin-stable.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\admin-draft-planned.openapi.yaml
+npx @redocly/cli lint .\docs\03_api_specs\media-service.openapi.yaml
 ```
 
 CI chạy tự động tại `.github/workflows/ci.yml` trên mỗi PR — xem bước `Lint OpenAPI handoff contracts`.
+Contract vận hành Media được lint riêng trong `.github/workflows/service-delivery.yml`.
 
 ---
 
@@ -60,6 +62,7 @@ CI chạy tự động tại `.github/workflows/ci.yml` trên mỗi PR — xem b
 | [`schema.graphql`](./schema.graphql) | GraphQL Schema cho Mobile BFF (NFR-02 Mobile First) |
 | [`iam-consumer-read.openapi.yaml`](./iam-consumer-read.openapi.yaml) | IAM read endpoints (identity service, internal consumer) |
 | [`profile-service.openapi.yaml`](./profile-service.openapi.yaml) | Profile service internal contract |
+| [`media-service.openapi.yaml`](./media-service.openapi.yaml) | Operational API nội bộ cho readiness Media. API nghiệp vụ Media thuộc các file frontend handoff theo đối tượng customer hoặc staff. |
 | [`traceability-service.openapi.yaml`](./traceability-service.openapi.yaml) | Traceability (OCOP QR) service contract |
 | [`fulfillment-service.candidate.openapi.yaml`](./fulfillment-service.candidate.openapi.yaml) | Fulfillment staff REST (candidate) |
 | [`analytics-service.candidate.openapi.yaml`](./analytics-service.candidate.openapi.yaml) | Analytics Dashboard API (candidate) |
@@ -116,6 +119,7 @@ CI chạy tự động tại `.github/workflows/ci.yml` trên mỗi PR — xem b
 | `ERR_PAYMENT_HMAC_VERIFICATION_FAILED` | `UNAUTHENTICATED` | 401 | Xác thực chữ ký Webhook ngân hàng thất bại |
 | `ERR_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | 409 | Yêu cầu đang xử lý hoặc đã hoàn tất trước đó |
 | `ERR_CIRCUIT_BREAKER_OPEN` | `UNAVAILABLE` | 503 | Hệ thống kho đang quá tải, vui lòng thử lại sau |
+| `MEDIA_DATABASE_UNAVAILABLE` | — (HTTP readiness only) | 503 | Media database unavailable. Chỉ dùng cho probe nội bộ `GET /health/ready`, kèm `requestId`. |
 
 ---
 

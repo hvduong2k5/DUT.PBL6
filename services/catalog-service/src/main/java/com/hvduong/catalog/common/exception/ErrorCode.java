@@ -55,7 +55,8 @@ public enum ErrorCode {
       223,
       403,
       "Không thể chuyển ảnh đã duyệt thành COVER qua PATCH. Thao tác cần quyền CATALOG_APPROVE."),
-  CHANNEL_ACCESS_DENIED(224, 403, "Không có quyền truy cập bảng giá của kênh này.");
+  CHANNEL_ACCESS_DENIED(224, 403, "Không có quyền truy cập bảng giá của kênh này."),
+  CATALOG_SKU_PRICE_REQUIRED(225, 422, "SKU cần có giá D2C_WEB đang hiệu lực trước khi mở bán.");
 
   private final int protoCode;
   private final int httpStatus;

@@ -98,7 +98,7 @@ export function toPublicCatalogQuery(query: CatalogQuery): URLSearchParams {
     PRICE_DESC: "PRICE_DESC"
   };
   const sort = sorting[query.sort];
-  if (sort && !query.q) result.set("sort_by", sort);
+  if (sort) result.set("sort_by", sort);
   return result;
 }
 

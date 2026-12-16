@@ -118,6 +118,9 @@ func (a Adapter) terminalReserve(ctx context.Context, s core.SnapshotInput, key 
 	if status.Code(err) == codes.NotFound && create {
 		var response *inventory.ReserveStockResponse
 		response, err = a.Client.ReserveStock(ctx, r)
+		if status.Code(err) == codes.ResourceExhausted {
+			return core.ResourceProof{}, core.ErrInsufficientStock
+		}
 		if err == nil {
 			out = response.GetOutcome()
 		}

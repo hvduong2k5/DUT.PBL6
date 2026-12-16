@@ -48,6 +48,29 @@ describe("guest storefront credentials", () => {
     expect(response.status).toBe(403);
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it.each([
+    ["CART_CHANGED", { error: { code: "CART_CHANGED", message: "private diagnostic", retryable: false } }, "application/json", "Giỏ hàng đã thay đổi"],
+    ["QUOTE_EXPIRED", { code: "QUOTE_EXPIRED", message: "private diagnostic" }, "application/vnd.omama.customer-mvp+json; charset=utf-8", "Báo giá đã hết hạn"],
+    ["QUOTE_INPUT_MISMATCH", { error: { code: "QUOTE_INPUT_MISMATCH" } }, "application/json", "Báo giá cũ không còn khớp"]
+  ])("relays %s as a distinct, safe checkout conflict", async (code, body, contentType, message) => {
+    vi.stubEnv("GUEST_COD_CHECKOUT_ENABLED", "true");
+    vi.stubEnv("GUEST_ORDER_UPSTREAM_URL", "http://gateway/api/v1");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify(body), {
+      status: 409,
+      headers: { "Content-Type": contentType, "X-Request-Id": "test-checkout-request" }
+    })));
+    const { handleCheckoutRequest } = await import("@/app/api/checkout/checkout-handler");
+    const request = new NextRequest("http://localhost/api/checkout", {
+      method: "POST",
+      headers: { Origin: "http://localhost", Cookie: "oma_guest_session=guest-token", "Idempotency-Key": "checkout-test-key-1" },
+      body: JSON.stringify({ quote_id: "11111111-1111-4111-8111-111111111111", cart_revision: 1, payment_method: "COD" })
+    });
+    const response = await handleCheckoutRequest(request, []);
+    expect(response.status).toBe(409);
+    expect(response.headers.get("x-request-id")).toBe("test-checkout-request");
+    expect(await response.json()).toMatchObject({ code, message: expect.stringContaining(message), requestId: "test-checkout-request" });
+  });
+
   it("rejects client security overrides before issuing a session", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
     const response = await createGuestSession(new NextRequest("http://localhost/api/guest-session", { method: "POST", headers: { Origin: "http://localhost", "Content-Type": "application/json" }, body: JSON.stringify({ role: "CUSTOMER" }) }));

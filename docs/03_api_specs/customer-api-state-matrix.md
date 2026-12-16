@@ -1,10 +1,40 @@
 # Customer API State Matrix
 
+Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
+lookup form instead of a fixed example record. The form accepts the code printed on the product label
+or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and
+fragments. The fixed sample button is removed using the same implementation as companion PR #177.
+Public 404 and 410 have distinct states; 410 does not offer a connection retry. Optional public
+artisan/food-safety fields show that information is unpublished instead of implying a certificate.
+Malformed success payloads or a record for a different QR never render the verification badge;
+the client shows a retryable invalid-response state (`TRACE_RESPONSE_INVALID`).
+
+Support context errors distinguish authentication, authorization and service availability. A 401
+offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
+context route is 503 `SUPPORT_CONTEXT_UNAVAILABLE`, with retry and no editable support form. Individual
+ticket ownership/not-found responses retain 404. Network failures are retryable and show safe copy.
+The same 401 sign-in recovery applies to ticket detail and retains that ticket's return path. Empty
+subject or priority lists remain 200 and show a retryable empty state without an editable form.
+Malformed, incomplete or redirected upstream success is 502 `SUPPORT_RESPONSE_INVALID`, never an
+invented empty context/ticket. While the form remains open, create and reply retries keep the original key for unchanged content;
+editing the content starts a new command. Superseded read responses cannot overwrite newer results.
+The legacy Support contract remains separate from the opt-in Care integration in PR #190.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
 
 Transport amendment2026-11-27: target0.3.0 uses gRPC for internal business reads/resolver/current grants; Web/BFF REST and UI states below remain unchanged. See [gRPC guide](traceability-workflow-grpc.md) and [report09](../04_testing/traceability-service/09_grpc_transport_2026-11-27.md). Do not use the superseded internal REST proposals from0.2.2.
+
+Transport amendment 0.4.0 (2026-11-27): use canonical Catalog/Media from PR #175 per [current guide](traceability-workflow-grpc.md). OCOP upload-session/complete precedes document:<fileId> evidence; Media-enabled submit/publish invalid file400/dependency503 keeps draft/approval and receipt unchanged. Publication replay remains successful while a later Media outage is retried by the durable bind worker. QR/public DTO schema is unchanged. See [report10](../04_testing/traceability-service/10_catalog_media_alignment_2026-11-27.md); UI/provider acceptance remains pending.
+
+### Nguồn gốc theo lô — 2026-11-28
+
+Snapshot Order đã lưu trước PR176 vẫn trả chi tiết và nguồn gốc theo dữ liệu niêm phong cũ. Adapter chỉ đọc giữ canonical bytes/logical hash, giá, line và lifecycle; không gọi Catalog live hoặc ghi lại snapshot để chuyển schema. Ownership/auth và kiểm tra integrity giữ nguyên; payload lịch sử sai shape, hết hiệu lực tại lúc chốt hoặc sai hash không được chấp nhận. Writer tạo đơn mới tiếp tục dùng schema pricing hiện hành.
+
+Order detail tải nguồn gốc độc lập: READY có đủ line/batch/quantity/SKU dù một số link UNAVAILABLE; PACKING_PENDING/NOT_APPLICABLE/UNAVAILABLE có items=[]/total0. Thiếu ownership403, không có Order404, sai payload/URL origin502; dữ liệu đơn không bị thay đổi khi trace lỗi. Ghép bằng skuCode từ frozen DTO, không tách chuỗi nhãn; kiểm tổng quantity và line/batch uniqueness. Từ lịch sử mở chi tiết đơn rồi xem panel nguồn gốc. Public scan không cần đăng nhập; nhập token hoặc đúng storefront link, không còn nút mã mẫu. 404 khác410; khi code đổi không hiển thị record của mã cũ. Optional artisan/ATTP vắng không được điền giả. [Web BFF](traceability-web-bff-draft.openapi.yaml), [report11](../04_testing/traceability-service/11_local_workflow_2026-11-28.md).
+
+Checkpoint sau PR176: [report13](../04_testing/traceability-service/13_after_pr176_2026-11-28.md) là nguồn kiểm chứng mới; các mục pending của amendment27/11 là lịch sử. Các trạng thái/response hiện hành không được suy từ checkpoint cũ.
 
 ## Order batch traceability target — 2026-11-21 (draft; resolver implemented, Order/UI integration pending)
 
@@ -29,6 +59,17 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 
 ## State semantics
 
+Checkout reservation rejection (2026-12-14). If Inventory definitively rejects the reservation for
+insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Order reference. Stop
+polling, show the stock error and let the customer adjust the cart. The submission guard is released.
+Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
+
+Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
+Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
+Pagination resolves equal prices or creation timestamps by product UUID ascending.
+Checkout uses a single column below 900 px so address fields and confirmation stay usable at
+390 px. The promotion estimator accepts every positive integer VND amount, including 345000.
+
 - **Loading:** client state while a request is pending; test with controlled latency. It has no dedicated HTTP status.
 - **Empty:** successful `200` response with an empty collection and zero totals, never `404`.
 - **Unauthorized:** `401` when credentials/session/grant are missing, invalid or expired.
@@ -37,6 +78,12 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 - **Success:** only documented `2xx` codes are compatible. Mutations requiring asynchronous processing use `202`.
 
 Customer APIs distinguish Guest, Registered Customer and verified B2B Customer capabilities. Ownership/grants must be checked server-side.
+
+## Checkout recovery
+
+- After confirmation, the storefront keeps the acceptance body and idempotency key in the current tab and records the operation ID when it arrives. Reload resumes the known operation or replays the exact acceptance when the response was lost. The recovery state takes precedence over an empty cart.
+- Checkout opens the original Order confirmation for COD or the original Order payment page for VietQR after the operation succeeds. Unknown results keep the same operation or key available for retry.
+- A stale cart or mismatched quote shows the reason and offers to re-quote with the current cart revision and previously entered information. Expired quotes display a distinct message and also require a fresh quote before confirmation.
 
 ## Promotion checkout integration (2026-11-14)
 
@@ -83,7 +130,7 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `PUT /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `DELETE /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/categories` | EPIC_03 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
-| `POST /api/v1/checkout` | EPIC_06 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/checkout` | EPIC_06 | stable | 201/202 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `GET /api/v1/customer/capabilities` | EPIC_01, EPIC_18 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/locations/checkout` | EPIC_02, EPIC_06 | stable | 200 | N/A | 400/— | — | — | — | — | — | 500/503 |
 | `GET /api/v1/loyalty/points` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
@@ -211,13 +258,3 @@ and permit an idempotent retry. They must never become dropped-SKU outcomes.
 | Web `POST /api/cart/merge` | 200 merged result and clear guest cookie; 204 when no guest cookie or rollout off | Login stays successful on merge error; preserve source cookie and show retry in cart |
 
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
-
-Transport amendment 0.4.0 (2026-11-27): use canonical Catalog/Media from PR #175 per [current guide](traceability-workflow-grpc.md). OCOP upload-session/complete precedes document:<fileId> evidence; Media-enabled submit/publish invalid file400/dependency503 keeps draft/approval and receipt unchanged. Publication replay remains successful while a later Media outage is retried by the durable bind worker. QR/public DTO schema is unchanged. See [report10](../04_testing/traceability-service/10_catalog_media_alignment_2026-11-27.md); UI/provider acceptance remains pending.
-
-### Nguồn gốc theo lô — 2026-11-28
-
-Snapshot Order đã lưu trước PR176 vẫn trả chi tiết và nguồn gốc theo dữ liệu niêm phong cũ. Adapter chỉ đọc giữ canonical bytes/logical hash, giá, line và lifecycle; không gọi Catalog live hoặc ghi lại snapshot để chuyển schema. Ownership/auth và kiểm tra integrity giữ nguyên; payload lịch sử sai shape, hết hiệu lực tại lúc chốt hoặc sai hash không được chấp nhận. Writer tạo đơn mới tiếp tục dùng schema pricing hiện hành.
-
-Order detail tải nguồn gốc độc lập: READY có đủ line/batch/quantity/SKU dù một số link UNAVAILABLE; PACKING_PENDING/NOT_APPLICABLE/UNAVAILABLE có items=[]/total0. Thiếu ownership403, không có Order404, sai payload/URL origin502; dữ liệu đơn không bị thay đổi khi trace lỗi. Ghép bằng skuCode từ frozen DTO, không tách chuỗi nhãn; kiểm tổng quantity và line/batch uniqueness. Từ lịch sử mở chi tiết đơn rồi xem panel nguồn gốc. Public scan không cần đăng nhập; nhập token hoặc đúng storefront link, không còn nút mã mẫu. 404 khác410; khi code đổi không hiển thị record của mã cũ. Optional artisan/ATTP vắng không được điền giả. [Web BFF](traceability-web-bff-draft.openapi.yaml), [report11](../04_testing/traceability-service/11_local_workflow_2026-11-28.md).
-
-Checkpoint sau PR176: [report13](../04_testing/traceability-service/13_after_pr176_2026-11-28.md) là nguồn kiểm chứng mới; các mục pending của amendment27/11 là lịch sử. Các trạng thái/response hiện hành không được suy từ checkpoint cũ.
