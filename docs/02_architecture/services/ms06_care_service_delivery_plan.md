@@ -88,10 +88,12 @@ Phase 2 remains deferred; it is not a prerequisite for the Return MVP sequence.
 
 ### Integration and latest implementation checkpoint
 
-Integration checkpoint (local dev e4cf34d3): preserve dev's Order 000014 Promotion
-and Identity V31 Procurement/V32 Promotion. Care-only Order holds/admission/
-cancellation filenames move to 000015/000016/000017; Identity Ticket/Return/
-Evidence/Custody/Examination move to V33/V34/V35/V36/V37. SQL bodies are unchanged.
+For #117/#177/#190, follow the [Care migration runbook](../../05_deployment/care_service_runbook.md).
+Keep Promotion at Order 000014 and Identity V32. Apply Marketing at Order
+000015 and Identity V33–V36, then Traceability at Identity V37. Care uses
+Order 000016–000018 and Identity V38–V43, including disposal planning.
+Earlier checkpoints below retain the version numbers used at the time of testing.
+The SQL bodies are unchanged.
 User confirmed Care should yield to dev; no live history/DB is modified. Disposable
 pre-merge schemas must use fresh matching fixtures. Any persistent pre-merge Care
 database requires explicit reviewed history reconciliation, never Flyway repair,

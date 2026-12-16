@@ -1,5 +1,27 @@
 # Care Service Operations Runbook
 
+## Shared migration order for #117, #177 and #190
+
+Use the combined migration artifact for #117, #177 and #190. Verify the
+following order on each database before starting the matching services.
+
+| Database | Existing dev | Marketing #117 | Traceability #177 | Care #190 |
+| --- | --- | --- | --- | --- |
+| Identity | through V32 | V33–V36 | V37 | V38–V43 (Ticket, Return, Evidence, Custody, Examination, Disposal) |
+| Order | through 000014 | 000015 (checkout campaign) | none | 000016–000018 (hold, admission, cancellation) |
+
+Before upgrade, inspect Flyway scripts, versions and checksums and compare
+Order's ledger with its schema. Stop if older Care builds occupy Identity
+V33–V38 or Order 000015–000017, or if V37 ran ahead of Marketing. Require
+reviewed reconciliation for persistent databases. Never rewrite ledgers,
+run repair, baseline or enable out-of-order execution to bypass validation.
+Only recreate a confirmed disposable DB. Keep historical SQL bytes intact.
+After migration, validate Flyway and rerun both runners to confirm no changes.
+Verify checkout_operations.campaign_id (uuid) and all three Care tables.
+This allocation supersedes historical numbering notes above.
+
+This section is an opt-in release gate, not authorization to deploy or enable.
+
 ## Ticket production rollout and rollback (2026-12-16)
 
 These steps supersede older migration numbers and scanner defaults below.
@@ -9,8 +31,8 @@ examination and disposal features off throughout this Ticket exercise.
 1. Record the deployed revisions, back up the databases and private objects,
    and restore a copy without workers. Reconcile the migration ledgers with
    the release before proceeding. Use the existing Inventory job through
-   000015, Order Apply through 000017 (Promotion must own 000014), Identity
-   Flyway through V38 and the matching standalone care-migrate through
+   000015, Order Apply through 000018 (Promotion must own 000014), Identity
+   Flyway through V43 and the matching standalone care-migrate through
    000012. Each owns a separate database. These are per-service prerequisites,
    independent of the order between databases. Repeat the jobs and expect
    zero new migrations. Never reassign an applied version. If history differs,
@@ -336,7 +358,7 @@ UUID. HTTPS preferred; private HTTP requires the existing explicit opt-in and
 network isolation. Never target Care/public Web or expose Inventory's listener.
 
 Native `INVENTORY_RETURN_EXAMINATIONS_ENABLED` and staff issuer/audience/RSA must
-be configured independently. Identity V37 is catalogue-only: approved warehouse
+be configured independently. Identity V42 is catalogue-only: approved warehouse
 inspection assignments, PermissionSync and session refresh are activation steps,
 not supplied by ADMIN/receiving/reviewer privileges. Each VIEW/INSPECT grant must
 be GLOBAL or match the configured warehouse. Identity rechecks active DB employee
@@ -374,7 +396,7 @@ Migration 000012 must already be verified; no old Inventory SQL changes in 048.
 Native GET/POST `/api/v1/admin/inventory/return-inspections/{requestID}/examination`
 requires signed employee RETURN_GOODS_INSPECTION_VIEW plus POST RETURN_GOODS_INSPECT,
 GLOBAL or matching WAREHOUSE. Receiving, Care reviewer, legacy stock/QC, role names
-and service token never grant this authority. Identity V37 only adds catalogue;
+and service token never grant this authority. Identity V42 only adds catalogue;
 no ADMIN/role/assignment is granted. Approve policy explicitly, recheck concurrent
 Identity migration versions, then PermissionSync and refresh staff sessions.
 No Identity relay/Web workbench/public Gateway route is activated by this slice.
@@ -480,9 +502,8 @@ Apply Inventory 000011 and matching binary as one reviewed release; existing
 000001-000010 SQL/checksums are unchanged. Server Verify checks both new tables,
 enabled immutable guards and trigger function. Down refuses receipt OR read-audit
 evidence; do not delete evidence/history to force rollback. Older binaries reject
-unknown migrations. Identity V36 adds only RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE
-catalogue entries, no role grants. Local dev has Inventory through 000009/Identity
-V30; this branch has 000010/V33-V35. Recheck all peer version allocations at merge.
+unknown migrations. Identity V41 adds only RETURN_GOODS_VIEW/RETURN_GOODS_RECEIVE
+catalogue entries, no role grants.
 
 Leave INVENTORY_RETURN_GOODS_ENABLED=false. Enabling requires:
 
@@ -1159,7 +1180,7 @@ Care and Order. Local relay/provider tests are not full browser/cancellation E2E
 
 This section supersedes earlier statements that the native staff command and
 retry worker are not wired. It does not enable Identity relay or Web controls.
-Apply additive Care 000010 after 000009 and retain Order 000017. Startup Verify
+Apply additive Care 000010 after 000009 and retain Order 000018. Startup Verify
 now checks the job table and its immutable/terminal guards. Down refuses retained
 jobs. Do not edit historical migration checksums or manually clear barriers.
 
@@ -1340,7 +1361,7 @@ care-service.openapi.yaml. 404/503/timeout never proves cancellation or release.
 Use a read credential with access to the relevant private intent/cancellation/fence
 metadata; the response contains customer and retry-digest identifiers and is not
 public. Avoid request/response body logging. Existing Care 000009 is sufficient;
-no historical Care SQL is edited. Apply additive Order 000017 before deploying the
+no historical Care SQL is edited. Apply additive Order 000018 before deploying the
 new Order admission/hold readers. Its down migration refuses retained cancellation
 evidence; do not delete history or disable guards to force rollback.
 
@@ -1471,7 +1492,7 @@ to public/production enablement, not an instruction to alter the live database.
 
 ## Order admission foundation (2026-12-02)
 
-Order migration 000016 must follow 000015. Keep
+Order migration 000017 must follow 000016. Keep
 `ORDER_CARE_RETURN_ADMISSIONS_ENABLED=false`. Its dedicated
 `ORDER_CARE_RETURN_ADMISSION_TOKEN` must contain at least 32 characters and differ
 from Order ownership/context reader tokens. Never route the private POST through
@@ -1490,7 +1511,7 @@ safe cancellation/release API. Downgrade refuses any retained admission evidence
 Care Create is wired through the separate gate described above. Orphan recovery,
 historical cutover, broker/browser and production acceptance are still required.
 
-## Dev merge migration numbering (2026-12-02)
+## Historical dev merge migration numbering (2026-12-02)
 
 Dev now owns Shipping V29/V30. The unmerged Care seed filenames were moved from
 V29/V30/V33 to V33/V34/V35 (Ticket/Return/Evidence); SQL contents are unchanged,
@@ -1589,7 +1610,7 @@ S3 behavior, not authenticated browser CORS or a real malware scanner.
 
 ### Case-scoped Order hold rollout (keep disabled)
 
-Apply Care migration 000007 and Order migration 000015 before this code. They
+Apply Care migration 000007 and Order migration 000016 before this code. They
 are additive; downgrade refuses retained Care revision history, active Order holds
 or parked failure material. Do not drop/truncate live history to bypass the guards.
 
@@ -1955,11 +1976,11 @@ without matching objects is not a complete Care recovery.
 ### Employee Return relay preparation (2026-11-30)
 
 Case-bound employee evidence access is now implemented through the same default-off
-staff/Web Return gates. Apply Identity V35 after V34, sync permissions for affected
+staff/Web Return gates. Apply Identity V40 after V39, sync permissions for affected
 ADMIN principals and refresh employee sessions before testing
 `RETURN_CASE_VIEW#GLOBAL` + `RETURN_EVIDENCE_VIEW#GLOBAL`. The old unavailable-file
 notes in earlier checkpoints are superseded by this implementation, not by production
-acceptance. There is no Care schema change and no waiver grant added by V35.
+acceptance. There is no Care schema change and no waiver grant added by V40.
 
 `MEDIA_ACCESS_URL_TTL` controls signed-link lifetime (default ten minutes). Treat the
 URL as a temporary bearer secret: no logs, tickets, persistent browser storage or
@@ -1981,7 +2002,7 @@ Web now has a separate `/admin/care/returns` workspace and
 alongside the default-off Identity staff flag until acceptance. Configure the
 existing `IDENTITY_UPSTREAM_URL` including `/api/v1` and trusted `WEB_PUBLIC_URL`;
 do not point this BFF directly at Care or change login mode just for Return.
-After V34/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
+After V39/PermissionSync/session refresh, verify the new REVIEW/DECIDE permissions
 in the employee session as well as scoped JWT grants. The menu is flag + VIEW gated.
 Private evidence opening uses its case/file endpoint and separate evidence grant;
 no customer-media impersonation is used.
@@ -2000,11 +2021,11 @@ Keep `IDENTITY_CARE_STAFF_RETURNS_ENABLED=false` until dedicated acceptance.
 
 Preparation, not an instruction to enable production now:
 
-1. Apply Identity V33 then V34 and V35 in order. Care seeds are additive; verify the complete
+1. Apply Identity V38 then V39 and V40 in order. Care seeds are additive; verify the complete
    deployment migration stack first (Shipping V29/V30, Procurement V31 and
    Promotion V32 are on dev). Do not renumber migrations
    already applied to any database or enable Flyway out-of-order as a shortcut.
-2. V34 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
+2. V39 seeds VIEW/REVIEW/DECIDE and grants only enabled, non-archived ADMIN bundles.
    It seeds but deliberately does not grant REFUND_WITHOUT_RETURN. Any waiver
    assignment needs an approved IAM role policy; no role-name authorization bypass.
 3. Run PermissionSync for affected ADMIN principals, then refresh their sessions.
@@ -2086,14 +2107,6 @@ Real browser and full Order/Care/recovery acceptance are still required. This
 does not implement refund execution, Inventory inspection/restock or new events.
 # Examination result consumer checkpoint - CARE-RETURN-052
 
-Current allocation after the 2026-12-04 dev merge is Identity V33/V34/V35/V36/V37
-for Care Ticket/Return/Evidence/Custody/Examination, after dev's Procurement V31
-and Promotion V32. This supersedes historical peer-allocation notes above.
-Care Order hold/admission/cancellation are 000015/000016/000017 after dev's
-Promotion 000014. Never apply this filename mapping blindly to an old persistent
-Care-only DB; reviewed history reconciliation is still required.
-
-This section is an opt-in release gate, not authorization to deploy or enable.
 Apply Care migration 000012 using the existing authorized migration job before
 starting the matching binary. Server Verify requires all three new tables and
 enabled retention/immutability guards. Existing SQL/checksums are unchanged.

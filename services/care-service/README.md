@@ -67,7 +67,7 @@ flags default off; pending inspection is not QC pass. See runbook/delivery plan.
 Native physical receiving (CARE-RETURN-043): Inventory now records an immutable
 warehouse custody observation and metadata audit (000011), separately gated off.
 The deployment pins a verified receiving warehouse; dedicated scoped employee
-VIEW/RECEIVE grants are seeded in Identity V36 but not assigned automatically.
+VIEW/RECEIVE grants are seeded in Identity V41 but not assigned automatically.
 No stock, inspection judgment, refund or existing business flow
 changes. Warehouse UI/relay and result handling remain next work; see runbook.
 
@@ -230,7 +230,7 @@ for credential pairing, recovery and historical-key limitations.
 Private cancellation proof (CARE-RETURN-023): a dedicated default-off read exposes
 only retained cancellation identity for Order verification. Configure
 CARE_RETURN_CANCELLATION_PROOFS_ENABLED and CARE_ORDER_CANCELLATION_READER_TOKEN
-only for approved private acceptance. Order 000016 adds the terminal tombstone and
+only for approved private acceptance. Order 000018 adds the terminal tombstone and
 internal exact-proof reconciliation. CARE-RETURN-024 above now wires the native
 staff command and worker; public intake remains gated. Read the runbook before
 changing rollout flags.
@@ -489,9 +489,9 @@ existing Web login and relays the session's server-side bearer; OIDC also works.
 
 Before enabling:
 
-1. Coordinate Identity migration order: V33 adds Ticket grants; Shipping owns
-   V29/V30 on dev, Procurement V31 and Promotion V32. Do not
-   deploy V33 ahead of pending lower migrations without a coordinated release
+1. Coordinate Identity migration order: V38 adds Ticket grants; Shipping owns
+   V29/V30 on dev, Procurement V31, Promotion V32, Marketing V33–V36 and Traceability V37. Do not
+   deploy V38 ahead of pending lower migrations without a coordinated release
    plan; introducing those lower versions later can fail Flyway validation.
 2. Apply the seed, run PermissionSync for affected ADMIN principals and refresh
    sessions. No accounts, roles or assignments are created by the seed.
@@ -564,7 +564,7 @@ Direct staff JWT authorization accepts these global Identity grants:
 - `TICKET_REPLY#GLOBAL` for customer replies;
 - `TICKET_TRANSITION#GLOBAL` for ticket status transitions.
 
-Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. Ticket grants are seeded by Identity V33; the `omama-api` audience must match the deployed realm. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
+Warehouse/department-scoped grants do not authorize these operations yet because Care has no corresponding staff data-scope policy. Ticket grants are seeded by Identity V38; the `omama-api` audience must match the deployed realm. Existing gateway permission aliases (`care.tickets.*`) remain accepted during migration.
 
 Authenticated API calls are limited per actor and per Care Service replica by
 `RATE_LIMIT_PER_SECOND` (default `20`) with `RATE_LIMIT_BURST` (default `40`). This
