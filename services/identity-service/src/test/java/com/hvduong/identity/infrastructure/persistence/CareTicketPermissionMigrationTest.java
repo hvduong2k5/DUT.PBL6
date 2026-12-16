@@ -24,7 +24,7 @@ class CareTicketPermissionMigrationTest {
             String version = filename.substring(1, filename.indexOf("__"));
             assertThat(versions.add(version)).as("Duplicate Flyway version in %s", filename).isTrue();
         }
-        assertThat(versions).contains("29", "30", "31", "32", "33");
+        assertThat(versions).contains("29", "30", "31", "32", "38", "39", "40", "41", "42", "43");
     }
     private static String sql(String name) throws Exception {
         return new ClassPathResource("db/migration/" + name).getContentAsString(StandardCharsets.UTF_8);
@@ -33,7 +33,7 @@ class CareTicketPermissionMigrationTest {
         try (var statement = connection.createStatement()) { statement.execute(sql(name)); }
     }
     @Test void seedIsAdditiveAndDoesNotCreateAssignments() throws Exception {
-        String seed = sql("V33__seed_care_ticket_permissions.sql");
+        String seed = sql("V38__seed_care_ticket_permissions.sql");
         assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL");
         assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
     }
@@ -53,7 +53,7 @@ class CareTicketPermissionMigrationTest {
                 try (var statement = connection.createStatement()) {
                     statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled,archived_at) VALUES ('" + active + "','ADMIN','Active',true,NULL),('" + UUID.randomUUID() + "','ADMIN','Archived',false,now()),('" + UUID.randomUUID() + "','FINANCE','Other',true,NULL)");
                 }
-                execute(connection, "V33__seed_care_ticket_permissions.sql"); execute(connection, "V33__seed_care_ticket_permissions.sql");
+                execute(connection, "V38__seed_care_ticket_permissions.sql"); execute(connection, "V38__seed_care_ticket_permissions.sql");
                 try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code LIKE 'TICKET_%'")) {
                     assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(8); assertThat(rows.getInt(2)).isEqualTo(8);
                 }
@@ -65,7 +65,7 @@ class CareTicketPermissionMigrationTest {
     }
 
     @Test void returnSeedIsAdditiveAndKeepsWaiverUnassigned() throws Exception {
-        String seed = sql("V34__seed_care_return_permissions.sql");
+        String seed = sql("V39__seed_care_return_permissions.sql");
         assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL", "PermissionSync");
         assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
         String grants = seed.substring(seed.indexOf("INSERT INTO iam_role_permissions"), seed.indexOf("-- RETURN_CASE_REFUND_WITHOUT_RETURN"));
@@ -88,8 +88,8 @@ class CareTicketPermissionMigrationTest {
                 try (var statement = connection.createStatement()) {
                     statement.execute("INSERT INTO iam_roles(role_id,role_code,role_name,is_enabled,archived_at) VALUES ('" + active + "','ADMIN','Active',true,NULL),('" + UUID.randomUUID() + "','ADMIN','Archived',false,now()),('" + UUID.randomUUID() + "','OTHER','Other',true,NULL)");
                 }
-                execute(connection, "V34__seed_care_return_permissions.sql"); execute(connection, "V34__seed_care_return_permissions.sql");
-                execute(connection, "V35__seed_care_return_evidence_permission.sql"); execute(connection, "V35__seed_care_return_evidence_permission.sql");
+                execute(connection, "V39__seed_care_return_permissions.sql"); execute(connection, "V39__seed_care_return_permissions.sql");
+                execute(connection, "V40__seed_care_return_evidence_permission.sql"); execute(connection, "V40__seed_care_return_evidence_permission.sql");
                 try (var statement = connection.createStatement(); var rows = statement.executeQuery("SELECT count(*),count(*) FILTER (WHERE role_id='" + active + "') FROM iam_role_permissions WHERE permission_code='RETURN_EVIDENCE_VIEW'")) {
                     assertThat(rows.next()).isTrue(); assertThat(rows.getInt(1)).isEqualTo(1); assertThat(rows.getInt(2)).isEqualTo(1);
                 }
@@ -107,7 +107,7 @@ class CareTicketPermissionMigrationTest {
     }
 
     @Test void returnEvidenceSeedIsAdditiveAndScoped() throws Exception {
-        String seed = sql("V35__seed_care_return_evidence_permission.sql");
+        String seed = sql("V40__seed_care_return_evidence_permission.sql");
         assertThat(seed).contains("ON CONFLICT", "r.is_enabled=true", "r.archived_at IS NULL", "PermissionSync", "'HIGH',true");
         assertThat(seed).doesNotContain("INSERT INTO iam_role_assignments", "INSERT INTO identity_principals", "DELETE FROM", "UPDATE iam_permissions");
     }
