@@ -30,6 +30,8 @@ class ToolContext:
     authorization: str | None = None  # caller's Bearer header, forwarded to owned-data APIs
     # Request-local input and projections. Never include chat text in tool audit args.
     question: str = ""
+    allowed_tools: frozenset[str] | None = None
+    catalog_items: list[dict] | None = None
     current_stock: dict[str, int] | None = None
 
 
@@ -75,7 +77,7 @@ class ToolGateway:
         status = "ok"
         try:
             tool = self.registry.get(name)
-            if tool is None:
+            if tool is None or (ctx.allowed_tools is not None and name not in ctx.allowed_tools):
                 raise ToolError("tool_not_allowed", f"tool is not registered: {name}")
             if tool.requires_customer and not ctx.customer_id:
                 raise ToolError("customer_required", f"tool {name} requires a logged-in customer")

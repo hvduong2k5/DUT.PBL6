@@ -91,7 +91,9 @@ paths:
       description: >-
         Sends one chat turn. The response is a Server-Sent Events stream of
         data: lines carrying one ChatEvent each. Replies are composed fully
-        and grounding-checked before any token is emitted (phase 1).
+        and checked before any token is emitted. In catalog mode, token events
+        carry per-recipient allocations and the merchandise subtotal. Cards are
+        unique by SKU. Clarifications and infeasible bundles carry no cards.
       security: [{bearerAuth: []}, {}]
       parameters:
         - {name: conversation_id, in: path, required: true, schema: {type: string}}
@@ -264,7 +266,7 @@ components:
       properties:
         conversation_id: {type: string}
         owner_type: {type: string, enum: [guest, customer]}
-        slots: {type: object, additionalProperties: true, description: "Working slots (budget_vnd, recipient, occasion, tastes)."}
+        slots: {type: object, additionalProperties: true, description: "Working slots may include budget_vnd, scope, people, variety and catalog_topic."}
         messages:
           type: array
           items:

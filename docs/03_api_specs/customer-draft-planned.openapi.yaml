@@ -1057,7 +1057,12 @@ paths:
       summary: "Send one grounded shopping-advisor turn and stream SSE events."
       description: >-
         Catalog advice works without a generation provider. Only show cards for
-        verified in-stock SKUs within budget. product_cards events may carry a
+        verified in-stock SKUs within budget. For two to four recipients, token
+        events describe allocations and the merchandise subtotal. Each SKU has
+        one card even for multiple units. Ambiguous budgets or infeasible
+        combinations may return a clarification with no cards. The advisor
+        cannot apply promotions, reserve inventory or place orders.
+        product_cards events may carry a
         storefront product path and a public thumbnail. Opening product details
         or adding a SKU to the cart requires an explicit customer action.
       x-lifecycle: "draft"

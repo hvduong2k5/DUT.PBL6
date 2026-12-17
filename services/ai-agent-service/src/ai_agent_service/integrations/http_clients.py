@@ -21,7 +21,8 @@ def _client(base_url: str) -> httpx.Client:
 def _money_vnd(value: object) -> int:
     if not isinstance(value, dict) or value.get("currency_code") != "VND":
         return 0
-    return int(value.get("units", 0)) + int(value.get("nanos", 0)) // 1_000_000_000
+    units = value.get("units")
+    return units if type(units) is int and value.get("nanos", 0) == 0 else 0
 
 
 class HttpCatalog:
@@ -42,7 +43,9 @@ class HttpCatalog:
         ]
         if not valid:
             return None
-        variant = min(valid, key=lambda candidate: _money_vnd(candidate.get("price")))
+        available = [v for v in valid if type(v.get("stock_available")) is int
+                     and v["stock_available"] > 0]
+        variant = min(available or valid, key=lambda candidate: _money_vnd(candidate.get("price")))
         stock = variant.get("stock_available")
         if stock is not None:
             self._stock_by_sku[str(variant["sku_code"])] = max(0, int(stock))
@@ -53,7 +56,7 @@ class HttpCatalog:
             price_vnd=_money_vnd(variant.get("price")),
             status="published",
             description=str(item.get("description") or item.get("summary") or ""),
-            stock_available=max(0, int(stock)) if stock is not None else None,
+            stock_available=max(0, stock) if type(stock) is int else None,
         )
 
     def _detail(self, client: httpx.Client, id_or_slug: str) -> Product | None:
@@ -145,9 +148,9 @@ class HttpOrders:
         headers = {"Authorization": authorization} if authorization else {}
         headers["Accept"] = "application/vnd.omama.customer-mvp+json"
         with _client(self.base_url) as client:
-            resolved_id = order_id
+            resolved_id = order_id.removeprefix("ORD-").lower()
             try:
-                uuid.UUID(order_id)
+                uuid.UUID(resolved_id)
             except ValueError:
                 listing = client.get(
                     "/api/v1/orders", params={"limit": 100}, headers=headers
@@ -180,9 +183,13 @@ class HttpOrders:
             resp.raise_for_status()
             data = resp.json()
         data = data.get("data", data)
+        if str(data.get("order_id") or data.get("id") or "").lower() != resolved_id.lower():
+            return None
+        if data.get("order_code") and str(data["order_code"]).upper() != order_id.upper() and order_id.upper().startswith("ORD-"):
+            return None
         return OrderInfo(
             id=str(data.get("order_id") or data.get("id") or resolved_id),
-            customer_id="",
+            customer_id=str(data.get("customer_id") or ""),
             status=str(data.get("status", "")),
             summary=_order_summary(data),
             eta=data.get("sla_due_at"),

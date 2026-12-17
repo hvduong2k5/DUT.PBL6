@@ -348,13 +348,15 @@ class BedrockProvider:
         self.settings = settings
         self._session = None
 
-    def _client(self):
+    def _client(self, *, single_attempt=False):
         import aioboto3
+        from botocore.config import Config
 
         if self._session is None:
             self._session = aioboto3.Session()
         return self._session.client(
-            "bedrock-runtime", region_name=self.settings.aws_region
+            "bedrock-runtime", region_name=self.settings.aws_region,
+            **({"config": Config(retries={"total_max_attempts": 1})} if single_attempt else {}),
         )
 
     def _converse_kwargs(self, request: LLMRequest) -> dict:
@@ -415,7 +417,7 @@ class BedrockProvider:
 
     async def generate(self, request: LLMRequest) -> LLMResponse:
         try:
-            async with self._client() as client:
+            async with self._client(**({"single_attempt": True} if request.metadata.get("planner") else {})) as client:
                 data = await client.converse(**self._converse_kwargs(request))
             return self._parse_output(data)
         except Exception as exc:

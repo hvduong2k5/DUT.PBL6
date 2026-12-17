@@ -13,7 +13,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ...platform.gateway import Tool, ToolContext, ToolRegistry
-from .catalog_advice import rank_catalog
+from .catalog_advice import normalize, rank_catalog
 
 
 @dataclass
@@ -31,16 +31,19 @@ class SearchProductsArgs(BaseModel):
     limit: int = Field(default=5, ge=1, le=6)
 
 
-class CatalogAdviceArgs(BaseModel):
+class CatalogAdviceArgs(BaseModel, extra="forbid"):
+    family: str = ""
+    taste: str = ""
+    limit: int = Field(default=4, ge=1, le=4)
     topic: str = ""
     budget: int | None = None
 
 
-class CheckStockArgs(BaseModel):
+class CheckStockArgs(BaseModel, extra="forbid"):
     sku: str
 
 
-class OrderStatusArgs(BaseModel):
+class OrderStatusArgs(BaseModel, extra="forbid"):
     order_id: str
 
 
@@ -66,11 +69,53 @@ def build_registry(backends: Backends) -> ToolRegistry:
         return {"products": [p.public_dict() for p in products]}
 
     async def catalog_advice(ctx: ToolContext, args: CatalogAdviceArgs) -> dict:
-        items = await asyncio.to_thread(backends.catalog.browse)
+        items = await browse(ctx)
         selected, topic, action = rank_catalog(items, ctx.question, args.topic, args.budget)
+        return await resolve(ctx, selected[:args.limit], topic, action)
+
+    async def browse(ctx):
+        if ctx.catalog_items is None:
+            ctx.catalog_items = await asyncio.to_thread(backends.catalog.browse)
+        return ctx.catalog_items
+
+    async def resolve(ctx, selected, topic, action="search"):
         products = await asyncio.to_thread(backends.catalog.details, selected) if selected else []
-        ctx.current_stock = {p["sku"]: p["stock"] for p in products}
+        if ctx.current_stock is None:
+            ctx.current_stock = {}
+        ctx.current_stock.update({p["sku"]: p["stock"] for p in products})
         return {"products": products, "topic": topic, "action": action}
+
+    async def by_preference(ctx, args, *, boxes):
+        matches = []
+        items = await browse(ctx)
+        if boxes:
+            query = f" {normalize(ctx.question)} "
+            exact = [item for item in items if item["name"].lower().startswith("hộp quà")
+                     and f" {normalize(item['name'])} " in query]
+            if exact:
+                return await resolve(ctx, exact[:1], normalize(exact[0]["name"]))
+        for item in items:
+            name = item["name"].lower()
+            if name.startswith("hộp quà") != boxes:
+                continue
+            description = (item.get("summary") or "").lower()
+            text = f"{name} {description}"
+            if args.family and not (args.family in text if boxes else name.startswith(args.family)):
+                continue
+            if args.taste and args.taste not in text:
+                continue
+            price = (item.get("base_price") or {}).get("units")
+            if type(price) is int and price > 0 and item.get("stock_available") != 0:
+                matches.append((price, item))
+        matches.sort(key=lambda pair: pair[0])
+        topic = "qua" if boxes else normalize(args.family or args.taste)
+        return await resolve(ctx, [item for _, item in matches[:args.limit]], topic)
+
+    async def find_gifts(ctx, args):
+        return await by_preference(ctx, args, boxes=True)
+
+    async def match_preferences(ctx, args):
+        return await by_preference(ctx, args, boxes=False)
 
     async def check_stock(ctx: ToolContext, args: CheckStockArgs) -> dict:
         if ctx.current_stock is not None:
@@ -82,7 +127,7 @@ def build_registry(backends: Backends) -> ToolRegistry:
         order = await asyncio.to_thread(backends.orders.get, args.order_id, ctx.authorization)
         # Never leak existence: another customer's order looks exactly like
         # a non-existent one.
-        if order is None:
+        if order is None or (order.customer_id and order.customer_id != ctx.customer_id):
             return {"found": False}
         return {
             "found": True,
@@ -119,6 +164,10 @@ def build_registry(backends: Backends) -> ToolRegistry:
         )
         return {"items": result.get("items", []), "strategy": result.get("strategy", "")}
 
+    registry.register(Tool("find_gifts", "Read gift boxes and their contents",
+                           CatalogAdviceArgs, find_gifts))
+    registry.register(Tool("match_preferences", "Read products by family and taste",
+                           CatalogAdviceArgs, match_preferences))
     registry.register(Tool("catalog_advice", "Rank and resolve live storefront products",
                            CatalogAdviceArgs, catalog_advice))
     registry.register(Tool("search_products", "Search purchasable public products",
