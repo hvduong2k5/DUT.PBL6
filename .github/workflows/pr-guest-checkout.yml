@@ -1,0 +1,34 @@
+name: PR guest checkout (Web Identity)
+
+# The standalone Web Identity workflow keeps the guest suite off for PR
+# speed, and its pull_request paths do not cover the cart-merge surface —
+# so the guest cart merge regression from PR #175 reached dev without the
+# guest flow ever running on a PR. This caller runs the same reusable
+# workflow with guest_checkout: true for PRs that touch the guest
+# checkout / cart-merge surface, mirroring the Dev Gate call.
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'services/order-service/internal/app/cart_merge.go'
+      - 'services/order-service/internal/app/guest_auth.go'
+      - 'services/order-service/internal/app/catalog.go'
+      - 'services/order-service/internal/app/checkout.go'
+      - 'services/order-service/internal/app/core_checkout.go'
+      - 'services/order-service/internal/catalogprovider/**'
+      - 'services/order-service/internal/persistence/cart_merge.go'
+      - 'services/order-service/internal/persistence/payment_guest.go'
+      - 'services/order-service/internal/transport/cart_merge.go'
+      - 'services/order-service/internal/transport/guest.go'
+      - 'services/catalog-service/**'
+      - 'scripts/test-web-identity.py'
+      - 'scripts/mvp_guest_checks.py'
+      - '.github/workflows/web-identity.yml'
+      - '.github/workflows/pr-guest-checkout.yml'
+
+jobs:
+  web-identity-guest:
+    name: Web identity + fixture (guest checkout)
+    uses: ./.github/workflows/web-identity.yml
+    with:
+      guest_checkout: true

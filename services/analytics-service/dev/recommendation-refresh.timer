@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep recommendation inputs within their freshness limits
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=30s
+AccuracySec=1s
+Unit=recommendation-refresh.service
+
+[Install]
+WantedBy=timers.target
