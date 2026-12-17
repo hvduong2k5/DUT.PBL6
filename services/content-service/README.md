@@ -111,7 +111,7 @@ Admin routes accept only an Identity-issued **staff access token** and fail clos
 | hide | `CONTENT_ARTICLE_HIDE` |
 
 Both the middleware and the use cases enforce them. They are seeded in Identity
-(IAM) by `V33__seed_content_permissions.sql` (editor, approver, publisher bundles
+(IAM) by `V37__seed_content_permissions.sql` (editor, approver, publisher bundles
 plus `ADMIN`) and must be granted before anyone can use the admin API. Mock
 verifiers exist only in tests.
 

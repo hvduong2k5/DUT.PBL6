@@ -247,3 +247,7 @@ Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Anonymous acc
 | GET `/api/v1/articles/{slug}` | 200 published snapshot with body, SEO and media `file_id`s; ETag/304 | Detail skeleton | Anonymous/guest allowed | 400 malformed slug; 404 hidden or unknown; 500 |
 
 A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway purges. Media entries carry immutable `file_id` values; the client resolves display URLs through the media service.
+
+Campaign links may supply an optional signed campaign token to checkout acceptance.
+An absent, expired or unverifiable token leaves the order unattributed. Checkout
+status, payment and existing customer/guest authorization apply as usual.

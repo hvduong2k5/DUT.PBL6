@@ -38,7 +38,27 @@ func f56Receipt(t *testing.T, h *harness, p *Payment, tr sepay.Transaction) stri
 }
 
 func TestLocalRefundAuthorityFullFlow(t *testing.T) {
-	h, p, _, tr := paymentFixture(t)
+	verifyLocalRefundAuthority(t, false)
+}
+
+func TestAttributedPartialRefundPublishesUpdatedBalance(t *testing.T) {
+	verifyLocalRefundAuthority(t, true)
+}
+
+func verifyLocalRefundAuthority(t *testing.T, partial bool) {
+	t.Helper()
+	h, p, a, tr := paymentFixture(t)
+	amount := tr.In
+	expectedStatus := "REFUNDED"
+	campaign := "3cbaa7a0-c1d9-48e7-8447-13693482719b"
+	if partial {
+		amount = tr.In / 3
+		expectedStatus = "PARTIALLY_REFUNDED"
+		if _, err := h.db.Exec(h.ctx, `UPDATE checkout_operations SET campaign_id=$1
+            WHERE id=(SELECT operation_id FROM orders WHERE id=$2)`, campaign, a.ID()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	receipt := f56Receipt(t, h, p, tr)
 	approver := f56Actor(p, "payment.refund.approve", "payment.refund.accept", "payment.refund.read")
 	acceptor := f56Actor(p, "payment.refund.accept", "payment.refund.approve", "payment.refund.read")
@@ -65,9 +85,8 @@ func TestLocalRefundAuthorityFullFlow(t *testing.T) {
 		t.Fatal("withdrawn approval accepted", e)
 	}
 
-	// Full approval: the approver cannot accept their own approval, the
-	// acceptor can.
-	full, e := p.CreateRefundApproval(h.ctx, approver, receipt, tr.In, "000012345678", "VCB", "LOCAL TEST", "refund the late receipt in full")
+	// The approver cannot accept their own refund approval.
+	full, e := p.CreateRefundApproval(h.ctx, approver, receipt, amount, "000012345678", "VCB", "LOCAL TEST", "verify receipt refund")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -75,7 +94,7 @@ func TestLocalRefundAuthorityFullFlow(t *testing.T) {
 		t.Fatal(full)
 	}
 	stored, e := p.LocalRefundApproval().RefundApproval(h.ctx, full.ID)
-	if e != nil || stored.Approver != approver.ID || stored.Amount != tr.In || stored.Policy != LocalRefundPolicyVersion {
+	if e != nil || stored.Approver != approver.ID || stored.Amount != amount || stored.Policy != LocalRefundPolicyVersion {
 		t.Fatal(stored, e)
 	}
 	if _, e = p.AcceptRefundFromApproval(h.ctx, approver, full.ID, "f56-accept-self"); !errors.Is(e, ErrForbidden) {
@@ -104,7 +123,7 @@ func TestLocalRefundAuthorityFullFlow(t *testing.T) {
 	if e = h.db.QueryRow(h.ctx, "SELECT bank_account_uuid FROM payment_receiver_profiles WHERE id=$1", p.Receiver).Scan(&sourceBank); e != nil {
 		t.Fatal(e)
 	}
-	certIn := RefundEvidenceInput{Refund: refund.ID, Attempt: *started.AttemptID, Decision: "SENT", Definitive: true, SHA256: strings.Repeat("b", 64), Amount: tr.In, Beneficiary: "000012345678", Bank: "VCB", Holder: "LOCAL TEST", BankIdentity: uuid.NewString(), BankReference: "FT-LOCAL-0001", Occurred: time.Now().UTC().Truncate(time.Microsecond)}
+	certIn := RefundEvidenceInput{Refund: refund.ID, Attempt: *started.AttemptID, Decision: "SENT", Definitive: true, SHA256: strings.Repeat("b", 64), Amount: amount, Beneficiary: "000012345678", Bank: "VCB", Holder: "LOCAL TEST", BankIdentity: uuid.NewString(), BankReference: "FT-LOCAL-0001", Occurred: time.Now().UTC().Truncate(time.Microsecond)}
 	if _, e = p.CreateRefundEvidenceRecord(h.ctx, executor, certIn); !errors.Is(e, ErrForbidden) {
 		t.Fatal("executor issued own certificate", e)
 	}
@@ -125,7 +144,7 @@ func TestLocalRefundAuthorityFullFlow(t *testing.T) {
 	selfVerifier := executor
 	selfVerifier.Permissions = map[string]bool{"payment.refund.verify": true}
 	bene, _ := json.Marshal(map[string]string{"account_number": "000012345678", "bank_code": "VCB", "account_holder": "LOCAL TEST"})
-	bank := &RefundBankEvidence{Source: sourceBank, Reference: cert.BankReference, Amount: tr.In, Currency: "VND", BeneficiaryHash: hash(bene), At: cert.Occurred}
+	bank := &RefundBankEvidence{Source: sourceBank, Reference: cert.BankReference, Amount: amount, Currency: "VND", BeneficiaryHash: hash(bene), At: cert.Occurred}
 	if _, e = p.VerifyRefundEvidenceSet(h.ctx, selfVerifier, p.LocalRefundEvidence(), refund.ID, *started.AttemptID, "SENT", "f56-verify-self-01", attached.Version, "self", []string{cert.Reference}, bank); !errors.Is(e, ErrForbidden) {
 		t.Fatal("executor verified own refund", e)
 	}
@@ -133,8 +152,61 @@ func TestLocalRefundAuthorityFullFlow(t *testing.T) {
 	if e != nil || settled.Status != "SUCCEEDED" || settled.Execution != "VERIFIED_SENT" {
 		t.Fatal(settled, e)
 	}
-	if h.count(t, "SELECT count(*) FROM orders WHERE payment_status='REFUNDED'") != 1 || h.count(t, "SELECT count(*) FROM outbox_events WHERE event_type='vn.omama.payment.refund_settled.v1'") != 1 {
-		t.Fatal("refund settlement not reflected on the order or the outbox")
+	var status string
+	if e = h.db.QueryRow(h.ctx, "SELECT payment_status FROM orders WHERE id=$1", a.ID()).Scan(&status); e != nil ||
+		status != expectedStatus || h.count(t, "SELECT count(*) FROM outbox_events WHERE event_type='vn.omama.payment.refund_settled.v1'") != 1 {
+		t.Fatal("refund settlement not reflected on the order or the outbox", status, e)
+	}
+	if partial {
+		rows, err := h.db.Query(h.ctx, `SELECT payload_bytes FROM outbox_events
+            WHERE order_id=$1 AND event_type=$2 ORDER BY aggregate_version`, a.ID(), campaignBalanceEventType)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var versions []int64
+		for _, refund := range []int64{0, amount} {
+			var payload []byte
+			var event struct {
+				Data struct {
+					Campaign string `json:"campaign_id"`
+					Version  int64  `json:"version"`
+					Paid     int64  `json:"paid_amount"`
+					Refunded int64  `json:"refunded_amount"`
+				}
+			}
+			if !rows.Next() || rows.Scan(&payload) != nil || json.Unmarshal(payload, &event) != nil ||
+				event.Data.Campaign != campaign || event.Data.Paid != tr.In || event.Data.Refunded != refund {
+				t.Fatalf("unexpected campaign balance with expected refund %d: %s", refund, payload)
+			}
+			versions = append(versions, event.Data.Version)
+		}
+		if rows.Next() || rows.Err() != nil || versions[0] >= versions[1] {
+			t.Fatal("expected exactly one payment snapshot and one newer refund snapshot")
+		}
+		rows.Close()
+		publisher := &uncertainPublisher{}
+		for i := 0; i < 10; i++ {
+			worked, err := h.store.PublishOne(h.ctx, publisher)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !worked {
+				break
+			}
+		}
+		var sequence []int64
+		for _, message := range publisher.messages {
+			if message.SchemaHash == campaignBalanceSchemaHash {
+				if message.Topic != campaignPaidTopic || message.Key != a.ID() {
+					t.Fatal("campaign balance published to an unexpected topic or key")
+				}
+				sequence = append(sequence, message.Sequence)
+			}
+		}
+		if len(sequence) != 2 || sequence[0] != 1 || sequence[1] != 2 {
+			t.Fatal("campaign balances were not published in sequence", sequence)
+		}
 	}
 }
 
