@@ -5,6 +5,8 @@ import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } fro
 import { useSearchParams } from "next/navigation";
 import type { B2BAttachmentMetadata, B2BContext, B2BPurpose, CreateB2BQuoteRequestResult } from "@/lib/b2b/types";
 import { B2BApiError } from "@/lib/b2b/types";
+import { MediaUploadError } from "@/lib/media/types";
+import { uploadAttachmentFiles } from "@/lib/media/upload";
 import { b2bService } from "@/services/b2b-service";
 import { resolveProductImageSource } from "@/components/product/product-image";
 
@@ -28,6 +30,8 @@ export function B2BRequestFlow() {
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [branding, setBranding] = useState({ engraveLogo: true, customSleeve: true, greetingCard: true, ribbon: false });
   const [attachments, setAttachments] = useState<B2BAttachmentMetadata[]>([]);
+  const [attachmentFiles, setAttachmentFiles] = useState<Record<string, File>>({});
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
   const [notes, setNotes] = useState("");
   const [invoiceRequested, setInvoiceRequested] = useState(true);
   const [sampleRequested, setSampleRequested] = useState(true);
@@ -58,15 +62,42 @@ export function B2BRequestFlow() {
   function chooseFiles(event: ChangeEvent<HTMLInputElement>) {
     if (!context) return;
     const messages: string[] = [];
-    const next = [...(event.target.files ?? [])].flatMap((file) => {
-      if (!context.attachmentPolicy.allowedMediaTypes.includes(file.type as B2BAttachmentMetadata["mediaType"])) { messages.push(`${file.name}: định dạng không được hỗ trợ.`); return []; }
-      if (file.size > context.attachmentPolicy.maxBytesPerFile) { messages.push(`${file.name}: vượt 25 MiB.`); return []; }
-      return [{ clientReference: `b2b-file-${globalThis.crypto.randomUUID()}`, fileName: file.name, mediaType: file.type as B2BAttachmentMetadata["mediaType"], sizeBytes: file.size }];
+    const next: B2BAttachmentMetadata[] = [];
+    const acceptedFiles: Record<string, File> = {};
+    for (const file of [...(event.target.files ?? [])]) {
+      if (!context.attachmentPolicy.allowedMediaTypes.includes(file.type as B2BAttachmentMetadata["mediaType"])) { messages.push(`${file.name}: định dạng không được hỗ trợ.`); continue; }
+      if (file.size > context.attachmentPolicy.maxBytesPerFile) { messages.push(`${file.name}: vượt 25 MiB.`); continue; }
+      const clientReference = `b2b-file-${globalThis.crypto.randomUUID()}`;
+      next.push({ clientReference, fileName: file.name, mediaType: file.type as B2BAttachmentMetadata["mediaType"], sizeBytes: file.size });
+      // SVG has no media-service purpose yet; keep it metadata-only.
+      if (file.type !== "image/svg+xml") acceptedFiles[clientReference] = file;
+    }
+    const kept = [...attachments, ...next].slice(0, context.attachmentPolicy.maxFiles);
+    setAttachments(kept);
+    setAttachmentFiles((current) => {
+      const updated = { ...current };
+      for (const [reference, file] of Object.entries(acceptedFiles)) {
+        if (kept.some((item) => item.clientReference === reference)) updated[reference] = file;
+      }
+      return updated;
     });
-    setAttachments((current) => [...current, ...next].slice(0, context.attachmentPolicy.maxFiles));
     if (attachments.length + next.length > context.attachmentPolicy.maxFiles) messages.push(`Chỉ giữ tối đa ${context.attachmentPolicy.maxFiles} tệp.`);
     setFileError(messages.join(" "));
     event.target.value = "";
+  }
+
+  function removeAttachment(clientReference: string) {
+    setAttachments((current) => current.filter((item) => item.clientReference !== clientReference));
+    setAttachmentFiles((current) => {
+      const updated = { ...current };
+      delete updated[clientReference];
+      return updated;
+    });
+    setUploadProgress((current) => {
+      const updated = { ...current };
+      delete updated[clientReference];
+      return updated;
+    });
   }
 
   async function submit(event: FormEvent) {
@@ -79,10 +110,19 @@ export function B2BRequestFlow() {
     if (!province) return;
     setSubmitting(true);
     try {
-      const result = await b2bService.createQuoteRequest({ organizationId: context.organization.organizationId, purpose, requestedDeliveryDate: deliveryDate, deliveryProvinceCode: province.provinceCode, deliveryProvinceName: province.provinceName, items: selectedItems.map((item) => ({ skuId: item.skuId, quantity: item.quantity })), branding: { ...branding, attachments }, notes: notes.trim() || undefined, invoiceRequested, sampleRequested, idempotencyKey: `b2b-request-${globalThis.crypto.randomUUID()}` }, scenario);
+      const uploadedAttachments = await uploadAttachmentFiles(
+        attachments,
+        attachmentFiles,
+        () => "B2B_DOCUMENT",
+        (reference, ratio) => setUploadProgress((current) => ({ ...current, [reference]: ratio })),
+      );
+      const result = await b2bService.createQuoteRequest({ organizationId: context.organization.organizationId, purpose, requestedDeliveryDate: deliveryDate, deliveryProvinceCode: province.provinceCode, deliveryProvinceName: province.provinceName, items: selectedItems.map((item) => ({ skuId: item.skuId, quantity: item.quantity })), branding: { ...branding, attachments: uploadedAttachments }, notes: notes.trim() || undefined, invoiceRequested, sampleRequested, idempotencyKey: `b2b-request-${globalThis.crypto.randomUUID()}` }, scenario);
       setCreated(result);
       globalThis.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (cause) { setSubmitError(cause instanceof B2BApiError ? cause.message : "Không thể gửi yêu cầu báo giá lúc này."); }
+    } catch (cause) {
+      if (cause instanceof MediaUploadError) setSubmitError(`Không tải được tệp nhận diện: ${cause.message}`);
+      else setSubmitError(cause instanceof B2BApiError ? cause.message : "Không thể gửi yêu cầu báo giá lúc này.");
+    }
     finally { setSubmitting(false); }
   }
 
@@ -101,7 +141,7 @@ export function B2BRequestFlow() {
 
       <section className="b2b-card"><header><b>3</b><h2>Thức quà Cung đình &amp; số lượng dự kiến</h2><em>MOQ theo từng SKU</em></header><div className="b2b-products">{context.catalog.map((item) => <article className={quantities[item.skuId] > 0 ? "selected" : ""} key={item.skuId}>{item.imageUrl ? <div className="b2b-product-image" aria-hidden="true" style={{ backgroundImage: `url(${resolveProductImageSource(item.imageUrl)})` }} /> : <div className="b2b-product-placeholder">GÓI HUẾ</div>}<h3>{item.name}</h3><p>{item.variant}</p><strong>{VND.format(item.unitPriceVnd)}<small>/set</small></strong><label><span>Số lượng · tối thiểu {item.minimumQuantity}</span><input type="number" min="0" step={item.minimumQuantity} value={quantities[item.skuId] ?? 0} onChange={(event) => setQuantities((current) => ({ ...current, [item.skuId]: Math.max(0, Number(event.target.value) || 0) }))} /></label></article>)}</div><div className="b2b-estimate"><div><span>Tổng số lượng dự kiến</span><strong>{totalQuantity} set</strong></div><div><span>Ưu đãi tham khảo</span><strong>{tier ? `${tier.discountPercent}% · ${tier.label}` : "Chờ đạt MOQ"}</strong></div><div><span>Tạm tính tham khảo</span><strong>{VND.format(estimate)}</strong></div><small>Giá chính thức, thuế, vận chuyển và tùy biến sẽ được chốt trên Quote Version do Sales Manager phát hành.</small></div></section>
 
-      <section className="b2b-card"><header><b>4</b><h2>Tùy biến dấu ấn doanh nghiệp</h2></header><div className="b2b-options">{([['engraveLogo','Khắc logo laser / ép nhũ kim'],['customSleeve','Thiết kế sleeve theo nhận diện'],['greetingCard','Thiệp chúc mừng riêng'],['ribbon','Ruy băng theo màu thương hiệu']] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={branding[key]} onChange={(event) => setBranding((current) => ({ ...current, [key]: event.target.checked }))} /><span>{label}</span></label>)}</div><label className="support-upload b2b-upload"><span>⇧</span><strong>Tải logo hoặc Brand Guidelines</strong><small>PNG, JPEG, WebP, SVG, PDF · tối đa 3 tệp · 25 MiB/tệp</small><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf" onChange={chooseFiles} /></label>{fileError ? <div className="status-notice error">{fileError}</div> : null}<div className="support-files">{attachments.map((file) => <article key={file.clientReference}><span>{file.mediaType === "application/pdf" ? "PDF" : "LOGO"}</span><div><strong>{file.fileName}</strong><small>{(file.sizeBytes / 1024 / 1024).toFixed(1)} MiB · metadata mock</small></div><button type="button" onClick={() => setAttachments((current) => current.filter((item) => item.clientReference !== file.clientReference))}>×</button></article>)}</div></section>
+      <section className="b2b-card"><header><b>4</b><h2>Tùy biến dấu ấn doanh nghiệp</h2></header><div className="b2b-options">{([['engraveLogo','Khắc logo laser / ép nhũ kim'],['customSleeve','Thiết kế sleeve theo nhận diện'],['greetingCard','Thiệp chúc mừng riêng'],['ribbon','Ruy băng theo màu thương hiệu']] as const).map(([key, label]) => <label key={key}><input type="checkbox" checked={branding[key]} onChange={(event) => setBranding((current) => ({ ...current, [key]: event.target.checked }))} /><span>{label}</span></label>)}</div><label className="support-upload b2b-upload"><span>⇧</span><strong>Tải logo hoặc Brand Guidelines</strong><small>PNG, JPEG, WebP, SVG, PDF · tối đa 3 tệp · 25 MiB/tệp</small><input type="file" multiple accept="image/png,image/jpeg,image/webp,image/svg+xml,application/pdf" onChange={chooseFiles} /></label>{fileError ? <div className="status-notice error">{fileError}</div> : null}<div className="support-files">{attachments.map((file) => <article key={file.clientReference}><span>{file.mediaType === "application/pdf" ? "PDF" : "LOGO"}</span><div><strong>{file.fileName}</strong><small>{(file.sizeBytes / 1024 / 1024).toFixed(1)} MiB{submitting && uploadProgress[file.clientReference] !== undefined ? ` · đang tải ${Math.round(uploadProgress[file.clientReference] * 100)}%` : " · sẽ tải lên Media khi gửi"}</small></div><button type="button" onClick={() => removeAttachment(file.clientReference)}>×</button></article>)}</div></section>
 
       <section className="b2b-card"><header><b>5</b><h2>Ghi chú quy cách &amp; xác nhận</h2></header><label className="support-field"><span>Yêu cầu chi tiết</span><textarea maxLength={2000} value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Ngân sách mục tiêu, quy cách đóng gói, địa điểm giao, thông điệp thiệp…" /><small>{notes.length}/2000 ký tự</small></label><div className="b2b-confirmations"><label><input type="checkbox" checked={invoiceRequested} onChange={(event) => setInvoiceRequested(event.target.checked)} /> Yêu cầu hóa đơn theo thông tin doanh nghiệp đã xác minh</label><label><input type="checkbox" checked={sampleRequested} onChange={(event) => setSampleRequested(event.target.checked)} /> Đề nghị chuyên viên tư vấn hộp mẫu trước khi chốt</label></div></section>
       {submitError ? <div className="status-notice error" role="alert">{submitError}</div> : null}

@@ -7720,6 +7720,14 @@ paths:
       - Media
       operationId: postMediaUploadSessions
       summary: Create a direct-to-object-storage presigned upload session.
+      description: >-
+        Requires a valid Keycloak Bearer token (401 when absent/invalid).
+        CATALOG_PRODUCT, CATALOG_CATEGORY and OCOP_CERTIFICATE require a
+        CATALOG_MANAGE grant; SHIPPING_VIDEO requires FULFILLMENT_MEDIA_UPLOAD;
+        B2B_DOCUMENT, REFUND_EVIDENCE and AVATAR allow any authenticated user
+        (403 otherwise). Replaying the same Idempotency-Key with the same payload
+        returns the original session (201); the same key with a different
+        payload returns 409.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7842,6 +7850,12 @@ paths:
       - Media
       operationId: postMediaUploadSessionsComplete
       summary: Confirm direct S3 upload completion and trigger WebP/thumbnail optimization.
+      description: >-
+        Requires a valid Bearer token. Only the session owner (uploader), or
+        staff holding the purpose-matching grant with GLOBAL scope
+        (CATALOG_MANAGE for catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for
+        SHIPPING_VIDEO), may complete a session (403 otherwise). Completing an
+        already-completed session is idempotent and returns the same metadata.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7905,6 +7919,13 @@ paths:
       - Media
       operationId: getMediaFileById
       summary: Get media file metadata, generated variants, and presigned view/download URLs.
+      description: >-
+        Requires a valid Bearer token. Allowed for the uploader,
+        AUTHENTICATED_READ files, READY PUBLIC_READ files, and staff holding
+        the purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_VIEW for SHIPPING_VIDEO);
+        refund evidence and B2B documents are staff-readable only through
+        their owning service. Otherwise 403.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7958,6 +7979,11 @@ paths:
       - Media
       operationId: deleteMediaFileById
       summary: Soft-delete (archive) a media file.
+      description: >-
+        Requires a valid Bearer token. Only the uploader or staff holding the
+        purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for SHIPPING_VIDEO) may
+        archive a file (403 otherwise).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -7998,6 +8024,11 @@ paths:
       - Media
       operationId: getMediaFileViewUrl
       summary: Issue a short-lived presigned GET URL with Content-Disposition inline for streaming/viewing.
+      description: >-
+        Anonymous access is allowed only when the file is READY and
+        PUBLIC_READ. For private files a valid Bearer token plus the read
+        authorization of GET /api/v1/media/{fileId} is required (401 when
+        authentication is absent/invalid, 403 when known but insufficient).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -8010,6 +8041,7 @@ paths:
       - unauthorized
       - forbidden
       security:
+      - {}
       - bearerAuth: []
       - customerSession: []
       parameters:
@@ -8046,6 +8078,10 @@ paths:
       - Media
       operationId: getMediaFileDownloadUrl
       summary: Issue a short-lived presigned GET URL with Content-Disposition attachment for downloading.
+      description: >-
+        Requires a valid Bearer token and the read authorization of
+        GET /api/v1/media/{fileId} (owner, media staff, ADMIN, or READY
+        PUBLIC_READ); otherwise 401/403.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -8094,6 +8130,9 @@ paths:
       - Media
       operationId: postMediaDirectUpload
       summary: Fallback multipart upload endpoint for internal scripts and admin tools.
+      description: >-
+        Requires a valid Bearer token and the same per-purpose upload
+        authorization as POST /api/v1/media/upload-sessions (401/403).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
