@@ -12,7 +12,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 
 from . import __version__, db
-from .api_errors import ApiError, SAFE_MESSAGES
+from .api_errors import SAFE_MESSAGES, ApiError
 from .config import Settings, read_secret_file
 from .modules.recommendation.service import RecommendationService
 from .modules.shopping_advisor.routes import build_router
@@ -21,12 +21,12 @@ from .modules.shopping_advisor.tools import Backends, build_registry
 from .modules.shopping_advisor.workflow import ShoppingAdvisor
 from .observability import metrics_response, setup_logging
 from .platform.audit import NullRunRecorder, PostgresRunRecorder
+from .platform.auth import CustomerVerifier
 from .platform.conversations import (
     ConversationStore,
     MemoryConversationStore,
     PostgresConversationStore,
 )
-from .platform.auth import CustomerVerifier
 from .platform.eligibility import ProductEligibility
 from .platform.gateway import ToolGateway
 from .platform.knowledge import (

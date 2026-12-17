@@ -15,7 +15,8 @@ class NullRunRecorder:
         return None
 
     def finish(
-        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None
+        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None,
+        tokens_in: int = 0, tokens_out: int = 0,
     ) -> None:
         return None
 
@@ -60,14 +61,15 @@ class PostgresRunRecorder:
             logger.exception("failed to persist tool call audit")
 
     def finish(
-        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None
+        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None,
+        tokens_in: int = 0, tokens_out: int = 0,
     ) -> None:
         try:
             with self._conn() as conn:
                 conn.execute(
                     "UPDATE agent_runs SET status = %s, steps = %s, tool_calls = %s, "
-                    "error = %s, finished_at = now() WHERE id = %s",
-                    (status, steps, tool_calls, error, run_id),
+                    "tokens_in = %s, tokens_out = %s, error = %s, finished_at = now() WHERE id = %s",
+                    (status, steps, tool_calls, tokens_in, tokens_out, error, run_id),
                 )
         except Exception:
             logger.exception("failed to persist agent run completion")

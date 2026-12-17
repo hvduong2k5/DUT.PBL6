@@ -5,6 +5,8 @@ export interface AiProductCard {
   priceVnd: number | null;
   description: string | null;
   stock: number | null;
+  detailPath: string;
+  thumbnail: string | null;
 }
 
 export type AiFeedbackSignal = "helpful" | "not_helpful" | "clicked" | "dismissed";
@@ -36,6 +38,11 @@ export function normalizeAiProductCard(raw: unknown): AiProductCard | null {
   if (typeof card.id !== "string" || !card.id || typeof card.name !== "string" || !card.name) return null;
   return {
     id: card.id,
+    detailPath: typeof card.url === "string" && /^\/products\/[a-z0-9-]+$/u.test(card.url)
+      ? card.url : `/products/${encodeURIComponent(card.id)}`,
+    thumbnail: typeof card.thumbnail_url === "string"
+      && /^https:\/\/pbl\.npanhbao\.dev\/images\/catalog\/v1\/[a-z0-9-]+\.webp$/u.test(card.thumbnail_url)
+      ? card.thumbnail_url : null,
     sku: typeof card.sku === "string" && card.sku ? card.sku : null,
     name: card.name,
     priceVnd: typeof card.price_vnd === "number" && Number.isSafeInteger(card.price_vnd) && card.price_vnd >= 0

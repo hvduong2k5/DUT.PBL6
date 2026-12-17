@@ -1,5 +1,13 @@
 # Customer API State Matrix
 
+US-AI-01 (draft, 2026-12-17). While the shopping advisor checks Catalog, disable
+duplicate submissions. Render verified SKU cards with price, available quantity,
+optional thumbnail and a detail link. Use the product placeholder if an image fails.
+Ask for a clearer request on insufficient information. Show an empty result when
+no item meets the budget and stock filters. Keep Catalog results when generation
+is unavailable. Offer retry on upstream error. Only add to cart on an explicit click.
+Guest ownership and customer consent requirements still apply.
+
 Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
 lookup form instead of a fixed example record. The form accepts the code printed on the product label
 or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and
@@ -166,7 +174,7 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `PUT /api/v1/notification-preferences` | EPIC_28 | planned | 200 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `POST /api/v1/ai/shopping/conversations` | US-AI-01 | draft | 201 | N/A | 400/422 | 401 | 403 | — | — | 429 | 500/503 |
 | `GET /api/v1/ai/shopping/conversations/{conversation_id}` | US-AI-01 | draft | 200 | N/A | —/— | 401 | 403 | 404 | — | 429 | 500/503 |
-| `POST /api/v1/ai/shopping/conversations/{conversation_id}/messages` | US-AI-01 | draft | 200 SSE | N/A | —/422 | 401 | 403 | 404 | — | 429 | 500/503 |
+| `POST /api/v1/ai/shopping/conversations/{conversation_id}/messages` | US-AI-01 | draft | 200 SSE, verified cards and optional gift subtotal | clarification or no feasible combination, no cards | —/422 | 401 | 403 | 404 | — | 429 | 500/503 |
 | `POST /api/v1/ai/shopping/feedback` | US-AI-01, US-AI-04 | draft | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | 429 | 500/503 |
 | `GET /api/v1/ai/recommendations` | US-AI-04 | draft | 200 | 200 (items empty) | —/422 | 401 | 403 | — | — | 429 | 500/503 |
 | `GET /api/v1/ai/consent` | US-AI-01 | draft | 200 | N/A | —/— | 401 | — | — | — | 429 | 500/503 |
