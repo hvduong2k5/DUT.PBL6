@@ -182,7 +182,7 @@
 .cards { display: grid; gap: 8px; }
 .card {
   display: grid;
-  grid-template-columns: 52px 1fr;
+  grid-template-columns: 64px minmax(0, 1fr);
   gap: 10px;
   padding: 10px;
   border: 1px solid var(--border);
@@ -190,15 +190,10 @@
   background: var(--white);
 }
 .cardTile {
-  width: 52px;
-  height: 52px;
-  display: grid;
-  place-items: center;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
   border-radius: 10px;
-  color: var(--gold-pale);
-  background: var(--primary-soft);
-  font: 700 12px var(--font-display);
-  text-align: center;
 }
 .cardBody { min-width: 0; display: grid; gap: 3px; }
 .cardName { color: var(--ink); font-size: 13.5px; font-weight: 700; line-height: 1.35; }

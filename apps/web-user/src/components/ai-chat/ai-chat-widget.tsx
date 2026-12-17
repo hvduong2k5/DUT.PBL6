@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { ProductImage } from "@/components/product/product-image";
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent
 } from "react";
@@ -30,14 +31,14 @@ interface ChatState {
 }
 
 const STARTER_CHIPS = [
-  { label: "🎁 Chọn quà biếu", message: "Tôi muốn chọn quà biếu, bạn gợi ý giúp tôi." },
-  { label: "🍬 Mè xửng ít ngọt", message: "Mè xửng nào ít ngọt?" },
-  { label: "🍵 Tư vấn trà sen", message: "Tư vấn trà sen giúp tôi." },
-  { label: "🚚 Hỏi phí giao hàng", message: "Phí giao hàng là bao nhiêu?" }
+  { label: "Quà biếu dưới 500.000 đ", message: "Tìm quà biếu dưới 500.000 đ" },
+  { label: "Mè xửng dưới 70.000 đ", message: "Gợi ý mè xửng dưới 70.000 đ" },
+  { label: "Tư vấn trà sen", message: "Tư vấn trà sen giúp tôi." },
+  { label: "Hỏi phí giao hàng", message: "Phí giao hàng là bao nhiêu?" }
 ];
 
 const RATE_LIMIT_TEXT = "Bạn đang gửi tin hơi nhanh. Vui lòng thử lại sau ít phút.";
-const GENERIC_ERROR_TEXT = "Câu trả lời bị gián đoạn. Bạn thử lại giúp Ô Mạ nhé.";
+const GENERIC_ERROR_TEXT = "Câu trả lời bị gián đoạn. Bạn thử lại giúp Gói Huế nhé.";
 
 function formatVnd(amount: number) {
   return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(amount);
@@ -102,7 +103,11 @@ export function AiChatWidget() {
         if (active) { bootKey.current = ""; setBootFailed(true); }
       }
     })();
-    return () => { active = false; controller.abort(); };
+    return () => {
+      active = false;
+      controller.abort();
+      if (!current.current.chat && bootKey.current === key) bootKey.current = "";
+    };
   }, [open, actor, auth.isLoading, auth.isEmployee, bootAttempt]);
 
   useEffect(() => {
@@ -214,7 +219,7 @@ export function AiChatWidget() {
   return (
     <>
       {!open && (
-        <button type="button" className={styles.fab} aria-label="Mở trò chuyện với trợ lý Ô Mạ"
+        <button type="button" className={styles.fab} aria-label="Mở trò chuyện với trợ lý Gói Huế"
           onClick={() => setOpen(true)}>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"
@@ -223,11 +228,11 @@ export function AiChatWidget() {
         </button>
       )}
       {open && (
-        <section className={styles.panel} role="dialog" aria-label="Trợ lý Ô Mạ">
+        <section className={styles.panel} role="dialog" aria-label="Trợ lý Gói Huế">
           <header className={styles.header}>
             <span className={styles.avatar} aria-hidden="true">Ô</span>
             <div className={styles.headerText}>
-              <strong>Trợ lý Ô Mạ</strong>
+              <strong>Trợ lý Gói Huế</strong>
               <small>AI tư vấn đặc sản Huế</small>
             </div>
             <button type="button" className={styles.iconButton} aria-label="Mở menu trợ lý"
@@ -249,7 +254,7 @@ export function AiChatWidget() {
             <div className={styles.privacyBody}>
               <button type="button" className={styles.backButton} onClick={() => setView("chat")}>← Quay lại trò chuyện</button>
               <h3>Quyền riêng tư của bạn</h3>
-              <p>Ô Mạ cần xử lý nội dung bạn gửi để tư vấn. Đừng chia sẻ mật khẩu hoặc thông tin thanh toán trong chat — trợ lý chỉ tư vấn, không tự đặt hàng.</p>
+              <p>Gói Huế cần xử lý nội dung bạn gửi để tư vấn. Đừng chia sẻ mật khẩu hoặc thông tin thanh toán trong chat — trợ lý chỉ tư vấn, không tự đặt hàng.</p>
               <p>Cuộc trò chuyện được giữ tối đa 30 ngày với khách đã đăng nhập và 15 ngày với khách vãng lai để trợ lý nhớ ngữ cảnh khi bạn quay lại.</p>
               {actor ? (
                 chat?.consent === null || !chat ? (
@@ -295,7 +300,7 @@ export function AiChatWidget() {
                   <>
                     <div className={styles.messageRow}>
                       <div className={`${styles.bubble} ${styles.bubbleAssistant}`}>
-                        Dạ, Ô Mạ chào bạn! Em có thể giúp bạn chọn đặc sản Huế, tìm quà theo ngân sách và giải đáp thông tin mua hàng. Bạn đang tìm món gì để Ô Mạ tư vấn ạ?
+                        Chào bạn! Bạn muốn tìm món gì, hay chọn quà trong khoảng bao nhiêu tiền? Mình sẽ kiểm tra giá và hàng còn sẵn cho bạn.
                       </div>
                     </div>
                     <div className={styles.chips}>
@@ -323,7 +328,7 @@ export function AiChatWidget() {
                         {message.cards.length > 0 && chat && (
                           <div className={styles.cards}>
                             {message.cards.map((card) => (
-                              <ChatProductCard key={card.id} card={card} conv={chat.conv} />
+                              <ChatProductCard key={card.id} card={card} conv={chat.conv} onNavigate={() => setOpen(false)} />
                             ))}
                             <span className={styles.trustNote}>Giá &amp; tồn kho lấy trực tiếp từ cửa hàng.</span>
                           </div>
@@ -363,10 +368,10 @@ export function AiChatWidget() {
                   }}>↓ Xuống tin mới</button>
                 )}
               </div>
-              <p className={styles.privacyNote}>Ô Mạ chỉ tư vấn, không tự đặt hàng. Đừng chia sẻ thông tin thanh toán trong chat.</p>
+              <p className={styles.privacyNote}>Gói Huế chỉ tư vấn, không tự đặt hàng. Đừng chia sẻ thông tin thanh toán trong chat.</p>
               <form className={styles.composer} onSubmit={submit}>
-                <textarea value={input} rows={1} maxLength={2000} aria-label="Nhắn Ô Mạ điều bạn cần"
-                  placeholder="Nhắn Ô Mạ điều bạn cần…"
+                <textarea value={input} rows={1} maxLength={2000} aria-label="Nhắn Gói Huế điều bạn cần"
+                  placeholder="Nhắn Gói Huế điều bạn cần…"
                   onChange={(event) => setInput(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) {
@@ -391,7 +396,7 @@ export function AiChatWidget() {
   );
 }
 
-function ChatProductCard({ card, conv }: { card: AiProductCard; conv: StoredAiConversation }) {
+function ChatProductCard({ card, conv, onNavigate }: { card: AiProductCard; conv: StoredAiConversation; onNavigate: () => void }) {
   const cart = useCartSummary();
   const [addState, setAddState] = useState<"idle" | "adding" | "added" | "error">("idle");
   const [feedback, setFeedback] = useState<"helpful" | "not_helpful" | null>(null);
@@ -413,7 +418,7 @@ function ChatProductCard({ card, conv }: { card: AiProductCard; conv: StoredAiCo
 
   return (
     <article className={styles.card}>
-      <div className={styles.cardTile} aria-hidden="true">Ô Mạ</div>
+      <ProductImage className={styles.cardTile} src={card.thumbnail} alt="" width={64} height={64} />
       <div className={styles.cardBody}>
         <span className={styles.cardName}>{card.name}</span>
         {card.description && <span className={styles.cardDesc}>{card.description}</span>}
@@ -425,14 +430,14 @@ function ChatProductCard({ card, conv }: { card: AiProductCard; conv: StoredAiCo
         </div>
         <div className={styles.cardActions}>
           {addState === "added" ? (
-            <Link className={styles.addedLink} href="/cart">✓ Đã thêm — Xem giỏ hàng</Link>
+            <Link className={styles.addedLink} href="/cart" onNavigate={onNavigate}>✓ Đã thêm · Xem giỏ hàng</Link>
           ) : (
             <button type="button" className={styles.addButton} disabled={soldOut || !card.sku || addState === "adding"}
               onClick={() => { void addToCart(); }}>
               {addState === "adding" ? "Đang thêm…" : addState === "error" ? "Thử thêm lại" : "Thêm vào giỏ"}
             </button>
           )}
-          <Link className={styles.detailLink} href={`/products?q=${encodeURIComponent(card.name)}`}
+          <Link className={styles.detailLink} href={card.detailPath} onNavigate={onNavigate}
             onClick={() => sendFeedback("clicked")}>
             Xem chi tiết
           </Link>
