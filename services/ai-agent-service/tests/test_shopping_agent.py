@@ -355,3 +355,20 @@ async def test_slow_catalog_never_breaks_the_stream_or_repeats_generation(chat, 
     else:
         assert chat.last["type"] == "error" and chat.last["code"] == "tool_unavailable"
         assert not chat.cards
+
+
+@pytest.mark.parametrize(
+    "phrasing",
+    [
+        "1 người thích trà, 1 người thích bánh",
+        "một người thích trà, một người thích bánh",
+        "người A thích trà, người B thích bánh",
+        "một phần trà, một phần bánh",
+        "người thứ nhất thích trà, người thứ hai thích bánh",
+    ],
+)
+async def test_repeated_indefinite_recipients_are_distinct(chat, phrasing):
+    assert "70.000đ" in await chat.ask("Tổng 200k, " + phrasing)
+    assert chat.skus == ["item-1", "item-2"]
+    assert "105.000đ" in await chat.ask("Người thứ nhất đổi sang trà gừng")
+    assert chat.skus == ["item-5", "item-2"]

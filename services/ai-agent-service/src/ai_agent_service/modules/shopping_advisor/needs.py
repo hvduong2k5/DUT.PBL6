@@ -26,8 +26,8 @@ NUMBERS = {
 }
 COUNT = re.compile(r"\b(\d+|" + "|".join(NUMBERS) + r")\s+(?:người|phần|suất|hộp|món|quà|bạn)\b")
 PERSON = re.compile(
-    r"\b(người (?:thứ )?(?:nhất|hai|ba|bốn|[1-4]|kia|còn lại|đầu(?: tiên)?)|"
-    r"một người|bố|ba|mẹ|cha|ông|bà|anh|chị|em)\b(?=\s+(?:thì |lại )?"
+    r"\b((?:người|bạn|phần) (?:thứ )?(?:nhất|hai|ba|bốn|[1-4a-d]|kia|còn lại|đầu(?: tiên)?)|"
+    r"(?:một|1) (?:người|bạn|phần)|bố|ba|mẹ|cha|ông|bà|anh|chị|em)\b(?=\s+(?:thì |lại )?"
     r"(?:rất |không |muốn |chọn |đổi |thích |ăn |uống |dùng |lấy |chuộng |mê |trà|bánh|mứt|kẹo|mè ))"
 )
 EACH = r"(?:mỗi|từng) (?:người|phần|hộp|suất|món|bạn)|/\s*(?:người|phần|suất|hộp)"
@@ -83,9 +83,13 @@ def _recipients(text: str, needs: Needs) -> str:
         and not text[m.end() :].startswith(" một")
         and not re.search(r"(?:còn|kho|có sẵn) $", text[: m.start()])
     ]
-    labels = list(dict.fromkeys(m[1] for m in matches))
-    count = max(counts + [len(labels), len(needs.people)])
-    if count > 4 or re.search(r"\b(?:0|\d{7,}) (?:người|phần|hộp|suất)\b", text):
+    # Repeated indefinite phrases ("một người ... một người ...") introduce
+    # distinct recipients. Ordinal references can update an existing person.
+    labels = [
+        f"người {i + 1}" if m[1].startswith(("một ", "1 ")) else m[1] for i, m in enumerate(matches)
+    ]
+    count = max(counts + [len(set(labels)), len(needs.people)])
+    if 0 in counts or count > 4 or re.search(r"\b(?:0|\d{7,}) (?:người|phần|hộp|suất)\b", text):
         return "Bạn chọn từ một đến bốn phần mỗi lần nhé. Mình nên tính cho mấy phần trước?"
     if "chỉ một người" in text or "chỉ một phần" in text:
         needs.people = [Recipient()]
@@ -94,7 +98,7 @@ def _recipients(text: str, needs: Needs) -> str:
     if counts and re.search(
         r"(?:chỉ còn|đổi thành|giảm xuống) (?:\d+|hai|ba|bốn) (?:người|phần|suất)", text
     ):
-        count = counts[-1]
+        count = max(counts)
         needs.people = needs.people[:count]
     if not needs.multi and count > 1:
         needs.scope = "unknown"
@@ -120,18 +124,22 @@ def _recipients(text: str, needs: Needs) -> str:
         return ""
     positions = {"nhất": 0, "đầu": 0, "tiên": 0, "hai": 1, "kia": 1, "lại": 1, "ba": 2, "bốn": 3}
     for i, match in enumerate(matches):
-        label = match[1]
+        label = labels[i]
         end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
         last = label.split()[-1]
         index = next((j for j, p in enumerate(needs.people) if p.label == label), None)
-        if label.startswith("người "):
-            index = int(last) - 1 if last.isdigit() else positions.get(last)
+        if label.startswith(("người ", "bạn ", "phần ")):
+            if last in ("a", "b", "c", "d"):
+                index = ord(last) - ord("a")
+            else:
+                index = int(last) - 1 if last.isdigit() else positions.get(last)
         if index is None:
             index = next((j for j, p in enumerate(needs.people) if not p.label), i)
         if index >= len(needs.people):
             return "Bạn muốn chọn quà cho mấy người và từng người thích món nào?"
         person = needs.people[index]
-        person.label = label
+        if not person.label or " " not in label:
+            person.label = label
         _preference(text[match.end() : end], person)
     return ""
 
