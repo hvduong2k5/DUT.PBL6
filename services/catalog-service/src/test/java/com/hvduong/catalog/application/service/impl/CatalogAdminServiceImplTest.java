@@ -260,6 +260,60 @@ class CatalogAdminServiceImplTest {
   }
 
   @Test
+  void patchVariant_RequiresCurrentWebPriceBeforeOnSale() {
+    UUID variantId = UUID.randomUUID();
+    Product product = Product.builder().id(productId).approvalStatus(ApprovalStatus.DRAFT).build();
+    ProductVariant variant =
+        ProductVariant.builder()
+            .id(variantId)
+            .productId(productId)
+            .listingStatus(ListingStatus.SUSPENDED)
+            .build();
+    when(productMapper.findById(productId)).thenReturn(Optional.of(product));
+    when(variantMapper.findById(variantId)).thenReturn(Optional.of(variant));
+    when(channelPriceMapper.findActiveByVariantAndChannel(variantId, "D2C_WEB"))
+        .thenReturn(Optional.empty());
+    PatchVariantRequest request = new PatchVariantRequest();
+    request.setSaleStatus("ON_SALE");
+    request.setExpectedVersion(0L);
+
+    CatalogException error =
+        assertThrows(
+            CatalogException.class,
+            () -> adminService.patchVariant(productId, variantId, request, "actor-fixture"));
+    assertEquals(ErrorCode.CATALOG_SKU_PRICE_REQUIRED, error.getErrorCode());
+    assertEquals(ListingStatus.SUSPENDED, variant.getListingStatus());
+    verify(variantMapper, never()).update(any());
+    verifyNoInteractions(cacheEvictor);
+  }
+
+  @Test
+  void patchVariant_OnSaleWithCurrentPricePreservesProductApproval() {
+    UUID variantId = UUID.randomUUID();
+    Product product = Product.builder().id(productId).approvalStatus(ApprovalStatus.DRAFT).build();
+    ProductVariant variant =
+        ProductVariant.builder()
+            .id(variantId)
+            .productId(productId)
+            .listingStatus(ListingStatus.SUSPENDED)
+            .build();
+    when(productMapper.findById(productId)).thenReturn(Optional.of(product));
+    when(variantMapper.findById(variantId)).thenReturn(Optional.of(variant));
+    when(channelPriceMapper.findActiveByVariantAndChannel(variantId, "D2C_WEB"))
+        .thenReturn(Optional.of(new ChannelPrice()));
+    when(variantMapper.update(any())).thenReturn(1);
+    stubDetailMapping();
+    PatchVariantRequest request = new PatchVariantRequest();
+    request.setSaleStatus("ON_SALE");
+    request.setExpectedVersion(0L);
+
+    adminService.patchVariant(productId, variantId, request, "actor-fixture");
+    assertEquals(ListingStatus.ACTIVE, variant.getListingStatus());
+    assertEquals(ApprovalStatus.DRAFT, product.getApprovalStatus());
+    verify(variantMapper).update(variant);
+  }
+
+  @Test
   void addImage_CreatesPendingImage() {
     CreateProductImageRequest req = new CreateProductImageRequest();
     req.setObjectKey("products/cover-new.jpg");

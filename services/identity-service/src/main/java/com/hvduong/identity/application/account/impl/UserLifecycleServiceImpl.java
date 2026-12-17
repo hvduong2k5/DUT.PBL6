@@ -4,6 +4,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -203,7 +204,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         }
 
         auditService.recordAudit(
-                "USER",
+                actorPrincipalId == null ? "SYSTEM" : "EMPLOYEE",
                 actorPrincipalId,
                 null,
                 "SUSPEND_ACCOUNT",
@@ -213,7 +214,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 reason,
                 null,
                 null,
-                Map.of("reason", reason != null ? reason : "Administrative suspension"));
+                lifecycleAuditDetails(principal, ProvisioningStatus.SUSPENDED.name(), reason));
 
         enqueueOutboxEvent(principalId, identityEventsTopic + ".UserSuspended", Map.of(
                 "principalId", principalId.toString(),
@@ -255,7 +256,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         }
 
         auditService.recordAudit(
-                "USER",
+                actorPrincipalId == null ? "SYSTEM" : "EMPLOYEE",
                 actorPrincipalId,
                 null,
                 "REACTIVATE_ACCOUNT",
@@ -265,7 +266,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 null,
                 null,
                 null,
-                Collections.emptyMap());
+                lifecycleAuditDetails(principal, ProvisioningStatus.ACTIVE.name(), null));
 
         enqueueOutboxEvent(principalId, identityEventsTopic + ".UserReactivated", Map.of(
                 "principalId", principalId.toString(),
@@ -459,7 +460,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         keycloakAdminClient.resetUserPassword(principal.getIdpSubject(), newPassword, temporary);
 
         auditService.recordAudit(
-                "USER",
+                actorId == null ? "SYSTEM" : "EMPLOYEE",
                 actorId,
                 null,
                 "ADMIN_RESET_PASSWORD",
@@ -489,7 +490,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         }
 
         auditService.recordAudit(
-                "USER",
+                actorId == null ? "SYSTEM" : "EMPLOYEE",
                 actorId,
                 null,
                 "REVOKE_USER_SESSIONS",
@@ -544,7 +545,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         keycloakAdminClient.resetUserPassword(principal.getIdpSubject(), newPassword, false);
 
         auditService.recordAudit(
-                "USER",
+                principal.getPrincipalType(),
                 actorId,
                 null,
                 "CHANGE_OWN_PASSWORD",
@@ -555,6 +556,15 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 null,
                 null,
                 Collections.emptyMap());
+    }
+
+    private Map<String, Object> lifecycleAuditDetails(IdentityPrincipalRow principal, String nextStatus, String reason) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("principalId", principal.getPrincipalId().toString());
+        details.put("before", Collections.singletonMap("provisioningStatus", principal.getProvisioningStatus()));
+        details.put("after", Map.of("provisioningStatus", nextStatus));
+        details.put("reason", reason);
+        return details;
     }
 
     private boolean isAdmin(UUID principalId) {

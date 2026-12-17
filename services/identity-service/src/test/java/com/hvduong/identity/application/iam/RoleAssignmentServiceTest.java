@@ -20,6 +20,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -30,6 +31,33 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class RoleAssignmentServiceTest {
+    @Test
+    void shouldAuditRevokedScopeAndStateTransition() {
+        UUID assignmentId = UUID.randomUUID();
+        UUID actor = UUID.randomUUID();
+        IamRoleAssignmentRow existing = new IamRoleAssignmentRow();
+        existing.setAssignmentId(assignmentId);
+        existing.setPrincipalId(UUID.randomUUID());
+        existing.setRoleId(UUID.randomUUID());
+        existing.setScopeType("WAREHOUSE");
+        existing.setScopeId("W4");
+        existing.setAssignmentStatus("ACTIVE");
+        existing.setVersion(2L);
+        when(roleAssignmentMapper.findById(assignmentId)).thenReturn(existing);
+        when(roleAssignmentMapper.revokeAssignment(assignmentId, actor, "Fixture revoke", 2L)).thenReturn(1);
+
+        assertThat(assignmentService.revokeRole(assignmentId, actor, "Fixture revoke", 2L)).isTrue();
+        verify(auditService).recordAudit(eq("EMPLOYEE"), eq(actor), isNull(), eq("IAM_ROLE_REVOKE"),
+                eq("IAM_ASSIGNMENT"), eq(assignmentId.toString()), eq("SUCCESS"), isNull(), isNull(), isNull(),
+                argThat(details -> {
+                    var before = (Map<?, ?>) details.get("before");
+                    var after = (Map<?, ?>) details.get("after");
+                    return "ACTIVE".equals(before.get("assignmentStatus")) && "REVOKED".equals(after.get("assignmentStatus"))
+                            && "WAREHOUSE".equals(before.get("scopeType")) && "W4".equals(after.get("scopeId"))
+                            && Long.valueOf(2L).equals(before.get("version")) && Long.valueOf(3L).equals(after.get("version"));
+                }));
+    }
+
 
     @Mock
     private IamRoleAssignmentMapper roleAssignmentMapper;

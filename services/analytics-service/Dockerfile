@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends postgresql-clie
 RUN uv sync --locked --no-editable
 COPY scripts/publish-analytics-supply.py ./scripts/
 COPY scripts/publish-analytics-recommendation.py ./scripts/
+COPY scripts/refresh-analytics-recommendations.py ./scripts/
 COPY services/catalog-service/scripts/analytics-recommendation-catalog.sql ./services/catalog-service/scripts/
 COPY services/inventory-service/scripts/analytics-recommendation-sellability.sql ./services/inventory-service/scripts/
 COPY services/order-service/scripts/analytics-recommendation-baskets.sql ./services/order-service/scripts/

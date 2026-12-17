@@ -1,9 +1,8 @@
 import { requestPublicJson } from "@/lib/api-contract";
-import type { CheckoutOperation, OrderQuote } from "@/lib/api-contract";
+import type { AcceptCheckoutRequest, CheckoutOperation, OrderQuote } from "@/lib/api-contract";
 import { cartService } from "@/services/cart-service";
 import { customerService } from "@/services/customer-service";
 import {
-  buildMvpAcceptRequest,
   buildMvpQuoteRequest,
   mapMvpCheckoutOperation,
   mapMvpCheckoutPreparation,
@@ -22,6 +21,7 @@ interface CheckoutRequestOptions {
   guest?: boolean;
   mockScenario?: string;
   cartScenario?: string;
+  signal?: AbortSignal;
 }
 
 function endpoint(path: string, mockScenario?: string): string {
@@ -36,7 +36,8 @@ function wait(milliseconds: number): Promise<void> {
 
 async function getCheckoutOperation(operationId: string, options: CheckoutRequestOptions = {}) {
   const response = await requestPublicJson<CheckoutOperation>(endpoint(`/operations/${encodeURIComponent(operationId)}`, options.mockScenario), {
-    credentials: "include"
+    credentials: "include",
+    signal: options.signal
   });
   return {
     operation: mapMvpCheckoutOperation(response.data),
@@ -76,12 +77,13 @@ export const checkoutService = {
     return mapMvpCheckoutQuote(response.data);
   },
 
-  async accept(quote: MvpCheckoutQuote, idempotencyKey: string, options: CheckoutRequestOptions = {}) {
+  async accept(request: AcceptCheckoutRequest, idempotencyKey: string, options: CheckoutRequestOptions = {}) {
     const response = await requestPublicJson<CheckoutOperation>(endpoint("", options.mockScenario), {
       method: "POST",
       credentials: "include",
       idempotencyKey,
-      body: buildMvpAcceptRequest(quote)
+      signal: options.signal,
+      body: request
     });
     return {
       operation: mapMvpCheckoutOperation(response.data),
@@ -94,17 +96,16 @@ export const checkoutService = {
   async waitForOperation(
     initial: MvpCheckoutOperationView,
     initialRetryAfterSeconds: number,
-    options: CheckoutRequestOptions = {},
-    onUpdate?: (operation: MvpCheckoutOperationView) => void
+    options: CheckoutRequestOptions = {}
   ): Promise<MvpCheckoutOperationView> {
     let current = initial;
     let retryAfterSeconds = initialRetryAfterSeconds;
     for (let attempt = 0; attempt < 30 && !current.terminal; attempt += 1) {
       await wait(Math.min(5, Math.max(1, retryAfterSeconds)) * 1000);
+      options.signal?.throwIfAborted();
       const next = await getCheckoutOperation(current.operationId, options);
       current = next.operation;
       retryAfterSeconds = next.retryAfterSeconds;
-      onUpdate?.(current);
     }
     return current;
   }
