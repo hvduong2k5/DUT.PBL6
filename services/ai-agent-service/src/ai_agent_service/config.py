@@ -56,6 +56,8 @@ class Settings:
 
     # Business adapters (read-only; always via the Tool Gateway)
     fixtures_mode: bool = True
+    catalog_advisor: bool = False
+    bedrock_credentials_present: bool = False
     catalog_base_url: str = "http://localhost:8006"
     order_base_url: str = "http://localhost:8004"
     shipping_base_url: str = "http://localhost:8012"
@@ -108,6 +110,10 @@ class Settings:
             embedding_model=_env("AI_EMBEDDING_MODEL", "amazon.titan-embed-text-v2:0"),
             embedding_dim=_int("AI_EMBEDDING_DIM", 1024),
             fixtures_mode=_bool("AI_FIXTURES", True),
+            catalog_advisor=_bool("AI_CATALOG_ADVISOR", False),
+            bedrock_credentials_present=bool(
+                _env("AWS_ACCESS_KEY_ID") and _env("AWS_SECRET_ACCESS_KEY")
+            ),
             catalog_base_url=_env("AI_CATALOG_BASE_URL", "http://localhost:8006"),
             order_base_url=_env("AI_ORDER_BASE_URL", "http://localhost:8004"),
             shipping_base_url=_env("AI_SHIPPING_BASE_URL", "http://localhost:8012"),

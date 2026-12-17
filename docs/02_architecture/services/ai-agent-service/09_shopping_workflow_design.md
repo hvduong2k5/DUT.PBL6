@@ -1,5 +1,19 @@
 # 09 — Workflow tư vấn mua hàng
 
+### Chế độ tư vấn trực tiếp từ Catalog (17/12/2026)
+
+Khi bật `AI_CATALOG_ADVISOR` trên dữ liệu thật, công cụ `catalog_advice` đọc
+trang đầu tối đa 100 sản phẩm, lọc theo tên, quy cách, mô tả và ngân sách rồi
+đọc lại chi tiết tối đa bốn sản phẩm. Tồn khả dụng của từng SKU chỉ dùng trong
+lượt hiện tại. Bộ lọc eligibility kiểm tra lần cuối trước khi gửi thẻ có ảnh và
+đường dẫn. Phiên giữ chủ đề đã khớp, mức giá và ngân sách để hiểu câu hỏi tiếp
+như “rẻ hơn”. Nội dung khách nhập không nằm trong đối số ghi log của công cụ này.
+
+Chế độ này hoạt động khi chưa cấp khóa AWS. Khi đã cấu hình Bedrock, Nova có
+thể diễn đạt gợi ý từ mô tả sản phẩm. Nếu model lỗi, dịch vụ trả lời từ kết quả
+Catalog. Giá và số lượng trên thẻ do dịch vụ xác định. Phí giao hàng được xác
+nhận ở bước thanh toán. Phần bên dưới mô tả luồng ban đầu khi tắt cờ.
+
 Thiết kế chi tiết của `modules/shopping_advisor/workflow.py`. Nguyên tắc bao trùm: **thứ tự bước do code định đoạt**, LLM không tự ý gọi tool hay bỏ bước.
 
 ## Định tuyến intent

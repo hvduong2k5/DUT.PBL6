@@ -315,7 +315,8 @@ components:
         - type: object
           properties:
             stock: {type: integer}
-            url: {type: string, description: 'Storefront path, e.g. /san-pham/{id}.'}
+            url: {type: string, description: 'Storefront details path, e.g. /products/{slug}.'}
+            thumbnail_url: {type: string, format: uri}
           required: [stock, url]
     ChatEvent:
       description: One SSE data payload of a chat turn, discriminated by type.

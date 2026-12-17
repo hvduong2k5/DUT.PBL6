@@ -28,6 +28,9 @@ class ToolContext:
     customer_id: str | None = None  # None for guests
     run_id: str | None = None
     authorization: str | None = None  # caller's Bearer header, forwarded to owned-data APIs
+    # Request-local input and projections. Never include chat text in tool audit args.
+    question: str = ""
+    current_stock: dict[str, int] | None = None
 
 
 Handler = Callable[[ToolContext, BaseModel], Awaitable[dict]]

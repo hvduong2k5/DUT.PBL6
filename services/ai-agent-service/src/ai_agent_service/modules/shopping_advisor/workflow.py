@@ -36,6 +36,7 @@ from ...platform.gateway import ToolContext, ToolError, ToolGateway
 from ...platform.knowledge import KnowledgeStore
 from ...platform.runtime import BudgetExceeded, TurnState
 from ...providers.llm import LLMRequest, Message, ProviderError, ToolSpec
+from .catalog_advice import budget_for, normalize
 from .seed import FAQ_FACTS
 
 RULES = (
@@ -212,7 +213,7 @@ class ShoppingAdvisor:
     # -- routing -----------------------------------------------------------
     async def _dispatch(self, store, conv, principal, ctx, state, user_text):
         low = user_text.lower()
-        if any(hint in low for hint in FAQ_HINTS):
+        if not self.settings.catalog_advisor and any(hint in low for hint in FAQ_HINTS):
             results = await self.knowledge.search(user_text, 3)
             if results:
                 async for event in self._faq_reply(store, conv, user_text, results):
@@ -224,8 +225,17 @@ class ShoppingAdvisor:
                                                  user_text, code_match):
                 yield event
             return
+        if self.settings.catalog_advisor and any(hint in low for hint in SHIPPING_HINTS):
+            reply = "Phí giao hàng sẽ được tính ở bước thanh toán dựa trên địa chỉ nhận và kiện hàng."
+            async for event in self._emit_reply(store, conv, reply, "shipping_fee"):
+                yield event
+            return
         if any(hint in low for hint in SHIPPING_HINTS):
             async for event in self._shipping_reply(store, conv, ctx, state, user_text):
+                yield event
+            return
+        if self.settings.catalog_advisor and not (SKU_RE.search(user_text.upper()) and "kèm" in low):
+            async for event in self._live_catalog(store, conv, ctx, state, user_text):
                 yield event
             return
         if any(hint in low for hint in BASKET_HINTS) and self.recommendations is not None:
@@ -351,7 +361,8 @@ class ShoppingAdvisor:
             f"- Đơn {result['order_id']}: trạng thái {result['status']}; "
             f"{result['summary']}{eta}"
         )
-        reply = await self._compose(store, conv, grounding, user_text)
+        reply = (grounding.lstrip("- ") if self.settings.catalog_advisor
+                 else await self._compose(store, conv, grounding, user_text))
         if not self._check_grounding(reply, grounding, set()):
             reply = grounding.lstrip("- ")
         async for event in self._emit_reply(store, conv, reply, "order_status"):
@@ -421,7 +432,7 @@ class ShoppingAdvisor:
                 yield event
             return
         cards = [
-            {**p.public_dict(), "url": f"/san-pham/{p.id}"} for p in products
+            {**p.public_dict(), "url": f"/products/{p.id}"} for p in products
         ]
         names = ", ".join(p.name for p in products)
         reply = f"Dạ, với sản phẩm anh/chị đã chọn, em gợi ý mua kèm: {names}. Đây là các món thường được chọn cùng nhau ạ."
@@ -557,6 +568,66 @@ class ShoppingAdvisor:
             },
             ctx,
         )
+        async for event in self._present(store, conv, ctx, state, user_text, slots, result):
+            yield event
+
+    async def _live_catalog(self, store, conv, ctx, state, user_text):
+        slots = await asyncio.to_thread(store.get_slots, conv.id)
+        budget, decision = budget_for(user_text, slots)
+        BUDGET_GATE.labels(decision=decision).inc()
+        if decision in ("invalid_blocked", "ambiguous_clarify"):
+            reply = "Bạn cho mình một mức ngân sách cụ thể nhé, ví dụ 200.000 đ."
+            async for event in self._emit_reply(store, conv, reply, "clarification"):
+                yield event
+            return
+        ctx.question = user_text
+        result = await state.call_tool(
+            self.gateway, "catalog_advice",
+            {"topic": slots.get("catalog_topic", ""), "budget": budget}, ctx,
+        )
+        if result["action"] == "clarify":
+            reply = ("Bạn muốn xem trà, bánh, mè xửng hay một hộp quà? "
+                     "Bạn có thể nói tên món hoặc ngân sách, ví dụ “trà sen dưới 150k”.")
+            async for event in self._emit_reply(store, conv, reply, "clarification"):
+                yield event
+            return
+        slots = {"catalog_topic": result["topic"], "budget_vnd": budget}
+        await asyncio.to_thread(store.set_slots, conv.id, slots)
+        async for event in self._present(store, conv, ctx, state, user_text, slots, result):
+            yield event
+
+    async def _catalog_reply(self, store, conv, user_text, slots, available):
+        first = available[0]
+        slots["last_price"] = first["price_vnd"]
+        await asyncio.to_thread(store.set_slots, conv.id, slots)
+        if "it ngot" in normalize(user_text) and "ít ngọt" not in first["description"].lower():
+            return ("Mình chưa có số liệu về lượng đường để so sánh độ ngọt. "
+                    "Bạn có thể xem thành phần của từng món dưới đây.")
+        if any(hint in user_text.lower() for hint in FAQ_HINTS):
+            return ("Mình tìm được các sản phẩm dưới đây. Bạn kiểm tra thông tin trên bao bì "
+                    "hoặc hỏi cửa hàng để xác nhận thêm nhé.")
+        if self.settings.llm_provider == "bedrock" and self.settings.bedrock_credentials_present:
+            grounding = "\n".join(f"- {p['name']}: {p['description']}" for p in available)
+            try:
+                suggestion = await self._compose(
+                    store, conv, grounding, user_text,
+                    extra_rules=" Chỉ gợi ý cách chọn theo mô tả trong một câu. "
+                    "Không nêu số, giá, tồn kho, cam kết hay công dụng sức khỏe.",
+                )
+                if (suggestion.strip() and len(suggestion) <= 300
+                        and not re.search(r"\d|https?://|₫", suggestion)):
+                    return suggestion
+            except (ProviderError, TimeoutError):
+                CHAT_TURNS.labels(outcome="catalog_provider_fallback").inc()
+        if len(available) == 1:
+            return (f"{first['name']} có giá {format_vnd(first['price_vnd'])}, "
+                    f"hiện còn {first['stock']} sản phẩm.")
+        low = min(p["price_vnd"] for p in available)
+        high = max(p["price_vnd"] for p in available)
+        prices = format_vnd(low) if low == high else f"từ {format_vnd(low)} đến {format_vnd(high)}"
+        return f"Mình tìm được {len(available)} lựa chọn còn hàng, giá {prices}."
+
+    async def _present(self, store, conv, ctx, state, user_text, slots, result):
         raw_products = result["products"]
         # Every Product Card passes the unified eligibility layer (docs
         # ch. 13): the search tool already guarantees published + budget,
@@ -615,6 +686,9 @@ class ShoppingAdvisor:
                 f"Dạ, hiện em chưa tìm thấy sản phẩm phù hợp còn hàng{budget_text}. "
                 "Anh/chị xem danh mục đã lọc sẵn theo nhu cầu của mình nhé ạ."
             )
+            if self.settings.catalog_advisor:
+                reply = (f"Mình chưa tìm được món phù hợp còn hàng{budget_text}. "
+                         "Bạn có thể đổi loại sản phẩm hoặc đưa ra mức giá khác nhé.")
             await asyncio.to_thread(store.add_message, conv.id, "assistant", reply)
             CHAT_TURNS.labels(outcome="shopping_fallback").inc()
             for i in range(0, len(reply), 48):
@@ -622,7 +696,7 @@ class ShoppingAdvisor:
             yield {
                 "type": "done",
                 "intent": "shopping",
-                "fallback_url": _filter_url(slots),
+                "fallback_url": "/products" if self.settings.catalog_advisor else _filter_url(slots),
             }
             return
 
@@ -634,7 +708,10 @@ class ShoppingAdvisor:
             f"- {p['name']} — {format_vnd(p['price_vnd'])} — tạm hết hàng" for p in sold_out
         ]
         grounding = "\n".join(lines + context_lines)
-        reply = await self._compose(store, conv, grounding, user_text)
+        if self.settings.catalog_advisor:
+            reply = await self._catalog_reply(store, conv, user_text, slots, available)
+        else:
+            reply = await self._compose(store, conv, grounding, user_text)
         allowed = {p["price_vnd"] for p in raw_products}
         if slots.get("budget_vnd"):
             allowed.add(slots["budget_vnd"])
@@ -645,11 +722,14 @@ class ShoppingAdvisor:
                 + "\nAnh/chị muốn xem kỹ sản phẩm nào ạ?"
             )
             CHAT_TURNS.labels(outcome="grounding_fallback").inc()
+        details = {p["id"]: p for p in raw_products}
         cards = [
             {
                 **{k: p[k] for k in ("id", "sku", "name", "price_vnd", "description")},
                 "stock": p["stock"],
-                "url": f"/san-pham/{p['id']}",
+                "url": details[p["id"]].get("url") or f"/products/{p['id']}",
+                **({"thumbnail_url": details[p["id"]]["thumbnail_url"]}
+                   if details[p["id"]].get("thumbnail_url") else {}),
             }
             for p in available
         ]

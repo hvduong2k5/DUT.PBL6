@@ -65,6 +65,28 @@ class HttpCatalog:
         item = data.get("data", data) if isinstance(data, dict) else {}
         return self._map_detail(item)
 
+    def browse(self) -> list[dict]:
+        with _client(self.base_url) as client:
+            response = client.get("/api/v1/products", params={"page": 1, "page_size": 100})
+            response.raise_for_status()
+            return response.json()["items"]
+
+    def details(self, items: list[dict]) -> list[dict]:
+        def resolve(item):
+            product = self._detail(client, item["product_id"])
+            if not product or product.id != item["product_id"] or product.stock_available is None:
+                return None
+            return {
+                **product.public_dict(),
+                "stock": product.stock_available,
+                "description": item.get("summary") or product.description,
+                "url": f"/products/{item['slug']}",
+                "thumbnail_url": item.get("thumbnail_url"),
+            }
+
+        with _client(self.base_url) as client, ThreadPoolExecutor(max_workers=4) as pool:
+            return [detail for detail in pool.map(resolve, items) if detail is not None]
+
     def search(self, query: str = "", max_price_vnd: int | None = None, limit: int = 6):
         fetch_size = min(10, limit + 4)
         path = "/api/v1/products/search" if query else "/api/v1/products"

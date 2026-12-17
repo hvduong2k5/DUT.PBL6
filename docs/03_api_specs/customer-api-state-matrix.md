@@ -1,5 +1,13 @@
 # Customer API State Matrix
 
+US-AI-01 (draft, 2026-12-17). While the shopping advisor checks Catalog, disable
+duplicate submissions. Render verified SKU cards with price, available quantity,
+optional thumbnail and a detail link. Use the product placeholder if an image fails.
+Ask for a clearer request on insufficient information. Show an empty result when
+no item meets the budget and stock filters. Keep Catalog results when generation
+is unavailable. Offer retry on upstream error. Only add to cart on an explicit click.
+Guest ownership and customer consent requirements still apply.
+
 Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
 lookup form instead of a fixed example record. The form accepts the code printed on the product label
 or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and

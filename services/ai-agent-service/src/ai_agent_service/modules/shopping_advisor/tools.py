@@ -13,6 +13,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from ...platform.gateway import Tool, ToolContext, ToolRegistry
+from .catalog_advice import rank_catalog
 
 
 @dataclass
@@ -28,6 +29,11 @@ class SearchProductsArgs(BaseModel):
     query: str = ""
     max_price_vnd: int | None = None
     limit: int = Field(default=5, ge=1, le=6)
+
+
+class CatalogAdviceArgs(BaseModel):
+    topic: str = ""
+    budget: int | None = None
 
 
 class CheckStockArgs(BaseModel):
@@ -59,7 +65,16 @@ def build_registry(backends: Backends) -> ToolRegistry:
         )
         return {"products": [p.public_dict() for p in products]}
 
+    async def catalog_advice(ctx: ToolContext, args: CatalogAdviceArgs) -> dict:
+        items = await asyncio.to_thread(backends.catalog.browse)
+        selected, topic, action = rank_catalog(items, ctx.question, args.topic, args.budget)
+        products = await asyncio.to_thread(backends.catalog.details, selected) if selected else []
+        ctx.current_stock = {p["sku"]: p["stock"] for p in products}
+        return {"products": products, "topic": topic, "action": action}
+
     async def check_stock(ctx: ToolContext, args: CheckStockArgs) -> dict:
+        if ctx.current_stock is not None:
+            return {"sku": args.sku, "available": ctx.current_stock[args.sku]}
         available = await asyncio.to_thread(backends.inventory.check, args.sku)
         return {"sku": args.sku, "available": available}
 
@@ -104,6 +119,8 @@ def build_registry(backends: Backends) -> ToolRegistry:
         )
         return {"items": result.get("items", []), "strategy": result.get("strategy", "")}
 
+    registry.register(Tool("catalog_advice", "Rank and resolve live storefront products",
+                           CatalogAdviceArgs, catalog_advice))
     registry.register(Tool("search_products", "Search purchasable public products",
                            SearchProductsArgs, search_products))
     registry.register(Tool("check_stock", "Check real stock for a SKU",

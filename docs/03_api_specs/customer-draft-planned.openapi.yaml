@@ -1055,6 +1055,11 @@ paths:
       tags: ["AI shopping"]
       operationId: "postAiShoppingConversationMessage"
       summary: "Send one grounded shopping-advisor turn and stream SSE events."
+      description: >-
+        Catalog advice works without a generation provider. Only show cards for
+        verified in-stock SKUs within budget. product_cards events may carry a
+        storefront product path and a public thumbnail. Opening product details
+        or adding a SKU to the cart requires an explicit customer action.
       x-lifecycle: "draft"
       x-decision-required: true
       x-backlog: ["US-AI-01"]
@@ -1080,7 +1085,26 @@ paths:
               additionalProperties: false
       responses:
         "200":
-          description: "Server-Sent Events stream; each data payload is one JSON event."
+          description: "SSE stream of token, product_cards, citations, done or error events."
+          x-product-cards-event:
+            type: object
+            required: [type, cards]
+            properties:
+              type: {const: product_cards}
+              cards:
+                type: array
+                items:
+                  type: object
+                  required: [id, sku, name, price_vnd, description]
+                  properties:
+                    id: {type: string}
+                    sku: {type: string}
+                    name: {type: string}
+                    price_vnd: {type: integer, minimum: 1}
+                    description: {type: string}
+                    stock: {type: integer, minimum: 1}
+                    url: {type: string, description: "Relative product details path."}
+                    thumbnail_url: {type: string, format: uri}
           content:
             text/event-stream:
               schema: {type: "string"}
