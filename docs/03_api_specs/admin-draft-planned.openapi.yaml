@@ -75,6 +75,9 @@ tags:
   -
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
+  -
+    name: "Content"
+    description: "Editorial article, revision and publication operations for the admin web application."
 paths:
   /api/v1/admin/access/employees:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1access~1employees'
@@ -1317,6 +1320,411 @@ paths:
               decision: "APPROVE"
               note: "Da doi chieu"
               expectedRevision: 1
+  /api/v1/admin/articles:
+    get:
+      tags: [Content]
+      operationId: listAdminArticles
+      summary: List articles with their editorial status
+      description: "Requires CONTENT_ARTICLE_VIEW#GLOBAL. Admin lists include editorial status; bodies are only returned by the detail operation."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: q
+          in: query
+          description: "Case-insensitive literal substring of title or body."
+          schema:
+            type: string
+            maxLength: 200
+        - name: category
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/RevisionStatus"
+      x-required-permission: "CONTENT_ARTICLE_VIEW#GLOBAL"
+      responses:
+        '200':
+          description: "Paged articles. An empty page returns items: [] and total: 0."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticlePage"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Content]
+      operationId: createArticle
+      summary: Create a draft article
+      description: "Requires CONTENT_ARTICLE_CREATE#GLOBAL. Media entries reference immutable media-service file_id values; arbitrary URLs are rejected. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_CREATE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ArticleWrite"
+      responses:
+        '201':
+          description: "Created draft revision 1, with Location and ETag."
+          headers:
+            Location:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Content]
+      operationId: getArticle
+      summary: Read an article with its full editorial history
+      description: "Requires CONTENT_ARTICLE_VIEW#GLOBAL."
+      security:
+        - bearerAuth: []
+      x-required-permission: "CONTENT_ARTICLE_VIEW#GLOBAL"
+      responses:
+        '200':
+          description: "Article with revisions, decisions, slug history and audit trail."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [Content]
+      operationId: updateArticle
+      summary: Append a new draft revision
+      description: "Requires CONTENT_ARTICLE_EDIT#GLOBAL. version selects the article state that was read; omitted fields are unchanged and seo/media replace their whole value."
+      security:
+        - bearerAuth: []
+      x-required-permission: "CONTENT_ARTICLE_EDIT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ArticlePatch"
+      responses:
+        '200':
+          description: "Committed article with the new revision."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/submit:
+    post:
+      tags: [Content]
+      operationId: submitArticle
+      summary: Submit the current revision for review
+      description: "Requires CONTENT_ARTICLE_SUBMIT#GLOBAL. DRAFT or REJECTED becomes PENDING. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_SUBMIT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/approve:
+    post:
+      tags: [Content]
+      operationId: approveArticle
+      summary: Approve a pending revision
+      description: "Requires CONTENT_ARTICLE_APPROVE#GLOBAL. PENDING becomes APPROVED and an approval decision is recorded. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_APPROVE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/reject:
+    post:
+      tags: [Content]
+      operationId: rejectArticle
+      summary: Reject a pending revision
+      description: "Requires CONTENT_ARTICLE_REJECT#GLOBAL. PENDING becomes REJECTED; a non-blank reason is required. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_REJECT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/publish:
+    post:
+      tags: [Content]
+      operationId: publishArticle
+      summary: Publish or re-publish an approved revision
+      description: "Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. APPROVED becomes PUBLISHED and replaces the public pointer. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_PUBLISH#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/hide:
+    post:
+      tags: [Content]
+      operationId: hideArticle
+      summary: Hide the published snapshot
+      description: "Requires CONTENT_ARTICLE_HIDE#GLOBAL. Keeps the published pointer and history and flips public visibility; an optional reason is audited. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_HIDE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/restore:
+    post:
+      tags: [Content]
+      operationId: restoreArticle
+      summary: Make a hidden published snapshot public again
+      description: "Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. Re-exposes the same approved snapshot without a new review. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_PUBLISH#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     bearerAuth:
@@ -1336,6 +1744,15 @@ components:
       schema:
         type: "string"
         format: "uuid"
+    ContentIdempotencyKey:
+      name: "Idempotency-Key"
+      in: "header"
+      required: true
+      description: "Required for every content create/action POST. 1..255 printable ASCII without spaces. Same key and payload replay the stored outcome; a different payload is 409 IDEMPOTENCY_KEY_REUSED."
+      schema:
+        type: "string"
+        minLength: 1
+        maxLength: 255
   schemas:
     Error:
       type: "object"
@@ -1376,7 +1793,263 @@ components:
           type: "object"
           additionalProperties: true
       additionalProperties: false
+    RevisionStatus:
+      type: "string"
+      enum: ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PUBLISHED"]
+    MediaReference:
+      type: "object"
+      required: ["file_id", "alt", "kind"]
+      properties:
+        file_id:
+          type: "string"
+          format: "uuid"
+          description: "Immutable media-service file identifier returned by an upload session. Arbitrary URLs are not accepted."
+        alt:
+          type: "string"
+          maxLength: 500
+        kind:
+          type: "string"
+          enum: ["image", "video"]
+      additionalProperties: false
+    SEO:
+      type: "object"
+      properties:
+        title:
+          type: "string"
+          maxLength: 300
+        description:
+          type: "string"
+          maxLength: 1000
+        keywords:
+          type: "array"
+          maxItems: 30
+          items:
+            type: "string"
+            maxLength: 100
+        canonical_url:
+          type: "string"
+          format: "uri"
+        schema:
+          type: "object"
+          additionalProperties: true
+          description: "Bounded JSON-LD object; consumers must serialize it safely."
+      additionalProperties: false
+    ArticleWrite:
+      type: "object"
+      required: ["title", "slug", "body"]
+      properties:
+        title:
+          type: "string"
+          maxLength: 300
+        slug:
+          type: "string"
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 200
+        body:
+          type: "string"
+          maxLength: 500000
+        category:
+          type: "string"
+          maxLength: 100
+        seo:
+          $ref: "#/components/schemas/SEO"
+        media:
+          type: "array"
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/MediaReference"
+      additionalProperties: false
+    ArticlePatch:
+      type: "object"
+      required: ["version"]
+      properties:
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        title:
+          type: "string"
+          maxLength: 300
+        slug:
+          type: "string"
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 200
+        body:
+          type: "string"
+          maxLength: 500000
+        category:
+          type: "string"
+          maxLength: 100
+        seo:
+          $ref: "#/components/schemas/SEO"
+        media:
+          type: "array"
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/MediaReference"
+      additionalProperties: false
+    ActionRequest:
+      type: "object"
+      required: ["version"]
+      properties:
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        reason:
+          type: "string"
+          maxLength: 2000
+          description: "Required and non-blank for reject; optional for hide; audited when supplied."
+      additionalProperties: false
+    Revision:
+      type: "object"
+      required: ["id", "number", "status", "content", "created_by", "created_at"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        number:
+          type: "integer"
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/RevisionStatus"
+        content:
+          $ref: "#/components/schemas/ArticleWrite"
+        created_by:
+          type: "string"
+          format: "uuid"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    Decision:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        revision_id:
+          type: "string"
+          format: "uuid"
+        status:
+          type: "string"
+          enum: ["APPROVED", "REJECTED"]
+        reason:
+          type: "string"
+        actor_id:
+          type: "string"
+          format: "uuid"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    SlugHistoryEntry:
+      type: "object"
+      properties:
+        slug:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    AuditEntry:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        revision_id:
+          type: "string"
+          format: "uuid"
+        action:
+          type: "string"
+          enum: ["create", "edit", "submit", "approve", "reject", "publish", "hide", "restore"]
+        actor_id:
+          type: "string"
+          format: "uuid"
+        reason:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    ArticleSummary:
+      type: "object"
+      required: ["id", "version", "visible", "current_revision", "created_at", "updated_at"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        version:
+          type: "integer"
+          format: "int64"
+        visible:
+          type: "boolean"
+        current_revision:
+          anyOf:
+            - $ref: "#/components/schemas/Revision"
+            - type: "null"
+        published_revision_id:
+          anyOf:
+            - type: "string"
+              format: "uuid"
+            - type: "null"
+        published_at:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+        created_at:
+          type: "string"
+          format: "date-time"
+        updated_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    ArticleDetail:
+      allOf:
+        - $ref: "#/components/schemas/ArticleSummary"
+        - type: "object"
+          properties:
+            revisions:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/Revision"
+            decisions:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/Decision"
+            slug_history:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/SlugHistoryEntry"
+            audit:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/AuditEntry"
+    ArticlePage:
+      type: "object"
+      required: ["items", "total", "page", "limit"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ArticleSummary"
+        total:
+          type: "integer"
+          format: "int64"
+        page:
+          type: "integer"
+        limit:
+          type: "integer"
+      additionalProperties: false
   responses:
+    ArticleMutation:
+      description: "Committed article after the action."
+      content:
+        "application/json":
+          schema:
+            $ref: "#/components/schemas/ArticleDetail"
     BadRequest:
       description: "Malformed request or invalid query parameters."
       content:

@@ -626,3 +626,22 @@ was consolidated here; runtime URLs and response bodies are unchanged.
 |---|---|---|---|---|
 | GET `/api/v1/admin/media/{file_id}/download-url` | 200 `{ download_url, expires_at }` (15m presigned GET URL); empty N/A | Pending presigned URL fetch | 401 missing/invalid token; 403 insufficient payment/evidence staff permission | 503 `MEDIA_SERVICE_UNAVAILABLE` when Media gRPC is unreachable |
 | `/api/v1/admin/payments/reconciliation-cases*`, `/api/v1/admin/payments/refunds*`, `/api/v1/admin/payments/evidence*` | 200/201/202 per operation; empty lists return `200` with empty `items` | Pending request / mutation in progress | 401 missing/invalid staff bearer; 403 missing `payment.*` permission or scope | 400/409 validation or idempotency/version conflict; 429 rate limited; 503 upstream unavailable |
+
+## Content service (MS-10) editorial API
+
+Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin operation requires an employee RS256 token (`iss`, `aud`, `exp`, `iat`, `principal_type=EMPLOYEE`) and the matching `CONTENT_ARTICLE_*#GLOBAL` grant. `ADMIN` is a role bundle and never bypasses a missing grant. Every POST requires `Idempotency-Key`; a missing header is 400 `MISSING_IDEMPOTENCY_KEY`.
+
+| Operation | Success / empty | Loading | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/api/v1/admin/articles` | 200 page; empty page is `items: []`, `total: 0` | Pending request | 401 missing/invalid token; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad pagination; 422 invalid status filter; 500 |
+| POST `/api/v1/admin/articles` | 201 revision 1 + `Location`/`ETag`; replay returns the stored 201 | Mutation pending; retry with the same key | 401; 403 missing `CONTENT_ARTICLE_CREATE#GLOBAL` | 400 body/key; 409 `DUPLICATE_SLUG`/idempotency; 422 validation; 500 |
+| GET `/api/v1/admin/articles/{id}` | 200 detail with revisions, decisions, slugs and audit | Pending request | 401; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad UUID; 404; 500 |
+| PATCH `/api/v1/admin/articles/{id}` | 200 new draft revision and advanced version | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_EDIT#GLOBAL` | 400; 404; 409 `VERSION_CONFLICT`; 422; 500 |
+| POST `.../{id}/submit` | 200 DRAFT/REJECTED -> PENDING; replay returns the stored 200 | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_SUBMIT#GLOBAL` | 409 `INVALID_STATE`/version/idempotency; 422; 500 |
+| POST `.../{id}/approve` | 200 PENDING -> APPROVED plus a decision row | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_APPROVE#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/reject` | 200 PENDING -> REJECTED with a non-blank reason | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_REJECT#GLOBAL` | 409; 422 blank reason; 500 |
+| POST `.../{id}/publish` | 200 APPROVED -> PUBLISHED, public pointer replaced | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/hide` | 200 public visibility removed, pointer and history kept | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_HIDE#GLOBAL` | 409 already hidden; 422 long reason; 500 |
+| POST `.../{id}/restore` | 200 the same approved snapshot becomes public again | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409 not hidden; 500 |
+
+Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.

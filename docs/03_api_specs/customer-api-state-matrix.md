@@ -236,3 +236,14 @@ and permit an idempotent retry. They must never become dropped-SKU outcomes.
 | Web `POST /api/cart/merge` | 200 merged result and clear guest cookie; 204 when no guest cookie or rollout off | Login stays successful on merge error; preserve source cookie and show retry in cart |
 
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
+
+## Published editorial content (MS-10)
+
+Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Anonymous access; no customer token is required.
+
+| Operation | Success / empty | Loading | Auth | Error |
+|---|---|---|---|---|
+| GET `/api/v1/articles` | 200 page with strong `ETag` and `Cache-Control: public, max-age=60, s-maxage=300`; empty page is `items: []`, `total: 0`; `If-None-Match` match is 304 | List skeleton; keep the previous page while loading the next | Anonymous/guest allowed | 400 bad pagination; 422 invalid filter; 500 |
+| GET `/api/v1/articles/{slug}` | 200 published snapshot with body, SEO and media `file_id`s; ETag/304 | Detail skeleton | Anonymous/guest allowed | 400 malformed slug; 404 hidden or unknown; 500 |
+
+A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway purges. Media entries carry immutable `file_id` values; the client resolves display URLs through the media service.
