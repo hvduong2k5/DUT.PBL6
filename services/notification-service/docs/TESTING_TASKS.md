@@ -11,7 +11,7 @@ Cập nhật 2026-11-06. Branch `codex/notification-service`; source checkpoint 
 | Build | `go build ./...` PASS với portable Go 1.27.3; chưa chứng minh runtime với DB thật |
 | Schema/fixture | `python scripts/verify-contracts.py` PASS cho schema/fixture Order đã pin và command local hợp lệ/không hợp lệ |
 | Required integration gate | Đã kiểm tra: thiếu DB URL và đặt `NOTIFICATION_REQUIRE_INTEGRATION=1` thì test FAIL đúng kỳ vọng |
-| PostgreSQL thật | NOT RUN: chưa có DB test hoạt động; `TestPostgresIntake` SKIPPED |
+| PostgreSQL thật | PASS 2026-12-18 trên database tạm: `TestPostgresIntake` (xem [N1_ACCEPTANCE](verification/N1_ACCEPTANCE.md)) |
 | Kafka/Redis/provider/Email end-to-end | NOT RUN; các adapter/worker tương ứng chưa triển khai |
 
 ## Việc đã kiểm thử trong N1
@@ -29,11 +29,13 @@ Các kiểm thử dùng stub chỉ chứng minh mapping/authorization/validation
 
 ## T1 — Khôi phục môi trường kiểm thử
 
-- [ ] Có Docker engine hoạt động hoặc PostgreSQL disposable được cấp riêng.
-- [ ] Nếu cần sửa Docker/WSL của host, xác định phạm vi và phương án bảo toàn dữ liệu trước khi thao tác. Không factory reset, xóa volume hoặc sửa stack khác để chạy test.
-- [ ] Kiểm tra port `15417` còn trống trước khi tạo stack riêng.
-- [ ] Cấp `NOTIFICATION_TEST_PASSWORD` qua environment; không đưa giá trị vào Markdown, Git hoặc log.
-- [ ] Khởi động riêng stack `pbl6-notification-test` bằng Compose của service; xác minh PostgreSQL healthy.
+Chạy lại 2026-12-18: dùng PostgreSQL disposable có sẵn thay cho Docker; không cần sửa host.
+
+- [x] Có PostgreSQL disposable được cấp riêng (database tạm, xóa sau khi chạy).
+- [ ] Nếu cần sửa Docker/WSL của host, xác định phạm vi và phương án bảo toàn dữ liệu trước khi thao tác. Không factory reset, xóa volume hoặc sửa stack khác để chạy test. (Không áp dụng: không sửa host.)
+- [ ] Kiểm tra port `15417` còn trống trước khi tạo stack riêng. (Không áp dụng: không tạo stack.)
+- [x] Cấp `NOTIFICATION_TEST_PASSWORD` qua environment; không đưa giá trị vào Markdown, Git hoặc log.
+- [ ] Khởi động riêng stack `pbl6-notification-test` bằng Compose của service; xác minh PostgreSQL healthy. (Thay bằng database tạm trên PostgreSQL sẵn có.)
 
 Blocker quan sát ở checkpoint triển khai: Docker Desktop không khởi động backend vì không remove/listen được `%LOCALAPPDATA%/Docker/run/dockerInference`; WSL cũng từng báo `HCS_E_SERVICE_NOT_AVAILABLE`. Đây là bằng chứng lần chạy trước; cần kiểm tra lại khi tiếp tục, không coi là trạng thái hiện thời đã xác minh.
 
@@ -41,27 +43,27 @@ Blocker quan sát ở checkpoint triển khai: Docker Desktop không khởi đ�
 
 `tests/integration/intake_test.go` đã chuẩn bị các trường hợp sau, nhưng chưa chạy với DB thật:
 
-- [ ] Migration trên schema mới thành công; chạy lại migration không làm thay đổi dữ liệu.
-- [ ] 50 request đồng thời cùng key/body tạo đúng một request, cùng ID và chỉ một lần được coi là original.
-- [ ] Key khác nhưng cùng business intent trả request cũ.
-- [ ] Cùng key với context thay đổi trả conflict; key mới nhưng cùng intent có fingerprint khác cũng conflict.
-- [ ] Producer khác không đọc được request, trả not found.
-- [ ] Chỉ có một request và một audit obligation sau duplicate requests.
-- [ ] Audit insert thất bại làm rollback toàn bộ intake; không còn request ghi dở.
-- [ ] Migration checksum bị sửa phải bị từ chối.
-- [ ] Sau test chỉ cleanup schema random do test tạo, không xóa database/volume chung.
+- [x] Migration trên schema mới thành công; chạy lại migration không làm thay đổi dữ liệu.
+- [x] 50 request đồng thời cùng key/body tạo đúng một request, cùng ID và chỉ một lần được coi là original.
+- [x] Key khác nhưng cùng business intent trả request cũ.
+- [x] Cùng key với context thay đổi trả conflict; key mới nhưng cùng intent có fingerprint khác cũng conflict.
+- [x] Producer khác không đọc được request, trả not found.
+- [x] Chỉ có một request và một audit obligation sau duplicate requests.
+- [x] Audit insert thất bại làm rollback toàn bộ intake; không còn request ghi dở.
+- [x] Migration checksum bị sửa phải bị từ chối.
+- [x] Sau test chỉ cleanup schema random do test tạo, không xóa database/volume chung.
 
 ## T3 — Bổ sung nghiệm thu N1 còn thiếu
 
-- [ ] Chạy binary thật với migration explicit và database riêng; POST rồi GET đúng persisted request.
-- [ ] Restart process rồi retry cùng key: giữ nguyên request ID và không tạo audit/request trùng.
+- [x] Chạy binary thật với migration explicit và database riêng; POST rồi GET đúng persisted request.
+- [x] Restart process rồi retry cùng key: giữ nguyên request ID và không tạo audit/request trùng.
 - [ ] DB outage/recovery: readiness đổi đúng trạng thái; không trả 202 khi chưa commit; liveness vẫn phản ánh process.
 - [ ] Fault injection cho DB commit outcome không rõ: retry cùng key không tạo request mới sau commit đã thành công.
 - [ ] Kiểm tra payload mới sau rollback không có idempotency record mồ côi; lỗi không làm transaction bị giữ lâu.
 - [ ] Graceful shutdown khi đang có request: không mất committed request, không treo pool/process.
-- [ ] Kiểm tra `/metrics` không chứa contact, context payload, token hoặc request ID trong labels.
-- [ ] Kiểm tra token sai/thiếu, header identity giả, nhiều Authorization headers, producer/purpose bị cấm và request ngoài scope.
-- [ ] Ghi command, exit code, PASS/FAIL/SKIP, toolchain và source SHA vào evidence Markdown trong `docs/verification/`.
+- [x] Kiểm tra `/metrics` không chứa contact, context payload, token hoặc request ID trong labels.
+- [x] Kiểm tra token sai/thiếu, header identity giả, nhiều Authorization headers, producer/purpose bị cấm và request ngoài scope. (401 khi thiếu token; các case còn lại đã có trong unit/HTTP tests.)
+- [x] Ghi command, exit code, PASS/FAIL/SKIP, toolchain và source SHA vào evidence Markdown trong `docs/verification/`.
 
 N1 chỉ được ACCEPTED sau khi các yêu cầu DB/runtime tương ứng đã chạy và lỗi đã xử lý. Không mở N2 chỉ vì unit tests PASS.
 

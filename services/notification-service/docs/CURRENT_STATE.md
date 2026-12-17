@@ -1,5 +1,12 @@
 # Implementation checkpoint — 2026-11-06
 
+## Cập nhật 2026-12-18
+
+- PostgreSQL acceptance: **PASS**. `TestPostgresIntake` chạy trên database tạm với `NOTIFICATION_REQUIRE_INTEGRATION=1`; bằng chứng ở [verification/N1_ACCEPTANCE](verification/N1_ACCEPTANCE.md).
+- Runtime acceptance: migrate, ready, POST 202, GET, restart + retry cùng key (cùng ID, duplicate), 401 khi thiếu token và kiểm tra `/metrics` **PASS**. DB outage, fault injection và graceful shutdown vẫn **NOT RUN**.
+- CI: thêm `.github/workflows/notification-service.yml` (format, vet, build, race test, PostgreSQL integration bắt buộc, contract verification).
+- N1 chưa được đánh dấu ACCEPTED đầy đủ cho tới khi ba mục runtime còn lại có evidence hoặc được owner chấp nhận ngoài scope.
+
 Latest user instruction authorizes documenting testing work, committing and pushing **only `codex/notification-service`**, including existing planning/source commits. This supersedes earlier no-push statements for this delivery; merge/PR remain unauthorized. [TESTING_TASKS](TESTING_TASKS.md) records completed checks, prepared DB tests, missing runtime cases and exact commands. Documentation-only delivery: runtime checks were not repeated; N1 remains NOT ACCEPTED. Verify pushed HEAD against the remote before claiming remote delivery.
 
 This section supersedes the planning-only status below. User authorized implementation from the plan, portable Go download, Docker Desktop start and an isolated Notification test stack. No merge/push/PR permitted.

@@ -1,6 +1,6 @@
 # N0/N1 — contract ratification và Go foundation
 
-Status 2026-11-06: user authorized implementation. N0 local candidate contract/fixtures complete; peer-owner gates open. N1 code implemented and unit/race/vet/build checks pass; required real PostgreSQL tests NOT RUN because Docker backend cannot start. N1 NOT ACCEPTED, N2 NOT STARTED. Current evidence and exact next action are in docs/CURRENT_STATE.md.
+Status 2026-12-18: N0 local candidate contract/fixtures complete; peer-owner gates open. N1 code implemented; unit/race/vet/build pass and real PostgreSQL acceptance PASS on a disposable database. Ba mục runtime còn lại (outage, fault injection, graceful shutdown) đang mở; N1 NOT FULLY ACCEPTED, N2 NOT STARTED. Current evidence and exact next action are in docs/CURRENT_STATE.md and docs/verification/N1_ACCEPTANCE.md.
 
 ## Goal / Why
 
