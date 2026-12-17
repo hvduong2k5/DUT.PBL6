@@ -114,12 +114,14 @@ jobs:
           # unauthenticated smoke can reach the handler; keep it in sync with JwtAuthGuard.
           docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true -e MEDIA_AUTH_ENABLED=false media:delivery-ci
           # A missing file confirms the handler reached PostgreSQL after Prisma migrated it.
+          # The read must run inside the container: the runner's loopback does not
+          # reach the published port, and /tmp is shared with the runner.
           file_id=10000000-0000-4000-8000-000000000001
           for attempt in $(seq 1 30); do
             status=$(docker exec media-smoke curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8007/health/ready || true)
             if [ "$status" = 204 ] &&
-              curl -sS --max-time 2 "http://127.0.0.1:8007/api/v1/media/$file_id" -o /tmp/media-read.json &&
-              jq -e --arg id "$file_id" '.statusCode == 404 and (.message | contains($id))' /tmp/media-read.json >/dev/null; then
+              docker exec media-smoke curl -sS --max-time 2 "http://127.0.0.1:8007/api/v1/media/$file_id" -o /tmp/media-read.json &&
+              docker exec --workdir /tmp media-smoke jq -e --arg id "$file_id" '.statusCode == 404 and (.message | contains($id))' media-read.json >/dev/null; then
               exit 0
             fi
             sleep 2
