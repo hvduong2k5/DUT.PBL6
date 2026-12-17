@@ -12,6 +12,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from ..observability import TOOL_CALLS, TOOL_SECONDS
@@ -89,7 +90,10 @@ class ToolGateway:
                 result = await asyncio.wait_for(
                     tool.handler(ctx, args), timeout=self.timeout_seconds
                 )
-            except TimeoutError as exc:
+            except httpx.HTTPStatusError as exc:
+                code = "upstream_unavailable" if exc.response.status_code >= 500 else "upstream_rejected"
+                raise ToolError(code) from exc
+            except (TimeoutError, httpx.TransportError) as exc:
                 raise ToolError("tool_timeout", f"tool {name} exceeded timeout") from exc
             if not isinstance(result, dict):
                 raise ToolError("invalid_tool_result", f"tool {name} must return an object")

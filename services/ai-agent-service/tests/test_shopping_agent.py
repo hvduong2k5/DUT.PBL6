@@ -87,6 +87,7 @@ class Session:
         ]
         self.calls = []
         self.order = {}
+        self.timeouts = 0
 
         def serve(request):
             if "/orders/" in request.url.path:
@@ -94,6 +95,9 @@ class Session:
                 return httpx.Response(200, json={"data": self.order})
             assert "Authorization" not in request.headers
             if request.url.path == "/api/v1/products":
+                if self.timeouts:
+                    self.timeouts -= 1
+                    raise httpx.ReadTimeout("catalog")
                 return httpx.Response(200, json={"items": self.items})
             i = int(request.url.path.split("/")[-1])
             item = self.items[i]
@@ -331,3 +335,23 @@ async def test_plan_cannot_invent_budget_or_override_people(chat):
     assert chat.skus == ["item-1", "item-2"]
     assert "18.000đ" in await chat.ask("A2")
     assert not chat.cards
+
+
+@pytest.mark.parametrize("timeouts", [1, 2])
+async def test_slow_catalog_never_breaks_the_stream_or_repeats_generation(chat, timeouts):
+    chat.timeouts = timeouts
+    chat.nova(
+        plan(
+            {"tool": "match_preferences", "family": "trà"},
+            {"tool": "match_preferences", "family": "bánh"},
+        )
+    )
+    reply = await chat.ask("A1")
+    chat.llm.generate.assert_awaited_once()
+    assert chat.tools[:2] == ["match_preferences"] * 2
+    assert len(chat.tools) <= 10
+    if timeouts == 1:
+        assert "70.000đ" in reply
+    else:
+        assert chat.last["type"] == "error" and chat.last["code"] == "tool_unavailable"
+        assert not chat.cards

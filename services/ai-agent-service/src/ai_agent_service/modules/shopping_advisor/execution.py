@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from ...platform.gateway import ToolError
 from ...platform.runtime import BudgetExceeded
 from .needs import ASK_FOOD, Needs
 from .planner import READS, propose, select_reads
@@ -67,7 +68,8 @@ async def execute_reads(advisor, ctx, state, question: str, needs: Needs):
     limit = min(4, remaining // len(unique))
     groups = {}
     products = {}
-    for key, read in unique.items():
+    retried = False
+    for index, (key, read) in enumerate(unique.items()):
         state.step()
         ctx.question = question if not needs.multi else (read.family or read.taste or "hộp quà")
         args = {
@@ -77,7 +79,26 @@ async def execute_reads(advisor, ctx, state, question: str, needs: Needs):
             "topic": needs.catalog_topic,
             "budget": None if needs.multi else needs.budget_vnd,
         }
-        result = await state.call_tool(advisor.gateway, read.tool, args, ctx)
+        try:
+            result = await state.call_tool(advisor.gateway, read.tool, args, ctx)
+        except ToolError as exc:
+            # One repeat of a transient public GET per turn. Reserve the
+            # remaining searches, stock checks and final validation steps.
+            reads_left = len(unique) - index
+            available = state.max_tool_calls - state.tool_calls - len(products) - reads_left
+            if (
+                retried
+                or exc.code not in {"tool_timeout", "upstream_unavailable"}
+                or available < reads_left
+                or state.steps + reads_left + 1 + int(needs.multi) > state.max_steps
+            ):
+                raise
+            retried = True
+            state.step()
+            limit = min(limit, available // reads_left)
+            result = await state.call_tool(
+                advisor.gateway, read.tool, {**args, "limit": limit}, ctx
+            )
         if result["action"] == "clarify":
             return {"question": ASK_FOOD}
         if not needs.multi:
