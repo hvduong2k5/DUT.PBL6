@@ -118,6 +118,7 @@ type SEO struct {
 	CanonicalURL string          `json:"canonical_url"`
 	Schema       json.RawMessage `json:"schema,omitempty"`
 }
+
 // MediaReference points at an immutable file owned by the media service.
 // Clients upload first and send the returned file_id; arbitrary URLs are never
 // accepted because they can change after publication.
@@ -210,10 +211,10 @@ type Article struct {
 	PublishedAt *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-	Revisions           []Revision
-	Decisions           []Decision
-	Slugs               []SlugHistory
-	Events              []AuditEvent
+	Revisions   []Revision
+	Decisions   []Decision
+	Slugs       []SlugHistory
+	Events      []AuditEvent
 }
 
 func (a *Article) audit(action string, revisionID uuid.UUID, reason string, actor Identity, now time.Time) {

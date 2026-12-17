@@ -474,7 +474,7 @@ func TestJWTVerifierEndToEnd(t *testing.T) {
 			grants(c)
 			c["principal_type"] = "CUSTOMER"
 		})), 403, "FORBIDDEN"},
-		"bad user id":    {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); c["user_id"] = "nope" })), 401, "UNAUTHENTICATED"},
+		"bad user id": {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); c["user_id"] = "nope" })), 401, "UNAUTHENTICATED"},
 		"malformed grant": {bearer(token(t, key, func(c jwt.MapClaims) {
 			c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW"}
 		})), 401, "UNAUTHENTICATED"},
@@ -502,7 +502,10 @@ func TestJWTVerifierEndToEnd(t *testing.T) {
 		})
 	}
 	// Holding VIEW only: reads work, writes are 403 per permission.
-	viewOnly := bearer(token(t, key, func(c jwt.MapClaims) { c["principal_type"] = "EMPLOYEE"; c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW#GLOBAL"} }))
+	viewOnly := bearer(token(t, key, func(c jwt.MapClaims) {
+		c["principal_type"] = "EMPLOYEE"
+		c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW#GLOBAL"}
+	}))
 	require.Equal(t, 200, request(r, "GET", "/api/v1/admin/articles", "", "Authorization", viewOnly).Code)
 	envelope(t, request(r, "POST", "/api/v1/admin/articles", string(raw), "Authorization", viewOnly), 403, "FORBIDDEN")
 
