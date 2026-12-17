@@ -14,12 +14,21 @@ VALUES
 ON CONFLICT (permission_code) DO NOTHING;
 
 -- Editorial roles separate authoring, approval and publication duties.
+-- Role-code uniqueness is a PARTIAL unique index (V9, then V13:
+-- uq_iam_roles_role_code_unarchived on (role_code) WHERE archived_at IS NULL),
+-- so ON CONFLICT (role_code) cannot infer it (SQLSTATE 42P10). Seed with a
+-- NOT EXISTS guard instead, which is idempotent under any constraint shape.
 INSERT INTO iam_roles (role_id, role_code, role_name, description, is_protected, is_enabled)
-VALUES
+SELECT seed.role_id::uuid, seed.role_code, seed.role_name, seed.description, seed.is_protected, seed.is_enabled
+FROM (VALUES
     ('c0000000-0000-0000-0000-000000000001', 'CONTENT_EDITOR', 'Biên tập nội dung', 'Tạo, chỉnh sửa và gửi duyệt bài viết', FALSE, TRUE),
     ('c0000000-0000-0000-0000-000000000002', 'CONTENT_APPROVER', 'Duyệt nội dung', 'Phê duyệt hoặc từ chối bài viết chờ duyệt', FALSE, TRUE),
     ('c0000000-0000-0000-0000-000000000003', 'CONTENT_PUBLISHER', 'Xuất bản nội dung', 'Xuất bản, ẩn hoặc phục hồi bài viết đã duyệt', FALSE, TRUE)
-ON CONFLICT (role_code) DO NOTHING;
+) AS seed(role_id, role_code, role_name, description, is_protected, is_enabled)
+WHERE NOT EXISTS (
+    SELECT 1 FROM iam_roles existing
+    WHERE existing.role_code = seed.role_code AND existing.archived_at IS NULL
+);
 
 INSERT INTO iam_role_permissions (role_id, permission_code)
 SELECT r.role_id, p.permission_code
