@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { ProductImage } from "@/components/product/product-image";
 import {
@@ -225,15 +226,16 @@ export function AiChatWidget() {
             <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5Z"
               stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
+          <span>Tư vấn</span>
         </button>
       )}
       {open && (
         <section className={styles.panel} role="dialog" aria-label="Trợ lý Gói Huế">
           <header className={styles.header}>
-            <span className={styles.avatar} aria-hidden="true">Ô</span>
+            <Image className={styles.avatar} src="/images/heritage/logo-goi-hue.svg" width={38} height={38} alt="" unoptimized />
             <div className={styles.headerText}>
               <strong>Trợ lý Gói Huế</strong>
-              <small>AI tư vấn đặc sản Huế</small>
+              <small>Tìm đặc sản theo sở thích và ngân sách</small>
             </div>
             <button type="button" className={styles.iconButton} aria-label="Mở menu trợ lý"
               onClick={() => setMenuOpen((value) => !value)}>⋯</button>
@@ -345,14 +347,14 @@ export function AiChatWidget() {
                                 Thử lại
                               </button>
                               {message.fallback && (
-                                <Link className={styles.smallButton} href="/products">Xem danh mục sản phẩm</Link>
+                                <Link className={styles.smallButton} href="/products" onNavigate={() => setOpen(false)}>Xem danh mục sản phẩm</Link>
                               )}
                             </div>
                           </>
                         )}
                         {message.status === "completed" && message.fallback && (
                           <div className={styles.inlineActions}>
-                            <Link className={styles.smallButton} href="/products">Xem danh mục sản phẩm</Link>
+                            <Link className={styles.smallButton} href="/products" onNavigate={() => setOpen(false)}>Xem danh mục sản phẩm</Link>
                           </div>
                         )}
                       </div>
