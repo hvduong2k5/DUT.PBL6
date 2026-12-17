@@ -68,8 +68,8 @@ func run() error {
 	return srv.Shutdown(shutdown)
 }
 func main() {
-	if run() != nil {
-		slog.Error("notification stopped; check mode, database and schema configuration")
+	if err := run(); err != nil {
+		slog.Error("notification stopped; check mode, database and schema configuration", "error", err)
 		os.Exit(1)
 	}
 }
