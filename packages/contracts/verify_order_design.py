@@ -150,6 +150,8 @@ def main():
     check(not operation_validator.is_valid({**accepted, "order_id": succeeded["order_id"]}), "Acceptance must not expose planned Order")
     result["openapi_examples"] = {"valid": examples + 1, "invalid_rejected": 2}
 
+    # Marketing snapshots use order_id on their own topic.
+    campaign_evidence = {"campaign_paid": "campaign_id", "campaign_payment_balance": "refunded_amount"}
     validators, payloads = {}, {}
     for path in sorted((ROOT / "packages/events/schemas/order/v3").glob("*.json")):
         schema = load_json(path)
@@ -158,9 +160,11 @@ def main():
         name = path.name.removesuffix(".event.json")
         payload = load_json(ROOT / "packages/events/examples/order/v3" / (name + ".json"))
         validator.validate(payload)
-        check(payload["subject"] == "order:" + payload["data"]["aggregate_id"], f"Subject mismatch {name}")
+        order_field = "order_id" if name in campaign_evidence else "aggregate_id"
+        check(payload["subject"] == "order:" + payload["data"][order_field], f"Subject mismatch {name}")
         validators[name], payloads[name] = validator, payload
-    check(len(validators) == 8, "Expected 8 v3 event types")
+    check(campaign_evidence.keys() <= validators.keys(), "Missing campaign event schemas")
+    check(len(validators.keys() - campaign_evidence.keys()) == 8, "Expected 8 v3 lifecycle event types")
     negative = 0
     def reject(name, mutate):
         nonlocal negative
@@ -170,8 +174,9 @@ def main():
         negative += 1
     for name in validators:
         reject(name, lambda p: p["data"].update(phone="0900000000"))
-        reject(name, lambda p: p["data"].pop("ordinal"))
-        reject(name, lambda p: p.update(type=p["type"].replace(".v3", ".v2")))
+        reject(name, lambda p: p["data"].pop(campaign_evidence.get(name, "ordinal")))
+        suffix = ".v1" if name in campaign_evidence else ".v3"
+        reject(name, lambda p: p.update(type=p["type"].removesuffix(suffix) + ".v2"))
     reject("paid", lambda p: p["data"].update(stock_status="RESERVED"))
     reject("paid", lambda p: p["data"].pop("stock_decision_id"))
     reject("paid", lambda p: p["data"].update(payment_status="UNPAID"))

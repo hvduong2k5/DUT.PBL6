@@ -22,6 +22,7 @@ import { userErrorCodeMessage, userErrorMessage } from "@/lib/checkout/error-mes
 import { buildMvpAcceptRequest } from "@/lib/checkout/mvp";
 import { clearPendingCheckout, isCheckoutOperationId, restorePendingCheckout, savePendingCheckout, type PendingCheckout } from "@/lib/checkout/pending-checkout";
 import { checkoutService } from "@/services/checkout-service";
+import { checkoutCampaignToken } from "@/lib/checkout/campaign";
 import { LocationCombobox } from "@/components/location-combobox";
 import { recordGuestOrder } from "@/lib/orders/guest-orders";
 
@@ -387,7 +388,7 @@ function CheckoutSession({
       return;
     }
 
-    const attempt = { scope, key: createIdempotencyKey("checkout"), request: buildMvpAcceptRequest(quote) };
+    const attempt = { scope, key: createIdempotencyKey("checkout"), request: buildMvpAcceptRequest(quote, checkoutCampaignToken()) };
     if (!savePendingCheckout(attempt)) {
       setQuoteError("Trình duyệt chưa cho phép lưu trạng thái đặt hàng. Hãy bật bộ nhớ phiên rồi thử lại.");
       return;
