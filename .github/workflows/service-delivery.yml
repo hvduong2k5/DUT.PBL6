@@ -110,14 +110,21 @@ jobs:
         run: |
           set -euo pipefail
           docker build -f services/media-service/Dockerfile.coolify -t media:delivery-ci .
-          docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true media:delivery-ci
+          # MEDIA_AUTH_ENABLED=false uses the documented local-dev guard bypass so this
+          # unauthenticated smoke can reach the handler; keep it in sync with JwtAuthGuard.
+          docker run -d --name media-smoke --network host -e DATABASE_URL -e SKIP_S3_INIT=true -e MEDIA_AUTH_ENABLED=false media:delivery-ci
           # A missing file confirms the handler reached PostgreSQL after Prisma migrated it.
+          # Health and reads run inside the container: the runner's loopback
+          # does not reach the published port. The read sends a dummy Bearer
+          # token so the guard reaches the verifier, whose documented
+          # local-dev bypass (MEDIA_AUTH_ENABLED=false) then accepts it;
+          # a tokenless request would stop at the guard's 401 shortcut.
+          # The assertion runs through node (always present), not jq.
           file_id=10000000-0000-4000-8000-000000000001
           for attempt in $(seq 1 30); do
             status=$(docker exec media-smoke curl -s --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8007/health/ready || true)
-            if [ "$status" = 204 ] &&
-              curl -sS --max-time 2 "http://127.0.0.1:8007/api/v1/media/$file_id" -o /tmp/media-read.json &&
-              jq -e --arg id "$file_id" '.statusCode == 404 and (.message | contains($id))' /tmp/media-read.json >/dev/null; then
+            if [ "$status" = 204 ] && body=$(docker exec media-smoke curl -sS --max-time 2 -H "Authorization: Bearer smoke" "http://127.0.0.1:8007/api/v1/media/$file_id") &&
+              MEDIA_SMOKE_BODY="$body" node -e "const b=JSON.parse(process.env.MEDIA_SMOKE_BODY); process.exit(b.statusCode===404 && String(b.message||'').includes('$file_id') ? 0 : 1)"; then
               exit 0
             fi
             sleep 2

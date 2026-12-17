@@ -1,6 +1,15 @@
 import { Controller } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
+import { AuthenticatedUser } from '../auth/authenticated-user';
 import { MediaService } from '../media/media.service';
+
+/** Trusted internal caller (catalog/order over the private gRPC network). */
+const INTERNAL_ACTOR: AuthenticatedUser = {
+  id: 'internal-service',
+  roles: [],
+  permissions: [],
+  internal: true,
+};
 
 @Controller()
 export class MediaGrpcController {
@@ -30,6 +39,7 @@ export class MediaGrpcController {
       data.fileId,
       disposition,
       data.expirySeconds || 900,
+      INTERNAL_ACTOR,
     );
     return {
       accessUrl: result.url,
@@ -44,6 +54,7 @@ export class MediaGrpcController {
       data.fileId,
       'attachment',
       data.expirySeconds || 900,
+      INTERNAL_ACTOR,
     );
     return {
       downloadUrl: result.url,
