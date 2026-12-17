@@ -9,7 +9,7 @@
       "source": "https://omama.vn/services/order-service",
       "partition_key": "data.aggregate_id",
       "schema": "order.placed.v3.schema.json",
-      "sha256": "126dc5d0e8e9fe84fbde4a9d1860bea4ecde06a65df2ccddb2967eba14211bd5"
+      "sha256": "324cdc7d83d4a0b3bc1c14602b5277e633f9077aac1aa2ee8f0e1c3f3a764952"
     }
   ]
 }

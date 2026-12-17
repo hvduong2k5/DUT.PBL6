@@ -10,7 +10,9 @@ manifest = json.loads((root / "events/manifest.json").read_text())
 assert manifest["enabled"] is False
 for event in manifest["events"]:
     raw = (root / "events" / event["schema"]).read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == event["sha256"]
+    # Pin canonical content: Windows checkouts are CRLF while Git stores LF.
+    canonical = raw.replace(b"\r\n", b"\n")
+    assert hashlib.sha256(canonical).hexdigest() == event["sha256"]
     schema = json.loads(raw)
     Draft7Validator.check_schema(schema)
     fixture = json.loads((root / "examples/order.placed.v3.json").read_text())

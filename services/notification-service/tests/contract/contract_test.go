@@ -4,9 +4,11 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
-	"github.com/omamx/notification-service/internal/domain"
 	"os"
+	"strings"
 	"testing"
+
+	"github.com/omamx/notification-service/internal/domain"
 )
 
 func TestPinnedContracts(t *testing.T) {
@@ -40,7 +42,9 @@ func TestPinnedContracts(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if fmt.Sprintf("%x", sha256.Sum256(schema)) != entry.SHA256 {
+		// Pin canonical content: Windows checkouts are CRLF while Git stores LF.
+		canonical := []byte(strings.ReplaceAll(string(schema), "\r\n", "\n"))
+		if fmt.Sprintf("%x", sha256.Sum256(canonical)) != entry.SHA256 {
 			t.Fatal("schema pin mismatch")
 		}
 	}

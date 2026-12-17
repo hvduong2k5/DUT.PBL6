@@ -6,13 +6,17 @@ import (
 	_ "embed"
 	"errors"
 	"fmt"
+	"strings"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed 001_foundation.sql
 var foundation string
-var checksum = fmt.Sprintf("%x", sha256.Sum256([]byte(foundation)))
+
+// Hash canonical content so a CRLF checkout and the LF Docker/CI build agree.
+var checksum = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(foundation, "\r\n", "\n"))))
 
 func Check(ctx context.Context, p *pgxpool.Pool) error {
 	var got string
