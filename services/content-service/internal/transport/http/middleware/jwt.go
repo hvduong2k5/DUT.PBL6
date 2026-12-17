@@ -27,15 +27,17 @@ var grantPermission = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]{0,159}$`)
 
 type staffClaims struct {
 	UserID           string   `json:"user_id"`
+	PrincipalType    string   `json:"principal_type"`
 	Service          string   `json:"service"`
 	PermissionGrants []string `json:"permission_grants"`
 	jwt.RegisteredClaims
 }
 
 // JWTVerifier validates the Identity-issued staff access token (RS256, pinned
-// issuer and audience, required exp/iat) and reads authority only from its
+// issuer and audience, required exp and iat) and reads authority only from its
 // signed permission_grants claim: "PERM#GLOBAL" or "PERM#SCOPE_TYPE#SCOPE_ID".
-// ADMIN is a role of an EMPLOYEE and never bypasses a missing grant.
+// Only an EMPLOYEE principal_type may use the admin API, and ADMIN is a role of
+// an EMPLOYEE that never bypasses a missing grant.
 type JWTVerifier struct {
 	key      *rsa.PublicKey
 	issuer   string
@@ -76,21 +78,22 @@ func (v *JWTVerifier) Verify(r *http.Request) (domain.Identity, error) {
 		func(*jwt.Token) (any, error) { return v.key, nil },
 		jwt.WithValidMethods([]string{"RS256"}), jwt.WithIssuer(v.issuer), jwt.WithAudience(v.audience),
 		jwt.WithExpirationRequired(), jwt.WithIssuedAt(), jwt.WithLeeway(jwtClockSkew))
-	if err != nil || !token.Valid || c.Subject == "" {
+	// WithIssuedAt validates iat only when present, so require it explicitly.
+	if err != nil || !token.Valid || c.Subject == "" || c.IssuedAt == nil {
 		return domain.Identity{}, domain.ErrUnauthenticated
 	}
 	id, err := uuid.Parse(c.UserID)
-	// A service credential, or a token without the claim (customer), is valid
-	// but is not an employee: 403, not 401.
-	if c.Service != "" || c.PermissionGrants == nil {
-		return domain.Identity{}, domain.ErrForbidden
-	}
 	if err != nil || id == uuid.Nil || len(c.PermissionGrants) > maxGrants {
 		return domain.Identity{}, domain.ErrUnauthenticated
 	}
 	grants, err := parseGrants(c.PermissionGrants)
 	if err != nil {
 		return domain.Identity{}, domain.ErrUnauthenticated
+	}
+	// A service credential, or a principal that is not an employee (customer,
+	// or a token without the claim), is valid but not staff: 403, not 401.
+	if c.Service != "" || c.PrincipalType != "EMPLOYEE" {
+		return domain.Identity{}, domain.ErrForbidden
 	}
 	return domain.Identity{ID: id, Grants: grants}, nil
 }

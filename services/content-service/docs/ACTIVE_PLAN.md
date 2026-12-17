@@ -2,15 +2,16 @@
 
 Goal: a runnable PostgreSQL-backed service with the requested public/admin APIs.
 
-Current follow-up (2026-11-21): code fixes from the PR #52 review (see
-CURRENT_STATE.md for the list and for what is deliberately left open).
+Current follow-up (2026-12-17): second PR #52 review round (blockers 1.1-1.8) after
+merging `origin/dev`. See CURRENT_STATE.md for the list and what remains open.
 Acceptance: go fmt/vet/build/test -race pass and the real PostgreSQL integration
-tests run (not skipped). Status: vet/build/unit/HTTP/race PASS; the PostgreSQL
-integration tests are still unrun (no database on the authoring machine).
-Next: run tests/integration against a disposable PostgreSQL, build both images.
+tests run (not skipped). Status: vet/build/unit/HTTP/race PASS; all 8 PostgreSQL
+integration tests PASS against a disposable schema on local PostgreSQL 16;
+admin/customer draft contracts lint PASS.
+Next: build both images in CI, then decide the open product questions.
 Open decisions for the team: Product SEO owner, state-machine names (PENDING vs
-IN_REVIEW, HIDDEN), whether Idempotency-Key is mandatory, Kafka/outbox scope,
-CATEGORY/ownership scopes, Coolify deployment scope.
+IN_REVIEW, HIDDEN), Kafka/outbox scope, CATEGORY/ownership scopes, Coolify
+deployment scope. Idempotency-Key is mandatory for admin POSTs.
 
 Prior evidence: Profile uses cmd/server, domain, usecase, repository, Chi transport,
 pgxpool, UUIDs, env configuration, Testify and multi-stage Docker. Inventory wraps

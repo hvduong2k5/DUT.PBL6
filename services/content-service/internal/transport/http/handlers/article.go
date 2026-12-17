@@ -210,7 +210,12 @@ func (h *Handler) PublicDetail(w http.ResponseWriter, r *http.Request) {
 		h.DomainError(w, r, err)
 		return
 	}
-	publicJSON(w, r, publicDTO(a))
+	out, err := publicDTO(a)
+	if err != nil {
+		h.DomainError(w, r, err)
+		return
+	}
+	publicJSON(w, r, out)
 }
 func (h *Handler) List(public bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -237,7 +242,11 @@ func (h *Handler) List(public bool) http.HandlerFunc {
 		if public {
 			out := make([]PublicResponse, 0, len(items))
 			for n := range items {
-				item := publicDTO(&items[n])
+				item, err := publicDTO(&items[n])
+				if err != nil {
+					h.DomainError(w, r, err)
+					return
+				}
 				item.Body = ""
 				out = append(out, item)
 			}

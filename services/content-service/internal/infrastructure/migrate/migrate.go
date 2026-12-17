@@ -7,6 +7,8 @@ package migrate
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io/fs"
 	"regexp"
@@ -23,8 +25,9 @@ const lockID int64 = 7010_000_010
 var name = regexp.MustCompile(`^(\d{6})_[a-z0-9_]+\.(up|down)\.sql$`)
 
 type file struct {
-	version int64
-	sql     string
+	version  int64
+	sql      string
+	checksum string
 }
 
 func load(fsys fs.FS, direction string) ([]file, error) {
@@ -48,7 +51,8 @@ func load(fsys fs.FS, direction string) ([]file, error) {
 		}
 		body = strings.TrimSuffix(strings.TrimPrefix(body, "BEGIN;"), "COMMIT;")
 		v, _ := strconv.ParseInt(m[1], 10, 64)
-		out = append(out, file{version: v, sql: body})
+		sum := sha256.Sum256([]byte(body))
+		out = append(out, file{version: v, sql: body, checksum: hex.EncodeToString(sum[:])})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].version < out[j].version })
 	return out, nil
@@ -69,25 +73,34 @@ func Up(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int64, error) {
 		return nil, err
 	}
 	defer func() { _, _ = conn.Exec(context.Background(), `SELECT pg_advisory_unlock($1)`, lockID) }()
-	if _, err = conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations(version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())`); err != nil {
+	if _, err = conn.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations(version BIGINT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now(), checksum TEXT)`); err != nil {
+		return nil, err
+	}
+	// Adopt databases created before checksums existed.
+	if _, err = conn.Exec(ctx, `ALTER TABLE schema_migrations ADD COLUMN IF NOT EXISTS checksum TEXT`); err != nil {
 		return nil, err
 	}
 	// A database created by psql or the old initdb mount already has version 1.
 	if _, err = conn.Exec(ctx, `INSERT INTO schema_migrations(version) SELECT 1 WHERE to_regclass('articles') IS NOT NULL AND NOT EXISTS (SELECT 1 FROM schema_migrations) ON CONFLICT DO NOTHING`); err != nil {
 		return nil, err
 	}
-	applied := map[int64]bool{}
-	rows, err := conn.Query(ctx, `SELECT version FROM schema_migrations`)
+	applied := map[int64]string{}
+	rows, err := conn.Query(ctx, `SELECT version, checksum FROM schema_migrations`)
 	if err != nil {
 		return nil, err
 	}
 	for rows.Next() {
 		var v int64
-		if err = rows.Scan(&v); err != nil {
+		var checksum *string
+		if err = rows.Scan(&v, &checksum); err != nil {
 			rows.Close()
 			return nil, err
 		}
-		applied[v] = true
+		if checksum == nil {
+			applied[v] = ""
+		} else {
+			applied[v] = *checksum
+		}
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
@@ -95,7 +108,16 @@ func Up(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int64, error) {
 	}
 	var done []int64
 	for _, f := range files {
-		if applied[f.version] {
+		if was, ok := applied[f.version]; ok {
+			// An applied migration must never change: silently skipping the
+			// edit would leave the database and the SQL file out of sync.
+			if was == "" {
+				if _, err = conn.Exec(ctx, `UPDATE schema_migrations SET checksum=$2 WHERE version=$1`, f.version, f.checksum); err != nil {
+					return done, err
+				}
+			} else if was != f.checksum {
+				return done, fmt.Errorf("migration %06d was modified after it was applied", f.version)
+			}
 			continue
 		}
 		tx, err := conn.Begin(ctx)
@@ -103,7 +125,7 @@ func Up(ctx context.Context, pool *pgxpool.Pool, fsys fs.FS) ([]int64, error) {
 			return done, err
 		}
 		if _, err = tx.Exec(ctx, f.sql); err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO schema_migrations(version) VALUES($1)`, f.version)
+			_, err = tx.Exec(ctx, `INSERT INTO schema_migrations(version, checksum) VALUES($1,$2)`, f.version, f.checksum)
 		}
 		if err != nil {
 			_ = tx.Rollback(ctx)

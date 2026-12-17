@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/domain"
+	"github.com/rs/zerolog"
 )
 
 // maxReplayBody bounds what is stored for replay. A larger response abandons the
@@ -57,15 +58,19 @@ func validKey(k string) bool {
 	return true
 }
 
-// Idempotency makes retried POSTs safe: the same key and payload from the same
-// principal returns the first response, a different payload is a 409. A request
-// without the header is not deduplicated. It must run after Authenticate.
-func Idempotency(store domain.IdempotencyStore, maxBody int64, fail func(http.ResponseWriter, *http.Request, int, string, string)) func(http.Handler) http.Handler {
+// Idempotency makes retried POSTs safe: the header is required, the same key
+// and payload from the same principal returns the first response, and a
+// different payload is a 409. It must run after Authenticate.
+func Idempotency(store domain.IdempotencyStore, maxBody int64, log zerolog.Logger, fail func(http.ResponseWriter, *http.Request, int, string, string)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			key := r.Header.Get("Idempotency-Key")
-			if store == nil || r.Method != http.MethodPost || key == "" {
+			if store == nil || r.Method != http.MethodPost {
 				next.ServeHTTP(w, r)
+				return
+			}
+			key := r.Header.Get("Idempotency-Key")
+			if key == "" {
+				fail(w, r, 400, "MISSING_IDEMPOTENCY_KEY", "Idempotency-Key is required for this operation")
 				return
 			}
 			if !validKey(key) {
@@ -118,7 +123,10 @@ func Idempotency(store domain.IdempotencyStore, maxBody int64, fail func(http.Re
 			finished = true
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 3*time.Second)
 			defer cancel()
-			if c.status == 0 || c.status >= 500 || c.over {
+			// Retryable failures must not poison the key: a corrected retry with
+			// the same key has a different payload hash. Only a definitive
+			// outcome is replayed.
+			if c.status == 0 || c.status >= 500 || c.over || !replayable(c.status) {
 				_ = store.Abandon(ctx, principal, key)
 				return
 			}
@@ -128,7 +136,17 @@ func Idempotency(store domain.IdempotencyStore, maxBody int64, fail func(http.Re
 					headers[name] = v
 				}
 			}
-			_ = store.Complete(ctx, principal, key, c.status, headers, c.body.Bytes())
+			if err := store.Complete(ctx, principal, key, c.status, headers, c.body.Bytes()); err != nil {
+				log.Error().Err(err).Str("request_id", RequestID(r.Context())).Msg("cannot persist idempotent response; abandoning key")
+				_ = store.Abandon(ctx, principal, key)
+			}
 		})
 	}
+}
+
+// replayable reports whether an outcome is deterministic enough to cache: a
+// success, or a final validation/not-found answer. Auth, conflict and throttle
+// responses stay retryable.
+func replayable(status int) bool {
+	return (status >= 200 && status < 300) || status == http.StatusNotFound || status == http.StatusUnprocessableEntity
 }

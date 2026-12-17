@@ -1,6 +1,6 @@
 # Content Service handoff
 
-Current task (2026-11-21): address the PR #52 review by hvduong2k5 (code items only).
+Current task (2026-12-17): address the second PR #52 review round (head b9868816, blockers 1.1-1.8) after merging origin/dev.
 
 Changed, all inside services/content-service:
 - Admin boundary: RS256 staff-token verifier (`middleware/jwt.go`) wired in
@@ -10,8 +10,8 @@ Changed, all inside services/content-service:
   Per-action permissions `CONTENT_ARTICLE_{VIEW,CREATE,EDIT,SUBMIT,APPROVE,REJECT,PUBLISH,HIDE}`.
 - Flat error envelope `{code,message,requestId,errors?}` everywhere; request ID in
   context; every invalid transition is 409 `INVALID_STATE`.
-- `Idempotency-Key` (optional, honored when present) for admin POSTs, stored in
-  `idempotency_keys` (migration 000002).
+- `Idempotency-Key` is required for every admin POST (400 `MISSING_IDEMPOTENCY_KEY` when absent), stored in
+  `idempotency_keys` (migration 000002); only 2xx/404/422 outcomes are replayed, retryable failures release the key.
 - `restore` action (hide -> publish the same approved snapshot) and an append-only
   `audit_events` trail for create/edit/submit/approve/reject/publish/hide/restore.
 - Repository only inserts new revisions and moves status with a compare-and-set;
@@ -23,13 +23,14 @@ Changed, all inside services/content-service:
   container entrypoint that migrates before start, `Dockerfile.coolify`.
 - README/AGENTS.md updated; AGENTS.md no longer forbids contract updates.
 
-Review items NOT done here (need decisions or are outside this directory):
-contract and state-matrix updates in docs/03_api_specs, architecture/requirements
-doc sync, Kafka event catalog, `.github/workflows` (CI and cd-deploy),
-`docs/06_operations/cd-coolify.md`, IAM permission seed for `CONTENT_*`, and the
-MVP features of review section 3 (Product SEO, media, scheduling, preview,
-redirect/sitemap, archive, full SEO render, metrics). The review's claim that the
-list query selects `body` is not accurate for this branch: only the `q` filter reads it.
+Review items still open (need decisions or other owners):
+state-machine naming with EPIC 20 (`PENDING`/`visible` vs `IN_REVIEW`/`HIDDEN`),
+scheduled publish, preview, redirect/sitemap, archive/rollback, Product SEO,
+Kafka/outbox, full SEO render, content metrics, admin history pagination,
+idempotency-key retention job and JWKS rotation. This round adds the contract and
+state-matrix updates, the IAM seed, the CI workflow, media `file_id`, required
+idempotency keys, explicit `principal_type`, required `iat`, migration checksums,
+append-only decisions and `published_at`.
 
 VERIFICATION STATUS (Go 1.22.12 portable, Windows): go mod tidy (no further change),
 go vet ./..., go build ./..., gofmt (ignoring CRLF) and go test -count=1 ./... PASS;
@@ -51,8 +52,7 @@ Previous task (2026-10-12): publication restricted to approvers/admins by role
 
 Earlier scope: standalone MS-10 editorial CMS; Docker daemon recovery and
 container verification completed on 2026-10-11, with docs-only changes at that time.
-Branch: feat/content-service. Base:
-2291ef5a44dd3a6f7985297903bfec01b325b087 (origin/dev).
+Branch: feat/content-service. Base: origin/dev merged 2026-12-17 at 56b3a1b2.
 Implementation checkpoint:
 3337d3064c47677a5c494e6600932b972ed93d90, committed locally.
 HEAD before the Docker verification documentation commit:
@@ -127,3 +127,15 @@ issuer/audience/verification and role-mapping contracts, implement a real Verifi
 then add signature/expiry/audience and role tests. Do not bypass fail-closed auth.
 The core implementation and container verification are complete; external identity
 integration remains OPEN. No push or PR.
+
+## Second review round verification (2026-12-17)
+
+- `go vet ./...`, `go build ./...` and `go test -race -count=1 ./...` PASS.
+- PostgreSQL integration (local PostgreSQL 16, disposable random schema): all 8
+  tests in `./tests/integration` PASS with `CONTENT_TEST_DATABASE_URL` set,
+  including migration checksum-drift rejection, `published_at` persistence and
+  append-only approval decisions.
+- Redocly lint: `admin-draft-planned.openapi.yaml` and
+  `customer-draft-planned.openapi.yaml` are valid.
+- Docker images were not built on this machine (no Docker engine); the new
+  `.github/workflows/content-service.yml` builds both Dockerfiles.

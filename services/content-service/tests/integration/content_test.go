@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/google/uuid"
@@ -94,8 +95,8 @@ func TestMigrationUpDownUpAndConstraints(t *testing.T) {
 	require.Empty(t, done, "a second run applies nothing")
 	v, err := migrate.Down(ctx, p, migrations.FS)
 	require.NoError(t, err)
-	require.EqualValues(t, 2, v, "down reverts one step at a time")
-	require.Error(t, postgres.Ready(ctx, p), "readiness needs the audit and idempotency tables")
+	require.EqualValues(t, 3, v, "down reverts one step at a time")
+	require.NoError(t, postgres.Ready(ctx, p), "reverting the publication/history migration keeps the core tables")
 	applyMigrations(t, p, "down")
 	require.Equal(t, 1, tableCount(t, p), "only schema_migrations remains")
 	require.Error(t, postgres.Ready(ctx, p))
@@ -141,8 +142,18 @@ func TestMigrationAdoptsPsqlCreatedDatabase(t *testing.T) {
 	require.NoError(t, err)
 	done, err := migrate.Up(ctx, p, migrations.FS)
 	require.NoError(t, err)
-	require.Equal(t, []int64{2}, done)
+	require.Equal(t, []int64{2, 3}, done)
 	require.NoError(t, postgres.Ready(ctx, p))
+}
+func TestMigrationRejectsEditedAppliedFile(t *testing.T) {
+	ctx := context.Background()
+	p := database(t)
+	applyMigrations(t, p, "up")
+	edited := fstest.MapFS{
+		"000001_content.up.sql": &fstest.MapFile{Data: []byte("BEGIN;\nSELECT 1;\nCOMMIT;")},
+	}
+	_, err := migrate.Up(ctx, p, edited)
+	require.ErrorContains(t, err, "was modified after it was applied")
 }
 func TestDatabaseErrorMapping(t *testing.T) {
 	ctx := context.Background()
@@ -388,6 +399,9 @@ func TestRealHTTPWithPostgres(t *testing.T) {
 		req.Header.Set("Content-Type", "application/json")
 		for n := 0; n+1 < len(headers); n += 2 {
 			req.Header.Set(headers[n], headers[n+1])
+		}
+		if method == http.MethodPost && req.Header.Get("Idempotency-Key") == "" {
+			req.Header.Set("Idempotency-Key", uuid.NewString())
 		}
 		resp, err := client.Do(req)
 		require.NoError(t, err)

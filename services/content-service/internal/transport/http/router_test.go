@@ -49,6 +49,12 @@ func request(r http.Handler, method, path, body string, headers ...string) *http
 	for n := 0; n+1 < len(headers); n += 2 {
 		req.Header.Set(headers[n], headers[n+1])
 	}
+	// The admin API requires an Idempotency-Key on every POST. Tests that do
+	// not exercise the key get a fresh one; the policy itself is covered by
+	// TestIdempotencyKey.
+	if _, present := req.Header["Idempotency-Key"]; method == http.MethodPost && !present {
+		req.Header.Set("Idempotency-Key", uuid.NewString())
+	}
 	out := httptest.NewRecorder()
 	r.ServeHTTP(out, req)
 	return out
@@ -253,6 +259,7 @@ func TestPublishPermissionsAndStates(t *testing.T) {
 				path := "/api/v1/admin/articles/" + a.ID.String() + "/publish"
 				req := httptest.NewRequest("POST", path, bytes.NewReader(body))
 				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set("Idempotency-Key", uuid.NewString())
 				req.Header.Set("X-User-ID", admin.ID.String())
 				req.Header.Set("X-User-Role", "ADMIN")
 				req.Header.Set("Authorization", "Bearer forged")
@@ -373,8 +380,8 @@ func TestIdempotencyKey(t *testing.T) {
 	// Keys are scoped to the principal: another user's same key is independent.
 	stranger := router(repo, verifier{identity: testhelper.Full()}, nil)
 	require.Equal(t, 201, request(stranger, "POST", "/api/v1/admin/articles", string(other), "Idempotency-Key", "key-1").Code)
-	// Without a key the request is not deduplicated.
-	envelope(t, request(r, "POST", "/api/v1/admin/articles", string(raw)), 409, "DUPLICATE_SLUG")
+	// A POST without a key is rejected before any business logic runs.
+	envelope(t, request(r, "POST", "/api/v1/admin/articles", string(raw), "Idempotency-Key", ""), 400, "MISSING_IDEMPOTENCY_KEY")
 	envelope(t, request(r, "POST", "/api/v1/admin/articles", string(raw), "Idempotency-Key", "bad key with spaces"), 400, "BAD_REQUEST")
 	// A failed first attempt is replayed too, so the client sees one outcome.
 	failing := request(r, "POST", "/api/v1/admin/articles", `{}`, "Idempotency-Key", "key-422")
@@ -425,6 +432,7 @@ func TestJWTVerifierEndToEnd(t *testing.T) {
 	repo := testhelper.NewMemory()
 	r := router(repo, v, nil)
 	grants := func(c jwt.MapClaims) {
+		c["principal_type"] = "EMPLOYEE"
 		c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW#GLOBAL", "CONTENT_ARTICLE_CREATE#GLOBAL", "CONTENT_ARTICLE_EDIT#GLOBAL", "CONTENT_ARTICLE_SUBMIT#GLOBAL",
 			"CONTENT_ARTICLE_APPROVE#GLOBAL", "CONTENT_ARTICLE_PUBLISH#GLOBAL", "ORDER_VIEW#WAREHOUSE#HUE"}
 	}
@@ -461,6 +469,11 @@ func TestJWTVerifierEndToEnd(t *testing.T) {
 		"wrong issuer":   {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); c["iss"] = "https://evil.test" })), 401, "UNAUTHENTICATED"},
 		"wrong audience": {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); c["aud"] = "other-api" })), 401, "UNAUTHENTICATED"},
 		"no expiry":      {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); delete(c, "exp") })), 401, "UNAUTHENTICATED"},
+		"no issued at":   {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); delete(c, "iat") })), 401, "UNAUTHENTICATED"},
+		"customer principal with grants": {bearer(token(t, key, func(c jwt.MapClaims) {
+			grants(c)
+			c["principal_type"] = "CUSTOMER"
+		})), 403, "FORBIDDEN"},
 		"bad user id":    {bearer(token(t, key, func(c jwt.MapClaims) { grants(c); c["user_id"] = "nope" })), 401, "UNAUTHENTICATED"},
 		"malformed grant": {bearer(token(t, key, func(c jwt.MapClaims) {
 			c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW"}
@@ -489,7 +502,7 @@ func TestJWTVerifierEndToEnd(t *testing.T) {
 		})
 	}
 	// Holding VIEW only: reads work, writes are 403 per permission.
-	viewOnly := bearer(token(t, key, func(c jwt.MapClaims) { c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW#GLOBAL"} }))
+	viewOnly := bearer(token(t, key, func(c jwt.MapClaims) { c["principal_type"] = "EMPLOYEE"; c["permission_grants"] = []string{"CONTENT_ARTICLE_VIEW#GLOBAL"} }))
 	require.Equal(t, 200, request(r, "GET", "/api/v1/admin/articles", "", "Authorization", viewOnly).Code)
 	envelope(t, request(r, "POST", "/api/v1/admin/articles", string(raw), "Authorization", viewOnly), 403, "FORBIDDEN")
 

@@ -95,7 +95,7 @@ func NewRouter(c RouterConfig) http.Handler {
 	r.Get("/api/v1/articles/{slug}", c.Handler.PublicDetail)
 	r.Route("/api/v1/admin/articles", func(a chi.Router) {
 		a.Use(middleware.Authenticate(c.Verifier, c.Handler.DomainError))
-		a.Use(middleware.Idempotency(c.Idempotency, c.MaxBodyBytes, handlers.Error))
+		a.Use(middleware.Idempotency(c.Idempotency, c.MaxBodyBytes, c.Logger, handlers.Error))
 		a.Get("/", c.Handler.List(false))
 		a.Post("/", c.Handler.Create)
 		a.Get("/{id}", c.Handler.Get)

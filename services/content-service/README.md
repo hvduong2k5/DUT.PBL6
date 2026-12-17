@@ -9,20 +9,28 @@ service is **not yet wired into Coolify CD** (`.github/workflows/cd-deploy.yml`,
 
 ## Run locally
 
-From this directory:
+This service does not keep its own Compose file. Start PostgreSQL from the
+repository infrastructure (or any PostgreSQL 16), create a dedicated database,
+then migrate and run:
 
-```sh
-docker compose up --build -d
-curl http://localhost:8010/livez
-curl http://localhost:8010/readyz
-curl http://localhost:8010/api/v1/articles
+```powershell
+# from the repository root, if the shared infrastructure is not running yet
+docker compose -f infra/docker/docker-compose.infra.yml up -d postgres
+
+# create the service database once (never reuse another service's DB)
+docker exec -it om-postgres psql -U postgres -c "CREATE DATABASE content_db;"
+
+# from this directory
+$env:DATABASE_URL = 'postgres://postgres:postgrespassword@localhost:5432/content_db?sslmode=disable'
+go run ./cmd/migrate up
+go run ./cmd/server
 ```
 
-Compose binds only loopback, uses a dedicated `content_db`, and limits DB/API memory
-to 256/128 MiB. The image entrypoint runs `content-migrate up` before the API
-starts (set `RUN_MIGRATIONS=false` to skip, e.g. when a release job migrates).
-Local credentials in Compose/.env.example are development fixtures. Use separate
-credentials and TLS for deployed databases. Do not attach another service's DB.
+Then check `http://localhost:8010/livez`, `/readyz` and `/api/v1/articles`.
+The container entrypoint runs `content-migrate up` before the API starts (set
+`RUN_MIGRATIONS=false` to skip, e.g. when a release job migrates). Local
+credentials in `.env.example` are development fixtures. Use separate credentials
+and TLS for deployed databases. Do not attach another service's DB.
 
 Without Docker, migrate and run explicitly (the executable does not load `.env`):
 
@@ -35,9 +43,10 @@ go run ./cmd/server
 ## Migrations
 
 `migrations/NNNNNN_name.{up,down}.sql`, embedded in the binary and recorded in
-`schema_migrations`. `cmd/migrate up` applies pending files under an advisory lock
-(safe with several replicas); a database created earlier by `psql` is adopted
-(version 1 is recorded, not re-run). `cmd/migrate down` reverts **one** step and
+`schema_migrations` with a SHA-256 checksum. `cmd/migrate up` applies pending files
+under an advisory lock (safe with several replicas); a database created earlier by
+`psql` is adopted (version 1 is recorded, not re-run). An already applied file that
+was edited afterwards fails the run instead of being skipped silently. `cmd/migrate down` reverts **one** step and
 **destroys that step's data**: use it only on a disposable database or with an
 approved backup. Every file must be wrapped in `BEGIN; ... COMMIT;` so it also runs
 through `psql -v ON_ERROR_STOP=1 -f`.
@@ -81,9 +90,9 @@ Admin routes accept only an Identity-issued **staff access token** and fail clos
   `permission_grants` claim (`PERM#GLOBAL` or `PERM#SCOPE_TYPE#SCOPE_ID`, same
   contract as Order, Profile, Fulfillment). Malformed grants, a bad signature,
   expired/wrong issuer/audience → **401**.
-- A valid token that is not a staff token (no `permission_grants`, a `service`
-  claim, an empty or non-content grant list) → **403**, not 401. So a customer is
-  403 even if an old token carries an `ADMIN` role.
+- A valid token that is not an employee staff token (`principal_type` missing or
+  not `EMPLOYEE`, a `service` claim, an empty or non-content grant list) → **403**,
+  not 401. So a customer is 403 even if an old token carries an `ADMIN` role.
 - `ADMIN` is a role of an EMPLOYEE and **never bypasses** a missing grant. Role
   names are not read at all; `X-User-ID`, `X-User-Role`, `X-Internal-Token` and
   arbitrary Bearer values cannot grant access. There is no mock-auth switch.
@@ -101,13 +110,15 @@ Admin routes accept only an Identity-issued **staff access token** and fail clos
 | publish, restore | `CONTENT_ARTICLE_PUBLISH` |
 | hide | `CONTENT_ARTICLE_HIDE` |
 
-Both the middleware and the use cases enforce them. These permission codes must be
-seeded in Identity (IAM) and granted to roles before anyone can use the admin API;
-that seed lives outside this service. Mock verifiers exist only in tests.
+Both the middleware and the use cases enforce them. They are seeded in Identity
+(IAM) by `V33__seed_content_permissions.sql` (editor, approver, publisher bundles
+plus `ADMIN`) and must be granted before anyone can use the admin API. Mock
+verifiers exist only in tests.
 
-Body is text/Markdown. Clients must sanitize any generated HTML. Media URLs are
-HTTP(S) references only; this service never fetches them or uploads objects.
-SEO JSON-LD is a bounded JSON object and must be safely serialized by consumers.
+Body is text/Markdown. Clients must sanitize any generated HTML. Media references
+carry an immutable `file_id` returned by the media service's upload session; this
+service never fetches URLs or uploads objects. SEO JSON-LD is a bounded JSON object
+and must be safely serialized by consumers.
 
 ## REST contracts
 
@@ -147,7 +158,7 @@ Create JSON (`Content-Type: application/json`):
   "title": "Hue heritage", "slug": "hue-heritage", "body": "Markdown story",
   "category": "heritage",
   "seo": {"title":"Hue heritage", "description":"A local story", "keywords":["Hue"], "canonical_url":"", "schema":{"@type":"Article"}},
-  "media": [{"id":"21f3dfd5-62f8-43fb-8fcb-a29969836a36", "url":"https://example.com/photo.jpg", "alt":"Hue", "kind":"image"}]
+  "media": [{"file_id":"21f3dfd5-62f8-43fb-8fcb-a29969836a36", "alt":"Hue", "kind":"image"}]
 }
 ```
 
@@ -172,16 +183,17 @@ the old URL returns 404; redirect delivery is outside V1 scope.
 
 ### Idempotency-Key
 
-Admin `POST` requests (create and every action) honor an optional
-`Idempotency-Key` header (1..255 printable ASCII, no spaces). Keys are scoped to the
-verified user. The same key with the same method, path and body replays the first
-response (status, body, `Location`, `ETag`) with `Idempotent-Replayed: true`; the
-same key with a different request is **409 `IDEMPOTENCY_KEY_REUSED`**; a request
-still running is **409 `IDEMPOTENCY_IN_PROGRESS`** (`Retry-After: 1`). 5xx outcomes
-are not stored, so a retry runs again. A crashed request's key can be taken over
-after two minutes. A request without the header is not deduplicated (optimistic
-`version` and slug reservation still prevent duplicates). Records are not purged
-automatically yet (`idempotency_keys.created_at` is indexed for a cleanup job).
+Admin `POST` requests (create and every action) **require** an
+`Idempotency-Key` header (1..255 printable ASCII, no spaces); a missing header is
+**400 `MISSING_IDEMPOTENCY_KEY`**. Keys are scoped to the verified user. The same key
+with the same method, path and body replays the first response (status, body,
+`Location`, `ETag`) with `Idempotent-Replayed: true`; the same key with a different
+request is **409 `IDEMPOTENCY_KEY_REUSED`**; a request still running is **409
+`IDEMPOTENCY_IN_PROGRESS`** (`Retry-After: 1`). Only definitive outcomes are stored:
+2xx, 404 and 422. 400/401/403/409/429/5xx release the key so a corrected retry can
+succeed. A crashed request's key can be taken over after two minutes. Records are
+not purged automatically yet (`idempotency_keys.created_at` is indexed for a
+cleanup job).
 
 ### Caching
 
@@ -201,6 +213,7 @@ Every failure uses the flat envelope
 | Status | When |
 | --- | --- |
 | 400 `BAD_REQUEST` | malformed JSON, unknown field, trailing JSON, oversize body, bad pagination/ID/`Idempotency-Key` |
+| 400 `MISSING_IDEMPOTENCY_KEY` | admin POST without the required header |
 | 401 `UNAUTHENTICATED` | missing/invalid/expired token or malformed grants |
 | 403 `FORBIDDEN` | non-staff principal or missing permission |
 | 404 `NOT_FOUND` | missing, unpublished or hidden content; unknown route |
@@ -210,11 +223,12 @@ Every failure uses the flat envelope
 
 ## Storage and tests
 
-`articles` stores version and editorial/public pointers. `article_revisions` stores
+`articles` stores version, editorial/public pointers, visibility and the first
+publication time. `article_revisions` stores
 immutable content plus revision-owned SEO/media JSONB; a write only **inserts** new
 revisions and moves one revision's status at a time under a compare-and-set, and a
 PUBLISHED revision can never change status (trigger). `approval_decisions` records
-approver, status, reason and timestamp. `audit_events` is an append-only trail of
+approver, status, reason and timestamp and is append-only (trigger). `audit_events` is an append-only trail of
 every action (create, edit, submit, approve, reject, publish, hide, restore) with
 actor, revision and reason. `slug_history` reserves URLs. `idempotency_keys` stores
 replayable responses. Composite foreign keys guarantee revision ownership; SQL

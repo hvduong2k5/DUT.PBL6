@@ -93,7 +93,7 @@ func (r *Repository) Mutate(ctx context.Context, id uuid.UUID, version int64, ap
 	if err = saveChildren(ctx, tx, a, old); err != nil {
 		return nil, dbError(err)
 	}
-	tag, err := tx.Exec(ctx, `UPDATE articles SET version=$2,current_revision_id=$3,published_revision_id=$4,visible=$5,updated_at=$6 WHERE id=$1 AND version=$7`, a.ID, a.Version, a.CurrentRevisionID, a.PublishedRevisionID, a.Visible, a.UpdatedAt, version)
+	tag, err := tx.Exec(ctx, `UPDATE articles SET version=$2,current_revision_id=$3,published_revision_id=$4,visible=$5,published_at=$6,updated_at=$7 WHERE id=$1 AND version=$8`, a.ID, a.Version, a.CurrentRevisionID, a.PublishedRevisionID, a.Visible, a.PublishedAt, a.UpdatedAt, version)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -197,7 +197,7 @@ ON CONFLICT(slug) DO UPDATE SET slug=EXCLUDED.slug WHERE slug_history.article_id
 
 func load(ctx context.Context, q querier, id uuid.UUID, history, public bool) (*domain.Article, error) {
 	a := &domain.Article{}
-	err := q.QueryRow(ctx, `SELECT id,version,current_revision_id,published_revision_id,visible,created_at,updated_at FROM articles WHERE id=$1`, id).Scan(&a.ID, &a.Version, &a.CurrentRevisionID, &a.PublishedRevisionID, &a.Visible, &a.CreatedAt, &a.UpdatedAt)
+	err := q.QueryRow(ctx, `SELECT id,version,current_revision_id,published_revision_id,visible,published_at,created_at,updated_at FROM articles WHERE id=$1`, id).Scan(&a.ID, &a.Version, &a.CurrentRevisionID, &a.PublishedRevisionID, &a.Visible, &a.PublishedAt, &a.CreatedAt, &a.UpdatedAt)
 	if err != nil {
 		return nil, dbError(err)
 	}
@@ -342,7 +342,7 @@ WHERE (NOT $1 OR (a.visible AND r.status='PUBLISHED')) AND ($2='' OR strpos(lowe
 	}
 	// A page is one joined query, without loading article bodies or full history.
 	// Detail endpoints still return the full immutable snapshot.
-	rows, err := tx.Query(ctx, `SELECT a.id,a.version,a.current_revision_id,a.published_revision_id,a.visible,a.created_at,a.updated_at,
+	rows, err := tx.Query(ctx, `SELECT a.id,a.version,a.current_revision_id,a.published_revision_id,a.visible,a.published_at,a.created_at,a.updated_at,
 r.id,r.revision_number,r.status,r.title,r.slug,r.category,r.seo,r.media,r.created_by,r.created_at`+from+` ORDER BY a.created_at DESC,a.id DESC LIMIT $5 OFFSET $6`, f.Public, f.Query, f.Category, f.Status, f.Limit, (f.Page-1)*f.Limit)
 	if err != nil {
 		return nil, 0, err
@@ -352,7 +352,7 @@ r.id,r.revision_number,r.status,r.title,r.slug,r.category,r.seo,r.media,r.create
 		var a domain.Article
 		var rev domain.Revision
 		var seo, media []byte
-		if err = rows.Scan(&a.ID, &a.Version, &a.CurrentRevisionID, &a.PublishedRevisionID, &a.Visible, &a.CreatedAt, &a.UpdatedAt,
+		if err = rows.Scan(&a.ID, &a.Version, &a.CurrentRevisionID, &a.PublishedRevisionID, &a.Visible, &a.PublishedAt, &a.CreatedAt, &a.UpdatedAt,
 			&rev.ID, &rev.Number, &rev.Status, &rev.Content.Title, &rev.Content.Slug, &rev.Content.Category, &seo, &media, &rev.CreatedBy, &rev.CreatedAt); err != nil {
 			rows.Close()
 			return nil, 0, err

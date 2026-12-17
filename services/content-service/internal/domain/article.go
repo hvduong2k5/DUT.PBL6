@@ -118,11 +118,13 @@ type SEO struct {
 	CanonicalURL string          `json:"canonical_url"`
 	Schema       json.RawMessage `json:"schema,omitempty"`
 }
+// MediaReference points at an immutable file owned by the media service.
+// Clients upload first and send the returned file_id; arbitrary URLs are never
+// accepted because they can change after publication.
 type MediaReference struct {
-	ID   uuid.UUID `json:"id"`
-	URL  string    `json:"url"`
-	Alt  string    `json:"alt"`
-	Kind string    `json:"kind"`
+	FileID uuid.UUID `json:"file_id"`
+	Alt    string    `json:"alt"`
+	Kind   string    `json:"kind"`
 }
 type Content struct {
 	Title    string           `json:"title"`
@@ -159,10 +161,10 @@ func (c Content) Validate() error {
 	}
 	seen := make(map[uuid.UUID]bool)
 	for _, m := range c.Media {
-		if m.ID == uuid.Nil || seen[m.ID] || !validURL(m.URL) || len(m.URL) > 2048 || len(m.Alt) > 500 || (m.Kind != "image" && m.Kind != "video") {
+		if m.FileID == uuid.Nil || seen[m.FileID] || len(m.Alt) > 500 || (m.Kind != "image" && m.Kind != "video") {
 			return ErrValidation
 		}
-		seen[m.ID] = true
+		seen[m.FileID] = true
 	}
 	return nil
 }
@@ -203,8 +205,11 @@ type Article struct {
 	CurrentRevisionID   uuid.UUID
 	PublishedRevisionID *uuid.UUID
 	Visible             bool
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// PublishedAt is the first time a snapshot became public. Restoring a
+	// hidden article keeps the original date.
+	PublishedAt *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 	Revisions           []Revision
 	Decisions           []Decision
 	Slugs               []SlugHistory
@@ -302,6 +307,10 @@ func (a *Article) Transition(action, reason string, actor Identity, now time.Tim
 		id := r.ID
 		a.PublishedRevisionID = &id
 		a.Visible = true
+		if a.PublishedAt == nil {
+			published := now
+			a.PublishedAt = &published
+		}
 		reason = ""
 	case "hide":
 		if !a.Visible || a.PublishedRevisionID == nil {

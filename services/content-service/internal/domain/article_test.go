@@ -126,8 +126,12 @@ func TestContentSecurityValidation(t *testing.T) {
 		{"canonical scheme", func(c *domain.Content) { c.SEO.CanonicalURL = "javascript:alert(1)" }},
 		{"schema array", func(c *domain.Content) { c.SEO.Schema = []byte(`[]`) }},
 		{"schema null", func(c *domain.Content) { c.SEO.Schema = []byte(`null`) }},
-		{"unsafe media", func(c *domain.Content) {
-			c.Media = []domain.MediaReference{{ID: uuid.New(), URL: "data:x", Kind: "image"}}
+		{"media without file id", func(c *domain.Content) {
+			c.Media = []domain.MediaReference{{Kind: "image"}}
+		}},
+		{"duplicate media file id", func(c *domain.Content) {
+			fileID := uuid.New()
+			c.Media = []domain.MediaReference{{FileID: fileID, Kind: "image"}, {FileID: fileID, Kind: "image"}}
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/config"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"time"
@@ -20,9 +21,22 @@ func Open(ctx context.Context, c config.Config) (*pgxpool.Pool, error) {
 	return pgxpool.NewWithConfig(ctx, p)
 }
 
-// Check both connectivity and the service-owned migration, rather than a ping
-// that could report ready against an empty or wrong database.
+// Check both connectivity and the service-owned migrations, rather than a ping
+// that could report ready against an empty or wrong database. to_regclass needs
+// no row and no join; a missing table makes readiness fail.
 func Ready(ctx context.Context, p *pgxpool.Pool) error {
-	_, err := p.Exec(ctx, `SELECT a.id,r.id,d.id,h.slug,e.id,k.key FROM articles a LEFT JOIN article_revisions r ON false LEFT JOIN approval_decisions d ON false LEFT JOIN slug_history h ON false LEFT JOIN audit_events e ON false LEFT JOIN idempotency_keys k ON false LIMIT 0`)
-	return err
+	var migrated bool
+	err := p.QueryRow(ctx, `SELECT to_regclass('articles') IS NOT NULL
+  AND to_regclass('article_revisions') IS NOT NULL
+  AND to_regclass('approval_decisions') IS NOT NULL
+  AND to_regclass('slug_history') IS NOT NULL
+  AND to_regclass('audit_events') IS NOT NULL
+  AND to_regclass('idempotency_keys') IS NOT NULL`).Scan(&migrated)
+	if err != nil {
+		return err
+	}
+	if !migrated {
+		return errors.New("content database schema is not migrated")
+	}
+	return nil
 }

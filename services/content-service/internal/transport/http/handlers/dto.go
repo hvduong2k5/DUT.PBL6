@@ -15,10 +15,9 @@ type SEODTO struct {
 	Schema       json.RawMessage `json:"schema,omitempty"`
 }
 type MediaDTO struct {
-	ID   uuid.UUID `json:"id"`
-	URL  string    `json:"url"`
-	Alt  string    `json:"alt"`
-	Kind string    `json:"kind"`
+	FileID uuid.UUID `json:"file_id"`
+	Alt    string    `json:"alt"`
+	Kind   string    `json:"kind"`
 }
 type ContentDTO struct {
 	Title    string     `json:"title"`
@@ -35,7 +34,7 @@ func (s SEODTO) domain() domain.SEO {
 func mediaDomain(items []MediaDTO) []domain.MediaReference {
 	out := make([]domain.MediaReference, 0, len(items))
 	for _, m := range items {
-		out = append(out, domain.MediaReference{ID: m.ID, URL: m.URL, Alt: m.Alt, Kind: m.Kind})
+		out = append(out, domain.MediaReference{FileID: m.FileID, Alt: m.Alt, Kind: m.Kind})
 	}
 	return out
 }
@@ -49,7 +48,7 @@ func contentDTO(c domain.Content) ContentDTO {
 	}
 	out := ContentDTO{Title: c.Title, Slug: c.Slug, Body: c.Body, Category: c.Category, SEO: SEODTO{Title: c.SEO.Title, Description: c.SEO.Description, Keywords: keywords, CanonicalURL: c.SEO.CanonicalURL, Schema: c.SEO.Schema}, Media: []MediaDTO{}}
 	for _, m := range c.Media {
-		out.Media = append(out.Media, MediaDTO{ID: m.ID, URL: m.URL, Alt: m.Alt, Kind: m.Kind})
+		out.Media = append(out.Media, MediaDTO{FileID: m.FileID, Alt: m.Alt, Kind: m.Kind})
 	}
 	return out
 }
@@ -109,6 +108,7 @@ type AdminResponse struct {
 	Visible             bool               `json:"visible"`
 	Current             *RevisionResponse  `json:"current_revision"`
 	PublishedRevisionID *uuid.UUID         `json:"published_revision_id"`
+	PublishedAt         *time.Time         `json:"published_at"`
 	Revisions           []RevisionResponse `json:"revisions,omitempty"`
 	Decisions           []DecisionResponse `json:"decisions,omitempty"`
 	Slugs               []SlugResponse     `json:"slug_history,omitempty"`
@@ -118,7 +118,7 @@ type AdminResponse struct {
 }
 
 func adminDTO(a *domain.Article, history bool) AdminResponse {
-	out := AdminResponse{ID: a.ID, Version: a.Version, Visible: a.Visible, Current: revisionDTO(a.Current()), PublishedRevisionID: a.PublishedRevisionID, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
+	out := AdminResponse{ID: a.ID, Version: a.Version, Visible: a.Visible, Current: revisionDTO(a.Current()), PublishedRevisionID: a.PublishedRevisionID, PublishedAt: a.PublishedAt, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
 	if !history && out.Current != nil {
 		out.Current.Content.Body = ""
 	}
@@ -142,10 +142,19 @@ func adminDTO(a *domain.Article, history bool) AdminResponse {
 type PublicResponse struct {
 	ID uuid.UUID `json:"id"`
 	ContentDTO
-	CreatedAt time.Time `json:"created_at"`
+	PublishedAt *time.Time `json:"published_at"`
+	CreatedAt   time.Time  `json:"created_at"`
 }
 
-func publicDTO(a *domain.Article) PublicResponse {
+// publicDTO builds the anonymous view of the published snapshot. A broken
+// pointer invariant is reported as not found instead of panicking.
+func publicDTO(a *domain.Article) (PublicResponse, error) {
+	if a.PublishedRevisionID == nil {
+		return PublicResponse{}, domain.ErrNotFound
+	}
 	r := a.Revision(*a.PublishedRevisionID)
-	return PublicResponse{ID: a.ID, ContentDTO: contentDTO(r.Content), CreatedAt: r.CreatedAt}
+	if r == nil {
+		return PublicResponse{}, domain.ErrNotFound
+	}
+	return PublicResponse{ID: a.ID, ContentDTO: contentDTO(r.Content), PublishedAt: a.PublishedAt, CreatedAt: r.CreatedAt}, nil
 }
