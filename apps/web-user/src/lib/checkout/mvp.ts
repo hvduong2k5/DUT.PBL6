@@ -149,8 +149,9 @@ export function mapMvpCheckoutQuote(quote: OrderQuote): MvpCheckoutQuote {
   };
 }
 
-export function buildMvpAcceptRequest(quote: MvpCheckoutQuote): AcceptCheckoutRequest {
+export function buildMvpAcceptRequest(quote: MvpCheckoutQuote, campaignToken?: string): AcceptCheckoutRequest {
   return {
+    ...(campaignToken ? { campaign_token: campaignToken } : {}),
     quote_id: quote.quoteId,
     cart_revision: quote.cartRevision,
     payment_method: quote.paymentMethod

@@ -1,0 +1,96 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/order/v3/campaign_payment_balance.event.json",
+  "title": "Campaign order payment balance",
+  "description": "Cumulative confirmed allocation and verified refunds for one paid Order Core order, published on order.marketing.events.v1 by order ID. Later versions replace earlier snapshots.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "specversion",
+    "id",
+    "source",
+    "type",
+    "subject",
+    "time",
+    "datacontenttype",
+    "data"
+  ],
+  "properties": {
+    "specversion": {
+      "const": "1.0"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "source": {
+      "const": "https://omama.vn/services/order-service"
+    },
+    "type": {
+      "const": "vn.omama.order.campaign_payment_balance.v1"
+    },
+    "subject": {
+      "type": "string",
+      "pattern": "^order:[0-9a-f-]{36}$"
+    },
+    "time": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "datacontenttype": {
+      "const": "application/json"
+    },
+    "traceparent": {
+      "type": "string",
+      "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$"
+    },
+    "tracestate": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "correlationid": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "order_id",
+        "campaign_id",
+        "version",
+        "currency",
+        "paid_amount",
+        "refunded_amount"
+      ],
+      "properties": {
+        "order_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "campaign_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "currency": {
+          "const": "VND"
+        },
+        "paid_amount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "refunded_amount": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Cumulative verified refunds on the allocated receipt, bounded by paid_amount."
+        }
+      }
+    }
+  }
+}
