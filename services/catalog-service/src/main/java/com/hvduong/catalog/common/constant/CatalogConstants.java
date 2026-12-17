@@ -31,6 +31,10 @@ public final class CatalogConstants {
   /** Base URL công khai của media/CDN, ghép với {@code object_key} để tạo URL ảnh. */
   public static final String MEDIA_BASE_URL = "https://cdn.omama.vn/";
 
+  /** Versioned illustrations distributed with the storefront, separate from media uploads. */
+  public static final String STOREFRONT_ORIGIN =
+      System.getenv().getOrDefault("CATALOG_STOREFRONT_ORIGIN", "https://pbl.npanhbao.dev");
+
   /** Các role ảnh hợp lệ theo enum {@code image_role}. */
   public static final java.util.Set<String> IMAGE_ROLES =
       java.util.Set.of("COVER", "GALLERY", "THUMBNAIL");

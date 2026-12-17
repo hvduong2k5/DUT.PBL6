@@ -5,14 +5,15 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PublicApiError } from "@/lib/api-contract";
 import type { CatalogResult, DiscoveryConfig, PricePreset, ProductSummary, ProductType } from "@/lib/catalog/types";
+import { catalogSort } from "@/lib/catalog/query";
+import { canonicalCategory } from "@/lib/catalog/categories";
 import { catalogService } from "@/services/catalog-service";
 import { ProductImage } from "@/components/product/product-image";
 import { HeritageBanner, type BannerSlide } from "@/components/heritage/heritage-banner";
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 const SORT_OPTIONS = [
-  ["CURATED", "Tuyển chọn"],
-  ["RELEVANCE", "Liên quan nhất"],
+  ["NEWEST", "Mới nhất"],
   ["PRICE_ASC", "Giá thấp đến cao"],
   ["PRICE_DESC", "Giá cao đến thấp"]
 ] as const;
@@ -32,10 +33,9 @@ function ProductCard({ product }: { product: ProductSummary }) {
         <ProductImage src={product.imageUrl} alt={product.name} fill sizes="(max-width: 760px) 100vw, (max-width: 1100px) 50vw, 30vw" />
         <div className="product-badges">
           {product.ocopStars ? <span>OCOP {product.ocopStars} sao</span> : null}
-          {product.badges.slice(0, 1).map((badge) => <span className="soft" key={badge}>{badge}</span>)}
+          {product.badges.filter((badge) => badge !== "OCOP " + product.ocopStars + " sao").slice(0, 1).map((badge) => <span className="soft" key={badge}>{badge}</span>)}
         </div>
         {unavailable ? <span className="sold-out-badge">Tạm hết hàng</span> : null}
-        {unknown ? <span className="sold-out-badge">Đang cập nhật tồn kho</span> : null}
       </Link>
       <div className="product-card-content">
         <p className="product-category">{product.categoryName}</p>
@@ -43,7 +43,7 @@ function ProductCard({ product }: { product: ProductSummary }) {
         <p className="product-description">{product.shortDescription}</p>
         <div className="product-offer-row">
           <div><strong>{VND.format(offer.priceVnd)}</strong><span>{offer.label}</span></div>
-          <span className={offer.availability === "AVAILABLE" ? "stock-status" : "stock-status unavailable"}>{offer.availability === "AVAILABLE" ? "Còn hàng" : unknown ? "Chưa đồng bộ tồn kho" : "Hết hàng"}</span>
+          <span className={offer.availability === "AVAILABLE" ? "stock-status" : "stock-status unavailable"}>{offer.availability === "AVAILABLE" ? "Còn hàng" : unknown ? "Đang kiểm tra tồn kho" : "Hết hàng"}</span>
         </div>
         <Link className="product-detail-link" href={`/products/${product.slug}`}>Xem chi tiết &amp; chọn quy cách <span aria-hidden="true">→</span></Link>
       </div>
@@ -56,17 +56,20 @@ const CATALOG_SLIDES: BannerSlide[] = [
     image: { src: "/images/heritage/photos/sp-ke-trung-bay.jpg", alt: "Kệ trưng bày hộp quà Gói Huế" } },
   { kicker: "Mè xửng & Trà Huế", title: "Hương vị dẻo thơm, thanh dịu", lead: "Mè xửng mạch nha và trà cung đình, đóng gói chỉn chu để thưởng thức hằng ngày.",
     image: { src: "/images/heritage/photos/sp-me-xung-hop-qua.jpg", alt: "Túi mè xửng giòn, hộp quà và đĩa trà hoa bên đĩa mè xửng" },
-    cta: { href: "/products?category=me-xung-keo-hue", label: "Xem mè xửng Huế" } },
+    cta: { href: "/products?category=me-xung", label: "Xem mè xửng Huế" } },
   { kicker: "Quà biếu Cố đô", title: "Hộp quà trao gửi tấm lòng", lead: "Hộp Đoàn Viên ba khoang, sẵn sàng làm quà cho người thân và đối tác.",
     image: { src: "/images/heritage/photos/sp-hop-qua-doan-vien.jpg", alt: "Hộp quà Đoàn Viên Gói Huế mở nắp" },
-    cta: { href: "/products?category=qua-bieu", label: "Xem quà biếu" } }
+    cta: { href: "/products?category=hop-qua", label: "Xem quà biếu" } }
 ];
 
 export function CatalogFlow() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const queryString = searchParams.toString();
+  const query = new URLSearchParams(searchParams.toString());
+  const categorySlug = query.get("category");
+  if (categorySlug) query.set("category", canonicalCategory(categorySlug));
+  const queryString = query.toString();
   const [keyword, setKeyword] = useState(searchParams.get("q") ?? "");
   const [searchError, setSearchError] = useState("");
   const [config, setConfig] = useState<DiscoveryConfig | null>(null);
@@ -134,7 +137,6 @@ export function CatalogFlow() {
     setSearchError("");
     navigate((next) => {
       next.set("q", normalized);
-      if (!next.has("sort") || next.get("sort") === "CURATED") next.set("sort", "RELEVANCE");
     });
   }
 
@@ -214,14 +216,13 @@ export function CatalogFlow() {
             <fieldset><legend>Chứng nhận OCOP</legend><label className={!params.get("ocopStars") ? "selected" : ""}><input type="radio" name="ocopStars" checked={!params.get("ocopStars")} onChange={() => navigate((next) => next.delete("ocopStars"))} />Tất cả hạng sao</label>{[5, 4, 3].map((stars) => <label className={params.get("ocopStars") === String(stars) ? "selected" : ""} key={stars}><input type="radio" name="ocopStars" checked={params.get("ocopStars") === String(stars)} onChange={() => navigate((next) => next.set("ocopStars", String(stars)))} />OCOP {stars} sao</label>)}</fieldset>
             {config.weightOptions.length ? <fieldset><legend>Khối lượng</legend><div className="weight-options">{config.weightOptions.map((weight) => { const checked = (params.get("weights") ?? "").split(",").includes(String(weight)); return <label className={checked ? "selected" : ""} key={weight}><input type="checkbox" checked={checked} onChange={() => toggleWeight(weight)} />{weight}g</label>; })}</div></fieldset> : null}
             {config.productTypes.length ? <fieldset><legend>Loại sản phẩm</legend>{config.productTypes.map((type) => <label className={params.get("productType") === type.value ? "selected" : ""} key={type.value}><input type="checkbox" checked={params.get("productType") === type.value} onChange={() => navigate((next) => { if (next.get("productType") === type.value) next.delete("productType"); else next.set("productType", type.value satisfies ProductType); })} />{type.label}</label>)}</fieldset> : null}
-            <div className="rating-coming"><div><b>Đánh giá khách hàng</b><small>Xem nhận xét đã xác minh tại trang chi tiết sản phẩm.</small></div></div>
           </> : null}
         </aside>
 
         <section className="catalog-results" aria-live="polite" aria-busy={loadingCatalog}>
           <div className="results-toolbar">
             <div><span className="eyebrow">Bộ sưu tập Gói Huế</span><h2>{params.get("q") ? `Kết quả cho “${params.get("q")}”` : "Tất cả sản phẩm"}</h2><p>{loadingCatalog ? "Đang tìm thức quà phù hợp…" : `${result?.filteredCount ?? 0} sản phẩm phù hợp`}</p></div>
-            <label>Sắp xếp<select value={params.get("sort") ?? (params.get("q") ? "RELEVANCE" : "CURATED")} onChange={(event) => navigate((next) => next.set("sort", event.target.value))}>{SORT_OPTIONS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
+            <label>Sắp xếp<select value={catalogSort(params.get("sort"))} onChange={(event) => navigate((next) => next.set("sort", event.target.value))}>{SORT_OPTIONS.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
           </div>
 
           {chips.length ? <div className="filter-chips" aria-label="Bộ lọc đang dùng">{chips.map((chip) => <button key={chip.key} type="button" onClick={() => navigate(chip.clear)}>{chip.label}<span aria-hidden="true">×</span></button>)}<button className="clear-filters" type="button" onClick={() => resetFilters(true)}>Xóa tất cả</button></div> : null}

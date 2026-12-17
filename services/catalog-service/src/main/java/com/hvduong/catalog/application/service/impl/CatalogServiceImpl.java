@@ -8,6 +8,7 @@ import com.hvduong.catalog.application.dto.response.PriceValidationResponse;
 import com.hvduong.catalog.application.dto.response.ProductDetailResponse;
 import com.hvduong.catalog.application.dto.response.ProductListItemResponse;
 import com.hvduong.catalog.application.dto.response.ProductVariantResponse;
+import com.hvduong.catalog.application.mapper.AdminCatalogMapper;
 import com.hvduong.catalog.application.mapper.CatalogDtoMapper;
 import com.hvduong.catalog.application.service.CatalogService;
 import com.hvduong.catalog.common.enums.ListingStatus;
@@ -368,7 +369,7 @@ public class CatalogServiceImpl implements CatalogService {
     imageMapper.findApprovedByProductId(product.getId()).stream()
         .filter(img -> "COVER".equals(img.getRole()))
         .findFirst()
-        .ifPresent(img -> item.setThumbnailUrl(buildPresignedUrl(img.getObjectKey())));
+        .ifPresent(img -> item.setThumbnailUrl(AdminCatalogMapper.imageUrl(img.getObjectKey())));
     return item;
   }
 
@@ -400,7 +401,7 @@ public class CatalogServiceImpl implements CatalogService {
 
   private List<String> buildImageUrls(List<ProductImage> images) {
     return images.stream()
-        .map(img -> buildPresignedUrl(img.getObjectKey()))
+        .map(img -> AdminCatalogMapper.imageUrl(img.getObjectKey()))
         .collect(Collectors.toList());
   }
 
@@ -421,10 +422,5 @@ public class CatalogServiceImpl implements CatalogService {
     return StringUtils.hasText(variant.getInventorySkuCode())
         ? variant.getInventorySkuCode()
         : variant.getSkuCode();
-  }
-
-  /** TODO Phase 2: MinIO presigned URL generator */
-  private String buildPresignedUrl(String objectKey) {
-    return "https://cdn.example.com/" + objectKey;
   }
 }
