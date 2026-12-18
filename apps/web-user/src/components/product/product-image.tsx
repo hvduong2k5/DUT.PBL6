@@ -12,6 +12,10 @@ export function resolveProductImageSource(source?: string | null): string {
 
   try {
     const url = new URL(value);
+    if (url.origin === "https://pbl.npanhbao.dev" && /^\/images\/catalog\/v1\/[a-z0-9-]+\.webp$/u.test(url.pathname)) {
+      return url.pathname;
+    }
+    if (url.hostname === "cdn.example.com") return PRODUCT_IMAGE_FALLBACK;
     if (url.hostname.toLocaleLowerCase() === "cdn.omama.vn") return PRODUCT_IMAGE_FALLBACK;
     return value;
   } catch {

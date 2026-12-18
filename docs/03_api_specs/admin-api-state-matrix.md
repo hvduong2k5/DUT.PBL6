@@ -467,6 +467,22 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `POST /api/v1/admin/support/tickets/{ticketId}/internal-notes` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/inventory/approval-requests/{approvalRequestId}/decision` | EPIC_09 | planned | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 
+### Marketing planning and approval (draft)
+
+Paths below are relative to /api/v1/admin/marketing. Employee session clients use /api/v1/admin/marketing-api with the same operation suffix through Identity. The loading state keeps the selected department and filter. Pending writes disable duplicate submission. A transport retry of a create or action uses the original Idempotency-Key and body.
+
+| Operation | Success / empty | Invalid or unavailable | Auth / visibility | Conflict |
+|---|---|---|---|---|
+| GET /campaigns | 200 scoped results. Empty returns items [], total 0, nextCursor null | 400 invalid filter/cursor. 500/503 error and retry | 401 sign in again. 403 missing view or requested department access | — |
+| GET /campaigns/{campaignId} and GET /campaigns/{campaignId}/revisions/{revisionId} | 200 revision and review context | 400 invalid ID. 500/503 error and retry | 401 sign in again. 403 missing view. 404 unknown or hidden resource | — |
+| POST /campaigns | 201 new draft | 400 invalid body/header. 422 field errors. 500/503 retry with same key | 401 sign in again. 403 missing edit, budget or department grant | 409 reused key with different request |
+| POST /campaigns/{campaignId}/revisions | 201 new draft from current reviewed revision | 400 invalid body/header. 500/503 retry with same key | 401 sign in again. 403 missing edit. 404 unknown or hidden resource | 409 stale base, state conflict or key reuse |
+| PATCH /campaigns/{campaignId}/revisions/{revisionId} | 200 saved draft | 400 invalid body. 422 field errors. 500/503 preserve edits and reload before retry | 401 sign in again. 403 missing edit or budget grant. 404 unknown or hidden resource | 409 show latest version and retain local edits for comparison |
+| POST /campaigns/{campaignId}/revisions/{revisionId}/submit | 200 in review with request ID | 400 invalid body/header. 422 incomplete brief or Product ineligible. 500/503 show source unavailable where applicable | 401 sign in again. 403 missing submit or Catalog bearer grant for Product evidence. 404 unknown or hidden resource | 409 reload state or replace a key reused with different input |
+| POST revision actions withdraw, approve, reject, request-changes | 200 revision and resulting review state | 400 invalid body/header. 422 show field errors. 500/503 retry with same key | 401 sign in again. 403 missing action grant, self-review or insufficient budget authority. 404 unknown or hidden resource | 409 refresh revision and approval request |
+
+APPROVED is plan and budget approval. Channel readiness is evaluated during execution. See the [implementation design](../02_architecture/services/marketing-service/01_planning_and_approval.md).
+
 ## Catalog admin write contract
 
 Nguồn chi tiết: [`admin-stable.openapi.yaml`](./admin-stable.openapi.yaml) cho tất cả thao tác catalog admin (đọc và ghi). Catalog admin chỉ dùng REST; gRPC chỉ internal.
@@ -623,6 +639,40 @@ Inventory receipts require `INVENTORY_RECEIPT_CREATE` globally or for the SKU wa
 
 Fulfillment staff routes validate the `omama-api` audience by default. Missing or invalid credentials return 401. Valid credentials without an eligible staff identity or the required grant return 403.
 
+### Marketing manual execution (draft)
+
+Paths are relative to the campaign revision. Cookie clients use the matching Identity BFF path.
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET executions | 200 with items and total, including an empty list | 401 renew session, 403 missing permission, 404 hidden or missing revision, 500/503 retry |
+| POST executions | 201 scheduled channel. MANUAL is the default. SIMULATED starts at the approved time and retries the same operation | 409 reload revision or existing execution, 422 invalid channel, 400 invalid body/key, 401/403/404 as above, 500/503 retry with the original key |
+| POST executions/{executionId}/actions | 200 updated execution | 409 refresh state/version or wait for the simulated worker to start a scheduled execution, 422 missing reason/evidence or outside schedule, 400 invalid body/key, 401/403/404 as above, 500/503 retry with the original key |
+| GET executions/{executionId}/history | 200 history ordered by version. Past the final version returns empty items and a null nextAfterVersion | 400 invalid cursor/limit, 401 renew session, 404 hidden or missing execution, 500/503 retry |
+| POST revoke-approval | 200 revision with approval revocation; affected channels become CANCELLED or STOP_PENDING | 401 renew session, 403 missing approval grant, 404 missing revision, 409 stale or already revoked, 422 missing reason, 500/503 retry with original key |
+
+### Marketing execution metrics (draft)
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET executions/{executionId}/metrics | 200 with daily coverage. Missing days return null values | 401 renew session, 404 hidden or missing execution, 422 invalid range |
+| PUT executions/{executionId}/metrics/{date} | 200 stored or replayed daily snapshot | 401 renew session, 403 missing channel grant, 404 missing execution, 409 conflicting source version or execution never started, 422 invalid date or counts, 500/503 retry the same version |
+
+### Marketing KPI comparison (draft)
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET revision/kpi-report | 200 with target metrics and channel-day coverage. No reported days gives NOT_SYNCED and null CSV actuals. attributedPaidOrders counts distinct first-paid orders across the campaign, independently of CSV coverage, and is null when the Order event consumer is disabled. attributedPayments is null without scoped MARKETING_FINANCE_VIEW or when the consumer is disabled. PARTIAL payment coverage means some attributed orders have no payment snapshot yet. PARTIAL suppresses variance and attainment | 400 malformed IDs, 401 renew session, 404 hidden or missing revision, 409 revision has no approved snapshot, 500/503 retry |
+
+### Marketing CSV metrics import (draft)
+
+| Operation | Success | Error handling |
+|---|---|---|
+| PUT executions/{executionId}/metrics/csv | 200 daily snapshots, including identical replay | 401 renew session, 403 missing grant, 404 missing execution, 409 source or version conflict, 422 invalid CSV or date, 500/503 retry unchanged |
+| GET executions/{executionId}/metrics/source | 200 with UNBOUND, MANUAL or CSV and the external execution key for CSV | 401 renew session, 404 hidden or missing execution, 500/503 retry |
+
+For metric writes, METRIC_SOURCE_CONFLICT means the execution already uses another source. CSV_MAPPING_CONFLICT means the CSV key differs from the existing binding or belongs to another execution. METRIC_VERSION_CONFLICT means the supplied daily version is stale or its values differ from the existing version. EXECUTION_NOT_STARTED means no ACTIVE transition has been recorded.
+
 ## Private Inventory operations (contract consolidation — 2026-11-21)
 
 These operations are documented in admin-stable.openapi.yaml with per-operation
@@ -667,3 +717,22 @@ Loading/empty/error/auth states đi qua [Web BFF draft](traceability-web-bff-dra
 | `/api/v1/admin/payments/reconciliation-cases*`, `/api/v1/admin/payments/refunds*`, `/api/v1/admin/payments/evidence*` | 200/201/202 per operation; empty lists return `200` with empty `items` | Pending request / mutation in progress | 401 missing/invalid staff bearer; 403 missing `payment.*` permission or scope | 400/409 validation or idempotency/version conflict; 429 rate limited; 503 upstream unavailable |
 
 Checkpoint sau PR176: [report13](../04_testing/traceability-service/13_after_pr176_2026-11-28.md) là nguồn kiểm chứng mới; các mục pending của amendment27/11 là lịch sử. Các trạng thái/response hiện hành không được suy từ checkpoint cũ.
+
+## Content service (MS-10) editorial API
+
+Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin operation requires an employee RS256 token (`iss`, `aud`, `exp`, `iat`, `principal_type=EMPLOYEE`) and the matching `CONTENT_ARTICLE_*#GLOBAL` grant. `ADMIN` is a role bundle and never bypasses a missing grant. Every POST requires `Idempotency-Key`; a missing header is 400 `MISSING_IDEMPOTENCY_KEY`.
+
+| Operation | Success / empty | Loading | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/api/v1/admin/articles` | 200 page; empty page is `items: []`, `total: 0` | Pending request | 401 missing/invalid token; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad pagination; 422 invalid status filter; 500 |
+| POST `/api/v1/admin/articles` | 201 revision 1 + `Location`/`ETag`; replay returns the stored 201 | Mutation pending; retry with the same key | 401; 403 missing `CONTENT_ARTICLE_CREATE#GLOBAL` | 400 body/key; 409 `DUPLICATE_SLUG`/idempotency; 422 validation; 500 |
+| GET `/api/v1/admin/articles/{id}` | 200 detail with revisions, decisions, slugs and audit | Pending request | 401; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad UUID; 404; 500 |
+| PATCH `/api/v1/admin/articles/{id}` | 200 new draft revision and advanced version | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_EDIT#GLOBAL` | 400; 404; 409 `VERSION_CONFLICT`; 422; 500 |
+| POST `.../{id}/submit` | 200 DRAFT/REJECTED -> PENDING; replay returns the stored 200 | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_SUBMIT#GLOBAL` | 409 `INVALID_STATE`/version/idempotency; 422; 500 |
+| POST `.../{id}/approve` | 200 PENDING -> APPROVED plus a decision row | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_APPROVE#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/reject` | 200 PENDING -> REJECTED with a non-blank reason | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_REJECT#GLOBAL` | 409; 422 blank reason; 500 |
+| POST `.../{id}/publish` | 200 APPROVED -> PUBLISHED, public pointer replaced | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/hide` | 200 public visibility removed, pointer and history kept | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_HIDE#GLOBAL` | 409 already hidden; 422 long reason; 500 |
+| POST `.../{id}/restore` | 200 the same approved snapshot becomes public again | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409 not hidden; 500 |
+
+Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.

@@ -131,10 +131,13 @@ export function validateMvpQuoteRequest(value: unknown): { data?: CreateCheckout
 }
 
 export function validateMvpAcceptRequest(value: unknown): { data?: AcceptCheckoutRequest; errors: FieldError[] } {
-  if (!isRecord(value) || !hasOnlyKeys(value, ["quote_id", "cart_revision", "payment_method"])) {
+  if (!isRecord(value) || !hasOnlyKeys(value, ["quote_id", "cart_revision", "payment_method", "campaign_token"])) {
     return { errors: [{ field: "body", message: "Yêu cầu accept Checkout không đúng contract." }] };
   }
   const errors: FieldError[] = [];
+  if (value.campaign_token !== undefined && (typeof value.campaign_token !== "string" || value.campaign_token.length > 128)) {
+    errors.push({ field: "campaign_token", message: "Mã chiến dịch không hợp lệ." });
+  }
   if (typeof value.quote_id !== "string" || !UUID_PATTERN.test(value.quote_id)) errors.push({ field: "quote_id", message: "Quote ID không hợp lệ." });
   if (!validRevision(value.cart_revision)) errors.push({ field: "cart_revision", message: "Cart revision không hợp lệ." });
   if (!validPaymentMethod(value.payment_method)) errors.push({ field: "payment_method", message: "Phương thức thanh toán không hợp lệ." });

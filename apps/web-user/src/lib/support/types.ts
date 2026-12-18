@@ -8,6 +8,8 @@ export interface SupportAttachmentMetadata {
   fileName: string;
   mediaType: "image/jpeg" | "image/png" | "image/webp" | "application/pdf";
   sizeBytes: number;
+  /** Immutable media-service fileId once the local file has been uploaded. */
+  mediaFileId?: string;
 }
 
 export interface SupportContext {

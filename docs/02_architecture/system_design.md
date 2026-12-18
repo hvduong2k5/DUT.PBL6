@@ -635,7 +635,7 @@ gantt
     title LỘ TRÌNH TRIỂN KHAI PHẦN MỀM (RELEASE ROADMAP)
     dateFormat  YYYY-MM-DD
     section Giai đoạn 1: Chuỗi MVP Lõi (Must-Have)
-    10 Service Nền Tảng (Auth, Catalog, Cart, Order, Inv, Pay, Packing, Ship, OCOP, Audit) :active, p1, 2026-09-01, 60d
+    10 Service Nền Tảng (Auth, Catalog, Cart, Order, Inv, Pay, Packing, Ship, Content, OCOP, Audit) :active, p1, 2026-09-01, 60d
     Kiểm thử Tích Hợp E2E & Go-Live Bán D2C :p1_test, after p1, 15d
     section Giai đoạn 2: Tăng Trưởng Đa Kênh (Should-Have)
     4 Service Bổ Sung (Marketplace/POS, Customer Service, Promo, Notif) :p2, after p1_test, 45d
@@ -646,7 +646,7 @@ gantt
 ```
 
 1. **Giai đoạn 1 (Chuỗi MVP v1.0 $\rightarrow$ v1.2 - Must Have):**
-   - **Phạm vi triển khai (10 Services):** `Auth & IAM`, `Catalog & Pricing`, `Cart & Checkout`, `Order Orchestration`, `Inventory & Batch`, `Payment & Settlement`, `Fulfillment & Packing Video`, `Shipping & Logistics`, `Content & OCOP Traceability`, `Audit Log Service`.
+   - **Phạm vi triển khai (10 Services):** `Auth & IAM`, `Catalog & Pricing`, `Cart & Checkout`, `Order Orchestration`, `Inventory & Batch`, `Payment & Settlement`, `Fulfillment & Packing Video`, `Shipping & Logistics`, `Content (MS-10)`, `OCOP Traceability (MS-03)`, `Audit Log Service`.
    - **Mục tiêu kinh doanh:** Vận hành luồng bán hàng D2C trực tiếp hoàn chỉnh trên Website/Mobile App: Khách đặt hàng, thanh toán VietQR tự động, khóa tồn kho theo Lô/HSD (FEFO), đóng gói có camera lưu video đối chứng và quét QR Story OCOP.
 2. **Giai đoạn 2 (Mở Rộng Đa Kênh & Tăng Trưởng - Should Have):**
    - **Phạm vi triển khai (4 Services):** `Marketplace & Offline POS`, `Customer Service & Reviews`, `Promotion & Marketing`, `Notification Service`.

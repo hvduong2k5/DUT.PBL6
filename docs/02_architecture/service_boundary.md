@@ -747,28 +747,40 @@ Quản lý biên tập và xuất bản bài viết văn hóa Huế, tối ưu S
 
 | Bảng/Collection | Mô tả | Ghi chú |
 | :--- | :--- | :--- |
-| `articles` | Bài viết: title, slug, rich_text_content | Aggregate Root |
-| `seo_metadata` | Meta title, description, keywords, Schema JSON-LD | Per article & product |
-| `media_assets` | Hình ảnh, video bài viết | S3 keys |
+| `articles` | Bài viết: version, current/published revision, visible, published_at | Aggregate Root |
+| `article_revisions` | Snapshot nội dung bất biến: title, slug, body, category, SEO JSONB, media JSONB | Append-only |
+| `approval_decisions` | Quyết định duyệt/từ chối của người duyệt | Append-only |
+| `slug_history` | Đăng ký slug toàn cục | URL cũ 404 sau khi đổi slug |
+| `audit_events` | Vết kiểm toán create/edit/submit/approve/reject/publish/hide/restore | Append-only |
+| `idempotency_keys` | Replay response cho `Idempotency-Key` | Theo principal |
 
 #### Database / Schema
 
 | Loại | Công nghệ | Schema | Mục đích |
 | :--- | :--- | :--- | :--- |
 | Primary | PostgreSQL | `content_db` | Structured CMS |
-| Search | Elasticsearch | Index: `articles` | Content search |
+| Search | Elasticsearch | Index: `articles` | Chưa triển khai; hiện dùng PostgreSQL (xem ghi chú) |
 
 #### API cung cấp
 
 ```yaml
-GET  /api/v1/articles                     # Danh sách bài viết
+GET  /api/v1/articles                     # Danh sách bài viết đã xuất bản
 GET  /api/v1/articles/{slug}              # Xem bài viết (SSR-friendly)
-GET  /api/v1/seo/product/{sku}            # SEO metadata cho trang sản phẩm
 
 # Admin API
-POST /api/v1/admin/articles               # Tạo bài viết
-PUT  /api/v1/admin/articles/{id}/publish  # Xuất bản
+GET   /api/v1/admin/articles              # Danh sách kèm trạng thái biên tập
+POST  /api/v1/admin/articles              # Tạo bài viết (Idempotency-Key bắt buộc)
+GET   /api/v1/admin/articles/{id}         # Chi tiết + lịch sử
+PATCH /api/v1/admin/articles/{id}         # Tạo revision nháp mới
+POST  /api/v1/admin/articles/{id}/submit
+POST  /api/v1/admin/articles/{id}/approve
+POST  /api/v1/admin/articles/{id}/reject
+POST  /api/v1/admin/articles/{id}/publish # Xuất bản
+POST  /api/v1/admin/articles/{id}/hide
+POST  /api/v1/admin/articles/{id}/restore
 ```
+
+Ghi chú triển khai hiện tại: chưa có Kafka/outbox, Product SEO, media upload, scheduled publish hay redirect/sitemap trong branch content-service. Media nhận `file_id` bất biến từ media-service. Search đang là substring tuần tự trên PostgreSQL; Elasticsearch chỉ là mục tiêu kiến trúc khi cần.
 
 ---
 

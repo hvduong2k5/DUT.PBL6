@@ -64,6 +64,8 @@ insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Or
 polling, show the stock error and let the customer adjust the cart. The submission guard is released.
 Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
 
+Web catalog (2026-12-15). Browse and search default to Mới nhất (NEWEST, creation date descending). Both price directions use the active web price. Legacy sort links open the newest view. The product gallery identifies illustrative photos. Unknown stock still disables purchase and carries no availability promise.
+
 Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
 Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
 Pagination resolves equal prices or creation timestamps by product UUID ascending.
@@ -167,6 +169,13 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `POST /api/v1/webhooks/logistics/ghn` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
 | `POST /api/v1/webhooks/marketplace/shopee` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
 | `POST /api/v1/webhooks/marketplace/tiktok` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
+| `POST /api/v1/media/upload-sessions` | EPIC_14, EPIC_16, EPIC_18 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}/view-url` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 (private file, anonymous) | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}/download-url` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `POST /api/v1/media/direct-upload` | EPIC_14 | stable | 201 | N/A | 400/422 | 401 | 403 | — | — | — | 500/503 |
+| `DELETE /api/v1/media/{fileId}` | EPIC_14, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 
 ## Draft and planned operations
 
@@ -174,8 +183,6 @@ These rows are proposals. Backend may refine them, but must record the decision 
 
 | Operation | Backlog | Lifecycle | Success | Empty | Invalid 400/422 | 401 | 403 | 404 | 409 | 429 | Server 500/503 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `POST /api/v1/media/upload-sessions` | EPIC_14, EPIC_16, EPIC_18 | draft | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
-| `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` | EPIC_14, EPIC_16, EPIC_18 | draft | 202 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/orders/{orderId}/returns/eligibility` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/returns` | EPIC_14 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | — | — | — | 500/503 |
 | `POST /api/v1/returns/{returnId}/supplements` | EPIC_14 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
@@ -258,3 +265,18 @@ and permit an idempotent retry. They must never become dropped-SKU outcomes.
 | Web `POST /api/cart/merge` | 200 merged result and clear guest cookie; 204 when no guest cookie or rollout off | Login stays successful on merge error; preserve source cookie and show retry in cart |
 
 The source credential stays in an httpOnly cookie and is sent to Order in a dedicated body field through the existing authenticated Customer proxy. A stable server-derived merge key makes retries/tabs idempotent. Outcomes show merged / adjusted / dropped with per-SKU reasons. Failure never breaks the login session. Converted carts use SQL authority and the same scope locks for mutation and checkout cleanup; flag-off cannot restore stale Redis carts. `PROOF-MERGE-01` still requires the audited live login flow and DB ledger evidence.
+
+## Published editorial content (MS-10)
+
+Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Anonymous access; no customer token is required.
+
+| Operation | Success / empty | Loading | Auth | Error |
+|---|---|---|---|---|
+| GET `/api/v1/articles` | 200 page with strong `ETag` and `Cache-Control: public, max-age=60, s-maxage=300`; empty page is `items: []`, `total: 0`; `If-None-Match` match is 304 | List skeleton; keep the previous page while loading the next | Anonymous/guest allowed | 400 bad pagination; 422 invalid filter; 500 |
+| GET `/api/v1/articles/{slug}` | 200 published snapshot with body, SEO and media `file_id`s; ETag/304 | Detail skeleton | Anonymous/guest allowed | 400 malformed slug; 404 hidden or unknown; 500 |
+
+A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway purges. Media entries carry immutable `file_id` values; the client resolves display URLs through the media service.
+
+Campaign links may supply an optional signed campaign token to checkout acceptance.
+An absent, expired or unverifiable token leaves the order unattributed. Checkout
+status, payment and existing customer/guest authorization apply as usual.

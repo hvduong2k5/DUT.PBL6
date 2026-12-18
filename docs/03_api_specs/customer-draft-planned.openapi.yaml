@@ -42,6 +42,9 @@ tags:
   -
     name: "AI shopping"
     description: "Draft customer shopping copilot and recommendation operations."
+  -
+    name: "Content"
+    description: "Published editorial content for the customer web application."
 paths:
   /api/auth/me:
     $ref: ./traceability-web-bff-draft.openapi.yaml#/paths/~1api~1auth~1me
@@ -1233,6 +1236,97 @@ paths:
         "429": {$ref: "#/components/responses/TooManyRequests"}
         "500": {$ref: "#/components/responses/InternalError"}
         "503": {$ref: "#/components/responses/ServiceUnavailable"}
+  /api/v1/articles:
+    get:
+      tags: ["Content"]
+      operationId: "listPublishedArticles"
+      summary: "List published articles."
+      description: "Anonymous. Only visible published snapshots are returned and list items omit the body. An empty page returns items: [] and total: 0. Successful responses carry a strong ETag and Cache-Control: public, max-age=60, s-maxage=300."
+      security: []
+      parameters:
+        - name: "page"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            default: 1
+        - name: "limit"
+          in: "query"
+          schema:
+            type: "integer"
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: "q"
+          in: "query"
+          description: "Case-insensitive literal substring of title or body. Sequential scan until a trigram index exists."
+          schema:
+            type: "string"
+            maxLength: 200
+        - name: "category"
+          in: "query"
+          schema:
+            type: "string"
+            maxLength: 100
+      responses:
+        "200":
+          description: "Paged published articles."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+            Cache-Control:
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicArticlePage"
+        "304":
+          description: "If-None-Match matched the current ETag."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/v1/articles/{slug}:
+    get:
+      tags: ["Content"]
+      operationId: "getPublishedArticle"
+      summary: "Read one published article by slug."
+      description: "Anonymous. Returns the published snapshot with its body, SEO and media file references. A hidden or unknown slug is 404. Successful responses carry a strong ETag and Cache-Control: public, max-age=60, s-maxage=300."
+      security: []
+      parameters:
+        - name: "slug"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+            maxLength: 200
+      responses:
+        "200":
+          description: "Published article snapshot."
+          headers:
+            ETag:
+              schema:
+                type: "string"
+            Cache-Control:
+              schema:
+                type: "string"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicArticleDetail"
+        "304":
+          description: "If-None-Match matched the current ETag."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     identityCookie:
@@ -1367,6 +1461,92 @@ components:
         details:
           type: "object"
           additionalProperties: true
+      additionalProperties: false
+    PublicMediaReference:
+      type: "object"
+      required: ["file_id", "alt", "kind"]
+      properties:
+        file_id:
+          type: "string"
+          format: "uuid"
+          description: "Immutable media-service file identifier; resolve a view URL through the media service."
+        alt:
+          type: "string"
+          maxLength: 500
+        kind:
+          type: "string"
+          enum: ["image", "video"]
+      additionalProperties: false
+    PublicSEO:
+      type: "object"
+      properties:
+        title:
+          type: "string"
+        description:
+          type: "string"
+        keywords:
+          type: "array"
+          items:
+            type: "string"
+        canonical_url:
+          type: "string"
+          format: "uri"
+        schema:
+          type: "object"
+          additionalProperties: true
+      additionalProperties: false
+    PublicArticleSummary:
+      type: "object"
+      required: ["id", "title", "slug", "category", "seo", "media", "created_at"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        title:
+          type: "string"
+        slug:
+          type: "string"
+        category:
+          type: "string"
+        seo:
+          $ref: "#/components/schemas/PublicSEO"
+        media:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/PublicMediaReference"
+        published_at:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    PublicArticleDetail:
+      allOf:
+        - $ref: "#/components/schemas/PublicArticleSummary"
+        - type: "object"
+          required: ["body"]
+          properties:
+            body:
+              type: "string"
+              description: "Markdown body; clients must sanitize generated HTML."
+    PublicArticlePage:
+      type: "object"
+      required: ["items", "total", "page", "limit"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/PublicArticleSummary"
+        total:
+          type: "integer"
+          format: "int64"
+        page:
+          type: "integer"
+        limit:
+          type: "integer"
       additionalProperties: false
   responses:
     BadRequest:

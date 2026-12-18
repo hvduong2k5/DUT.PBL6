@@ -1,0 +1,70 @@
+openapi: 3.1.0
+info:
+  title: Marketing KPI Source Simulator
+  version: 0.1.0
+  description: Local fixture API for the Marketing KPI sync runner. The simulator listens on loopback.
+servers:
+  - url: http://127.0.0.1:58090
+    description: Default loopback address for the simulator
+paths:
+  /kpi:
+    get:
+      operationId: readSimulatedKpiSnapshot
+      summary: Read the latest fixture snapshot for one source
+      security: []
+      responses:
+        '200':
+          description: Current snapshot published by the fixture operator.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KpiSnapshot'
+              example:
+                externalExecutionKey: mock:demo:email
+                timeZone: Asia/Ho_Chi_Minh
+                sourceVersion: 2
+                items:
+                  - date: '2026-12-03'
+                    impressions: 2000
+                    clicks: 80
+        '404':
+          description: Unknown fixture resource or unsupported query string.
+        '503':
+          description: Fixture file unavailable or larger than the simulator limit.
+components:
+  schemas:
+    KpiSnapshot:
+      type: object
+      required: [externalExecutionKey, timeZone, sourceVersion, items]
+      properties:
+        externalExecutionKey:
+          type: string
+          pattern: '^[A-Za-z0-9._:-]{1,160}$'
+        timeZone:
+          type: string
+          description: IANA time zone identical to the execution time zone.
+        sourceVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+          description: Increase this version when correcting previously published counts.
+        items:
+          type: array
+          minItems: 1
+          maxItems: 31
+          description: Daily absolute counts. Each date may appear once.
+          items:
+            type: object
+            required: [date, impressions, clicks]
+            properties:
+              date:
+                type: string
+                format: date
+              impressions:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991
+              clicks:
+                type: integer
+                minimum: 0
+                maximum: 9007199254740991

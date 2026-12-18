@@ -528,7 +528,7 @@ func (s *Service) Accept(ctx context.Context, p domain.Principal, key string, in
 		return domain.Operation{}, 409, domain.E("QUOTE_EXPIRED", 409)
 	}
 	id, planned := uuid.NewString(), uuid.NewString()
-	_, e = tx.Exec(ctx, `INSERT INTO checkout_operations(id,scope,principal_id,planned_order_id,status,input_cipher,request_hash,accepted_at) VALUES($1,$2,$3,$4,'ACCEPTED',$5,$6,$7)`, id, p.Scope(), p.ID, planned, data, hash, now)
+	_, e = tx.Exec(ctx, `INSERT INTO checkout_operations(id,scope,principal_id,planned_order_id,status,input_cipher,request_hash,accepted_at,campaign_id) VALUES($1,$2,$3,$4,'ACCEPTED',$5,$6,$7,NULLIF($8,'')::uuid)`, id, p.Scope(), p.ID, planned, data, hash, now, verifiedCampaign(in.CampaignToken, now))
 	if e != nil {
 		return domain.Operation{}, 503, e
 	}
