@@ -40,7 +40,7 @@ class ShippingFixtureAuthTests(unittest.TestCase):
                 self.assertEqual(request.call_count, 1)
 
     def test_shipping_oidc_is_bound_to_the_fixture_keycloak(self):
-        # Parse only this setup block: the full E2E script requires Python 3.12+.
+        # Inspect the fixture setup without starting its providers.
         source = (Path(__file__).parent / "test-web-identity.py").read_text(encoding="utf-8")
         begin = source.index("        env.update(\n            SHIPPING_ENV=")
         end = source.index("        shipping_binary", begin)
@@ -49,8 +49,8 @@ class ShippingFixtureAuthTests(unittest.TestCase):
         keywords = {kw.arg: kw.value for kw in tree.body[0].value.keywords}
         self.assertEqual(ast.literal_eval(keywords["SHIPPING_OIDC_AUDIENCE"]), "omama-api")
         self.assertEqual(keywords["SHIPPING_OIDC_ISSUER"].id, "issuer")
-        self.assertEqual(keywords["SHIPPING_OIDC_JWKS_URL"].left.id, "issuer")
-        self.assertEqual(ast.literal_eval(keywords["SHIPPING_OIDC_JWKS_URL"].right), "/protocol/openid-connect/certs")
+        keycloak_jwks = ast.parse('base + "/realms/" + realm + "/protocol/openid-connect/certs"', mode="eval").body
+        self.assertEqual(ast.dump(keywords["SHIPPING_OIDC_JWKS_URL"]), ast.dump(keycloak_jwks))
 
 
 if __name__ == "__main__":

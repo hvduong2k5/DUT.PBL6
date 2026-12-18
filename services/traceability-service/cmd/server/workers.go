@@ -13,14 +13,18 @@ import (
 	"github.com/hvduong2k5/DUT.PBL6/services/traceability-service/internal/observability"
 )
 
-func background(ctx context.Context, options config.Operations, queue *postgres.Outbox, store *postgres.Profiles, metrics *observability.Metrics, logger *slog.Logger) (func(), error) {
+func background(ctx context.Context, mode string, options config.Operations, queue *postgres.Outbox, store *postgres.Profiles, metrics *observability.Metrics, logger *slog.Logger) (func(), error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	var publisher *broker.Kafka
 	var err error
 	if options.RelayEnabled {
-		publisher, err = broker.NewKafka("sandbox", options.Brokers)
+		if mode == "production" {
+			publisher, err = broker.NewProductionKafka(options.Brokers, options.KafkaCAFile, options.KafkaCertFile, options.KafkaKeyFile)
+		} else {
+			publisher, err = broker.NewKafka("sandbox", options.Brokers)
+		}
 		if err != nil {
 			return nil, err
 		}
