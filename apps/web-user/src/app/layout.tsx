@@ -15,6 +15,7 @@ import "@/styles/heritage-features.css";
 
 export const metadata: Metadata = {
   title: { default: "Gói Huế", template: "%s · Gói Huế" },
+  icons: { icon: { url: "/images/heritage/logo-goi-hue.svg", type: "image/svg+xml", sizes: "any" } },
   description: "Tinh hoa bánh mứt Cố Đô và trải nghiệm thành viên Tri Kỷ."
 };
 

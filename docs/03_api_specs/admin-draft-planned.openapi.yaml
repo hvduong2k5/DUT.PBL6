@@ -75,656 +75,1125 @@ tags:
   -
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
+  -
+    name: "Content"
+    description: "Editorial article, revision and publication operations for the admin web application."
+  - name: Marketing
+    description: Draft Campaign planning and approval operations for EPIC 21.
 paths:
-  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery:
-    get: &CarePickupRelayRead
-      tags: [After-sales]
-      operationId: readIdentityCarePickupRecovery
-      summary: Read an audited pickup recovery job through Identity
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      description: >-
-        Default-off app.care-api/staff-returns and independent
-        IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED gates. Recheck active EMPLOYEE
-        principal in Identity DB and exact RETURN_CASE_VIEW#GLOBAL; no ADMIN bypass.
-        Existing identity-bff login is unchanged. Forward only the validated
-        employee bearer, never browser actor/internal headers or cookies. Exact
-        allowlisted path and no query/body. Validate bounded strict JSON projection
-        (case/decision UUID, job revision, attempts, timestamps, safe failure code),
-        reject duplicate/unknown fields and status-code mismatch as 502. No-store.
-        Native audited read may fail safely if audit cannot commit. A 404 is no job
-        or disabled feature, never permission to create a replacement decision.
-      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
-      responses: &CarePickupRelayReadResponses
-        '200': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery/retry:
-    post: &CarePickupRelayRetry
-      tags: [After-sales]
-      operationId: retryIdentityCarePickupRecovery
-      summary: Relay a reasoned revision-bound pickup retry
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      description: >-
-        Same independent default-off gates and active employee checks as pickup
-        read, plus RETURN_CASE_DECIDE#GLOBAL. Cookie writes require trusted Origin.
-        One printable 16..128 character Idempotency-Key and strict JSON <=8 KiB
-        with nonblank reason <=2000 code points and expected job revision required.
-        Reject duplicates, unknown fields, trailing JSON, query and overrides of
-        actor/decision/address/shipment identity. Forward unchanged valid body/key;
-        no browser bearer, actor or internal token goes upstream. Native Care
-        renews a reviewed failure's budget atomically with audit/idempotency, never
-        replaces decision or Shipping key. Identical replay returns current state:
-        202 is acceptance only; 200 requires CONFIRMED with timestamp. No reopening
-        confirmed jobs, no historical enqueue, physical receipt, refund or stock
-        mutation. Keep the exact command on uncertain response; do not rotate keys.
-      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}, {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [reason, expected_revision]
-              properties:
-                reason: {type: string, minLength: 1, maxLength: 2000}
-                expected_revision: {type: integer, minimum: 1, maximum: 2147483646}
-      responses:
-        <<: *CarePickupRelayReadResponses
-        '202': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '413': {$ref: '#/components/responses/BadRequest'}
-        '415': {$ref: '#/components/responses/BadRequest'}
-  /api/admin/care-returns/cases/{caseID}/pickup-recovery:
-    servers: [{url: 'https://omama.vn'}]
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/source:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/source'
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revisionId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: executionId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      <<: *CarePickupRelayRead
-      operationId: readWebCarePickupRecovery
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        ADMIN_CARE_RETURNS_ENABLED plus independent ADMIN_CARE_PICKUP_RECOVERY_ENABLED,
-        both default off. Existing employee session with VIEW capability; Identity/
-        Care enforce GLOBAL scope. Only trusted session/OIDC cookies are forwarded
-        to Identity, never browser Authorization/actor/internal headers. Manual
-        case UUID lookup, explicit refresh clears stale display. Strict bounded
-        projection/no-store and safe errors as Identity read. No job remains 404,
-        not an instruction to create/decide again. No direct browser Care access.
-  /api/admin/care-returns/cases/{caseID}/pickup-recovery/retry:
-    servers: [{url: 'https://omama.vn'}]
-    post:
-      <<: *CarePickupRelayRetry
-      operationId: retryWebCarePickupRecovery
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        Both Web gates default off; independent Identity/native gates also required.
-        Existing session VIEW+DECIDE, exact Origin, strict bounded command/key and
-        validated receipt. Web rejects comma-joined keys. Persistent workspace panel
-        requires a loaded REVIEW_REQUIRED job, reason and explicit reconciliation
-        checkbox. Freeze case, decision, reason, revision and key while uncertain;
-        disable conflicting inputs and duplicate submission, respect Retry-After,
-        provide only explicit identical replay or status refresh. Bind the response
-        to the original decision; do not silently accept a different decision.
-        Only memory holds the pending command; never localStorage/sessionStorage.
-        Warn on unload, but lost page/key and real browser navigation remain
-        acceptance/recovery gates. No auto-retry/polling or money/stock effect.
-  /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
-    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery'
-  /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:
-    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery~1retry'
-  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation:
-    get: &CareIntakeRelayRead
-      tags: [After-sales]
-      operationId: readIdentityCareIntakeCancellation
-      summary: Read retained intake cancellation release status through Identity
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      description: >-
-        Requires app.care-api, staff-returns and independent
-        IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED gates, all default off.
-        Active EMPLOYEE principal rechecked in Identity DB; exact
-        RETURN_CASE_VIEW#GLOBAL required. Only validated employee bearer goes to
-        Care. No query or caller-supplied order/customer identity. Strict bounded
-        no-store receipt binds to the path case UUID; private/duplicate fields,
-        invalid states or status-code mismatches fail 502. No job is 404, not
-        release evidence. Existing identity-bff session login is unchanged.
-      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
-      responses: &CareIntakeRelayReadResponses
-        '200': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-    post: &CareIntakeRelayWrite
-      tags: [After-sales]
-      operationId: requestIdentityCareIntakeCancellation
-      summary: Relay an explicitly reviewed intake cancellation
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      description: >-
-        Same independent default-off gates and active EMPLOYEE checks as GET.
-        Exact GLOBAL VIEW plus REVIEW required; no ADMIN bypass. Cookie mutations
-        require trusted Origin. One printable 16..128 character Idempotency-Key,
-        strict JSON <=8 KiB with only nonblank reason <=2000 code points. Reject
-        duplicate/unknown fields, trailing JSON and query. Forward original body
-        and key, never browser actor/token headers. Identical cancellation identity
-        replays; changed actor/reason/key or committed case conflicts. 202 is a
-        retained local job, NOT Order release. 200 requires CONFIRMED with timestamp;
-        uncertain failures retain the original command for replay. No refund or stock
-        operation. Historical lost-key/operator takeover remains a separate gate.
-      parameters:
-        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}
-        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}
-      requestBody: &CareIntakeRelayBody
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [reason]
-              properties:
-                reason: {type: string, minLength: 1, maxLength: 2000}
-      responses: &CareIntakeRelayWriteResponses
-        <<: *CareIntakeRelayReadResponses
-        '202': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '413': {$ref: '#/components/responses/BadRequest'}
-        '415': {$ref: '#/components/responses/BadRequest'}
-  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation/retry:
-    post: &CareIntakeRelayRetry
-      <<: *CareIntakeRelayWrite
-      operationId: retryIdentityCareIntakeCancellation
-      summary: Relay a reasoned revision-bound release retry
-      description: >-
-        Same gates, employee VIEW/REVIEW GLOBAL checks, trusted cookie Origin,
-        key/body limits, strict response validation and no-store policy as initial
-        cancellation. Only REVIEW_REQUIRED can resume; reason and current
-        expected_revision required. Stale version is 409. Identical body/key replay
-        does not reset twice. No automatic retries from the browser and no reopening
-        of CONFIRMED jobs. 202 does not prove Order release.
-      requestBody: &CareIntakeRetryBody
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [reason, expected_revision]
-              properties:
-                reason: {type: string, minLength: 1, maxLength: 2000}
-                expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
-  /api/admin/care-returns/intakes/{caseID}/cancellation:
-    servers: [{url: 'https://omama.vn'}]
-    get:
-      <<: *CareIntakeRelayRead
-      operationId: readWebCareIntakeCancellation
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        Default-off ADMIN_CARE_RETURNS_ENABLED plus independent
-        ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED. Existing employee session and VIEW
-        capability checked locally, then Identity/Care enforce GLOBAL scope. Uses
-        trusted OIDC cookie or identity-bff session only. Manual UUID lookup from
-        the intake inspector, no inferred queue or cross-service DB access.
-        Explicit refresh clears stale data. 404 is no job or disabled gate, not
-        permission to clear an Order hold. Strict status projection; no-store.
-    post:
-      <<: *CareIntakeRelayWrite
-      operationId: requestWebCareIntakeCancellation
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        Both Web gates default off; matching Identity and Care gates also required.
-        Existing employee session with VIEW plus REVIEW, trusted Origin, strict
-        JSON <=8 KiB and original Idempotency-Key. Identity/Care enforce GLOBAL scope.
-        UI requires explicit confirmation and reason, blocks duplicate submission,
-        preserves the exact command/key in memory on uncertain errors, and warns
-        before unload. No secrets/reasons persisted to browser storage. Do not leave
-        the page while uncertain; lost keys need operator recovery, not a new key.
-        202 remains pending, never displayed as Order release. No money/stock mutation.
-  /api/admin/care-returns/intakes/{caseID}/cancellation/retry:
-    servers: [{url: 'https://omama.vn'}]
-    post:
-      <<: *CareIntakeRelayRetry
-      operationId: retryWebCareIntakeCancellation
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        Same Web/Identity/Care gates and staff/Origin/key controls as initial
-        cancellation. UI offers reviewed retry only for REVIEW_REQUIRED, with reason,
-        confirmation and latest revision. On uncertainty preserve the old body/key;
-        respect Retry-After. No retry on PENDING/CONFIRMED, no automatic mutation
-        after refresh, no bypass on 409 and no inference of remote release.
-  /api/v1/admin/returns/intakes/{caseID}/cancellation:
-    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation'
-  /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:
-    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation~1retry'
-  /api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment:
-    get:
-      tags: [After-sales]
-      operationId: readIdentityCareReverseShipment
-      summary: Relay the case-bound reverse shipment creation snapshot
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      description: >-
-        Parent app.care-api and staff-returns gates remain default off. Active
-        EMPLOYEE and exact RETURN_CASE_VIEW#GLOBAL required; principal is checked
-        against Identity DB. Exact nonzero canonical case UUID; no query or shipment
-        override. Only the validated employee bearer is forwarded to native Care;
-        no customer identity, browser headers, cookies or internal token reach Care.
-        No redirects. Successful payloads must be status 200 and contain only data,
-        null or a strict ID/creation-status/revision object. Invalid, duplicate-key,
-        extra-field or unsafe-integer payloads return 502. No transit, warehouse,
-        stock, hold, case or refund mutation. Existing identity-bff login is reused.
-      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
-      responses:
-        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/admin/care-returns/cases/{case_id}/reverse-shipment:
-    servers: [{url: 'https://omama.vn'}]
-    get:
-      tags: [After-sales]
-      operationId: readWebCareReverseShipment
-      summary: Read a reverse shipment creation snapshot from the staff workbench
-      x-lifecycle: draft
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      description: >-
-        ADMIN_CARE_RETURNS_ENABLED stays false by default. Existing employee session
-        and local VIEW capability required, then Identity/Care enforce exact GLOBAL
-        grants. Reuses OIDC token-cookie or identity-bff session relay without login
-        changes. Exact case route only, no query, arbitrary provider ID or mutation.
-        Bounded no-store JSON and manual redirects; response must match the strict
-        safe-integer creation snapshot. Workspace loads only on explicit request,
-        binds to its known shipment reference, clears old results before refresh,
-        cancels on case/revision changes, and backs off after 429. Empty known case
-        is distinct from provider failure; a known reference with null/mismatched
-        response is an error, never permission to recreate a shipment. No provider
-        PII, tracking URLs, raw failure detail, case completion or refund action.
-      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
-      responses:
-        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/returns/cases/{caseID}/reverse-shipment:
-    servers:
-      - url: https://care.internal
-    get:
-      tags: [After-sales]
-      operationId: readNativeCareReverseShipment
-      summary: Read a case-bound reverse shipment creation status (native backend only)
-      x-lifecycle: draft
-      security: [{bearerAuth: []}]
-      description: >-
-        Employee RETURN_CASE_VIEW#GLOBAL required. Identity and Web expose separate
-        opt-in relays. Only persisted approved physical-return
-        references are read. Provider case/order/package/reason/carrier/service and
-        zero-COD/shop-fee invariants must match. No addresses, phone numbers, URLs,
-        failure details or financial data. Null means an existing case without a
-        reference, not a failed provider read. No case/hold/stock/refund mutation.
-        Creation states do not establish pickup, delivery or warehouse inspection.
-      parameters:
-        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      operationId: getMarketingExecutionMetricSource
+      summary: Read an execution metric source binding
+      description: Requires MARKETING_KPI_VIEW in the campaign department or GLOBAL.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
       responses:
         '200':
-          description: No-store creation snapshot or null without an attached reference
+          description: Metric source and the external key when a CSV binding exists.
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [data]
-                properties:
-                  data:
-                    type: [object, 'null']
-                    additionalProperties: false
-                    required: [return_shipment_id, status, revision]
-                    properties:
-                      return_shipment_id: {type: string, format: uuid}
-                      status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
-                      revision: {type: integer, format: int64, minimum: 1}
+                $ref: '#/components/schemas/MarketingMetricSource'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/csv:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/csv'
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revisionId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: executionId, in: path, required: true, schema: {type: string, format: uuid}}
+    put:
+      operationId: importMarketingExecutionMetricsCsv
+      summary: Import daily channel metrics from CSV
+      description: Requires MARKETING_CHANNEL_MANAGE. The first successful import binds the external execution key. Corrections use higher per-day source versions. A failed row rolls back the import.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          text/csv:
+            schema: {type: string, maxLength: 8192}
+      responses:
+        '200':
+          description: Current snapshots for the submitted days.
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 31
+                items:
+                  $ref: '#/components/schemas/MarketingMetricDay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Metric source, mapping, version or execution state conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
               examples:
-                empty: {value: {data: null}}
-                created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 1}}}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/care-returns-api/cases/{case_id}/evidence/{file_id}/access:
+                source:
+                  value: {code: METRIC_SOURCE_CONFLICT, message: 'This execution already uses another metric source.', requestId: req-example}
+                mapping:
+                  value: {code: CSV_MAPPING_CONFLICT, message: 'The external execution key conflicts with an existing mapping.', requestId: req-example}
+                version:
+                  value: {code: METRIC_VERSION_CONFLICT, message: 'The supplied metric version conflicts with the current snapshot.', requestId: req-example}
+                notStarted:
+                  value: {code: EXECUTION_NOT_STARTED, message: 'The execution has not started.', requestId: req-example}
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/kpi-report:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/kpi-report'
+    parameters:
+      - {name: campaignId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: revisionId, in: path, required: true, schema: {type: string, format: uuid}}
     get:
-      tags: [After-sales]
-      operationId: accessIdentityCareReturnEvidence
-      summary: Authorize short-lived access to case-bound Return evidence
-      description: >-
-        Existing parent/staff Return gates must be enabled. Active EMPLOYEE with both
-        RETURN_CASE_VIEW#GLOBAL and RETURN_EVIDENCE_VIEW#GLOBAL; no role-name bypass.
-        Exact case/file UUIDs only, no owner/object key/URL/query accepted. Care verifies
-        return_evidence plus RETURN_CASE media reference, owner, RETURN_EVIDENCE purpose,
-        ATTACHED status and CLEAN scan in a transaction. Authorization audit commits
-        before signing; failed audit never issues a URL. Media state is rechecked before
-        signing. The metadata-only audit contains actor/case/file/request correlation,
-        never a signed URL, object key or customer content. A successful authorization
-        audit is not a claim that object signing or actual viewing succeeded.
-        Signed URL lifetime uses MEDIA_ACCESS_URL_TTL (default ten minutes). Response
-        is no-store. The validated employee bearer is forwarded, not a customer identity.
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
-      responses:
-        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/admin/care-returns/cases/{case_id}/evidence/{file_id}/access:
-    servers: [{url: 'https://omama.vn'}]
-    get:
-      tags: [After-sales]
-      operationId: accessWebCareReturnEvidence
-      summary: Obtain a verified private evidence link from the employee workspace
-      description: >-
-        ADMIN_CARE_RETURNS_ENABLED defaults false. Existing employee login is reused;
-        VIEW and EVIDENCE_VIEW are checked locally, then exact GLOBAL grants and active
-        identity are independently enforced by Identity/Care. Native signed URL/expiry
-        is returned in a bounded JSON no-store response. Redirects and arbitrary paths,
-        query, owner ID or URL are rejected. The workspace only requests links on an
-        explicit click, verifies the file ID, HTTPS scheme, no credentials/fragment and
-        future expiry, clears expired links, uses noreferrer/noopener and no-referrer.
-        Loopback HTTP is allowed only in non-production Web builds. URLs live only in
-        component memory, not persistent browser storage or logs. Actual storage/browser
-        acceptance remains a release gate; no financial or stock action is enabled.
-      x-lifecycle: draft
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
-      responses:
-        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '500': {$ref: '#/components/responses/InternalError'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/admin/care-returns/cases:
-    servers: [{url: 'https://omama.vn'}]
-    get:
-      tags: [After-sales]
-      operationId: listWebCareStaffReturns
-      summary: List native Care returns through the employee Web BFF
-      description: >-
-        Independent default-off ADMIN_CARE_RETURNS_ENABLED gate. Requires the existing
-        employee Web login (OIDC access-token cookie or Identity BFF session), not a
-        browser-supplied bearer or identity header. VIEW permission is a local affordance;
-        Identity and Care enforce exact GLOBAL grants and active employee identity.
-        Forwards only bounded page/pageSize/status query to the separate Identity relay.
-        Does not call the legacy Order Return API and has no mock fallback.
-      x-lifecycle: draft
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      parameters:
-        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
-        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
-        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
+      operationId: getMarketingKpiReport
+      summary: Compare approved KPI targets with observed execution metrics
+      description: Requires MARKETING_KPI_VIEW. Actuals include closed local days. Variance and attainment require complete coverage.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
       responses:
         '200':
-          description: Native Care queue, unchanged from Identity; empty items [] and total 0
+          description: KPI comparisons and approved channel-day coverage.
           content:
             application/json:
               schema:
-                $ref: '#/paths/~1api~1v1~1admin~1care-returns-api~1cases/get/responses/200/content/application~1json/schema'
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/admin/care-returns/cases/{case_id}:
-    servers: [{url: 'https://omama.vn'}]
-    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+                $ref: '#/components/schemas/MarketingKpiReport'
+              examples:
+                noReportedDays:
+                  value:
+                    timeZone: Asia/Ho_Chi_Minh
+                    throughDate: '2026-11-16'
+                    coverage: NOT_SYNCED
+                    expectedChannelDays: 2
+                    reportedChannelDays: 0
+                    items:
+                      - {metricCode: CLICKS, unit: count, status: SUPPORTED, target: '10', actual: null, variance: null, attainmentPercent: null}
+                partialCoverage:
+                  value:
+                    timeZone: Asia/Ho_Chi_Minh
+                    throughDate: '2026-11-16'
+                    coverage: PARTIAL
+                    expectedChannelDays: 2
+                    reportedChannelDays: 1
+                    items:
+                      - {metricCode: CLICKS, unit: count, status: SUPPORTED, target: '10', actual: '8', variance: null, attainmentPercent: null}
+                completeCoverage:
+                  value:
+                    timeZone: Asia/Ho_Chi_Minh
+                    throughDate: '2026-11-16'
+                    coverage: COMPLETE
+                    expectedChannelDays: 2
+                    reportedChannelDays: 2
+                    items:
+                      - {metricCode: CLICKS, unit: count, status: SUPPORTED, target: '10', actual: '8', variance: '-2', attainmentPercent: '80.00'}
+                      - {metricCode: IMPRESSIONS, unit: count, status: SUPPORTED, target: '0', actual: '25', variance: '25', attainmentPercent: null}
+                      - {metricCode: CONVERSIONS, unit: count, status: UNSUPPORTED, target: '5', actual: null, variance: null, attainmentPercent: null}
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics'
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: revisionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: executionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
     get:
-      tags: [After-sales]
-      operationId: getWebCareStaffReturn
-      summary: Read native Care review context through the Web BFF
-      description: >-
-        Same default-off Web gate and active employee VIEW authorization as the list.
-        Exact case UUID only, no query or media path. No browser identity headers,
-        upstream cookies, private URLs or invented financial lifecycle states are returned.
-      x-lifecycle: draft
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      operationId: getMarketingExecutionMetrics
+      summary: Read daily execution metrics and coverage
+      description: Requires MARKETING_KPI_VIEW in the campaign department or GLOBAL.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
+      parameters:
+        - {name: from, in: query, required: true, schema: {type: string, format: date}}
+        - {name: to, in: query, required: true, schema: {type: string, format: date}}
       responses:
         '200':
-          description: Native Care return review context
-          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/admin/care-returns/cases/{case_id}/actions:
-    servers: [{url: 'https://omama.vn'}]
-    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
-    post:
-      tags: [After-sales]
-      operationId: actOnWebCareStaffReturn
-      summary: Submit an explicit employee review or line-level return decision
-      description: >-
-        CLOSE_REJECTED requires REVIEW and a nonblank note; only REJECTED may become CLOSED.
-        Revision/idempotency checks apply; history, audit, immutable inactive hold proof
-        and outbox are atomic. Other statuses return 409. No refund, stock or automatic
-        completion effect. Order verifies the proof and retains its barrier while another
-        case is active; this is not a synchronous release guarantee.
-        Requires configured frontend Origin, trusted employee cookie and VIEW plus
-        REVIEW/DECIDE permission by action; positive approval without returned goods
-        also requires REFUND_WITHOUT_RETURN. The Identity relay independently validates
-        active identity and exact GLOBAL grants. JSON only, 64 KiB maximum, exact fields,
-        safe-integer quantities/money and one stable retry key (commas are not accepted).
-        Original JSON bytes are forwarded so Identity can reject duplicate keys/trailing JSON.
-        Response is bounded to 1 MiB, JSON-only, no-store, redirects rejected and errors redacted.
-        UI /admin/care/returns binds decisions to revision and every case line, checks
-        Order ceilings, defaults all lines to zero, requires explicit confirmation and
-        never executes a refund. Full rejection sets return_required=false without a
-        waiver; positive approval requires positive total. Uncertain failures lock the
-        draft and retain the exact retry key/body in memory; stay on the page to retry.
-        Validation/conflict failures require a detail reload before a new action.
-        A decision can commit before Shipping fails; never infer rollback from 503.
-      x-lifecycle: draft
-      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
-      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+          description: Daily metrics for an inclusive range of up to 31 days.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingMetricRange'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/{date}:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/{date}'
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: revisionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: executionId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      - name: date
+        in: path
+        required: true
+        schema: {type: string, format: date}
+    put:
+      operationId: recordMarketingExecutionMetrics
+      summary: Record a daily manual metric snapshot
+      description: Requires MARKETING_CHANNEL_MANAGE in the campaign department or GLOBAL.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              oneOf:
-                - {$ref: '#/components/schemas/CareStaffReviewAction'}
-                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
+              $ref: '#/components/schemas/MarketingMetricInput'
       responses:
         '200':
-          description: Updated native case or original idempotent replay
-          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
-        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/UnprocessableEntity'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/care-returns-api/cases:
-    get:
-      tags: [After-sales]
-      operationId: listNativeCareStaffReturns
-      summary: List native Care return review cases through Identity
-      description: >-
-        Draft acceptance gate. Requires both IDENTITY_CARE_API_ENABLED and
-        IDENTITY_CARE_STAFF_RETURNS_ENABLED; disabled returns 404 after authentication.
-        Active EMPLOYEE with exact RETURN_CASE_VIEW#GLOBAL only. The view includes
-        review ceilings and recorded decisions, not payment execution or private file access.
-        Proxies GET /api/v1/admin/returns/cases on Care. Not the legacy Order Return DTO.
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      parameters:
-        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
-        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
-        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
-      responses:
-        '200':
-          description: Native paged review cases; an empty queue has items [] and total 0
+          description: The current daily metric snapshot.
           content:
             application/json:
               schema:
-                type: object
-                required: [items, total, page, pageSize, statusCounts, caseTypes, calculatedAt]
-                properties:
-                  items: {type: array, items: {$ref: '#/components/schemas/CareStaffReturnCase'}}
-                  total: {type: integer, minimum: 0}
-                  page: {type: integer, minimum: 1}
-                  pageSize: {type: integer, minimum: 1, maximum: 100}
-                  statusCounts:
-                    type: array
-                    items:
-                      type: object
-                      properties:
-                        status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
-                        count: {type: integer, minimum: 0}
-                  caseTypes:
-                    type: array
-                    items:
-                      type: object
-                      properties: {code: {type: string}, label: {type: string}}
-                  calculatedAt: {type: string, format: date-time}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/care-returns-api/cases/{case_id}:
-    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+                $ref: '#/components/schemas/MarketingMetricDay'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Metric source, mapping, version or execution state conflict.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                source:
+                  value: {code: METRIC_SOURCE_CONFLICT, message: 'This execution already uses another metric source.', requestId: req-example}
+                version:
+                  value: {code: METRIC_VERSION_CONFLICT, message: 'The supplied metric version conflicts with the current snapshot.', requestId: req-example}
+                notStarted:
+                  value: {code: EXECUTION_NOT_STARTED, message: 'The execution has not started.', requestId: req-example}
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/history:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/history'
+    parameters:
+      - name: campaignId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: revisionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: executionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     get:
-      tags: [After-sales]
-      operationId: getNativeCareStaffReturn
-      summary: Read native Care return review context
-      description: >-
-        Active EMPLOYEE and RETURN_CASE_VIEW#GLOBAL; both relay gates must be enabled.
-        Proxies Care GET /api/v1/admin/returns/cases/{case_id}. Evidence IDs and
-        customer supplements are review context only; no presigned URLs, customer
-        impersonation, inspection result or refund-executed state is fabricated.
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
+      operationId: listMarketingExecutionHistory
+      summary: Read the audit history of a manual channel execution
+      description: Requires MARKETING_CAMPAIGN_VIEW in the campaign department or GLOBAL.
+      tags: [Marketing]
+      security:
+        - marketingEmployeeSession: []
+        - bearerAuth: []
+      parameters:
+        - name: afterVersion
+          in: query
+          schema: {type: integer, minimum: 0, maximum: 9007199254740991, default: 0}
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
       responses:
         '200':
-          description: Native return case
-          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  /api/v1/admin/care-returns-api/cases/{case_id}/actions:
-    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+          description: History ordered by execution version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingExecutionHistory'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions:
+    x-employee-session-path: /api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: revisionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      operationId: listMarketingExecutions
+      summary: List channel executions
+      tags:
+      - Marketing
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Execution result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingExecutions'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      description: Requires MARKETING_CAMPAIGN_VIEW in the campaign department or GLOBAL.
     post:
-      tags: [After-sales]
-      operationId: actOnNativeCareStaffReturn
-      summary: Review, decide or explicitly close a rejected Care return
+      operationId: scheduleMarketingExecution
+      summary: Schedule a channel from the approved revision
+      tags:
+      - Marketing
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Execution result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingExecution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
       description: >-
-        CLOSE_REJECTED permits only REJECTED -> CLOSED with a nonblank note,
-        current revision and stable retry key. Any other status conflicts; the
-        closure does not accept decision lines or return_required. It preserves
-        the rejection and atomically writes history, audit, inactive hold revision
-        and outbox. Order release remains asynchronous and case-aggregated.
-        Requires VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL for START_REVIEW and
-        REQUEST_INFORMATION and CLOSE_REJECTED, or RETURN_CASE_DECIDE#GLOBAL for DECIDE. Positive approval
-        with return_required=false additionally requires RETURN_CASE_REFUND_WITHOUT_RETURN#GLOBAL,
-        which is not assigned by the seed. No role-name bypass. Identity rechecks the
-        active employee principal and forwards only its validated bearer to Care.
-        Cookie mutations require the configured frontend Origin. Strict JSON object,
-        no duplicate keys, trailing JSON, unknown fields or query parameters; 64 KiB limit.
-        Care enforces revision, line ownership, quantities, ceilings and idempotency atomically.
-        Same key/body replays; changed payload or stale revision conflicts. This records
-        a decision, never executes money movement. An approval requiring return can also
-        create its reverse shipment. A 503 after approval can mean the decision already
-        committed: retry the identical key/body to recover the same shipment reference;
-        do not submit a new decision. New physical-return approvals also retain a pickup
-        recovery job atomically. With CARE_RETURN_PICKUP_RECOVERY_ENABLED explicitly enabled,
-        a worker can recover the same reference without a browser retry (at most eight
-        automatic attempts, then operator review). Refresh the case before deciding
-        whether another request is necessary. This does not confirm pickup, inspection
-        or refund execution. Production/browser acceptance remains pending.
-      x-lifecycle: draft
-      security: [{bearerAuth: []}, {careStaffSession: []}]
-      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+        Requires MARKETING_EXECUTION_MANAGE in the campaign department or GLOBAL.
+        MANUAL is the default. SIMULATED requires a configured simulator and starts
+        automatically at the approved channel start time. An expired window without
+        a confirmed simulated send is cancelled. Requests for SIMULATED when disabled return 422.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              oneOf:
-                - {$ref: '#/components/schemas/CareStaffReviewAction'}
-                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
-            examples:
-              review: {value: {action: START_REVIEW, expected_revision: 1, note: Begin review}}
-              information: {value: {action: REQUEST_INFORMATION, expected_revision: 2, note: Please provide a photo}}
-              closeRejected: {value: {action: CLOSE_REJECTED, expected_revision: 4, note: Rejection reviewed and case closed}}
-              reject:
-                value:
-                  action: DECIDE
-                  expected_revision: 3
-                  return_required: false
-                  reason_code: NOT_ELIGIBLE
-                  note: Request does not meet policy
-                  lines: [{return_case_line_id: '11111111-1111-4111-8111-111111111111', approved_quantity: 0, approved_amount_minor: 0, reason_code: NOT_ELIGIBLE}]
+              $ref: '#/components/schemas/MarketingScheduleExecution'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{16,128}$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/actions:
+    x-employee-session-path: /api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/actions
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: revisionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    - name: executionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    post:
+      operationId: actOnMarketingExecution
+      summary: Record a manual channel action
+      tags:
+      - Marketing
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
       responses:
         '200':
-          description: Updated case or identical idempotent replay
-          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
-        '400': {$ref: '#/components/responses/BadRequest'}
-        '401': {$ref: '#/components/responses/Unauthorized'}
-        '403': {$ref: '#/components/responses/Forbidden'}
-        '404': {$ref: '#/components/responses/NotFound'}
-        '409': {$ref: '#/components/responses/Conflict'}
-        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
-        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
-        '422': {$ref: '#/components/responses/UnprocessableEntity'}
-        '429': {$ref: '#/components/responses/CareRateLimited'}
-        '502': {$ref: '#/components/responses/CareBadGateway'}
-        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+          description: Execution result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingExecution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      description: >-
+        Requires MARKETING_EXECUTION_MANAGE in the campaign department or GLOBAL.
+        START on a SCHEDULED simulated execution returns 409 because the worker owns its initial dispatch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingExecutionAction'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^[!-~]{16,128}$
+  /api/v1/admin/marketing/campaigns:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns'
+    get:
+      tags:
+      - Marketing
+      operationId: listMarketingCampaigns
+      summary: List campaigns in the employee scope
+      description: Requires MARKETING_CAMPAIGN_VIEW in the campaign department or a GLOBAL grant for the same
+        permission.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingCampaignList'
+              example:
+                items: []
+                total: 0
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+      parameters:
+      - name: departmentId
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 200
+      - name: state
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/MarketingState'
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 25
+    post:
+      tags:
+      - Marketing
+      operationId: createMarketingCampaign
+      summary: Create a campaign and its first draft
+      description: Requires MARKETING_PLAN_EDIT and MARKETING_BUDGET_EDIT in the campaign department or a GLOBAL
+        grant for the same permission.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingCampaignCreate'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: &id001
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Marketing
+      operationId: getMarketingCampaign
+      summary: Get the current campaign revision
+      description: Requires MARKETING_CAMPAIGN_VIEW in the campaign department or a GLOBAL grant for the same
+        permission.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: createMarketingRevision
+      summary: Create a draft from the current closed review revision
+      description: Requires MARKETING_PLAN_EDIT in the campaign department or a GLOBAL grant for the same permission.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '201':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingRevisionCreate'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    get:
+      tags:
+      - Marketing
+      operationId: getMarketingRevision
+      summary: Get a campaign revision
+      description: Requires MARKETING_CAMPAIGN_VIEW in the campaign department or a GLOBAL grant for the same
+        permission.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+      - Marketing
+      operationId: updateMarketingDraft
+      summary: Replace the plan in a draft revision
+      description: Requires MARKETING_PLAN_EDIT in the campaign department or a GLOBAL grant for the same permission.
+        Changing plannedBudgetVnd additionally requires MARKETING_BUDGET_EDIT.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingPlanUpdate'
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/submit:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/submit'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: submitMarketingRevision
+      summary: Submit a campaign revision
+      description: Requires MARKETING_PLAN_SUBMIT in the campaign department or a GLOBAL grant for the same permission.
+        Requires a complete plan, a content brief per channel and verified public Product references where present. Product references require CATALOG_VIEW for Catalog Admin verification. Cookie clients use the corresponding x-employee-session-path to forward an authenticated staff bearer through Identity.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingSubmit'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/withdraw:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/withdraw'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: withdrawMarketingRevision
+      summary: Withdraw a campaign revision
+      description: Requires MARKETING_PLAN_SUBMIT in the campaign department or a GLOBAL grant for the same permission.
+        Requires an open request and a reason.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingReviewAction'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/revoke-approval:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/revoke-approval'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: revokeMarketingApproval
+      summary: Revoke approval for a campaign revision
+      description: Requires MARKETING_PLAN_APPROVE in the campaign department or GLOBAL. Records a revocation for an approved revision and prevents further scheduling. Unstarted channels are cancelled; active and paused channels require an operator to confirm the stop.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingReviewAction'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/approve:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/approve'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: approveMarketingRevision
+      summary: Approve a campaign revision
+      description: Requires MARKETING_PLAN_APPROVE in the campaign department or a GLOBAL grant for the same
+        permission. Approves the frozen planned budget. The revision author and submitter are ineligible. An
+        applicable configured ceiling must cover the budget.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingApprove'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/reject:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/reject'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: rejectMarketingRevision
+      summary: Reject a campaign revision
+      description: Requires MARKETING_PLAN_APPROVE in the campaign department or a GLOBAL grant for the same
+        permission. Requires a reason. The revision author and submitter are ineligible.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingReviewAction'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+  /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/request-changes:
+    x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/request-changes'
+    parameters:
+    - name: campaignId
+      in: path
+      required: true
+      schema: *id001
+    - name: revisionId
+      in: path
+      required: true
+      schema: *id001
+    post:
+      tags:
+      - Marketing
+      operationId: requestChangesMarketingRevision
+      summary: Request changes a campaign revision
+      description: Requires MARKETING_PLAN_APPROVE in the campaign department or a GLOBAL grant for the same
+        permission. Requires a reason. The revision author and submitter are ineligible.
+      security:
+      - marketingEmployeeSession: []
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Marketing operation succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketingRevision'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarketingReviewAction'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
   /api/v1/admin/access/employees:
     $ref: './iam-consumer-read.openapi.yaml#/paths/~1api~1v1~1admin~1access~1employees'
   /api/v1/admin/access/employees/{id}:
@@ -2022,8 +2491,1074 @@ paths:
               decision: "APPROVE"
               note: "Da doi chieu"
               expectedRevision: 1
+  /api/v1/admin/articles:
+    get:
+      tags: [Content]
+      operationId: listAdminArticles
+      summary: List articles with their editorial status
+      description: "Requires CONTENT_ARTICLE_VIEW#GLOBAL. Admin lists include editorial status; bodies are only returned by the detail operation."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: q
+          in: query
+          description: "Case-insensitive literal substring of title or body."
+          schema:
+            type: string
+            maxLength: 200
+        - name: category
+          in: query
+          schema:
+            type: string
+            maxLength: 100
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/RevisionStatus"
+      x-required-permission: "CONTENT_ARTICLE_VIEW#GLOBAL"
+      responses:
+        '200':
+          description: "Paged articles. An empty page returns items: [] and total: 0."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticlePage"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags: [Content]
+      operationId: createArticle
+      summary: Create a draft article
+      description: "Requires CONTENT_ARTICLE_CREATE#GLOBAL. Media entries reference immutable media-service file_id values; arbitrary URLs are rejected. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_CREATE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ArticleWrite"
+      responses:
+        '201':
+          description: "Created draft revision 1, with Location and ETag."
+          headers:
+            Location:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags: [Content]
+      operationId: getArticle
+      summary: Read an article with its full editorial history
+      description: "Requires CONTENT_ARTICLE_VIEW#GLOBAL."
+      security:
+        - bearerAuth: []
+      x-required-permission: "CONTENT_ARTICLE_VIEW#GLOBAL"
+      responses:
+        '200':
+          description: "Article with revisions, decisions, slug history and audit trail."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '500':
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [Content]
+      operationId: updateArticle
+      summary: Append a new draft revision
+      description: "Requires CONTENT_ARTICLE_EDIT#GLOBAL. version selects the article state that was read; omitted fields are unchanged and seo/media replace their whole value."
+      security:
+        - bearerAuth: []
+      x-required-permission: "CONTENT_ARTICLE_EDIT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ArticlePatch"
+      responses:
+        '200':
+          description: "Committed article with the new revision."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ArticleDetail"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/submit:
+    post:
+      tags: [Content]
+      operationId: submitArticle
+      summary: Submit the current revision for review
+      description: "Requires CONTENT_ARTICLE_SUBMIT#GLOBAL. DRAFT or REJECTED becomes PENDING. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_SUBMIT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/approve:
+    post:
+      tags: [Content]
+      operationId: approveArticle
+      summary: Approve a pending revision
+      description: "Requires CONTENT_ARTICLE_APPROVE#GLOBAL. PENDING becomes APPROVED and an approval decision is recorded. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_APPROVE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/reject:
+    post:
+      tags: [Content]
+      operationId: rejectArticle
+      summary: Reject a pending revision
+      description: "Requires CONTENT_ARTICLE_REJECT#GLOBAL. PENDING becomes REJECTED; a non-blank reason is required. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_REJECT#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/publish:
+    post:
+      tags: [Content]
+      operationId: publishArticle
+      summary: Publish or re-publish an approved revision
+      description: "Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. APPROVED becomes PUBLISHED and replaces the public pointer. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_PUBLISH#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/hide:
+    post:
+      tags: [Content]
+      operationId: hideArticle
+      summary: Hide the published snapshot
+      description: "Requires CONTENT_ARTICLE_HIDE#GLOBAL. Keeps the published pointer and history and flips public visibility; an optional reason is audited. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_HIDE#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/articles/{id}/restore:
+    post:
+      tags: [Content]
+      operationId: restoreArticle
+      summary: Make a hidden published snapshot public again
+      description: "Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. Re-exposes the same approved snapshot without a new review. Idempotency-Key is required."
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/ContentIdempotencyKey"
+      x-required-permission: "CONTENT_ARTICLE_PUBLISH#GLOBAL"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ActionRequest"
+      responses:
+        '200':
+          $ref: "#/components/responses/ArticleMutation"
+        '400':
+          $ref: "#/components/responses/BadRequest"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          $ref: "#/components/responses/NotFound"
+        '409':
+          $ref: "#/components/responses/Conflict"
+        '422':
+          $ref: "#/components/responses/UnprocessableEntity"
+        '500':
+          $ref: "#/components/responses/InternalError"
+  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery:
+    get: &CarePickupRelayRead
+      tags: [After-sales]
+      operationId: readIdentityCarePickupRecovery
+      summary: Read an audited pickup recovery job through Identity
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Default-off app.care-api/staff-returns and independent
+        IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED gates. Recheck active EMPLOYEE
+        principal in Identity DB and exact RETURN_CASE_VIEW#GLOBAL; no ADMIN bypass.
+        Existing identity-bff login is unchanged. Forward only the validated
+        employee bearer, never browser actor/internal headers or cookies. Exact
+        allowlisted path and no query/body. Validate bounded strict JSON projection
+        (case/decision UUID, job revision, attempts, timestamps, safe failure code),
+        reject duplicate/unknown fields and status-code mismatch as 502. No-store.
+        Native audited read may fail safely if audit cannot commit. A 404 is no job
+        or disabled feature, never permission to create a replacement decision.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
+      responses: &CarePickupRelayReadResponses
+        '200': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{caseID}/pickup-recovery/retry:
+    post: &CarePickupRelayRetry
+      tags: [After-sales]
+      operationId: retryIdentityCarePickupRecovery
+      summary: Relay a reasoned revision-bound pickup retry
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Same independent default-off gates and active employee checks as pickup
+        read, plus RETURN_CASE_DECIDE#GLOBAL. Cookie writes require trusted Origin.
+        One printable 16..128 character Idempotency-Key and strict JSON <=8 KiB
+        with nonblank reason <=2000 code points and expected job revision required.
+        Reject duplicates, unknown fields, trailing JSON, query and overrides of
+        actor/decision/address/shipment identity. Forward unchanged valid body/key;
+        no browser bearer, actor or internal token goes upstream. Native Care
+        renews a reviewed failure's budget atomically with audit/idempotency, never
+        replaces decision or Shipping key. Identical replay returns current state:
+        202 is acceptance only; 200 requires CONFIRMED with timestamp. No reopening
+        confirmed jobs, no historical enqueue, physical receipt, refund or stock
+        mutation. Keep the exact command on uncertain response; do not rotate keys.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}, {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483646}
+      responses:
+        <<: *CarePickupRelayReadResponses
+        '202': {$ref: './care-service.openapi.yaml#/components/responses/PickupRecoveryStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/BadRequest'}
+        '415': {$ref: '#/components/responses/BadRequest'}
+  /api/admin/care-returns/cases/{caseID}/pickup-recovery:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      <<: *CarePickupRelayRead
+      operationId: readWebCarePickupRecovery
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED plus independent ADMIN_CARE_PICKUP_RECOVERY_ENABLED,
+        both default off. Existing employee session with VIEW capability; Identity/
+        Care enforce GLOBAL scope. Only trusted session/OIDC cookies are forwarded
+        to Identity, never browser Authorization/actor/internal headers. Manual
+        case UUID lookup, explicit refresh clears stale display. Strict bounded
+        projection/no-store and safe errors as Identity read. No job remains 404,
+        not an instruction to create/decide again. No direct browser Care access.
+  /api/admin/care-returns/cases/{caseID}/pickup-recovery/retry:
+    servers: [{url: 'https://omama.vn'}]
+    post:
+      <<: *CarePickupRelayRetry
+      operationId: retryWebCarePickupRecovery
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Both Web gates default off; independent Identity/native gates also required.
+        Existing session VIEW+DECIDE, exact Origin, strict bounded command/key and
+        validated receipt. Web rejects comma-joined keys. Persistent workspace panel
+        requires a loaded REVIEW_REQUIRED job, reason and explicit reconciliation
+        checkbox. Freeze case, decision, reason, revision and key while uncertain;
+        disable conflicting inputs and duplicate submission, respect Retry-After,
+        provide only explicit identical replay or status refresh. Bind the response
+        to the original decision; do not silently accept a different decision.
+        Only memory holds the pending command; never localStorage/sessionStorage.
+        Warn on unload, but lost page/key and real browser navigation remain
+        acceptance/recovery gates. No auto-retry/polling or money/stock effect.
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery'
+  /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery~1retry'
+  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation:
+    get: &CareIntakeRelayRead
+      tags: [After-sales]
+      operationId: readIdentityCareIntakeCancellation
+      summary: Read retained intake cancellation release status through Identity
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Requires app.care-api, staff-returns and independent
+        IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED gates, all default off.
+        Active EMPLOYEE principal rechecked in Identity DB; exact
+        RETURN_CASE_VIEW#GLOBAL required. Only validated employee bearer goes to
+        Care. No query or caller-supplied order/customer identity. Strict bounded
+        no-store receipt binds to the path case UUID; private/duplicate fields,
+        invalid states or status-code mismatches fail 502. No job is 404, not
+        release evidence. Existing identity-bff session login is unchanged.
+      parameters: [{$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}]
+      responses: &CareIntakeRelayReadResponses
+        '200': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+    post: &CareIntakeRelayWrite
+      tags: [After-sales]
+      operationId: requestIdentityCareIntakeCancellation
+      summary: Relay an explicitly reviewed intake cancellation
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Same independent default-off gates and active EMPLOYEE checks as GET.
+        Exact GLOBAL VIEW plus REVIEW required; no ADMIN bypass. Cookie mutations
+        require trusted Origin. One printable 16..128 character Idempotency-Key,
+        strict JSON <=8 KiB with only nonblank reason <=2000 code points. Reject
+        duplicate/unknown fields, trailing JSON and query. Forward original body
+        and key, never browser actor/token headers. Identical cancellation identity
+        replays; changed actor/reason/key or committed case conflicts. 202 is a
+        retained local job, NOT Order release. 200 requires CONFIRMED with timestamp;
+        uncertain failures retain the original command for replay. No refund or stock
+        operation. Historical lost-key/operator takeover remains a separate gate.
+      parameters:
+        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCaseID'}
+        - {$ref: './care-service.openapi.yaml#/components/parameters/IntakeCommandKey'}
+      requestBody: &CareIntakeRelayBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+      responses: &CareIntakeRelayWriteResponses
+        <<: *CareIntakeRelayReadResponses
+        '202': {$ref: './care-service.openapi.yaml#/components/responses/IntakeReleaseStatus'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/BadRequest'}
+        '415': {$ref: '#/components/responses/BadRequest'}
+  /api/v1/admin/care-returns-api/intakes/{caseID}/cancellation/retry:
+    post: &CareIntakeRelayRetry
+      <<: *CareIntakeRelayWrite
+      operationId: retryIdentityCareIntakeCancellation
+      summary: Relay a reasoned revision-bound release retry
+      description: >-
+        Same gates, employee VIEW/REVIEW GLOBAL checks, trusted cookie Origin,
+        key/body limits, strict response validation and no-store policy as initial
+        cancellation. Only REVIEW_REQUIRED can resume; reason and current
+        expected_revision required. Stale version is 409. Identical body/key replay
+        does not reset twice. No automatic retries from the browser and no reopening
+        of CONFIRMED jobs. 202 does not prove Order release.
+      requestBody: &CareIntakeRetryBody
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, expected_revision]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 2000}
+                expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+  /api/admin/care-returns/intakes/{caseID}/cancellation:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      <<: *CareIntakeRelayRead
+      operationId: readWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Default-off ADMIN_CARE_RETURNS_ENABLED plus independent
+        ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED. Existing employee session and VIEW
+        capability checked locally, then Identity/Care enforce GLOBAL scope. Uses
+        trusted OIDC cookie or identity-bff session only. Manual UUID lookup from
+        the intake inspector, no inferred queue or cross-service DB access.
+        Explicit refresh clears stale data. 404 is no job or disabled gate, not
+        permission to clear an Order hold. Strict status projection; no-store.
+    post:
+      <<: *CareIntakeRelayWrite
+      operationId: requestWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Both Web gates default off; matching Identity and Care gates also required.
+        Existing employee session with VIEW plus REVIEW, trusted Origin, strict
+        JSON <=8 KiB and original Idempotency-Key. Identity/Care enforce GLOBAL scope.
+        UI requires explicit confirmation and reason, blocks duplicate submission,
+        preserves the exact command/key in memory on uncertain errors, and warns
+        before unload. No secrets/reasons persisted to browser storage. Do not leave
+        the page while uncertain; lost keys need operator recovery, not a new key.
+        202 remains pending, never displayed as Order release. No money/stock mutation.
+  /api/admin/care-returns/intakes/{caseID}/cancellation/retry:
+    servers: [{url: 'https://omama.vn'}]
+    post:
+      <<: *CareIntakeRelayRetry
+      operationId: retryWebCareIntakeCancellation
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        Same Web/Identity/Care gates and staff/Origin/key controls as initial
+        cancellation. UI offers reviewed retry only for REVIEW_REQUIRED, with reason,
+        confirmation and latest revision. On uncertainty preserve the old body/key;
+        respect Retry-After. No retry on PENDING/CONFIRMED, no automatic mutation
+        after refresh, no bypass on 409 and no inference of remote release.
+  /api/v1/admin/returns/intakes/{caseID}/cancellation:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation'
+  /api/v1/admin/returns/intakes/{caseID}/cancellation/retry:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1intakes~1{caseID}~1cancellation~1retry'
+  /api/v1/admin/care-returns-api/cases/{case_id}/reverse-shipment:
+    get:
+      tags: [After-sales]
+      operationId: readIdentityCareReverseShipment
+      summary: Relay the case-bound reverse shipment creation snapshot
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Parent app.care-api and staff-returns gates remain default off. Active
+        EMPLOYEE and exact RETURN_CASE_VIEW#GLOBAL required; principal is checked
+        against Identity DB. Exact nonzero canonical case UUID; no query or shipment
+        override. Only the validated employee bearer is forwarded to native Care;
+        no customer identity, browser headers, cookies or internal token reach Care.
+        No redirects. Successful payloads must be status 200 and contain only data,
+        null or a strict ID/creation-status/revision object. Invalid, duplicate-key,
+        extra-field or unsafe-integer payloads return 502. No transit, warehouse,
+        stock, hold, case or refund mutation. Existing identity-bff login is reused.
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/reverse-shipment:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: readWebCareReverseShipment
+      summary: Read a reverse shipment creation snapshot from the staff workbench
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED stays false by default. Existing employee session
+        and local VIEW capability required, then Identity/Care enforce exact GLOBAL
+        grants. Reuses OIDC token-cookie or identity-bff session relay without login
+        changes. Exact case route only, no query, arbitrary provider ID or mutation.
+        Bounded no-store JSON and manual redirects; response must match the strict
+        safe-integer creation snapshot. Workspace loads only on explicit request,
+        binds to its known shipment reference, clears old results before refresh,
+        cancels on case/revision changes, and backs off after 429. Empty known case
+        is distinct from provider failure; a known reference with null/mismatched
+        response is an error, never permission to recreate a shipment. No provider
+        PII, tracking URLs, raw failure detail, case completion or refund action.
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareReverseShipmentStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/returns/cases/{caseID}/reverse-shipment:
+    servers:
+      - url: https://care.internal
+    get:
+      tags: [After-sales]
+      operationId: readNativeCareReverseShipment
+      summary: Read a case-bound reverse shipment creation status (native backend only)
+      x-lifecycle: draft
+      security: [{bearerAuth: []}]
+      description: >-
+        Employee RETURN_CASE_VIEW#GLOBAL required. Identity and Web expose separate
+        opt-in relays. Only persisted approved physical-return
+        references are read. Provider case/order/package/reason/carrier/service and
+        zero-COD/shop-fee invariants must match. No addresses, phone numbers, URLs,
+        failure details or financial data. Null means an existing case without a
+        reference, not a failed provider read. No case/hold/stock/refund mutation.
+        Creation states do not establish pickup, delivery or warehouse inspection.
+      parameters:
+        - {name: caseID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: No-store creation snapshot or null without an attached reference
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: [object, 'null']
+                    additionalProperties: false
+                    required: [return_shipment_id, status, revision]
+                    properties:
+                      return_shipment_id: {type: string, format: uuid}
+                      status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                      revision: {type: integer, format: int64, minimum: 1}
+              examples:
+                empty: {value: {data: null}}
+                created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 1}}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{case_id}/evidence/{file_id}/access:
+    get:
+      tags: [After-sales]
+      operationId: accessIdentityCareReturnEvidence
+      summary: Authorize short-lived access to case-bound Return evidence
+      description: >-
+        Existing parent/staff Return gates must be enabled. Active EMPLOYEE with both
+        RETURN_CASE_VIEW#GLOBAL and RETURN_EVIDENCE_VIEW#GLOBAL; no role-name bypass.
+        Exact case/file UUIDs only, no owner/object key/URL/query accepted. Care verifies
+        return_evidence plus RETURN_CASE media reference, owner, RETURN_EVIDENCE purpose,
+        ATTACHED status and CLEAN scan in a transaction. Authorization audit commits
+        before signing; failed audit never issues a URL. Media state is rechecked before
+        signing. The metadata-only audit contains actor/case/file/request correlation,
+        never a signed URL, object key or customer content. A successful authorization
+        audit is not a claim that object signing or actual viewing succeeded.
+        Signed URL lifetime uses MEDIA_ACCESS_URL_TTL (default ten minutes). Response
+        is no-store. The validated employee bearer is forwarded, not a customer identity.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/evidence/{file_id}/access:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: accessWebCareReturnEvidence
+      summary: Obtain a verified private evidence link from the employee workspace
+      description: >-
+        ADMIN_CARE_RETURNS_ENABLED defaults false. Existing employee login is reused;
+        VIEW and EVIDENCE_VIEW are checked locally, then exact GLOBAL grants and active
+        identity are independently enforced by Identity/Care. Native signed URL/expiry
+        is returned in a bounded JSON no-store response. Redirects and arbitrary paths,
+        query, owner ID or URL are rejected. The workspace only requests links on an
+        explicit click, verifies the file ID, HTTPS scheme, no credentials/fragment and
+        future expiry, clears expired links, uses noreferrer/noopener and no-referrer.
+        Loopback HTTP is allowed only in non-production Web builds. URLs live only in
+        component memory, not persistent browser storage or logs. Actual storage/browser
+        acceptance remains a release gate; no financial or stock action is enabled.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}, {$ref: '#/components/parameters/CareEvidenceFileId'}]
+      responses:
+        '200': {$ref: '#/components/responses/CareEvidenceAccess'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases:
+    servers: [{url: 'https://omama.vn'}]
+    get:
+      tags: [After-sales]
+      operationId: listWebCareStaffReturns
+      summary: List native Care returns through the employee Web BFF
+      description: >-
+        Independent default-off ADMIN_CARE_RETURNS_ENABLED gate. Requires the existing
+        employee Web login (OIDC access-token cookie or Identity BFF session), not a
+        browser-supplied bearer or identity header. VIEW permission is a local affordance;
+        Identity and Care enforce exact GLOBAL grants and active employee identity.
+        Forwards only bounded page/pageSize/status query to the separate Identity relay.
+        Does not call the legacy Order Return API and has no mock fallback.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
+      responses:
+        '200':
+          description: Native Care queue, unchanged from Identity; empty items [] and total 0
+          content:
+            application/json:
+              schema:
+                $ref: '#/paths/~1api~1v1~1admin~1care-returns-api~1cases/get/responses/200/content/application~1json/schema'
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}:
+    servers: [{url: 'https://omama.vn'}]
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    get:
+      tags: [After-sales]
+      operationId: getWebCareStaffReturn
+      summary: Read native Care review context through the Web BFF
+      description: >-
+        Same default-off Web gate and active employee VIEW authorization as the list.
+        Exact case UUID only, no query or media path. No browser identity headers,
+        upstream cookies, private URLs or invented financial lifecycle states are returned.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      responses:
+        '200':
+          description: Native Care return review context
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/care-returns/cases/{case_id}/actions:
+    servers: [{url: 'https://omama.vn'}]
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    post:
+      tags: [After-sales]
+      operationId: actOnWebCareStaffReturn
+      summary: Submit an explicit employee review or line-level return decision
+      description: >-
+        CLOSE_REJECTED requires REVIEW and a nonblank note; only REJECTED may become CLOSED.
+        Revision/idempotency checks apply; history, audit, immutable inactive hold proof
+        and outbox are atomic. Other statuses return 409. No refund, stock or automatic
+        completion effect. Order verifies the proof and retains its barrier while another
+        case is active; this is not a synchronous release guarantee.
+        Requires configured frontend Origin, trusted employee cookie and VIEW plus
+        REVIEW/DECIDE permission by action; positive approval without returned goods
+        also requires REFUND_WITHOUT_RETURN. The Identity relay independently validates
+        active identity and exact GLOBAL grants. JSON only, 64 KiB maximum, exact fields,
+        safe-integer quantities/money and one stable retry key (commas are not accepted).
+        Original JSON bytes are forwarded so Identity can reject duplicate keys/trailing JSON.
+        Response is bounded to 1 MiB, JSON-only, no-store, redirects rejected and errors redacted.
+        UI /admin/care/returns binds decisions to revision and every case line, checks
+        Order ceilings, defaults all lines to zero, requires explicit confirmation and
+        never executes a refund. Full rejection sets return_required=false without a
+        waiver; positive approval requires positive total. Uncertain failures lock the
+        draft and retain the exact retry key/body in memory; stay on the page to retry.
+        Validation/conflict failures require a detail reload before a new action.
+        A decision can commit before Shipping fails; never infer rollback from 503.
+      x-lifecycle: draft
+      security: [{careStaffSession: []}, {careStaffOidcCookie: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/CareStaffReviewAction'}
+                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
+      responses:
+        '200':
+          description: Updated native case or original idempotent replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
+        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases:
+    get:
+      tags: [After-sales]
+      operationId: listNativeCareStaffReturns
+      summary: List native Care return review cases through Identity
+      description: >-
+        Draft acceptance gate. Requires both IDENTITY_CARE_API_ENABLED and
+        IDENTITY_CARE_STAFF_RETURNS_ENABLED; disabled returns 404 after authentication.
+        Active EMPLOYEE with exact RETURN_CASE_VIEW#GLOBAL only. The view includes
+        review ceilings and recorded decisions, not payment execution or private file access.
+        Proxies GET /api/v1/admin/returns/cases on Care. Not the legacy Order Return DTO.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, maximum: 9999}}
+        - {name: pageSize, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {name: status, in: query, schema: {$ref: '#/components/schemas/CareStaffReturnStatus'}}
+      responses:
+        '200':
+          description: Native paged review cases; an empty queue has items [] and total 0
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize, statusCounts, caseTypes, calculatedAt]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/CareStaffReturnCase'}}
+                  total: {type: integer, minimum: 0}
+                  page: {type: integer, minimum: 1}
+                  pageSize: {type: integer, minimum: 1, maximum: 100}
+                  statusCounts:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
+                        count: {type: integer, minimum: 0}
+                  caseTypes:
+                    type: array
+                    items:
+                      type: object
+                      properties: {code: {type: string}, label: {type: string}}
+                  calculatedAt: {type: string, format: date-time}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{case_id}:
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    get:
+      tags: [After-sales]
+      operationId: getNativeCareStaffReturn
+      summary: Read native Care return review context
+      description: >-
+        Active EMPLOYEE and RETURN_CASE_VIEW#GLOBAL; both relay gates must be enabled.
+        Proxies Care GET /api/v1/admin/returns/cases/{case_id}. Evidence IDs and
+        customer supplements are review context only; no presigned URLs, customer
+        impersonation, inspection result or refund-executed state is fabricated.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      responses:
+        '200':
+          description: Native return case
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/care-returns-api/cases/{case_id}/actions:
+    parameters: [{$ref: '#/components/parameters/CareStaffCaseId'}]
+    post:
+      tags: [After-sales]
+      operationId: actOnNativeCareStaffReturn
+      summary: Review, decide or explicitly close a rejected Care return
+      description: >-
+        CLOSE_REJECTED permits only REJECTED -> CLOSED with a nonblank note,
+        current revision and stable retry key. Any other status conflicts; the
+        closure does not accept decision lines or return_required. It preserves
+        the rejection and atomically writes history, audit, inactive hold revision
+        and outbox. Order release remains asynchronous and case-aggregated.
+        Requires VIEW#GLOBAL plus RETURN_CASE_REVIEW#GLOBAL for START_REVIEW and
+        REQUEST_INFORMATION and CLOSE_REJECTED, or RETURN_CASE_DECIDE#GLOBAL for DECIDE. Positive approval
+        with return_required=false additionally requires RETURN_CASE_REFUND_WITHOUT_RETURN#GLOBAL,
+        which is not assigned by the seed. No role-name bypass. Identity rechecks the
+        active employee principal and forwards only its validated bearer to Care.
+        Cookie mutations require the configured frontend Origin. Strict JSON object,
+        no duplicate keys, trailing JSON, unknown fields or query parameters; 64 KiB limit.
+        Care enforces revision, line ownership, quantities, ceilings and idempotency atomically.
+        Same key/body replays; changed payload or stale revision conflicts. This records
+        a decision, never executes money movement. An approval requiring return can also
+        create its reverse shipment. A 503 after approval can mean the decision already
+        committed: retry the identical key/body to recover the same shipment reference;
+        do not submit a new decision. New physical-return approvals also retain a pickup
+        recovery job atomically. With CARE_RETURN_PICKUP_RECOVERY_ENABLED explicitly enabled,
+        a worker can recover the same reference without a browser retry (at most eight
+        automatic attempts, then operator review). Refresh the case before deciding
+        whether another request is necessary. This does not confirm pickup, inspection
+        or refund execution. Production/browser acceptance remains pending.
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      parameters: [{$ref: '#/components/parameters/CareStaffIdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - {$ref: '#/components/schemas/CareStaffReviewAction'}
+                - {$ref: '#/components/schemas/CareStaffDecisionAction'}
+            examples:
+              review: {value: {action: START_REVIEW, expected_revision: 1, note: Begin review}}
+              information: {value: {action: REQUEST_INFORMATION, expected_revision: 2, note: Please provide a photo}}
+              closeRejected: {value: {action: CLOSE_REJECTED, expected_revision: 4, note: Rejection reviewed and case closed}}
+              reject:
+                value:
+                  action: DECIDE
+                  expected_revision: 3
+                  return_required: false
+                  reason_code: NOT_ELIGIBLE
+                  note: Request does not meet policy
+                  lines: [{return_case_line_id: '11111111-1111-4111-8111-111111111111', approved_quantity: 0, approved_amount_minor: 0, reason_code: NOT_ELIGIBLE}]
+      responses:
+        '200':
+          description: Updated case or identical idempotent replay
+          content: {application/json: {schema: {$ref: '#/components/schemas/CareStaffReturnCase'}}}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {$ref: '#/components/responses/CareRequestTooLarge'}
+        '415': {$ref: '#/components/responses/CareUnsupportedMediaType'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '429': {$ref: '#/components/responses/CareRateLimited'}
+        '502': {$ref: '#/components/responses/CareBadGateway'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
 components:
   securitySchemes:
+    marketingEmployeeSession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+    bearerAuth:
+      type: "http"
+      scheme: "bearer"
+      bearerFormat: "JWT"
+    adminSession:
+      type: "apiKey"
+      in: "cookie"
+      name: "admin_session"
     careStaffOidcCookie:
       type: apiKey
       in: cookie
@@ -2034,15 +3569,24 @@ components:
       in: cookie
       name: OMAMA_SESSION
       description: Existing Identity BFF session; mutations require the configured frontend Origin
-    bearerAuth:
-      type: "http"
-      scheme: "bearer"
-      bearerFormat: "JWT"
-    adminSession:
-      type: "apiKey"
-      in: "cookie"
-      name: "admin_session"
   parameters:
+    IdempotencyKey:
+      name: "Idempotency-Key"
+      in: "header"
+      required: false
+      description: "Required for retryable create/action operations. Same key and same payload must return the same outcome."
+      schema:
+        type: "string"
+        format: "uuid"
+    ContentIdempotencyKey:
+      name: "Idempotency-Key"
+      in: "header"
+      required: true
+      description: "Required for every content create/action POST. 1..255 printable ASCII without spaces. Same key and payload replay the stored outcome; a different payload is 409 IDEMPOTENCY_KEY_REUSED."
+      schema:
+        type: "string"
+        minLength: 1
+        maxLength: 255
     CareEvidenceFileId:
       name: file_id
       in: path
@@ -2059,15 +3603,756 @@ components:
       required: true
       description: Exactly one header; retain key and payload for uncertain retries
       schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]{16,128}$'}
-    IdempotencyKey:
-      name: "Idempotency-Key"
-      in: "header"
-      required: false
-      description: "Required for retryable create/action operations. Same key and same payload must return the same outcome."
-      schema:
-        type: "string"
-        format: "uuid"
   schemas:
+    MarketingMetricSource:
+      type: object
+      additionalProperties: false
+      required: [type, externalExecutionKey]
+      properties:
+        type: {type: string, enum: [UNBOUND, MANUAL, CSV]}
+        externalExecutionKey: {type: [string, 'null'], maxLength: 160}
+    MarketingKpiReport:
+      type: object
+      required: [timeZone, throughDate, coverage, expectedChannelDays, reportedChannelDays, items]
+      properties:
+        timeZone: {type: string}
+        throughDate: {type: string, format: date}
+        coverage: {type: string, enum: [NOT_SYNCED, PARTIAL, COMPLETE]}
+        expectedChannelDays: {type: integer, minimum: 0}
+        reportedChannelDays: {type: integer, minimum: 0}
+        attributedPaidOrders:
+          type: [integer, 'null']
+          minimum: 0
+          description: Campaign-wide count of distinct orders that reached first confirmed payment. Null when the Order event consumer is disabled. Independent of CSV coverage and later refunds.
+        attributedPayments:
+          type: [object, 'null']
+          description: Campaign-wide Order Core payment projection. Null when attribution is disabled or the employee lacks MARKETING_FINANCE_VIEW in the campaign department. Amounts cover orders with available snapshots.
+          required: [currency, paidAmount, refundedAmount, netCollectedAmount, coveredOrders, coverage]
+          properties:
+            currency: {type: string, enum: [VND]}
+            paidAmount: {type: string, pattern: '^[0-9]+$'}
+            refundedAmount: {type: string, pattern: '^[0-9]+$'}
+            netCollectedAmount: {type: string, pattern: '^[0-9]+$'}
+            coveredOrders: {type: integer, minimum: 0}
+            coverage: {type: string, enum: [COMPLETE, PARTIAL]}
+        items:
+          type: array
+          items:
+            type: object
+            required: [metricCode, unit, status, target, actual, variance, attainmentPercent]
+            properties:
+              metricCode: {type: string}
+              unit: {type: string}
+              status: {type: string, enum: [SUPPORTED, UNSUPPORTED]}
+              target: {type: string}
+              actual: {type: [string, 'null']}
+              variance: {type: [string, 'null']}
+              attainmentPercent: {type: [string, 'null']}
+    MarketingMetricInput:
+      type: object
+      additionalProperties: false
+      required: [sourceVersion, impressions, clicks]
+      properties:
+        sourceVersion: {type: integer, minimum: 1, maximum: 9007199254740991}
+        impressions: {type: integer, minimum: 0, maximum: 9007199254740991}
+        clicks: {type: integer, minimum: 0, maximum: 9007199254740991}
+    MarketingMetricDay:
+      type: object
+      required: [date, status, sourceVersion, impressions, clicks]
+      properties:
+        date: {type: string, format: date}
+        status: {type: string, enum: [REPORTED, MISSING]}
+        sourceVersion: {type: [integer, 'null']}
+        impressions: {type: [integer, 'null']}
+        clicks: {type: [integer, 'null']}
+    MarketingMetricRange:
+      type: object
+      required: [coverage, items]
+      properties:
+        coverage: {type: string, enum: [NOT_SYNCED, PARTIAL, COMPLETE]}
+        items:
+          type: array
+          maxItems: 31
+          items:
+            $ref: '#/components/schemas/MarketingMetricDay'
+    MarketingExecutionHistory:
+      type: object
+      required: [items, total, nextAfterVersion]
+      additionalProperties: false
+      properties:
+        total: {type: integer, minimum: 0}
+        nextAfterVersion: {type: [integer, 'null'], minimum: 1}
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [version, actorId, requestId, fromState, toState, reason, evidenceRef, occurredAt]
+            properties:
+              version: {type: integer, minimum: 1}
+              actorId: {type: string, format: uuid}
+              requestId: {type: string}
+              fromState: {type: [string, 'null']}
+              toState: {type: string}
+              reason: {type: [string, 'null'], maxLength: 200}
+              evidenceRef: {type: [string, 'null'], maxLength: 200}
+              occurredAt: {type: string, format: date-time}
+    MarketingExecution:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          minLength: 1
+          maxLength: 200
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        dispatchMode:
+          type: string
+          enum: [MANUAL, SIMULATED]
+          description: Defaults to MANUAL when omitted in a historical response.
+        state:
+          type: string
+          enum:
+          - SCHEDULED
+          - ACTIVE
+          - PAUSED
+          - STOP_PENDING
+          - COMPLETED
+          - CANCELLED
+        version:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      required:
+      - id
+      - channel
+      - startsAt
+      - endsAt
+      - state
+      - version
+      additionalProperties: false
+    MarketingExecutions:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/MarketingExecution'
+        total:
+          type: integer
+          minimum: 0
+      required:
+      - items
+      - total
+      additionalProperties: false
+    MarketingScheduleExecution:
+      type: object
+      properties:
+        dispatchMode:
+          type: string
+          enum: [MANUAL, SIMULATED]
+          default: MANUAL
+        channel:
+          type: string
+          minLength: 1
+          maxLength: 200
+        expectedVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+      required:
+      - channel
+      - expectedVersion
+      additionalProperties: false
+    MarketingExecutionAction:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - START
+          - PAUSE
+          - COMPLETE
+          - CANCEL
+          - CONFIRM_STOP
+        expectedVersion:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 200
+        evidenceRef:
+          type: string
+          pattern: ^[A-Za-z0-9._:/-]{1,200}$
+      required:
+      - action
+      - expectedVersion
+      additionalProperties: false
+    MarketingChannelPlan:
+      type: object
+      additionalProperties: false
+      required:
+      - channel
+      - startsAt
+      - endsAt
+      - brief
+      properties:
+        channel: &marketingSchema002
+          type: string
+          minLength: 1
+          maxLength: 200
+        startsAt: &marketingSchema001
+          type: string
+          format: date-time
+        endsAt: *marketingSchema001
+        brief:
+          type: string
+          maxLength: 4000
+    MarketingProductReference:
+      type: object
+      additionalProperties: false
+      required:
+      - productId
+      - slug
+      properties:
+        productId: &marketingSchema003
+          type: string
+          format: uuid
+        slug: *marketingSchema002
+    MarketingKpiTarget:
+      type: object
+      additionalProperties: false
+      required:
+      - metricCode
+      - unit
+      - target
+      properties:
+        metricCode: *marketingSchema002
+        unit: *marketingSchema002
+        target:
+          type: string
+          pattern: ^\d{1,12}(\.\d{1,6})?$
+    MarketingPlan:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - objective
+      - ownerId
+      - startsAt
+      - endsAt
+      - timeZone
+      - plannedBudgetVnd
+      - channels
+      - products
+      - kpiTargets
+      properties:
+        name: *marketingSchema002
+        objective: *marketingSchema002
+        ownerId: *marketingSchema003
+        startsAt: *marketingSchema001
+        endsAt: *marketingSchema001
+        timeZone: *marketingSchema002
+        plannedBudgetVnd: &marketingSchema005
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Integer VND.
+        channels:
+          type: array
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/MarketingChannelPlan'
+        products:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/MarketingProductReference'
+        kpiTargets:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/MarketingKpiTarget'
+    MarketingCampaignCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - departmentId
+      - plan
+      properties:
+        departmentId: *marketingSchema002
+        plan:
+          $ref: '#/components/schemas/MarketingPlan'
+    MarketingPlanUpdate:
+      type: object
+      additionalProperties: false
+      required:
+      - expectedVersion
+      - plan
+      properties:
+        expectedVersion: &marketingSchema004
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        plan:
+          $ref: '#/components/schemas/MarketingPlan'
+    MarketingRevisionCreate:
+      type: object
+      additionalProperties: false
+      required:
+      - baseRevisionId
+      - expectedVersion
+      properties:
+        baseRevisionId: *marketingSchema003
+        expectedVersion: *marketingSchema004
+    MarketingState:
+      type: string
+      enum:
+      - DRAFT
+      - IN_REVIEW
+      - APPROVED
+      - REJECTED
+      - NEEDS_CHANGES
+    MarketingCampaignSummary:
+      type: object
+      additionalProperties: false
+      required:
+      - campaignId
+      - departmentId
+      - currentRevisionId
+      - revisionNumber
+      - state
+      - name
+      - updatedAt
+      properties:
+        campaignId: *marketingSchema003
+        departmentId: *marketingSchema002
+        currentRevisionId: *marketingSchema003
+        revisionNumber: *marketingSchema004
+        state:
+          $ref: '#/components/schemas/MarketingState'
+        name: *marketingSchema002
+        updatedAt: *marketingSchema001
+    MarketingCampaignList:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      - total
+      - nextCursor
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/MarketingCampaignSummary'
+        total:
+          type: integer
+          minimum: 0
+        nextCursor:
+          type:
+          - string
+          - 'null'
+    MarketingApprovalRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - requestId
+      - state
+      - submittedBy
+      - submittedAt
+      - productEvidence
+      - submittedPlan
+      properties:
+        requestId: *marketingSchema003
+        state:
+          type: string
+          enum:
+          - OPEN
+          - WITHDRAWN
+          - APPROVED
+          - REJECTED
+          - NEEDS_CHANGES
+        submittedBy: *marketingSchema003
+        submittedAt: *marketingSchema001
+        decidedBy: *marketingSchema003
+        decidedAt: *marketingSchema001
+        reason: *marketingSchema002
+        approvedBudgetVnd: *marketingSchema005
+        submittedPlan:
+          $ref: "#/components/schemas/MarketingPlan"
+        productEvidence:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            additionalProperties: false
+            required: [productId, version, approvalStatus, listingStatus, observedAt]
+            properties:
+              productId: {type: string, format: uuid}
+              version: {type: integer, minimum: 0, maximum: 9007199254740991}
+              approvalStatus: {type: string}
+              listingStatus: {type: string}
+              observedAt: {type: string, format: date-time}
+        revocation:
+          type: object
+          additionalProperties: false
+          required: [actorId, reason, occurredAt]
+          properties:
+            actorId: {type: string, format: uuid}
+            reason: {type: string, minLength: 1, maxLength: 200}
+            occurredAt: {type: string, format: date-time}
+    MarketingRevision:
+      type: object
+      additionalProperties: false
+      required:
+      - campaignId
+      - departmentId
+      - revisionId
+      - revisionNumber
+      - version
+      - state
+      - createdBy
+      - plan
+      properties:
+        campaignId: *marketingSchema003
+        departmentId: *marketingSchema002
+        revisionId: *marketingSchema003
+        revisionNumber: *marketingSchema004
+        version: *marketingSchema004
+        state:
+          $ref: '#/components/schemas/MarketingState'
+        createdBy: *marketingSchema003
+        plan:
+          $ref: '#/components/schemas/MarketingPlan'
+        approvalRequest:
+          $ref: '#/components/schemas/MarketingApprovalRequest'
+    MarketingSubmit:
+      type: object
+      additionalProperties: false
+      required:
+      - expectedVersion
+      properties:
+        expectedVersion: *marketingSchema004
+    MarketingReviewAction:
+      type: object
+      additionalProperties: false
+      required:
+      - expectedVersion
+      - approvalRequestId
+      - reason
+      properties:
+        expectedVersion: *marketingSchema004
+        approvalRequestId: *marketingSchema003
+        reason: *marketingSchema002
+    MarketingApprove:
+      type: object
+      additionalProperties: false
+      required:
+      - expectedVersion
+      - approvalRequestId
+      properties:
+        expectedVersion: *marketingSchema004
+        approvalRequestId: *marketingSchema003
+    Error:
+      type: "object"
+      required:
+        - "code"
+        - "message"
+        - "requestId"
+      properties:
+        code:
+          type: "string"
+          description: "Stable machine-readable error code."
+        message:
+          type: "string"
+          description: "Safe user-facing message in Vietnamese or the negotiated locale."
+        requestId:
+          type: "string"
+          description: "Correlation identifier for support and logs."
+        errors:
+          type: "array"
+          items:
+            type: "object"
+            required:
+              - "field"
+              - "code"
+              - "message"
+            properties:
+              field:
+                type: "string"
+              code:
+                type: "string"
+              message:
+                type: "string"
+            additionalProperties: false
+        retryAfterSeconds:
+          type: "integer"
+          minimum: 1
+        details:
+          type: "object"
+          additionalProperties: true
+      additionalProperties: false
+    RevisionStatus:
+      type: "string"
+      enum: ["DRAFT", "PENDING", "APPROVED", "REJECTED", "PUBLISHED"]
+    MediaReference:
+      type: "object"
+      required: ["file_id", "alt", "kind"]
+      properties:
+        file_id:
+          type: "string"
+          format: "uuid"
+          description: "Immutable media-service file identifier returned by an upload session. Arbitrary URLs are not accepted."
+        alt:
+          type: "string"
+          maxLength: 500
+        kind:
+          type: "string"
+          enum: ["image", "video"]
+      additionalProperties: false
+    SEO:
+      type: "object"
+      properties:
+        title:
+          type: "string"
+          maxLength: 300
+        description:
+          type: "string"
+          maxLength: 1000
+        keywords:
+          type: "array"
+          maxItems: 30
+          items:
+            type: "string"
+            maxLength: 100
+        canonical_url:
+          type: "string"
+          format: "uri"
+        schema:
+          type: "object"
+          additionalProperties: true
+          description: "Bounded JSON-LD object; consumers must serialize it safely."
+      additionalProperties: false
+    ArticleWrite:
+      type: "object"
+      required: ["title", "slug", "body"]
+      properties:
+        title:
+          type: "string"
+          maxLength: 300
+        slug:
+          type: "string"
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 200
+        body:
+          type: "string"
+          maxLength: 500000
+        category:
+          type: "string"
+          maxLength: 100
+        seo:
+          $ref: "#/components/schemas/SEO"
+        media:
+          type: "array"
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/MediaReference"
+      additionalProperties: false
+    ArticlePatch:
+      type: "object"
+      required: ["version"]
+      properties:
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        title:
+          type: "string"
+          maxLength: 300
+        slug:
+          type: "string"
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 200
+        body:
+          type: "string"
+          maxLength: 500000
+        category:
+          type: "string"
+          maxLength: 100
+        seo:
+          $ref: "#/components/schemas/SEO"
+        media:
+          type: "array"
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/MediaReference"
+      additionalProperties: false
+    ActionRequest:
+      type: "object"
+      required: ["version"]
+      properties:
+        version:
+          type: "integer"
+          format: "int64"
+          minimum: 1
+        reason:
+          type: "string"
+          maxLength: 2000
+          description: "Required and non-blank for reject; optional for hide; audited when supplied."
+      additionalProperties: false
+    Revision:
+      type: "object"
+      required: ["id", "number", "status", "content", "created_by", "created_at"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        number:
+          type: "integer"
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/RevisionStatus"
+        content:
+          $ref: "#/components/schemas/ArticleWrite"
+        created_by:
+          type: "string"
+          format: "uuid"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    Decision:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        revision_id:
+          type: "string"
+          format: "uuid"
+        status:
+          type: "string"
+          enum: ["APPROVED", "REJECTED"]
+        reason:
+          type: "string"
+        actor_id:
+          type: "string"
+          format: "uuid"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    SlugHistoryEntry:
+      type: "object"
+      properties:
+        slug:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    AuditEntry:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        revision_id:
+          type: "string"
+          format: "uuid"
+        action:
+          type: "string"
+          enum: ["create", "edit", "submit", "approve", "reject", "publish", "hide", "restore"]
+        actor_id:
+          type: "string"
+          format: "uuid"
+        reason:
+          type: "string"
+        created_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    ArticleSummary:
+      type: "object"
+      required: ["id", "version", "visible", "current_revision", "created_at", "updated_at"]
+      properties:
+        id:
+          type: "string"
+          format: "uuid"
+        version:
+          type: "integer"
+          format: "int64"
+        visible:
+          type: "boolean"
+        current_revision:
+          anyOf:
+            - $ref: "#/components/schemas/Revision"
+            - type: "null"
+        published_revision_id:
+          anyOf:
+            - type: "string"
+              format: "uuid"
+            - type: "null"
+        published_at:
+          anyOf:
+            - type: "string"
+              format: "date-time"
+            - type: "null"
+        created_at:
+          type: "string"
+          format: "date-time"
+        updated_at:
+          type: "string"
+          format: "date-time"
+      additionalProperties: false
+    ArticleDetail:
+      allOf:
+        - $ref: "#/components/schemas/ArticleSummary"
+        - type: "object"
+          properties:
+            revisions:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/Revision"
+            decisions:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/Decision"
+            slug_history:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/SlugHistoryEntry"
+            audit:
+              type: "array"
+              items:
+                $ref: "#/components/schemas/AuditEntry"
+    ArticlePage:
+      type: "object"
+      required: ["items", "total", "page", "limit"]
+      properties:
+        items:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/ArticleSummary"
+        total:
+          type: "integer"
+          format: "int64"
+        page:
+          type: "integer"
+        limit:
+          type: "integer"
+      additionalProperties: false
     CareStaffReturnStatus:
       type: string
       enum: [REQUESTED, NEEDS_INFORMATION, REVIEWING, APPROVED, PARTIALLY_APPROVED, REJECTED, IN_FULFILLMENT, COMPLETED, CLOSED]
@@ -2152,101 +4437,13 @@ components:
             currency: {type: string}
             lines: {type: array, items: {$ref: '#/components/schemas/CareStaffDecisionLine'}}
             decided_at: {type: string, format: date-time}
-    Error:
-      type: "object"
-      required:
-        - "code"
-        - "message"
-        - "requestId"
-      properties:
-        code:
-          type: "string"
-          description: "Stable machine-readable error code."
-        message:
-          type: "string"
-          description: "Safe user-facing message in Vietnamese or the negotiated locale."
-        requestId:
-          type: "string"
-          description: "Correlation identifier for support and logs."
-        errors:
-          type: "array"
-          items:
-            type: "object"
-            required:
-              - "field"
-              - "code"
-              - "message"
-            properties:
-              field:
-                type: "string"
-              code:
-                type: "string"
-              message:
-                type: "string"
-            additionalProperties: false
-        retryAfterSeconds:
-          type: "integer"
-          minimum: 1
-        details:
-          type: "object"
-          additionalProperties: true
-      additionalProperties: false
   responses:
-    CareReverseShipmentStatus:
-      description: No-store creation snapshot; null means an existing case without a reference
-      headers:
-        Cache-Control: {schema: {type: string, const: no-store}}
+    ArticleMutation:
+      description: "Committed article after the action."
       content:
-        application/json:
+        "application/json":
           schema:
-            type: object
-            additionalProperties: false
-            required: [data]
-            properties:
-              data:
-                type: [object, 'null']
-                additionalProperties: false
-                required: [return_shipment_id, status, revision]
-                properties:
-                  return_shipment_id: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
-                  status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
-                  revision: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
-          examples:
-            empty: {value: {data: null}}
-            creating: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATING, revision: 1}}}
-            created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 2}}}
-            failed: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATION_FAILED, revision: 2}}}
-    CareEvidenceAccess:
-      description: Case-bound presigned URL and expiry; treat the URL as a temporary bearer secret
-      headers: {Cache-Control: {schema: {type: string, const: no-store}}}
-      content:
-        application/json:
-          schema:
-            type: object
-            required: [data]
-            properties:
-              data:
-                type: object
-                required: [file_id, access_url, access_url_expires_at]
-                properties:
-                  file_id: {type: string, format: uuid}
-                  access_url: {type: string, format: uri}
-                  access_url_expires_at: {type: string, format: date-time}
-                additionalProperties: false
-            additionalProperties: false
-    CareRequestTooLarge:
-      description: Request exceeds 64 KiB
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
-    CareUnsupportedMediaType:
-      description: Only application/json is accepted
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
-    CareRateLimited:
-      description: Care request limit reached; honor Retry-After
-      headers: {Retry-After: {schema: {type: string}}}
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
-    CareBadGateway:
-      description: Care failed, redirected or returned an invalid or oversized response
-      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+            $ref: "#/components/schemas/ArticleDetail"
     BadRequest:
       description: "Malformed request or invalid query parameters."
       content:
@@ -2335,3 +4532,59 @@ components:
             message: "A required service is temporarily unavailable."
             requestId: "req-01J9YAJ6CX8G5E0K7M8N9PQRST"
             errors: []
+
+    CareReverseShipmentStatus:
+      description: No-store creation snapshot; null means an existing case without a reference
+      headers:
+        Cache-Control: {schema: {type: string, const: no-store}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data:
+                type: [object, 'null']
+                additionalProperties: false
+                required: [return_shipment_id, status, revision]
+                properties:
+                  return_shipment_id: {type: string, format: uuid, pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'}
+                  status: {type: string, enum: [CREATING, CREATED, CREATION_FAILED]}
+                  revision: {type: integer, format: int64, minimum: 1, maximum: 9007199254740991}
+          examples:
+            empty: {value: {data: null}}
+            creating: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATING, revision: 1}}}
+            created: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATED, revision: 2}}}
+            failed: {value: {data: {return_shipment_id: '01900000-0000-7000-8000-000000000001', status: CREATION_FAILED, revision: 2}}}
+    CareEvidenceAccess:
+      description: Case-bound presigned URL and expiry; treat the URL as a temporary bearer secret
+      headers: {Cache-Control: {schema: {type: string, const: no-store}}}
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [data]
+            properties:
+              data:
+                type: object
+                required: [file_id, access_url, access_url_expires_at]
+                properties:
+                  file_id: {type: string, format: uuid}
+                  access_url: {type: string, format: uri}
+                  access_url_expires_at: {type: string, format: date-time}
+                additionalProperties: false
+            additionalProperties: false
+    CareRequestTooLarge:
+      description: Request exceeds 64 KiB
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareUnsupportedMediaType:
+      description: Only application/json is accepted
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareRateLimited:
+      description: Care request limit reached; honor Retry-After
+      headers: {Retry-After: {schema: {type: string}}}
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+    CareBadGateway:
+      description: Care failed, redirected or returned an invalid or oversized response
+      content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}

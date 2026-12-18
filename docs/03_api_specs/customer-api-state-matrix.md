@@ -1,5 +1,25 @@
 # Customer API State Matrix
 
+Remaining UI findings (2026-12-14). Product details with food information pending link to the trace
+lookup form instead of a fixed example record. The form accepts the code printed on the product label
+or a link from an approved storefront origin. It rejects arbitrary origins, credentials, queries and
+fragments. The fixed sample button is removed using the same implementation as companion PR #177.
+Public 404 and 410 have distinct states; 410 does not offer a connection retry. Optional public
+artisan/food-safety fields show that information is unpublished instead of implying a certificate.
+Malformed success payloads or a record for a different QR never render the verification badge;
+the client shows a retryable invalid-response state (`TRACE_RESPONSE_INVALID`).
+
+Support context errors distinguish authentication, authorization and service availability. A 401
+offers sign-in with a return path to `/support/request`. A 403 shows denied access. A missing upstream
+context route is 503 `SUPPORT_CONTEXT_UNAVAILABLE`, with retry and no editable support form. Individual
+ticket ownership/not-found responses retain 404. Network failures are retryable and show safe copy.
+The same 401 sign-in recovery applies to ticket detail and retains that ticket's return path. Empty
+subject or priority lists remain 200 and show a retryable empty state without an editable form.
+Malformed, incomplete or redirected upstream success is 502 `SUPPORT_RESPONSE_INVALID`, never an
+invented empty context/ticket. While the form remains open, create and reply retries keep the original key for unchanged content;
+editing the content starts a new command. Superseded read responses cannot overwrite newer results.
+The legacy Support contract remains separate from the opt-in Care integration in PR #190.
+
 Shipping integration: checkout quotes and customer tracking continue through Order's authenticated ownership boundary; no direct Shipping order-tracking or internal commands are exposed at Kong. Transient Shipping failures must remain unavailable/retryable, not empty tracking data or a successful zero-fee quote. GHN callbacks use provider authentication, not a customer JWT.
 
 Address correction (2026-11-30): connected checkout resolves canonical national province/ward names for snapshots and fee requests; inline and Profile display labels are not trusted. Invalid/unknown/cross-province pairs return 422 INVALID_ADMINISTRATIVE_UNIT and require address correction, never a successful quote. Existing immutable snapshots are not silently repaired. GHN v3 catalogue name parity and live provider acceptance remain rollout gates.
@@ -246,6 +266,19 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 
 ## State semantics
 
+Checkout reservation rejection (2026-12-14). If Inventory definitively rejects the reservation for
+insufficient stock, polling returns `FAILED` with `INSUFFICIENT_STOCK` and no Order reference. Stop
+polling, show the stock error and let the customer adjust the cart. The submission guard is released.
+Timeouts and unavailable responses retain the existing retry and reconciliation behavior.
+
+Web catalog (2026-12-15). Browse and search default to Mới nhất (NEWEST, creation date descending). Both price directions use the active web price. Legacy sort links open the newest view. The product gallery identifies illustrative photos. Unknown stock still disables purchase and carries no availability promise.
+
+Web UI corrections (2026-12-14). Keyword searches retain the selected price sort and category.
+Public search matches Vietnamese text with or without tone marks, including decomposed Unicode.
+Pagination resolves equal prices or creation timestamps by product UUID ascending.
+Checkout uses a single column below 900 px so address fields and confirmation stay usable at
+390 px. The promotion estimator accepts every positive integer VND amount, including 345000.
+
 - **Loading:** client state while a request is pending; test with controlled latency. It has no dedicated HTTP status.
 - **Empty:** successful `200` response with an empty collection and zero totals, never `404`.
 - **Unauthorized:** `401` when credentials/session/grant are missing, invalid or expired.
@@ -255,6 +288,12 @@ This matrix and the OpenAPI files are the backend handoff. It is intentionally i
 
 Customer APIs distinguish Guest, Registered Customer and verified B2B Customer capabilities. Ownership/grants must be checked server-side.
 
+## Checkout recovery
+
+- After confirmation, the storefront keeps the acceptance body and idempotency key in the current tab and records the operation ID when it arrives. Reload resumes the known operation or replays the exact acceptance when the response was lost. The recovery state takes precedence over an empty cart.
+- Checkout opens the original Order confirmation for COD or the original Order payment page for VietQR after the operation succeeds. Unknown results keep the same operation or key available for retry.
+- A stale cart or mismatched quote shows the reason and offers to re-quote with the current cart revision and previously entered information. Expired quotes display a distinct message and also require a fresh quote before confirmation.
+
 ## Promotion checkout integration (2026-11-14)
 
 - Web shows and sends voucher_code only for a signed-in customer using VietQR. The authoritative
@@ -262,8 +301,9 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 - Promotion DB/gRPC outages return 503 for quote requests. Accepted checkout revalidation retries within the
   existing budget/deadline, rather than treating an infrastructure error as changed voucher eligibility.
 - Quote success displays merchandise/shipping discounts and the resulting final amount. A pending or rejected
-  re-quote disables acceptance; a 422 voucher rejection is actionable and a 503 dependency error never silently
-  removes the requested voucher. Quote expiration requires a new quote.
+  re-quote disables acceptance. A 422 voucher rejection appears next to the voucher field. Clearing the field
+  or using its clear action requests a new quote without a voucher. A 503 dependency error keeps the requested
+  voucher. Quote expiration requires a new quote.
 - Voucher use requires an active Customer and VIETQR. The web opt-in is NEXT_PUBLIC_MVP_VOUCHER_ENABLED=true;
   Order must also configure its Promotion provider. Customer/Guest/COD gates remain independent.
 - Shared quote/acceptance/operation reads retain bearer, Customer session and Guest session authentication
@@ -299,7 +339,7 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `PUT /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `DELETE /api/v1/cart/items/{item_id}` | EPIC_05 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/categories` | EPIC_03 | stable | 200 | 200 (collection empty) | 400/— | — | — | — | — | — | 500/503 |
-| `POST /api/v1/checkout` | EPIC_06 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/checkout` | EPIC_06 | stable | 201/202 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `GET /api/v1/customer/capabilities` | EPIC_01, EPIC_18 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/locations/checkout` | EPIC_02, EPIC_06 | stable | 200 | N/A | 400/— | — | — | — | — | — | 500/503 |
 | `GET /api/v1/loyalty/points` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
@@ -336,6 +376,13 @@ Customer APIs distinguish Guest, Registered Customer and verified B2B Customer c
 | `POST /api/v1/webhooks/logistics/ghn` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
 | `POST /api/v1/webhooks/marketplace/shopee` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
 | `POST /api/v1/webhooks/marketplace/tiktok` | EPIC_11, EPIC_12 | stable | 200 | N/A | 400/422 | 401 | — | — | 409 | — | 500/503 |
+| `POST /api/v1/media/upload-sessions` | EPIC_14, EPIC_16, EPIC_18 | stable | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
+| `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}/view-url` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 (private file, anonymous) | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/media/{fileId}/download-url` | EPIC_14, EPIC_16, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `POST /api/v1/media/direct-upload` | EPIC_14 | stable | 201 | N/A | 400/422 | 401 | 403 | — | — | — | 500/503 |
+| `DELETE /api/v1/media/{fileId}` | EPIC_14, EPIC_18 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 
 ## Draft and planned operations
 
@@ -343,8 +390,6 @@ These rows are proposals. Backend may refine them, but must record the decision 
 
 | Operation | Backlog | Lifecycle | Success | Empty | Invalid 400/422 | 401 | 403 | 404 | 409 | 429 | Server 500/503 |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `POST /api/v1/media/upload-sessions` | EPIC_14, EPIC_16, EPIC_18 | draft | 201 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
-| `POST /api/v1/media/upload-sessions/{uploadSessionId}/complete` | EPIC_14, EPIC_16, EPIC_18 | draft | 202 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/orders/{orderId}/returns/eligibility` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/returns` | EPIC_14 | draft | 200 | 200 (collection empty) | 400/422 | 401 | 403 | — | — | — | 500/503 |
 | `POST /api/v1/returns/{returnId}/supplements` | EPIC_14 | draft | 201 / 200 replay | N/A | 400 | 401 | — | 404 | 409 | 429 | 500/503 |
@@ -523,3 +568,18 @@ and cancellation proof gates; existing credential validation still applies.
   when the admission writer/durable repository is unavailable (503).
 - Disabled: 404 when the native write flag is off; existing read preparation and
   history flags do not enable this mutation. Rate limits still return 429.
+
+## Published editorial content (MS-10)
+
+Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Anonymous access; no customer token is required.
+
+| Operation | Success / empty | Loading | Auth | Error |
+|---|---|---|---|---|
+| GET `/api/v1/articles` | 200 page with strong `ETag` and `Cache-Control: public, max-age=60, s-maxage=300`; empty page is `items: []`, `total: 0`; `If-None-Match` match is 304 | List skeleton; keep the previous page while loading the next | Anonymous/guest allowed | 400 bad pagination; 422 invalid filter; 500 |
+| GET `/api/v1/articles/{slug}` | 200 published snapshot with body, SEO and media `file_id`s; ETag/304 | Detail skeleton | Anonymous/guest allowed | 400 malformed slug; 404 hidden or unknown; 500 |
+
+A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway purges. Media entries carry immutable `file_id` values; the client resolves display URLs through the media service.
+
+Campaign links may supply an optional signed campaign token to checkout acceptance.
+An absent, expired or unverifiable token leaves the order unattributed. Checkout
+status, payment and existing customer/guest authorization apply as usual.

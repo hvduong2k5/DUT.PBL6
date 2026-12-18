@@ -48,7 +48,7 @@ x-shipping-provider-integration:
     No company-driver workbench, internal command, order tracking or fake webhook is exposed.
 info:
   title: Internal Employee Web API - Stable
-  version: 3.0.0
+  version: 4.0.0
   description: Implementation-ready contract for employee sessions, permission-scoped
     management views, and approved workbench operations. Authorization MUST use effective
     permissions and data scopes; role names alone are insufficient. The provisional
@@ -8783,7 +8783,12 @@ paths:
       - Product management
       operationId: patchAdminCatalogProductsProductIdSkusSkuId
       summary: Cập nhật một phần thuộc tính SKU và trạng thái bán cho EPIC_04.
-      description: Mã SKU bất biến. Trường không gửi giữ nguyên giá trị hiện tại.
+      description: >-
+        Mã SKU bất biến. Trường không gửi giữ nguyên giá trị hiện tại.
+        Contract 4.0.0 requires a currently effective ACTIVE D2C_WEB price whenever saleStatus is
+        explicitly set to ON_SALE. Missing, future, expired, superseded and other-channel prices do
+        not qualify. Rejection returns 422 CATALOG_SKU_PRICE_REQUIRED without changing the SKU.
+        Product approval remains a separate workflow and is not required for this Admin operation.
       x-lifecycle: stable
       x-backlog:
       - EPIC_04
@@ -14787,7 +14792,8 @@ paths:
       tags:
         - "Shipping"
       operationId: "getAdminShippingShipments"
-      summary: "Read-only Shipment operations list for Epic 11 MVP. Demo provider labels do not select a production Logistics Provider."
+      summary: "Read-only Shipment operations list for Epic 11 MVP."
+      description: "The Web management adapter projects the Shipping v2 response through the authenticated Identity Shipping relay."
       x-required-permissions:
         - "SHIPMENT_VIEW"
       x-required-grant-scope: "GLOBAL"
@@ -15189,6 +15195,7 @@ paths:
         - "Shipping"
       operationId: "getAdminShippingShipmentsShipmentId"
       summary: "Read-only Shipment detail with recipient projection, package snapshot, fees, handover and traceable provider mapping events for US-SHIP-01, US-SHIP-06."
+      description: "The Web management adapter projects the Shipping v2 response through Identity and masks recipient details without the sensitive-view permission."
       x-required-permissions:
         - "SHIPMENT_VIEW"
       x-required-grant-scope: "GLOBAL"
@@ -15397,6 +15404,7 @@ paths:
                           type: string
                         mappingResult:
                           type: string
+                          description: Normalized tracking result. Shipping STALE maps to IGNORED_STALE and DUPLICATE maps to IGNORED_DUPLICATE. The current shipment status is unchanged by ignored events.
                         mappingResultLabel:
                           type: string
                         eventAt:

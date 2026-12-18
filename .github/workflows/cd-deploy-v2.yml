@@ -93,6 +93,7 @@ env:
   APP_UUID_ANALYTICS_API: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_API }}
   APP_UUID_ANALYTICS_BUILDER: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_BUILDER }}
   APP_UUID_ANALYTICS_COLLECTOR: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_COLLECTOR }}
+  APP_UUID_MEDIA: ${{ vars.COOLIFY_APP_UUID_MEDIA }}
   APP_UUID_WEB: "plf5cnfxylu2d1cl6cginegx"
   # Kong is a Coolify Service (docker-compose resource), not an Application.
   KONG_UUID: "1tmlaxcmgpkgqadugbfaaddz"
@@ -177,7 +178,7 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin '+refs/tags/deployed/*:refs/tags/deployed/*' || true
-          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector web"
+          ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector media web"
           apps=()
           add() { local a="$1"; for x in "${apps[@]:-}"; do [ "$x" = "$a" ] && return; done; apps+=("$a"); }
           add_analytics() { add analytics-api; add analytics-builder; add analytics-collector; }
@@ -221,6 +222,7 @@ jobs:
                   services/traceability-service/*) if [ "$app" = "traceability" ]; then add traceability; fi ;;
                   services/analytics-service/*) add_analytics ;;
                   scripts/publish-analytics-supply.py|scripts/publish-analytics-recommendation.py) add_analytics ;;
+                  services/media-service/*) if [ "$app" = "media" ]; then add media; fi ;;
                   apps/web-user/*) if [ "$app" = "web" ]; then add web; fi ;;
                   packages/*)
                     case "$app" in
@@ -251,6 +253,31 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.detect.outputs.apps) }}
     steps:
+      - name: Check out candidate for media ledger gate
+        if: matrix.app == 'web' && contains(fromJSON(needs.detect.outputs.apps), 'media')
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 1
+          ref: ${{ needs.advance.outputs.candidate }}
+      - name: Gate web on verified media deployment
+        if: matrix.app == 'web' && contains(fromJSON(needs.detect.outputs.apps), 'media')
+        shell: bash
+        env:
+          CANDIDATE: ${{ needs.advance.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          # max-parallel: 1 with media before web means the media leg has already
+          # settled; it moves deployed/media only after verified deployment.
+          git fetch origin '+refs/tags/deployed/media:refs/tags/deployed/media' || true
+          deployed_media=""
+          if git rev-parse --verify -q refs/tags/deployed/media >/dev/null; then
+            deployed_media=$(git rev-parse refs/tags/deployed/media)
+          fi
+          if [ "$deployed_media" != "$CANDIDATE" ]; then
+            echo "::error::Media deployment did not succeed at candidate $CANDIDATE (deployed/media is '${deployed_media:-<missing>}'); refusing to deploy web."
+            exit 1
+          fi
+          echo "Media verified at candidate $CANDIDATE (deployed/media); proceeding with web deployment."
       - name: Trigger Coolify deploy
         shell: bash
         env:
@@ -271,6 +298,7 @@ jobs:
             analytics-api) uuid="$APP_UUID_ANALYTICS_API" ;;
             analytics-builder) uuid="$APP_UUID_ANALYTICS_BUILDER" ;;
             analytics-collector) uuid="$APP_UUID_ANALYTICS_COLLECTOR" ;;
+            media) uuid="$APP_UUID_MEDIA" ;;
             web) uuid="$APP_UUID_WEB" ;;
             *) echo "Unknown app: $APP"; exit 1 ;;
           esac
@@ -374,7 +402,7 @@ jobs:
 
   smoke:
     name: Smoke check
-    needs: [deploy, kong]
+    needs: [advance, detect, deploy, kong]
     if: |
       always() && needs.deploy.result == 'success'
     runs-on: ubuntu-latest

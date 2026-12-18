@@ -6,6 +6,11 @@ describe("resolveProductImageSource", () => {
     expect(resolveProductImageSource("https://cdn.omama.vn/products/mx_gion_1.jpg")).toBe(PRODUCT_IMAGE_FALLBACK);
   });
 
+  it("serves bundled catalog covers locally and rejects the old nested CDN placeholder", () => {
+    expect(resolveProductImageSource("https://pbl.npanhbao.dev/images/catalog/v1/me-xung.webp")).toBe("/images/catalog/v1/me-xung.webp");
+    expect(resolveProductImageSource("https://cdn.example.com/https://cdn.omama.vn/product.jpg")).toBe(PRODUCT_IMAGE_FALLBACK);
+  });
+
   it("keeps valid local and external image sources", () => {
     expect(resolveProductImageSource("/images/custom.jpg")).toBe("/images/custom.jpg");
     expect(resolveProductImageSource("https://res.cloudinary.com/demo/image/upload/sample.jpg"))

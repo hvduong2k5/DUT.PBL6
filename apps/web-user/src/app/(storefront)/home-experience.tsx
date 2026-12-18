@@ -1,5 +1,6 @@
 "use client";
 
+import { COLLECTIONS } from "@/components/layout/collections";
 import Link from "next/link";
 import { HeritageBanner, type BannerSlide } from "@/components/heritage/heritage-banner";
 import { Motif } from "@/components/heritage/motif";
@@ -8,12 +9,10 @@ import { PendingPaymentNotice } from "@/components/orders/pending-payment-notice
 import { ProductImage } from "@/components/product/product-image";
 import { RecommendationRail } from "@/components/recommendation/recommendation-rail";
 
-const categories = [
-  { href: "/products?category=me-xung-keo-hue", name: "Mè xửng Huế", note: "Dẻo thơm mạch nha, mè rang", image: "/images/heritage/photos/cat-me-xung.jpg" },
-  { href: "/products?category=tra-cung-dinh", name: "Trà Huế", note: "Trà sen, trà cung đình", image: "/images/heritage/photos/cat-tra-hue.jpg" },
-  { href: "/products?category=banh-cung-dinh", name: "Bánh & Mứt cung đình", note: "Bánh in, mứt, điểm tâm", image: "/images/heritage/photos/hero-tea-table.jpg" },
-  { href: "/products?category=qua-bieu", name: "Quà biếu", note: "Hộp quà biếu tặng trang nhã", image: "/images/heritage/photos/cat-qua-bieu.jpg" }
-];
+const photos = ["cat-me-xung", "cat-tra-hue", "hero-tea-table", "cat-qua-bieu"];
+const categories = COLLECTIONS.map((category, index) => ({
+  ...category, image: "/images/heritage/photos/" + photos[index] + ".jpg"
+}));
 
 const HERO_SLIDES: BannerSlide[] = [
   { kicker: "Đặc sản & quà biếu Cố đô", title: "Phong vị Huế", lead: "Mè xửng dẻo thơm, trà Huế thanh dịu, quà biếu đậm tình miền Trung — trao gửi bằng cả tấm lòng.",
@@ -80,7 +79,7 @@ export function HomeExperience() {
             <div className="gh-story__rule" aria-hidden="true" />
             <p>Thưởng chén trà Huế, cảm nhận hương vị thanh dịu và nét tinh tế trong những thức quà mộc mạc của cố đô.</p>
             <p className="gh-story__muted">Một miếng mè xửng dẻo thơm mùi mạch nha, nhấp cùng ngụm trà sen ấm nóng — lời mời thong thả ngồi lại, kể nhau nghe đôi chuyện xứ kinh kỳ.</p>
-            <Link className="gh-btn gh-btn--paper" href="/products?category=tra-cung-dinh">Khám phá Trà Huế <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
+            <Link className="gh-btn gh-btn--paper" href="/products?category=tra-hue">Khám phá Trà Huế <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
           </div>
           <div className="gh-frame-plaque gh-story__photo">
             <ProductImage width={900} height={620} sizes="(max-width: 960px) 100vw, 50vw" src="/images/heritage/photos/story-tra-hue.jpg" alt="Bàn tay rót trà Huế từ ấm sứ hoa lam bên đĩa mè xửng" />
@@ -96,7 +95,7 @@ export function HomeExperience() {
             <div className="gh-story__rule" aria-hidden="true" />
             <p>Gói Huế mang đến những thức quà mộc mạc mà tinh tế của xứ Huế: mè xửng dẻo thơm, trà Huế thanh dịu và những món quà biếu trang nhã.</p>
             <p className="gh-story__muted">Mỗi hộp quà lấy cảm hứng từ nếp giấy Dó thủ công, nhịp mái hiên nhà rường và cổng thành cổ kính.</p>
-            <Link className="gh-btn gh-btn--brown gh-btn--fold" href="/products?category=qua-bieu">Chọn hộp quà biếu <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
+            <Link className="gh-btn gh-btn--brown gh-btn--fold" href="/products?category=hop-qua">Chọn hộp quà biếu <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
           </div>
         </div>
       </div>

@@ -4859,7 +4859,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/MvpPublicError'
         '409':
-          description: Mapped public error; provider data is sanitized.
+          description: >-
+            QUOTE_EXPIRED means the quote has expired. CART_CHANGED, CART_REPLACED, and
+            QUOTE_INPUT_MISMATCH indicate that a fresh quote is required. IDEMPOTENCY_CONFLICT
+            means the same key was sent with different input. A failed operation replay may
+            include operation_id. Provider diagnostics are sanitized.
           content:
             application/json:
               schema:
@@ -4926,6 +4930,10 @@ paths:
                 - cart_revision
                 - payment_method
               properties:
+                campaign_token:
+                  type: string
+                  maxLength: 128
+                  description: Optional signed campaign reference. Unknown, expired or invalid signatures are ignored for attribution.
                 quote_id:
                   type: string
                   format: uuid
@@ -4942,7 +4950,7 @@ paths:
         commercial conditions and reserves resources asynchronously. Expired terminal replay is 410; keys never
         become reusable automatically. Key scope is authenticated principal/action; canonical body hash is
         persisted. Same key with different input returns 409. Transport timeout after sending requires same-key
-        replay/query. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
+        replay with the same acceptance body, or query by the known operation ID. New acceptance always returns 202 with null order_id; replay SUCCEEDED returns 201 with
         the original non-null Order reference.
       x-provider-contract: order-service
       x-implementation-status: provider-or-adapter-verification-required
@@ -6443,7 +6451,11 @@ paths:
       tags:
       - Catalog
       operationId: getProductsSearch
-      summary: Tìm kiếm sản phẩm toàn văn bằng ElasticSearch
+      summary: Tìm kiếm sản phẩm theo từ khóa
+      description: >-
+        Search matches product names, descriptions and SKU codes with or without Vietnamese accents.
+        Explicit price sorting is preserved with keywords and category filters. Equal prices or creation
+        timestamps use product UUID ascending as a deterministic pagination tie-breaker.
       x-lifecycle: stable
       x-backlog:
       - EPIC_03
@@ -8005,12 +8017,20 @@ paths:
       - Customer support
       operationId: getSupportContext
       summary: SUP-C01 customer-safe support form context.
+      description: >-
+        A missing upstream context route is service unavailability, returned as 503
+        SUPPORT_CONTEXT_UNAVAILABLE. Transport failures return 503 SUPPORT_UPSTREAM_UNAVAILABLE.
+        The Web offers sign-in on 401 and distinguishes 403 access denial from retryable availability
+        errors. Individual ticket 404 responses are preserved. Malformed, incomplete or redirected
+        upstream responses return 502 SUPPORT_RESPONSE_INVALID. Empty subject/priority lists stay
+        200 and the Web shows a retryable empty state without an editable form.
       x-lifecycle: stable
       x-backlog:
       - EPIC_16
       x-ui-states:
       - loading
       - success
+      - empty
       - error
       - unauthorized
       - forbidden
@@ -8134,6 +8154,23 @@ paths:
                     additionalProperties: false
                 additionalProperties: false
               examples:
+                emptyConfiguration:
+                  summary: Support has no configured choices; show a retryable empty state.
+                  value:
+                    customerMode: REGISTERED
+                    customer:
+                      displayName: QA Customer
+                      emailDisplay: qa@example.test
+                      phoneDisplay: ''
+                      membershipLabel: ''
+                    subjects: []
+                    priorities: []
+                    linkableOrders: []
+                    servicePromise: ''
+                    attachmentPolicy:
+                      allowedMediaTypes: []
+                      maxFiles: 0
+                      maxBytesPerFile: 10485760
                 success:
                   summary: Successful response
                   value:
@@ -8204,6 +8241,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/support/tickets:
@@ -8211,6 +8258,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTickets
+      description: Retry unchanged content with the original idempotency key after timeout or an uncertain response. Editing content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C02 idempotent Ticket creation.
       x-lifecycle: stable
       x-backlog:
@@ -8275,6 +8323,16 @@ paths:
           $ref: '#/components/responses/UnprocessableEntity'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       requestBody:
@@ -8323,6 +8381,7 @@ paths:
       tags:
       - Customer support
       operationId: getSupportTicketsTicketId
+      description: The Web offers sign-in on 401 with a return path to this ticket, distinguishes 403 from ownership-safe 404, and allows retry on availability failures. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C03 customer-safe Ticket detail.
       x-lifecycle: stable
       x-backlog:
@@ -8581,6 +8640,16 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
@@ -8595,6 +8664,7 @@ paths:
       tags:
       - Customer support
       operationId: postSupportTicketsTicketIdMessages
+      description: Retry the unchanged message with its original idempotency key after an uncertain response. Changed content starts a new command. Malformed upstream success is 502 SUPPORT_RESPONSE_INVALID.
       summary: SUP-C04 idempotent public Customer reply.
       x-lifecycle: stable
       x-backlog:
@@ -8667,6 +8737,16 @@ paths:
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalError'
+        '502':
+          description: Upstream response is malformed, incomplete or redirected.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                code: SUPPORT_RESPONSE_INVALID
+                message: Chưa thể tải thông tin hỗ trợ hợp lệ. Vui lòng thử lại sau.
+                requestId: support-response-invalid-example
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
       parameters:
@@ -9107,6 +9187,14 @@ paths:
       - Media
       operationId: postMediaUploadSessions
       summary: Create a direct-to-object-storage presigned upload session.
+      description: >-
+        Requires a valid Keycloak Bearer token (401 when absent/invalid).
+        CATALOG_PRODUCT, CATALOG_CATEGORY and OCOP_CERTIFICATE require a
+        CATALOG_MANAGE grant; SHIPPING_VIDEO requires FULFILLMENT_MEDIA_UPLOAD;
+        B2B_DOCUMENT, REFUND_EVIDENCE and AVATAR allow any authenticated user
+        (403 otherwise). Replaying the same Idempotency-Key with the same payload
+        returns the original session (201); the same key with a different
+        payload returns 409.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9229,6 +9317,12 @@ paths:
       - Media
       operationId: postMediaUploadSessionsComplete
       summary: Confirm direct S3 upload completion and trigger WebP/thumbnail optimization.
+      description: >-
+        Requires a valid Bearer token. Only the session owner (uploader), or
+        staff holding the purpose-matching grant with GLOBAL scope
+        (CATALOG_MANAGE for catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for
+        SHIPPING_VIDEO), may complete a session (403 otherwise). Completing an
+        already-completed session is idempotent and returns the same metadata.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9292,6 +9386,13 @@ paths:
       - Media
       operationId: getMediaFileById
       summary: Get media file metadata, generated variants, and presigned view/download URLs.
+      description: >-
+        Requires a valid Bearer token. Allowed for the uploader,
+        AUTHENTICATED_READ files, READY PUBLIC_READ files, and staff holding
+        the purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_VIEW for SHIPPING_VIDEO);
+        refund evidence and B2B documents are staff-readable only through
+        their owning service. Otherwise 403.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9345,6 +9446,11 @@ paths:
       - Media
       operationId: deleteMediaFileById
       summary: Soft-delete (archive) a media file.
+      description: >-
+        Requires a valid Bearer token. Only the uploader or staff holding the
+        purpose-matching grant with GLOBAL scope (CATALOG_MANAGE for
+        catalog/OCOP files, FULFILLMENT_MEDIA_UPLOAD for SHIPPING_VIDEO) may
+        archive a file (403 otherwise).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9385,6 +9491,11 @@ paths:
       - Media
       operationId: getMediaFileViewUrl
       summary: Issue a short-lived presigned GET URL with Content-Disposition inline for streaming/viewing.
+      description: >-
+        Anonymous access is allowed only when the file is READY and
+        PUBLIC_READ. For private files a valid Bearer token plus the read
+        authorization of GET /api/v1/media/{fileId} is required (401 when
+        authentication is absent/invalid, 403 when known but insufficient).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9397,6 +9508,7 @@ paths:
       - unauthorized
       - forbidden
       security:
+      - {}
       - bearerAuth: []
       - customerSession: []
       parameters:
@@ -9433,6 +9545,10 @@ paths:
       - Media
       operationId: getMediaFileDownloadUrl
       summary: Issue a short-lived presigned GET URL with Content-Disposition attachment for downloading.
+      description: >-
+        Requires a valid Bearer token and the read authorization of
+        GET /api/v1/media/{fileId} (owner, media staff, ADMIN, or READY
+        PUBLIC_READ); otherwise 401/403.
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9481,6 +9597,9 @@ paths:
       - Media
       operationId: postMediaDirectUpload
       summary: Fallback multipart upload endpoint for internal scripts and admin tools.
+      description: >-
+        Requires a valid Bearer token and the same per-purpose upload
+        authorization as POST /api/v1/media/upload-sessions (401/403).
       x-lifecycle: stable
       x-backlog:
       - EPIC_14
@@ -9779,6 +9898,9 @@ components:
         order_id is null until atomic placement. SUCCEEDED requires non-null order_id; FAILED requires error_code.
         MANUAL_REVIEW preserves unresolved obligations. Before placement poll this operation, not the planned
         Order UUID.
+        An authoritative stock rejection during reservation completes the operation with status FAILED,
+        error_code INSUFFICIENT_STOCK and null order_id. It releases the submission guard without retrying
+        or creating an Order. Transport failures with unknown reservation outcomes remain retryable.
       oneOf:
         - properties:
             status:

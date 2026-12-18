@@ -1,5 +1,5 @@
 export type ProductType = "CAKE" | "CANDY" | "TEA" | "GIFT_SET";
-export type CatalogSort = "CURATED" | "RELEVANCE" | "PRICE_ASC" | "PRICE_DESC" | "NAME_ASC";
+export type CatalogSort = "NEWEST" | "PRICE_ASC" | "PRICE_DESC";
 export type ProductAvailability = "AVAILABLE" | "UNAVAILABLE" | "UNKNOWN";
 
 export interface ProductOffer {

@@ -1,5 +1,20 @@
 # Internal Employee API State Matrix
 
+Catalog SKU activation (contract 4.0.0, 2026-12-14). Explicit `ON_SALE` requires an ACTIVE D2C_WEB
+price whose effective interval contains the current database time. Reject missing, future, expired,
+superseded or other-channel prices with 422 `CATALOG_SKU_PRICE_REQUIRED`, keeping SKU state unchanged.
+Show the safe error and let the employee configure a current Web price before retrying. Product
+approval is unchanged, and PAUSED/DISCONTINUED or edits without saleStatus do not require a price.
+
+Shipping timeline correction (2026-12-14). Normalize provider tracking results `STALE` to
+`IGNORED_STALE` and `DUPLICATE` to `IGNORED_DUPLICATE`, with Vietnamese labels explaining that
+the event was ignored. Retain the current shipment status. Unknown codes remain `UNMAPPED`.
+
+Account audit correction (2026-12-14). Administrative account lifecycle actions record actor kind
+`EMPLOYEE` and the target principal. Suspension/reactivation audit details include the previous and
+resulting provisioning status and reason. Role revocation audit details include the affected principal,
+role, scope, validity, status and version before and after the change.
+
 ### Procurement validation corrections (contract 3.0.0)
 
 Valid employee JWTs may contain GLOBAL, WAREHOUSE, BRANCH and CHANNEL grants
@@ -410,8 +425,8 @@ All existing feature gates remain off by default; no empty-state change.
 - Assignment authorization: signed `SHIPMENT_ASSIGN#GLOBAL` plus live Identity ACTIVE EMPLOYEE validation for every read/write. POST additionally requires `USER_VIEW#GLOBAL` and forwards the employee bearer to existing Identity `GET /api/v1/admin/users/{driverId}` to verify an ACTIVE EMPLOYEE target. Actor comes only from JWT `user_id`/`sub`; no shared-token or ADMIN-role bypass. Identity grant provisioning is a rollout prerequisite, not completed by this Shipping task. Assignment operations remain absent from Kong.
 - Assignment states: disabled route 404; success/replay 200 with original snapshot; loading is client-side pending state; unassigned detail 404; empty history 200 with `items: []`, `total: 0`; 400 malformed request/missing version/idempotency key; 401 invalid JWT or rejected credential; 403 missing GLOBAL grant/directory authorization/inactive actor; 404 unknown shipment; 409 stale assignment version, invalid lifecycle, or key reuse; 413 body over 1 MiB; 415 wrong content type; 422 non-INTERNAL shipment, invalid fields, missing/inactive/customer driver, or no-op reassignment; 503 `IDENTITY_UNAVAILABLE` on timeout, redirect, malformed/mismatched Identity data or upstream failure. No write on denied/failed checks; no success fallback to UUID-only eligibility. Existing assignment reads remain available after handover; new assignments do not.
 - Shipping accepts the shared Identity permission-code syntax (`[A-Za-z][A-Za-z0-9_.:-]{0,159}`), including unrelated lowercase Traceability grants in an ADMIN JWT. A valid employee token with these grants and exact `SHIPMENT_VIEW#GLOBAL` proceeds to the normal read states; without that exact grant it returns 403, not 401. Malformed grants remain 401; permission matching is case-sensitive.
-- Shipping provider v2: `GET /api/v2/admin/shipping/shipments[/{shipmentId}]` is the explicit snake_case backend read model. Kong preserves the full v2 path; Shipping serves aliases with the same JWT middleware and provider handlers as v1. No regex look-around or URI rewrite is required. The existing camelCase UI v1 operations are unchanged and still require their BFF adapter. List supports page/pageSize/status/carrier/orderId; detail includes shipment/tracking_events. States: 200 non-empty/empty arrays, loading, 400 invalid parameters, 401 invalid JWT, 403 missing GLOBAL grant, 404 missing shipment, 500 backend error, 502/503 upstream unavailable. These routes do not expose company-driver workbench or internal commands.
-- Shipping provider rollout: Kong exposes only GET shipment list/detail and POST GHN callback; no internal token injection. Identity migration V23 seeds `SHIPMENT_VIEW` for enabled, non-archived ADMIN roles. Sync affected principals (`forceRelogin=false`) and refresh JWTs after deployment. Missing/invalid JWT returns 401; insufficient GLOBAL grant returns 403; empty list returns 200 with `items: []`; unavailable upstream returns 502/503. Existing Web BFF on port 4030 and camelCase UI projections are not yet wired to the snake_case Shipping backend. Workbench remains unimplemented and is not registered at Kong.
+- Shipping provider v2: `GET /api/v2/admin/shipping/shipments[/{shipmentId}]` is the explicit snake_case backend read model. Kong preserves the full v2 path; Shipping serves aliases with the same JWT middleware and provider handlers as v1. No regex look-around or URI rewrite is required. The camelCase UI management routes use the Identity Shipping relay with the employee credential and map its v2 list and detail responses. The BFF masks recipient details for employees without the sensitive-view permission. List supports page/pageSize/status/carrier/orderId; detail includes shipment/tracking_events. States: 200 non-empty/empty arrays, loading, 400 invalid parameters, 401 invalid JWT, 403 missing GLOBAL grant, 404 missing shipment, 500 backend error, 502/503 upstream unavailable. These routes do not expose company-driver workbench or internal commands.
+- Shipping provider rollout: Kong exposes only GET shipment list/detail and POST GHN callback; no internal token injection. Identity migration V23 seeds `SHIPMENT_VIEW` for enabled, non-archived ADMIN roles. Sync affected principals (`forceRelogin=false`) and refresh JWTs after deployment. Missing/invalid JWT returns 401; insufficient GLOBAL grant returns 403; empty list returns 200 with `items: []`; unavailable upstream returns 502/503. In OIDC and Identity BFF modes, the Web management screen uses the existing Identity Shipping relay. Local mock mode can still use the legacy camelCase adapter on port 4030.
 
 Employee APIs require authentication, effective permission and server-side data-scope enforcement. A hidden menu is not authorization.
 
@@ -760,6 +775,21 @@ and Idempotency-Key for retry. Care reuses the committed immutable decision and
 attaches the reverse-shipment reference once; no refund is executed. Decisions
 without physical return requirements cannot attach a reverse shipment. Persistent
 database contention returns 409 after bounded transaction-only retries.
+### Marketing planning and approval (draft)
+
+Paths below are relative to /api/v1/admin/marketing. Employee session clients use /api/v1/admin/marketing-api with the same operation suffix through Identity. The loading state keeps the selected department and filter. Pending writes disable duplicate submission. A transport retry of a create or action uses the original Idempotency-Key and body.
+
+| Operation | Success / empty | Invalid or unavailable | Auth / visibility | Conflict |
+|---|---|---|---|---|
+| GET /campaigns | 200 scoped results. Empty returns items [], total 0, nextCursor null | 400 invalid filter/cursor. 500/503 error and retry | 401 sign in again. 403 missing view or requested department access | — |
+| GET /campaigns/{campaignId} and GET /campaigns/{campaignId}/revisions/{revisionId} | 200 revision and review context | 400 invalid ID. 500/503 error and retry | 401 sign in again. 403 missing view. 404 unknown or hidden resource | — |
+| POST /campaigns | 201 new draft | 400 invalid body/header. 422 field errors. 500/503 retry with same key | 401 sign in again. 403 missing edit, budget or department grant | 409 reused key with different request |
+| POST /campaigns/{campaignId}/revisions | 201 new draft from current reviewed revision | 400 invalid body/header. 500/503 retry with same key | 401 sign in again. 403 missing edit. 404 unknown or hidden resource | 409 stale base, state conflict or key reuse |
+| PATCH /campaigns/{campaignId}/revisions/{revisionId} | 200 saved draft | 400 invalid body. 422 field errors. 500/503 preserve edits and reload before retry | 401 sign in again. 403 missing edit or budget grant. 404 unknown or hidden resource | 409 show latest version and retain local edits for comparison |
+| POST /campaigns/{campaignId}/revisions/{revisionId}/submit | 200 in review with request ID | 400 invalid body/header. 422 incomplete brief or Product ineligible. 500/503 show source unavailable where applicable | 401 sign in again. 403 missing submit or Catalog bearer grant for Product evidence. 404 unknown or hidden resource | 409 reload state or replace a key reused with different input |
+| POST revision actions withdraw, approve, reject, request-changes | 200 revision and resulting review state | 400 invalid body/header. 422 show field errors. 500/503 retry with same key | 401 sign in again. 403 missing action grant, self-review or insufficient budget authority. 404 unknown or hidden resource | 409 refresh revision and approval request |
+
+APPROVED is plan and budget approval. Channel readiness is evaluated during execution. See the [implementation design](../02_architecture/services/marketing-service/01_planning_and_approval.md).
 
 ## Catalog admin write contract
 
@@ -916,6 +946,40 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 Inventory receipts require `INVENTORY_RECEIPT_CREATE` globally or for the SKU warehouse. The API checks the expected revision and replays the stored result for matching idempotent retries.
 
 Fulfillment staff routes validate the `omama-api` audience by default. Missing or invalid credentials return 401. Valid credentials without an eligible staff identity or the required grant return 403.
+
+### Marketing manual execution (draft)
+
+Paths are relative to the campaign revision. Cookie clients use the matching Identity BFF path.
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET executions | 200 with items and total, including an empty list | 401 renew session, 403 missing permission, 404 hidden or missing revision, 500/503 retry |
+| POST executions | 201 scheduled channel. MANUAL is the default. SIMULATED starts at the approved time and retries the same operation | 409 reload revision or existing execution, 422 invalid channel, 400 invalid body/key, 401/403/404 as above, 500/503 retry with the original key |
+| POST executions/{executionId}/actions | 200 updated execution | 409 refresh state/version or wait for the simulated worker to start a scheduled execution, 422 missing reason/evidence or outside schedule, 400 invalid body/key, 401/403/404 as above, 500/503 retry with the original key |
+| GET executions/{executionId}/history | 200 history ordered by version. Past the final version returns empty items and a null nextAfterVersion | 400 invalid cursor/limit, 401 renew session, 404 hidden or missing execution, 500/503 retry |
+| POST revoke-approval | 200 revision with approval revocation; affected channels become CANCELLED or STOP_PENDING | 401 renew session, 403 missing approval grant, 404 missing revision, 409 stale or already revoked, 422 missing reason, 500/503 retry with original key |
+
+### Marketing execution metrics (draft)
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET executions/{executionId}/metrics | 200 with daily coverage. Missing days return null values | 401 renew session, 404 hidden or missing execution, 422 invalid range |
+| PUT executions/{executionId}/metrics/{date} | 200 stored or replayed daily snapshot | 401 renew session, 403 missing channel grant, 404 missing execution, 409 conflicting source version or execution never started, 422 invalid date or counts, 500/503 retry the same version |
+
+### Marketing KPI comparison (draft)
+
+| Operation | Success / empty | Error handling |
+|---|---|---|
+| GET revision/kpi-report | 200 with target metrics and channel-day coverage. No reported days gives NOT_SYNCED and null CSV actuals. attributedPaidOrders counts distinct first-paid orders across the campaign, independently of CSV coverage, and is null when the Order event consumer is disabled. attributedPayments is null without scoped MARKETING_FINANCE_VIEW or when the consumer is disabled. PARTIAL payment coverage means some attributed orders have no payment snapshot yet. PARTIAL suppresses variance and attainment | 400 malformed IDs, 401 renew session, 404 hidden or missing revision, 409 revision has no approved snapshot, 500/503 retry |
+
+### Marketing CSV metrics import (draft)
+
+| Operation | Success | Error handling |
+|---|---|---|
+| PUT executions/{executionId}/metrics/csv | 200 daily snapshots, including identical replay | 401 renew session, 403 missing grant, 404 missing execution, 409 source or version conflict, 422 invalid CSV or date, 500/503 retry unchanged |
+| GET executions/{executionId}/metrics/source | 200 with UNBOUND, MANUAL or CSV and the external execution key for CSV | 401 renew session, 404 hidden or missing execution, 500/503 retry |
+
+For metric writes, METRIC_SOURCE_CONFLICT means the execution already uses another source. CSV_MAPPING_CONFLICT means the CSV key differs from the existing binding or belongs to another execution. METRIC_VERSION_CONFLICT means the supplied daily version is stale or its values differ from the existing version. EXECUTION_NOT_STARTED means no ACTIVE transition has been recorded.
 
 ## Private Inventory operations (contract consolidation — 2026-11-21)
 
@@ -1235,3 +1299,22 @@ Real browser and full two-service cancellation acceptance remain pending.
   Result remains RECORDED_PENDING_DISPOSITION / QUARANTINE. Lost acknowledgement
   requires retained read and original replay/manual reconciliation, not new keys.
   Native signed HTTP/SQL tests are not employee-browser/live IdP acceptance.
+
+## Content service (MS-10) editorial API
+
+Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin operation requires an employee RS256 token (`iss`, `aud`, `exp`, `iat`, `principal_type=EMPLOYEE`) and the matching `CONTENT_ARTICLE_*#GLOBAL` grant. `ADMIN` is a role bundle and never bypasses a missing grant. Every POST requires `Idempotency-Key`; a missing header is 400 `MISSING_IDEMPOTENCY_KEY`.
+
+| Operation | Success / empty | Loading | Auth / scope | Error |
+|---|---|---|---|---|
+| GET `/api/v1/admin/articles` | 200 page; empty page is `items: []`, `total: 0` | Pending request | 401 missing/invalid token; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad pagination; 422 invalid status filter; 500 |
+| POST `/api/v1/admin/articles` | 201 revision 1 + `Location`/`ETag`; replay returns the stored 201 | Mutation pending; retry with the same key | 401; 403 missing `CONTENT_ARTICLE_CREATE#GLOBAL` | 400 body/key; 409 `DUPLICATE_SLUG`/idempotency; 422 validation; 500 |
+| GET `/api/v1/admin/articles/{id}` | 200 detail with revisions, decisions, slugs and audit | Pending request | 401; 403 missing `CONTENT_ARTICLE_VIEW#GLOBAL` | 400 bad UUID; 404; 500 |
+| PATCH `/api/v1/admin/articles/{id}` | 200 new draft revision and advanced version | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_EDIT#GLOBAL` | 400; 404; 409 `VERSION_CONFLICT`; 422; 500 |
+| POST `.../{id}/submit` | 200 DRAFT/REJECTED -> PENDING; replay returns the stored 200 | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_SUBMIT#GLOBAL` | 409 `INVALID_STATE`/version/idempotency; 422; 500 |
+| POST `.../{id}/approve` | 200 PENDING -> APPROVED plus a decision row | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_APPROVE#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/reject` | 200 PENDING -> REJECTED with a non-blank reason | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_REJECT#GLOBAL` | 409; 422 blank reason; 500 |
+| POST `.../{id}/publish` | 200 APPROVED -> PUBLISHED, public pointer replaced | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409; 422; 500 |
+| POST `.../{id}/hide` | 200 public visibility removed, pointer and history kept | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_HIDE#GLOBAL` | 409 already hidden; 422 long reason; 500 |
+| POST `.../{id}/restore` | 200 the same approved snapshot becomes public again | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409 not hidden; 500 |
+
+Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.

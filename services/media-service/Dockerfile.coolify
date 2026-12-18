@@ -3,7 +3,7 @@ FROM node:20-alpine AS builder
 
 WORKDIR /workspace
 
-RUN apk add --no-cache python3 make g++ vips-dev
+RUN apk add --no-cache openssl python3 make g++ vips-dev
 
 COPY packages/proto ./packages/proto
 COPY services/media-service/package*.json ./services/media-service/
@@ -19,7 +19,7 @@ FROM node:20-alpine AS runner
 
 WORKDIR /app
 
-RUN apk add --no-cache vips
+RUN apk add --no-cache curl openssl vips
 
 COPY --from=builder /workspace/services/media-service/package*.json ./
 COPY --from=builder /workspace/services/media-service/node_modules ./node_modules

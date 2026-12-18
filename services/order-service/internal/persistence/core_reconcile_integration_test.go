@@ -18,7 +18,7 @@ import (
 
 type fakeCheckoutSource struct{ calls int }
 
-func (f *fakeCheckoutSource) Revalidate(context.Context, core.SnapshotInput) error {
+func (f *fakeCheckoutSource) Revalidate(context.Context, core.SnapshotInput, *domain.ShippingQuoteSelection) error {
 	f.calls++
 	return nil
 }

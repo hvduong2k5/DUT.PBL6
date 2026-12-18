@@ -2,7 +2,12 @@ import type { CatalogSort, ProductType } from "./types";
 
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const PRODUCT_TYPES = new Set<ProductType>(["CAKE", "CANDY", "TEA", "GIFT_SET"]);
-const SORTS = new Set<CatalogSort>(["CURATED", "RELEVANCE", "PRICE_ASC", "PRICE_DESC", "NAME_ASC"]);
+const SORTS = new Set<CatalogSort>(["NEWEST", "PRICE_ASC", "PRICE_DESC"]);
+const LEGACY_SORTS = new Set(["CURATED", "RELEVANCE", "NAME_ASC"]);
+
+export function catalogSort(value: string | null): CatalogSort {
+  return value === "PRICE_ASC" || value === "PRICE_DESC" ? value : "NEWEST";
+}
 
 export interface CatalogQuery {
   q?: string;
@@ -73,9 +78,8 @@ export function parseCatalogQuery(params: URLSearchParams): QueryValidation {
   const inStock = rawInStock === "true";
 
   const rawSort = params.get("sort");
-  const fallbackSort: CatalogSort = q ? "RELEVANCE" : "CURATED";
-  const sort = rawSort && SORTS.has(rawSort as CatalogSort) ? rawSort as CatalogSort : fallbackSort;
-  if (rawSort && !SORTS.has(rawSort as CatalogSort)) errors.push({ field: "sort", message: "Cách sắp xếp không hợp lệ." });
+  const sort = catalogSort(rawSort);
+  if (rawSort && !LEGACY_SORTS.has(rawSort) && !SORTS.has(rawSort as CatalogSort)) errors.push({ field: "sort", message: "Cách sắp xếp không hợp lệ." });
 
   const page = parseInteger(params.get("page"), "page", 1, 10_000, errors) ?? 1;
   const pageSize = parseInteger(params.get("pageSize"), "pageSize", 1, 24, errors) ?? 9;
@@ -92,13 +96,7 @@ export function toPublicCatalogQuery(query: CatalogQuery): URLSearchParams {
   if (query.maxPrice !== undefined) result.set("max_price", String(query.maxPrice));
   if (query.ocopStars !== undefined) result.set("ocop_star", String(query.ocopStars));
 
-  const sorting: Partial<Record<CatalogSort, "PRICE_ASC" | "PRICE_DESC" | "BEST_SELLING">> = {
-    CURATED: "BEST_SELLING",
-    PRICE_ASC: "PRICE_ASC",
-    PRICE_DESC: "PRICE_DESC"
-  };
-  const sort = sorting[query.sort];
-  if (sort && !query.q) result.set("sort_by", sort);
+  result.set("sort_by", query.sort);
   return result;
 }
 

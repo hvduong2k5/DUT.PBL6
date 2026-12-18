@@ -155,6 +155,13 @@ func (s *Service) catalogValidation(ctx context.Context, input, output any) erro
 
 // Catalog owns its snapshot. Shipping metadata identifies the separately configured
 // quote provider; sandbox callers must explicitly label their TEST provider.
+func (s *Service) shippingQuoteSelection() domain.ShippingQuoteSelection {
+	return domain.ShippingQuoteSelection{
+		PreferredCarrier: s.C.CatalogShippingCarrier,
+		RequestedService: s.C.CatalogShippingService,
+	}
+}
+
 func (s *Service) catalogTerms(ctx context.Context, q domain.Quote) (core.SnapshotInput, error) {
 	var terms core.SnapshotInput
 	policy := s.C.CODPolicyReference
@@ -192,7 +199,8 @@ func (s *Service) catalogTerms(ctx context.Context, q domain.Quote) (core.Snapsh
 		terms.Address.Source.ProfileAddressID = &id
 		terms.Address.Source.AddressVersion = &v
 	}
-	quote, err := s.Shipping.Quote(ctx, q.Address, weight, s.C.CatalogShippingCarrier, s.C.CatalogShippingService, s.C.CatalogWarehouse, "shipping:"+q.ID)
+	selection := s.shippingQuoteSelection()
+	quote, err := s.Shipping.Quote(ctx, q.Address, weight, selection.PreferredCarrier, selection.RequestedService, s.C.CatalogWarehouse, "shipping:"+q.ID)
 	if err != nil {
 		return terms, err
 	}

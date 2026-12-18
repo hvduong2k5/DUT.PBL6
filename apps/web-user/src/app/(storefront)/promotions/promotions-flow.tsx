@@ -152,7 +152,7 @@ export function PromotionsFlow() {
               </div>
               <div className="gh-field-group">
                 <label className="gh-field-label" htmlFor="voucher-order-amount">Giá trị đơn hàng (VNĐ)</label>
-                <input id="voucher-order-amount" className="gh-field" type="number" min="1" step="1000" value={orderAmount} required onChange={(event) => { setOrderAmount(Number(event.target.value)); setResult(undefined); setValidationError(""); }} />
+                <input id="voucher-order-amount" className="gh-field" type="number" min="1" step="1" value={orderAmount} required onChange={(event) => { setOrderAmount(Number(event.target.value)); setResult(undefined); setValidationError(""); }} />
               </div>
               <button className="gh-btn gh-btn--brown gh-btn--fold" disabled={validating}>{validating ? "Đang kiểm tra…" : "Kiểm tra ưu đãi"}</button>
               {result ? <div className={`gh-result ${result.is_valid ? "gh-result--ok" : "gh-result--bad"}`} role="status"><strong>{result.is_valid ? `Tiết kiệm ${VND.format(result.discount_amount.units)}` : "Chưa thể áp dụng"}</strong><p>{result.message}</p></div> : null}

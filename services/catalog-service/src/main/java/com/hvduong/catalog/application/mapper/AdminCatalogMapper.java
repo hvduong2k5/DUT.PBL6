@@ -128,6 +128,9 @@ public final class AdminCatalogMapper {
     if (objectKey == null || objectKey.isBlank()) {
       return null;
     }
+    if (objectKey.matches("images/catalog/v1/[a-z0-9-]+\\.webp")) {
+      return CatalogConstants.STOREFRONT_ORIGIN + "/" + objectKey;
+    }
     if (objectKey.startsWith("http://") || objectKey.startsWith("https://")) {
       return objectKey;
     }
