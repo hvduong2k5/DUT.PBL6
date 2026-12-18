@@ -8,6 +8,8 @@ const appDirectory = path.resolve(scriptDirectory, "..");
 const repositoryRoot = path.resolve(appDirectory, "..", "..");
 const useShell = process.platform === "win32";
 const children = new Set();
+process.env.ADMIN_SUPPORT_API_MODE = "mock";
+process.env.CUSTOMER_SUPPORT_API_MODE = "mock";
 let shuttingDown = false;
 const mockService = { name: "Customer Extensions Mockoon", port: 4020, file: "customer_extensions.json" };
 

@@ -81,7 +81,11 @@ func TestRunnerFreshDatabaseAndChecksum(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM inventory_schema_migrations").Scan(&count); err != nil || count != 8 {
+	all, loadErr := load()
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	if err := db.QueryRow("SELECT count(*) FROM inventory_schema_migrations").Scan(&count); err != nil || count != len(all) {
 		t.Fatal(count, err)
 	}
 	if _, err := db.Exec("UPDATE inventory_schema_migrations SET checksum='tampered' WHERE version='000003'"); err != nil {
@@ -197,6 +201,66 @@ func TestCanonicalMigrationRoundTripWithoutBusinessData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
+	accessDown, accessErr := os.ReadFile("000015_return_disposal_access.down.sql")
+	if accessErr != nil {
+		t.Fatal(accessErr)
+	}
+	if _, err = tx.Exec(string(accessDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000015'"); err != nil {
+		t.Fatal(err)
+	}
+	disposalDown, disposalErr := os.ReadFile("000014_return_disposal_journal.down.sql")
+	if disposalErr != nil {
+		t.Fatal(disposalErr)
+	}
+	if _, err = tx.Exec(string(disposalDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000014'"); err != nil {
+		t.Fatal(err)
+	}
+	examinationDown, readErr := os.ReadFile("000012_return_examinations.down.sql")
+	deliveryDown, deliveryErr := os.ReadFile("000013_return_event_delivery.down.sql")
+	if deliveryErr != nil {
+		t.Fatal(deliveryErr)
+	}
+	if _, err = tx.Exec(string(deliveryDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000013'"); err != nil {
+		t.Fatal(err)
+	}
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, err = tx.Exec(string(examinationDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000012'"); err != nil {
+		t.Fatal(err)
+	}
+	goodsDown, readErr := os.ReadFile("000011_return_goods_receipts.down.sql")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, err = tx.Exec(string(goodsDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000011'"); err != nil {
+		t.Fatal(err)
+	}
+	inspectionDown, readErr := os.ReadFile("000010_return_inspection_requests.down.sql")
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if _, err = tx.Exec(string(inspectionDown)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = tx.Exec("DELETE FROM inventory_schema_migrations WHERE version='000010'"); err != nil {
+		t.Fatal(err)
+	}
 	newer, readErr := os.ReadFile("000009_receipt_evidence_and_qc.down.sql")
 	if readErr != nil {
 		t.Fatal(readErr)

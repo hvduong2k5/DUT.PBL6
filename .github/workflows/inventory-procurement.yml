@@ -3,14 +3,34 @@ on:
   pull_request:
     paths:
       - 'services/inventory-service/**'
+      - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/internal/repository/postgres/return_examination*'
+      - 'services/care-service/internal/returns/examination.go'
+      - 'services/care-service/internal/transport/httpapi/return_examination*'
+      - 'services/care-service/go.mod'
+      - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'
+      - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
+      - 'scripts/test-return-examination-contract.py'
+      - 'scripts/test-return-disposal-contract.py'
+      - 'docs/03_api_specs/admin-stable.openapi.yaml'
       - 'scripts/test-inventory-procurement-contract.py'
       - '.github/workflows/inventory-procurement.yml'
   push:
     branches: [dev]
     paths:
       - 'services/inventory-service/**'
+      - 'services/care-service/internal/inspection/**'
+      - 'services/care-service/internal/repository/postgres/return_examination*'
+      - 'services/care-service/internal/returns/examination.go'
+      - 'services/care-service/internal/transport/httpapi/return_examination*'
+      - 'services/care-service/go.mod'
+      - 'services/care-service/go.sum'
       - 'packages/events/schemas/procurement/**'
+      - 'packages/events/schemas/inventory/v1/return_examination_recorded.event.json'
+      - 'scripts/test-return-examination-contract.py'
+      - 'scripts/test-return-disposal-contract.py'
+      - 'docs/03_api_specs/admin-stable.openapi.yaml'
       - '.github/workflows/inventory-procurement.yml'
 jobs:
   postgres-contract:
@@ -44,8 +64,10 @@ jobs:
           python-version: '3.12'
       - name: Canonical event contract
         run: |
-          python -m pip install 'jsonschema>=4,<5'
+          python -m pip install 'jsonschema>=4,<5' 'PyYAML>=6,<7'
           python ../../scripts/test-inventory-procurement-contract.py
+          python ../../scripts/test-return-examination-contract.py
+          python ../../scripts/test-return-disposal-contract.py
       - name: Schema job is repeatable and never seeds
         run: |
           go run ./cmd/migrate
@@ -71,3 +93,7 @@ jobs:
         env:
           INVENTORY_TEST_KAFKA_BROKERS: localhost:19092
         run: go vet ./... && go test -race -count=1 ./...
+      - name: Acknowledged return examination event contract
+        env:
+          INVENTORY_TEST_KAFKA_BROKERS: localhost:19092
+        run: python ../../scripts/test-return-examination-contract.py
