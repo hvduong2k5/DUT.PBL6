@@ -1,0 +1,133 @@
+name: Care service gates
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'services/care-service/**'
+      - 'services/order-service/**'
+      - 'services/inventory-service/**'
+      - 'packages/events/**'
+      - 'docs/03_api_specs/**'
+      - '.github/workflows/care-service.yml'
+      - '.github/workflows/dev-gate.yml'
+  push:
+    branches: [dev]
+    paths:
+      - 'services/care-service/**'
+      - 'services/order-service/**'
+      - 'services/inventory-service/**'
+      - 'packages/events/**'
+      - 'docs/03_api_specs/**'
+      - '.github/workflows/care-service.yml'
+      - '.github/workflows/dev-gate.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  care:
+    name: Care PostgreSQL and Order admission/cancellation contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: care_test
+          POSTGRES_PASSWORD: isolated-ci-only
+          POSTGRES_DB: care_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U care_test -d care_test"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    env:
+      CARE_TEST_DATABASE_URL: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      ORDER_CORE_TEST_DATABASE: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      INVENTORY_TEST_DB_URL: postgres://care_test:isolated-ci-only@127.0.0.1:5432/care_test?sslmode=disable
+      CGO_ENABLED: '1'
+      GOFLAGS: '-race -p=2'
+      GOMAXPROCS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            services/care-service/go.sum
+            services/order-service/go.sum
+            services/inventory-service/go.sum
+      - name: Start isolated examination contract broker
+        run: >-
+          docker run -d --rm --name care-contract-kafka -p 19092:19092
+          docker.redpanda.com/redpandadata/redpanda:v24.3.18
+          redpanda start --overprovisioned --smp 1 --memory 512M --reserve-memory 0M
+          --node-id 0 --check=false --kafka-addr plaintext://0.0.0.0:19092
+          --advertise-kafka-addr plaintext://127.0.0.1:19092
+      - name: Wait for examination contract broker
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker exec care-contract-kafka rpk cluster info --brokers 127.0.0.1:19092; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Care unit, PostgreSQL and operator CLI regressions with race detector
+        working-directory: services/care-service
+        env:
+          CARE_TEST_KAFKA_BROKERS: 127.0.0.1:19092
+        run: |
+          go test -count=1 -timeout=180s ./...
+          go vet ./...
+          go build ./...
+      - name: Actual Order HTTP admission, cancellation and Care persistence/proof handshake
+        working-directory: services/order-service
+        env:
+          ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
+        run: |
+          go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
+          go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
+      - name: Actual Care and Inventory inspection registration contract
+        working-directory: services/inventory-service
+        env:
+          INVENTORY_CARE_CONTRACT_TEST: 'true'
+        run: |
+          go test -count=1 -timeout=180s ./internal/returninspection ./migrations
+          go vet ./internal/returninspection ./cmd/server
+          go build ./...
+      - name: Build both Care images and smoke packaged non-root tools
+        # Packaged images are built separately from the race-instrumented test suite.
+        # Neither recipe embeds credentials or turns on a Return feature.
+        run: |
+          docker build --platform linux/amd64 -f services/care-service/Dockerfile.coolify -t care-ci:source services/care-service
+          CARE_CONTAINER_TEST_IMAGE=care-ci:source go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-service ./cmd/server
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-migrate ./cmd/migrate
+          env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-return-intake-status ./cmd/return-intake-status
+          docker build --platform linux/amd64 -f services/care-service/Dockerfile -t care-ci:artifacts services/care-service
+          CARE_CONTAINER_TEST_IMAGE=care-ci:artifacts go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
+      - name: Start isolated ClamAV with harmless test definitions only
+        run: |
+          docker run -d --name care-ci-clamd --user 10001:10001 --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --mount "type=bind,source=$PWD/services/care-service/internal/infrastructure/scanner/testdata,target=/care-test-db,readonly" \
+            -p 127.0.0.1:3310:3310 --entrypoint clamd \
+            clamav/clamav:1.5_base@sha256:548d1393f9623108e24867107d0efe13ff29b9bff6a2a52efe7d9541f8d10a2b \
+            --config-file=/care-test-db/clamd.conf
+          ready=false
+          for attempt in $(seq 1 30); do
+            if docker exec care-ci-clamd clamdscan --config-file=/care-test-db/clamd.conf --ping 1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          test "$ready" = true
+      - name: Actual ClamAV clean and custom-signature detection
+        working-directory: services/care-service
+        env:
+          CARE_CLAMAV_TEST_ADDRESS: '127.0.0.1:3310'
+        run: go test ./internal/infrastructure/scanner -run '^TestClamAVRealDaemon$' -count=1 -v -timeout=30s
+      - name: Remove isolated ClamAV test container
+        if: always()
+        run: docker rm --force --volumes care-ci-clamd || true

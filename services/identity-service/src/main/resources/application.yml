@@ -2,6 +2,28 @@ server:
   port: 8016
 
 app:
+  return-goods-api:
+    enabled: ${IDENTITY_RETURN_GOODS_API_ENABLED:false}
+    examinations-enabled: ${IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED:false}
+    url: ${IDENTITY_RETURN_GOODS_API_URL:}
+    warehouse-id: ${IDENTITY_RETURN_GOODS_WAREHOUSE_ID:}
+    allow-insecure-http: ${IDENTITY_RETURN_GOODS_API_ALLOW_INSECURE_HTTP:false}
+  care-api:
+    media-complete-timeout-seconds: ${IDENTITY_CARE_MEDIA_COMPLETE_TIMEOUT_SECONDS:150}
+    staff-examination-read-enabled: ${IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED:false}
+    staff-inspection-requests-enabled: ${IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED:false}
+    staff-custody-read-enabled: ${IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED:false}
+    staff-intake-cancellations-enabled: ${IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED:false}
+    staff-pickup-recovery-enabled: ${IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED:false}
+    staff-returns-enabled: ${IDENTITY_CARE_STAFF_RETURNS_ENABLED:false}
+    returns-enabled: ${IDENTITY_CARE_RETURNS_ENABLED:false}
+    return-options-enabled: ${IDENTITY_CARE_RETURN_OPTIONS_ENABLED:false}
+    return-intake-history-enabled: ${IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED:false}
+    return-create-enabled: ${IDENTITY_CARE_RETURN_CREATE_ENABLED:false}
+    internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}
+    enabled: ${IDENTITY_CARE_API_ENABLED:false}
+    url: ${IDENTITY_CARE_API_URL:}
+    allow-insecure-http: ${IDENTITY_CARE_API_ALLOW_INSECURE_HTTP:false}
   procurement-api:
     enabled: ${IDENTITY_PROCUREMENT_API_ENABLED:false}
     url: ${IDENTITY_PROCUREMENT_API_URL:}

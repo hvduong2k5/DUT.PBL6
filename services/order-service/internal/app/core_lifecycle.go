@@ -74,6 +74,9 @@ func (s *Service) setCoreHold(ctx context.Context, p domain.Principal, id string
 }
 
 func (s *Service) processCoreEvent(ctx context.Context, event domain.Event) (string, error) {
+	if event.Source == "care" && s.CareHolds != nil {
+		return "", domain.E("LEGACY_CARE_SOURCE_DISABLED", 503)
+	}
 	var proof persistence.SourceEvidence
 	var err error
 	if event.Source == "shipping" && s.Shipping != nil {

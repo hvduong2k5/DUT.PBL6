@@ -18,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -29,6 +30,56 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class BffSessionAuthFilterTest {
+
+    @Test
+    void inspectionRegistrationUsesExistingSessionAndRejectsForeignOriginBeforeRelay() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/cases/11111111-1111-4111-8111-111111111111/inspection-request");
+        request.setCookies(new Cookie("OMAMA_SESSION", sessionId.toString()));
+        request.addHeader("Origin", "https://attacker.example");
+        ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "https://omama.vn");
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(filterChain, authenticationService);
+
+        request.removeHeader("Origin"); request.addHeader("Origin", "https://omama.vn");
+        response = new MockHttpServletResponse();
+        BffSession session = BffSession.builder().sessionId(sessionId).accessToken("trusted-inspection-staff-token")
+                .accessTokenExpiresAt(Instant.now().plusSeconds(900))
+                .refreshTokenExpiresAt(Instant.now().plusSeconds(3600)).build();
+        when(bffSessionStore.getSession(sessionId)).thenReturn(Optional.of(session));
+        ArgumentCaptor<HttpServletRequest> captor = ArgumentCaptor.forClass(HttpServletRequest.class);
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        verify(filterChain).doFilter(captor.capture(), eq(response));
+        assertThat(captor.getValue().getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer trusted-inspection-staff-token");
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void intakeCancellationUsesExistingCookieSessionAndRejectsForeignOrigin() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/intakes/11111111-1111-4111-8111-111111111111/cancellation/retry");
+        request.setCookies(new Cookie("OMAMA_SESSION", sessionId.toString()));
+        request.addHeader("Origin", "https://attacker.example");
+        ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "https://omama.vn");
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(filterChain, authenticationService);
+
+        request.removeHeader("Origin"); request.addHeader("Origin", "https://omama.vn");
+        response = new MockHttpServletResponse();
+        BffSession session = BffSession.builder().sessionId(sessionId).accessToken("trusted-intake-staff-token")
+                .accessTokenExpiresAt(Instant.now().plusSeconds(900))
+                .refreshTokenExpiresAt(Instant.now().plusSeconds(3600)).build();
+        when(bffSessionStore.getSession(sessionId)).thenReturn(Optional.of(session));
+        ArgumentCaptor<HttpServletRequest> captor = ArgumentCaptor.forClass(HttpServletRequest.class);
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        verify(filterChain).doFilter(captor.capture(), eq(response));
+        assertThat(captor.getValue().getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer trusted-intake-staff-token");
+        verifyNoInteractions(authenticationService);
+    }
 
     @Mock
     private BffSessionStore bffSessionStore;
@@ -56,6 +107,37 @@ class BffSessionAuthFilterTest {
     void browserCookieMutationWithoutTrustedOriginIsRejectedBeforeTokenRefresh() throws Exception {
         request.setMethod("POST");
         request.setCookies(new Cookie("OMAMA_SESSION", UUID.randomUUID().toString()));
+        org.springframework.test.util.ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "https://omama.vn");
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(filterChain, authenticationService);
+    }
+
+    @Test
+    void careReturnCookieMutationUsesExistingSessionWithoutChangingLogin() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/cases/11111111-1111-4111-8111-111111111111/actions");
+        request.setCookies(new Cookie("OMAMA_SESSION", sessionId.toString()));
+        request.addHeader("Origin", "http://localhost:3000");
+        org.springframework.test.util.ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "http://localhost:3000");
+        BffSession session = BffSession.builder().sessionId(sessionId).accessToken("trusted-return-staff-token")
+                .accessTokenExpiresAt(Instant.now().plusSeconds(900))
+                .refreshTokenExpiresAt(Instant.now().plusSeconds(3600)).build();
+        when(bffSessionStore.getSession(sessionId)).thenReturn(Optional.of(session));
+        ArgumentCaptor<HttpServletRequest> captor = ArgumentCaptor.forClass(HttpServletRequest.class);
+        bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
+        verify(filterChain).doFilter(captor.capture(), eq(response));
+        assertThat(captor.getValue().getHeader(HttpHeaders.AUTHORIZATION)).isEqualTo("Bearer trusted-return-staff-token");
+        verifyNoInteractions(authenticationService);
+    }
+
+    @Test
+    void careReturnCookieMutationRejectsForeignOriginBeforeAnyBusinessCall() throws Exception {
+        request.setMethod("POST");
+        request.setRequestURI("/api/v1/admin/care-returns-api/cases/11111111-1111-4111-8111-111111111111/actions");
+        request.setCookies(new Cookie("OMAMA_SESSION", UUID.randomUUID().toString()));
+        request.addHeader("Origin", "https://attacker.example");
         org.springframework.test.util.ReflectionTestUtils.setField(bffSessionAuthFilter, "frontendUrl", "https://omama.vn");
         bffSessionAuthFilter.doFilterInternal(request, response, filterChain);
         assertThat(response.getStatus()).isEqualTo(403);

@@ -197,7 +197,101 @@ SELECT supplier_lot_code,version,mfg_date,exp_date FROM batches LIMIT 0;
 SELECT source,receipt_id,batch_id,base_unit,data_hash FROM procurement_receipts LIMIT 0;`); err != nil {
 		return fmt.Errorf("Inventory schema is incomplete despite migration history; repair using the reviewed migration job: %w", err)
 	}
+	if _, err = tx.ExecContext(ctx, `SELECT request_id,case_id,decision_id,request_hash,key_hash,payload,created_at FROM inventory_return_inspection_requests LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory inspection request schema is incomplete: %w", err)
+	}
+	var guard bool
+	if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('inventory_return_inspection_requests') AND tgname='inventory_inspection_request_guard' AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_inspection_request_immutable()') AND tgtype=27)`).Scan(&guard); err != nil || !guard {
+		return fmt.Errorf("Inventory inspection request immutable guard is missing or disabled")
+	}
+	var guardBody string
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_inspection_request_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Inspection request evidence is immutable'; END" {
+		return fmt.Errorf("Inventory inspection immutable function is incomplete or changed")
+	}
+	if _, err = tx.ExecContext(ctx, `SELECT receipt_id,request_id,warehouse_id,actor_id,key_hash,command_hash,payload,received_at FROM inventory_return_goods_receipts LIMIT 0;
+SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_goods_access LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return goods schema incomplete: %w", err)
+	}
+	for _, g := range []struct{ table, trigger string }{{"inventory_return_goods_receipts", "inventory_return_goods_receipt_guard"}, {"inventory_return_goods_access", "inventory_return_goods_access_guard"}} {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_return_goods_immutable()') AND tgtype=27)`, g.table, g.trigger).Scan(&guard); err != nil || !guard {
+			return fmt.Errorf("Inventory return goods immutable guard missing or disabled: %s", g.table)
+		}
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_goods_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return goods custody evidence is immutable'; END" {
+		return fmt.Errorf("Inventory return goods immutable function incomplete or changed")
+	}
+	if _, err = tx.ExecContext(ctx, `SELECT inspection_id,request_id,receipt_id,warehouse_id,actor_id,key_hash,command_hash,payload,recorded_at FROM inventory_return_examinations LIMIT 0;
+SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_inspection_access LIMIT 0;
+SELECT event_id,inspection_id,payload,created_at FROM inventory_return_inspection_outbox LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return examination schema incomplete: %w", err)
+	}
+	for _, g := range []struct{ table, trigger string }{{"inventory_return_examinations", "inventory_return_examination_guard"}, {"inventory_return_inspection_access", "inventory_return_inspection_access_guard"}, {"inventory_return_inspection_outbox", "inventory_return_inspection_outbox_guard"}} {
+		if err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_return_examination_immutable()') AND tgtype=27)`, g.table, g.trigger).Scan(&guard); err != nil || !guard {
+			return fmt.Errorf("Inventory return examination immutable guard missing or disabled: %s", g.table)
+		}
+	}
+	if err = tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname='inventory_return_examination_immutable' AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`).Scan(&guardBody); err != nil || strings.Join(strings.Fields(guardBody), " ") != "BEGIN RAISE EXCEPTION 'Return examination and event evidence is immutable'; END" {
+		return fmt.Errorf("Inventory return examination immutable function incomplete or changed")
+	}
+	if _, err = tx.ExecContext(ctx, `SELECT event_id,topic,status,attempts,next_attempt_at,last_attempt_at,published_at,error_code FROM inventory_return_event_deliveries LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return event delivery schema incomplete: %w", err)
+	}
+	if err = verifyDisposalObjects(ctx, tx); err != nil {
+		return err
+	}
 	return tx.Commit()
+}
+
+// This journal is inactive until separately reviewed authenticated adapters exist.
+// Verify still rejects missing/disabled or replaced guards before server startup.
+func verifyDisposalObjects(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `SELECT command_id,request_id,warehouse_id,actor_id,action,key_hash,command_hash,created_at FROM inventory_return_disposal_commands LIMIT 0;
+SELECT proposal_id,command_id,inspection_id,revision,lines,reason,created_at FROM inventory_return_disposal_proposals LIMIT 0;
+SELECT decision_id,command_id,proposal_id,approved,reason,decided_at FROM inventory_return_disposal_decisions LIMIT 0;
+SELECT completion_id,command_id,proposal_id,record_reference,reason,occurred_at,recorded_at FROM inventory_return_disposal_completions LIMIT 0;
+SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_audit LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal schema incomplete: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_disposal_access LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal access schema incomplete: %w", err)
+	}
+	data, err := scripts.ReadFile("000014_return_disposal_journal.up.sql")
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{"immutable", "proposal_guard", "decision_guard", "completion_guard", "command_complete"} {
+		function := "inventory_return_disposal_" + name
+		_, rest, found := strings.Cut(string(data), "CREATE FUNCTION "+function+"() RETURNS trigger LANGUAGE plpgsql AS $$")
+		body, _, ended := strings.Cut(rest, "$$;")
+		var actual string
+		err := tx.QueryRowContext(ctx, `SELECT p.prosrc FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_language l ON l.oid=p.prolang WHERE n.nspname=current_schema() AND p.proname=$1 AND p.pronargs=0 AND p.prorettype='trigger'::regtype AND l.lanname='plpgsql'`, function).Scan(&actual)
+		if !found || !ended || err != nil || strings.Join(strings.Fields(actual), " ") != strings.Join(strings.Fields(body), " ") {
+			return fmt.Errorf("Inventory return disposal guard function missing or changed: %s", function)
+		}
+	}
+	check := func(table, trigger, function string, kind int, deferred bool) error {
+		var exists bool
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass($1) AND tgname=$2 AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure($3) AND tgtype=$4 AND tgdeferrable=$5 AND tginitdeferred=$5)`, table, trigger, "inventory_return_disposal_"+function+"()", kind, deferred).Scan(&exists)
+		if err != nil || !exists {
+			return fmt.Errorf("Inventory return disposal guard missing or disabled: %s.%s", table, trigger)
+		}
+		return nil
+	}
+	for _, name := range []string{"commands", "proposals", "decisions", "completions", "audit", "access"} {
+		table := "inventory_return_disposal_" + name
+		if err := check(table, "disposal_immutable", "immutable", 27, false); err != nil {
+			return err
+		}
+		if err := check(table, "disposal_no_truncate", "immutable", 34, false); err != nil {
+			return err
+		}
+	}
+	for _, item := range []struct{ table, trigger, function string }{{"proposals", "disposal_proposal_check", "proposal_guard"}, {"decisions", "disposal_decision_check", "decision_guard"}, {"completions", "disposal_completion_check", "completion_guard"}} {
+		if err := check("inventory_return_disposal_"+item.table, item.trigger, item.function, 7, false); err != nil {
+			return err
+		}
+	}
+	return check("inventory_return_disposal_commands", "disposal_command_complete", "command_complete", 5, true)
 }
 
 func verifyLegacyObjects(ctx context.Context, tx *sql.Tx) error {
