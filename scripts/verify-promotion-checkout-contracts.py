@@ -130,10 +130,23 @@ class PromotionCheckoutContracts(unittest.TestCase):
             ) for r in routes), (path, method))
         self.assertFalse(any("internal" in p for r in routes for p in r["paths"]))
 
+    def test_customer_ticket_scan_errors_match_across_identity_and_web(self):
+        spec = ROOT / "docs/03_api_specs/customer-stable.openapi.yaml"
+        stable = yaml.safe_load(spec.read_text(encoding="utf-8"))
+        for prefix in ("/api/v1/care-api", "/api/support"):
+            path = prefix + "/media/upload-sessions/{fileId}/complete"
+            responses = stable["paths"][path]["post"]["responses"]
+            for status, code in (("422", "MEDIA_UNSAFE"), ("503", "MEDIA_SCAN_UNAVAILABLE")):
+                with self.subTest(path=path, status=status):
+                    body = responses[status]["content"]["application/json"]
+                    self.assertEqual(body["schema"]["$ref"], "#/components/schemas/Error")
+                    self.assertEqual(body["example"]["code"], code)
+                    self.assertTrue(body["example"]["requestId"])
+
     def test_customer_stable_checkout_matches_the_provider_projection(self):
         base = ROOT / "docs/03_api_specs"
         stable = yaml.safe_load((base / "customer-stable.openapi.yaml").read_text(encoding="utf-8"))
-        self.assertEqual(stable["info"]["version"], "2.0.0")
+        self.assertEqual(stable["info"]["version"], "3.0.0")
         for path, method, success_statuses in (
             ("/api/v1/checkout/quote", "post", {"200"}),
             ("/api/v1/checkout", "post", {"201", "202"}),

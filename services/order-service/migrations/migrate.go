@@ -50,6 +50,15 @@ var GuestCartMerge string
 //go:embed 000013_sku_prices_projection.up.sql
 var SkuPricesProjection string
 
+//go:embed 000016_care_return_holds.up.sql
+var CareReturnHolds string
+
+//go:embed 000017_care_return_admissions.up.sql
+var CareReturnAdmissions string
+
+//go:embed 000018_care_return_cancellations.up.sql
+var CareReturnCancellations string
+
 //go:embed 000014_promotion_checkout.up.sql
 var PromotionCheckout string
 
@@ -108,11 +117,37 @@ func Apply(ctx context.Context, db migrationDB) error {
 	if _, e = tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS order_migrations(version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())"); e != nil {
 		return e
 	}
+	// The ledger stores only a version. Older Care builds used 15-17 for different DDL.
+	var incompatible bool
+	if e = tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM order_migrations WHERE
+		    (version = 15 AND NOT EXISTS (
+		        SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('checkout_operations')
+		        AND attname = 'campaign_id' AND atttypid = 'uuid'::regtype AND NOT attisdropped
+		    ))
+		    OR (version = 16 AND to_regclass('core_care_return_holds') IS NULL)
+		    OR (version = 17 AND to_regclass('core_care_return_admissions') IS NULL)
+		    OR (version = 18 AND to_regclass('core_care_return_cancellations') IS NULL)
+	)`).Scan(&incompatible); e != nil {
+		return e
+	}
+	if incompatible {
+		return fmt.Errorf("Order versions 15-18 conflict with the schema; reconcile pre-merge Care migration history before upgrade")
+	}
 	for _, step := range plan {
 		version := step.version
 		var done bool
 		if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM order_migrations WHERE version=$1)", version).Scan(&done); e != nil {
 			return e
+		}
+		if done && version == 14 {
+			var promotionPresent bool
+			if e = tx.QueryRow(ctx, "SELECT to_regclass('order_voucher_finalizations') IS NOT NULL").Scan(&promotionPresent); e != nil {
+				return e
+			}
+			if !promotionPresent {
+				return fmt.Errorf("Order version 14 is recorded without Promotion schema; reconcile pre-merge Care migration history before upgrade")
+			}
 		}
 		if !done {
 			if _, e = tx.Exec(ctx, step.ddl); e != nil {

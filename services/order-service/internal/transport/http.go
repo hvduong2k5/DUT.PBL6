@@ -117,6 +117,7 @@ func Handler(s *app.Service) http.Handler {
 		})
 	})
 	sepayRoutes(s, r)
+	registerCareOwnership(r, s)
 	r.Get("/livez", func(w http.ResponseWriter, _ *http.Request) { write(w, 200, map[string]bool{"live": true}) })
 	r.Get("/readyz", func(w http.ResponseWriter, r *http.Request) {
 		if e := s.DB.Ping(r.Context()); e != nil {
