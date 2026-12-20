@@ -81,6 +81,9 @@ def refresh(args):
     )
     publisher = importlib.util.module_from_spec(module_spec)
     module_spec.loader.exec_module(publisher)
+    # Mount only the two complete snapshots we just published. A full outbox
+    # scan can outlive the 120-second sellability window on long-lived hosts.
+    mounts = []
     for dataset, database in (
         ("catalog", args.catalog_db),
         ("sellability", args.inventory_db),
@@ -101,7 +104,13 @@ def refresh(args):
                 database,
             ],
         )
+        relative = Path(publisher.OWNERS[dataset]) / metadata["snapshotId"]
+        mounts.extend(["-v", f"{outbox / relative}:/outbox/{relative.as_posix()}:ro"])
         print(json.dumps({"dataset": dataset, **metadata}), flush=True)
+    # The optional Order publisher runs on its own 15-minute schedule.
+    orders = outbox / "order-service"
+    if orders.is_dir() and not orders.is_symlink():
+        mounts.extend(["-v", f"{orders}:/outbox/order-service:ro"])
     result = subprocess.run(
         [
             "docker",
@@ -116,8 +125,7 @@ def refresh(args):
             str(worker_env),
             "-v",
             f"{config}:/config:ro",
-            "-v",
-            f"{outbox}:/outbox:ro",
+            *mounts,
             "--entrypoint",
             "python",
             image,

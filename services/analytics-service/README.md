@@ -151,8 +151,21 @@ ngưỡng sellability, điều tra độ trễ thay vì tăng giới hạn độ
 
 Kiểm `systemctl show recommendation-refresh.service -p Result -p ExecMainStatus`,
 journal, revision/thời điểm của hai nguồn và GET gợi ý qua Web. Theo dõi qua nhiều
-chu kỳ, dài hơn giới hạn sellability 120 giây. Tác vụ này không refresh lịch sử
-mua hàng; khi nguồn đó cũ, phản hồi có thể dùng `FALLBACK` với reason tương ứng.
+chu kỳ, dài hơn giới hạn sellability 120 giây. Worker chỉ mount hai bản xuất
+mới nhất của lượt chạy cùng thư mục Order chỉ đọc để tránh quét lại toàn bộ
+lịch sử Catalog và Inventory.
+
+Để cập nhật lịch sử mua, đặt thêm truy vấn
+`services/order-service/scripts/analytics-recommendation-baskets.sql` theo cây
+thư mục trên host. Xác minh `identityMappingVersion`, danh sách loại trừ và
+database Order. Cài `dev/recommendation-orders.{service,timer}`, chạy
+`systemctl daemon-reload` và `systemctl enable --now recommendation-orders.timer`.
+Timer riêng xuất các đơn hoàn tất trong 90 ngày mỗi 15 phút. Lượt refresh kế
+tiếp nhận bản xuất này. Kiểm tra `journalctl -u recommendation-orders.service`
+và `reasonCodes` của giỏ hàng. Khi chưa đủ 20 giỏ hợp lệ vẫn có
+`INSUFFICIENT_BASKETS`. Nếu nguồn gián đoạn quá 30 phút, API có thể dùng
+`STALE_ORDER_SOURCE`. Dừng riêng bằng `systemctl disable --now recommendation-orders.timer`.
+
 Exporter giữ các file snapshot như pipeline hiện có; theo dõi dung lượng outbox
 và áp dụng chính sách retention của owner. Khi dừng tác vụ, disable timer rồi
 stop service; các guard nguồn và quyền phục vụ của API vẫn giữ nguyên.

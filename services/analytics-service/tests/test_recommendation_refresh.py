@@ -73,7 +73,11 @@ def test_ready_requires_both_exports_and_successful_build(
         network="coolify",
     )
     monkeypatch.setattr(runner, "current_image", lambda prefix: "sha256:current")
-    publisher = SimpleNamespace(export=Mock(return_value={"revision": 1}))
+    (tmp_path / "order-service").mkdir()
+    publisher = SimpleNamespace(
+        OWNERS={"catalog": "catalog-service", "sellability": "inventory-service"},
+        export=Mock(return_value={"revision": 1, "snapshotId": "latest"}),
+    )
     monkeypatch.setattr(runner.importlib.util, "module_from_spec", lambda spec: publisher)
     monkeypatch.setattr(
         runner.importlib.util,
@@ -93,6 +97,10 @@ def test_ready_requires_both_exports_and_successful_build(
     assert [call.args[0] for call in calls] == ["catalog", "sellability"]
     assert [call.kwargs["psql_command"][-1] for call in calls] == ["catalog", "inventory"]
     command = run.call_args.args[0]
+    assert f"{tmp_path}:/outbox:ro" not in command
+    for owner in ("catalog-service", "inventory-service"):
+        assert f"{tmp_path / owner / 'latest'}:/outbox/{owner}/latest:ro" in command
+    assert f"{tmp_path / 'order-service'}:/outbox/order-service:ro" in command
     assert "sha256:current" in command and "--pull=never" in command
     assert ('"status": "READY"' in capsys.readouterr().out) is ready
 
@@ -158,3 +166,54 @@ def test_docker_psql_transport_preserves_read_only_snapshot_transaction(monkeypa
         (tmp_path / "catalog-service" / result["snapshotId"] / "manifest.json").read_text()
     )
     assert manifest["recordCount"] == 0 and manifest["sourceRevision"] == 1
+
+
+def test_order_timer_uses_read_only_owner_export(tmp_path, monkeypatch):
+    publisher = load_script("publish-analytics-recommendation")
+    scope = tmp_path / "scope.json"
+    scope.write_text(
+        json.dumps(
+            {
+                "scopeId": "test",
+                "channel": "D2C_WEB",
+                "orderCohort": "order-core-1",
+                "warehouseId": "10000000-0000-4000-8000-000000000001",
+                "identityMappingVersion": "identity-core-v1",
+            }
+        )
+    )
+    args = ["publish", "completed_baskets", str(scope), str(tmp_path)]
+    monkeypatch.setattr(publisher.sys, "argv", args + ["--database", "orders"])
+    with pytest.raises(SystemExit):
+        publisher.main()
+    monkeypatch.setattr(
+        publisher.sys,
+        "argv",
+        args
+        + [
+            "--postgres-container",
+            "postgres",
+            "--database",
+            "orders",
+            "--db-user",
+            "reader",
+        ],
+    )
+    captured = {"sourceAsOf": "2026-01-01T00:00:00Z", "window": {}, "violations": 0, "records": []}
+    run = Mock(return_value=SimpleNamespace(returncode=0, stdout=json.dumps(captured)))
+    monkeypatch.setattr(publisher.subprocess, "run", run)
+    publisher.main()
+    assert run.call_args.args[0][:9] == [
+        "docker",
+        "exec",
+        "-i",
+        "postgres",
+        "psql",
+        "-U",
+        "reader",
+        "-d",
+        "orders",
+    ]
+    statement = run.call_args.kwargs["input"]
+    assert "REPEATABLE READ READ ONLY" in statement and "m.kind='COMPLETED'" in statement
+    assert len(list((tmp_path / "order-service").glob("*/manifest.json"))) == 1

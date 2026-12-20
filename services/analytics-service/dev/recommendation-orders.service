@@ -1,0 +1,11 @@
+[Unit]
+Description=Export completed D2C baskets for the recommendation worker
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/pbl6-recommendation-refresh
+ExecStart=/usr/bin/python3 scripts/publish-analytics-recommendation.py completed_baskets /root/rec-config/scope.json /root/recommendation-exports --postgres-container zjbgvuiw6hxnw2kshegiqqtb --database order_db --db-user admin
+TimeoutStartSec=120
+UMask=0077
