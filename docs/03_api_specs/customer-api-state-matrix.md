@@ -1,5 +1,9 @@
 # Customer API State Matrix
 
+Catalog routing (2026-12-20). Use `/api/v1/products` without a trailing slash. Treat
+`CATALOG_ROUTE_NOT_FOUND` (404) as an invalid link and offer the canonical product list.
+Only display an empty list for successful searches with zero matches.
+
 US-AI-01 (draft, 2026-12-17). While the shopping advisor checks Catalog, disable
 duplicate submissions. Render verified SKU cards with price, available quantity,
 optional thumbnail and a detail link. Use the product placeholder if an image fails.

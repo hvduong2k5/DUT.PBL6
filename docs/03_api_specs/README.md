@@ -119,6 +119,7 @@ Contract vận hành Media được lint riêng trong `.github/workflows/service
 | `ERR_PAYMENT_HMAC_VERIFICATION_FAILED` | `UNAUTHENTICATED` | 401 | Xác thực chữ ký Webhook ngân hàng thất bại |
 | `ERR_IDEMPOTENCY_CONFLICT` | `ALREADY_EXISTS` | 409 | Yêu cầu đang xử lý hoặc đã hoàn tất trước đó |
 | `ERR_CIRCUIT_BREAKER_OPEN` | `UNAVAILABLE` | 503 | Hệ thống kho đang quá tải, vui lòng thử lại sau |
+| `CATALOG_ROUTE_NOT_FOUND` | — | 404 | Không tìm thấy đường dẫn Catalog. |
 | `MEDIA_DATABASE_UNAVAILABLE` | — (HTTP readiness only) | 503 | Media database unavailable. Chỉ dùng cho probe nội bộ `GET /health/ready`, kèm `requestId`. |
 
 ---
