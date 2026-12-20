@@ -8,7 +8,10 @@ export interface EmployeeNavigationItem {
 }
 
 export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigationItem[] }> = [
-  { group: "Chăm sóc khách hàng", items: [{ href: "/admin/care/returns", label: "Hồ sơ Return — Care", icon: "↩", permission: "RETURN_CASE_VIEW" }] },
+  { group: "Chăm sóc khách hàng", items: [
+    { href: "/admin/support/tickets", label: "Yêu cầu hỗ trợ", icon: "✉", permission: "TICKET_QUEUE_VIEW" },
+    { href: "/admin/care/returns", label: "Hồ sơ đổi trả", icon: "↩", permission: "RETURN_CASE_VIEW" }
+  ] },
   { group: "Tổng quan", items: [{ href: "/admin", label: "Bảng điều khiển", icon: "⌂" }] },
   { group: "Công việc của tôi", items: [
     { href: "/admin/work/warehouse", label: "Nhập kho", icon: "▣", permission: "WAREHOUSE_WORKBENCH_VIEW" },
