@@ -7,7 +7,7 @@ import { useEmployeeSession } from "@/components/auth/employee-session-provider"
 import { CertificateUpload } from "./certificate-upload";
 import { QRLabel } from "./qr-label";
 import { traceabilityService as api } from "./service";
-import { TraceApiError, emptyTraceContent, type TraceBatchContext, type TraceBinding, type TraceContent, type TraceProfile, type TraceProfilePage } from "./types";
+import { TraceApiError, emptyTraceContent, evidenceFileId, type TraceBatchContext, type TraceBinding, type TraceContent, type TraceProfile, type TraceProfilePage } from "./types";
 import "./workspace.css";
 
 const STATE: Record<string, string> = { DRAFT: "Bản nháp", IN_REVIEW: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Cần chỉnh sửa", PUBLISHED: "Đang công khai", ARCHIVED: "Đã lưu trữ", ACTIVE: "Đang hoạt động", SUSPENDED: "Tạm dừng công khai" };
@@ -128,7 +128,13 @@ export function TraceabilityWorkspace({ initial }: { initial: { id?: string; bat
         <h3>Chứng nhận</h3>
         {content.certificates.length === 0 ? <p>Chưa có chứng nhận. Bạn có thể lưu nháp và bổ sung trước khi gửi duyệt.</p> : null}
         {content.certificates.map((certificate) => <div className="trace-certificate-row" key={certificate.id}><div><strong>{certificate.type} {certificate.stars ? `${certificate.stars} sao` : ""} · {certificate.number}</strong><p>{certificate.issuer} · Cấp {certificate.issued_on} · {certificate.valid_until ? `Hết hạn ${certificate.valid_until}` : "Theo lịch rà soát chứng nhận"}</p>
-          {profile && revision ? certificate.evidence_ids.map((id) => content.evidence.find((item) => item.id === id)?.reference ? revision.content.evidence.some((item) => item.id === id) ? <a key={id} href={`/api/admin/trace-files/${profile.id}/${id}?revision=${revision.number}`} target="_blank" rel="noreferrer">Mở bản scan để đối chiếu</a> : <span key={id}>Lưu bản nháp để mở bản scan từ hồ sơ.</span> : <span key={id}>Bản scan cần quyền xem bằng chứng riêng.</span>) : null}</div>
+          {profile && revision ? certificate.evidence_ids.map(id => {
+            const saved = revision.content.evidence.find(item => item.id === id);
+            if (!saved) return <span key={id}>Lưu bản nháp để mở bản scan từ hồ sơ.</span>;
+            if (!saved.reference) return <span key={id}>Bản scan cần quyền xem bằng chứng riêng.</span>;
+            if (!evidenceFileId(saved.reference)) return <span key={id}>Bản scan cũ chưa được chuyển sang kho tài liệu.</span>;
+            return <a key={id} href={`/api/admin/trace-files/${profile.id}/${id}?revision=${revision.number}`} target="_blank" rel="noreferrer">Mở bản scan để đối chiếu</a>;
+          }) : null}</div>
           {editable ? <button type="button" disabled={busy} onClick={() => setContent({ ...content, certificates: content.certificates.filter((item) => item.id !== certificate.id) })}>Bỏ chứng nhận</button> : null}</div>)}
         {editable && !busy ? <CertificateUpload productId={profile?.product_id ?? context!.product_id} onAdd={(certificate, evidence) => setContent((current) => ({ ...current, certificates: [...current.certificates, certificate], evidence: [...current.evidence, evidence] }))} /> : null}
         {editable ? <button className="admin-primary-button" disabled={busy} onClick={save}>{busy ? "Đang ghi nhận…" : "Lưu bản nháp"}</button> : null}

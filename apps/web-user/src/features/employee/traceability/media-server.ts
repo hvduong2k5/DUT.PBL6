@@ -4,7 +4,7 @@ import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { applyTrustedAuthorization, getTrustedAccessToken } from "@/lib/auth/server-credential";
 import { handleTraceability, readBoundedText } from "./server";
-import type { TraceProfile } from "./types";
+import { evidenceFileId, type TraceProfile } from "./types";
 
 const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
 const MIME = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
@@ -127,8 +127,8 @@ export async function traceEvidenceURL(request: NextRequest, profileId: string, 
     const revision = Number(request.nextUrl.searchParams.get("revision"));
     const evidence = profile.revisions.find((item) => item.number === revision)?.content.evidence.find((item) => item.id === evidenceId);
     // Reference is returned by Traceability only after current permission-and-warehouse checks.
-    const fileId = evidence?.reference?.startsWith("document:") ? evidence.reference.slice(9) : "";
-    if (!UUID.test(fileId)) return fail(403, "Bạn chưa có quyền mở bản scan hoặc tài liệu cũ chưa được chuyển sang Media.");
+    const fileId = evidenceFileId(evidence?.reference);
+    if (!fileId) return fail(403, "Bạn chưa có quyền mở bản scan hoặc tài liệu cũ chưa được chuyển sang Media.");
     await requireEmployeeSession(request);
     const file = await media(fileId, request);
     if (file.purpose !== "OCOP_CERTIFICATE") return fail(403, "Tập tin không thuộc chứng nhận OCOP.");

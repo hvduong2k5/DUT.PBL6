@@ -1,4 +1,8 @@
 export interface Evidence { id: string; reference?: string; kind: string; description: string }
+export function evidenceFileId(reference?: string) {
+  return /^document:([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/u.exec(reference ?? "")?.[1];
+}
+
 export interface Certificate {
   id: string; type: "OCOP" | "ATTP" | "OTHER"; number: string; issuer: string;
   scope: "PRODUCT" | "SKU" | "BATCH"; scope_id: string; issued_on: string;
