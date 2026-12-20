@@ -67,7 +67,7 @@ func ValidateEvent(message OutboxMessage) error {
 	if message.Topic != "traceability.events.v1" || !ValidUUID(message.ProfileID) || message.Key != message.ProfileID || e.Subject != "profile:"+message.ProfileID || e.Data.ProfileID != message.ProfileID || e.Data.AggregateVersion != message.Version || message.Version < 1 || e.Data.Revision < 1 {
 		return ErrInvalidCommand
 	}
-	if e.Data.Mode != "sandbox" && e.Data.Mode != "integration" {
+	if !ValidMode(e.Data.Mode) {
 		return ErrInvalidCommand
 	}
 	switch e.Data.Status {

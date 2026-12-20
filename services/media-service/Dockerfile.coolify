@@ -28,7 +28,7 @@ COPY --from=builder /workspace/services/media-service/prisma ./prisma
 COPY --from=builder /workspace/packages/proto ./packages/proto
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
-    && chown -R appuser:appgroup /app
+    && mkdir -p /home/appuser
 
 USER appuser
 

@@ -448,7 +448,7 @@ components:
       required: [id, mode, version, status, product_id, sku_code, batch_id, qr_code, revisions]
       properties:
         id: {type: string, format: uuid}
-        mode: {type: string, enum: [sandbox, integration]}
+        mode: {type: string, enum: [sandbox, integration, production]}
         version: {type: integer, format: int64, minimum: 1}
         status: {type: string, enum: [ACTIVE, SUSPENDED, ARCHIVED]}
         product_id: {type: string, format: uuid}
@@ -477,7 +477,7 @@ components:
         batch_code: {type: string}
         scope: {type: string, enum: [BATCH]}
         revision: {type: integer}
-        mode: {type: string, enum: [sandbox, integration]}
+        mode: {type: string, enum: [sandbox, integration, production]}
         verification_method: {type: string, enum: [MANUAL]}
         verified_at: {type: string, format: date-time}
         source_verified_at: {type: string, format: date-time, description: Frozen source snapshot check time; distinct from the manual certificate check time}

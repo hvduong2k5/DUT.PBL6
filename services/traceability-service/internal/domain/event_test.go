@@ -13,7 +13,7 @@ func TestDistributedEventRejectsPrivateOrContradictoryPayload(t *testing.T) {
 	trace, _ := NewTraceParent()
 	for _, scenario := range []struct{ event, status string }{{"profile.published", "ACTIVE"}, {"profile.suspended", "SUSPENDED"}, {"profile.archived", "ARCHIVED"}, {"certification.status.changed", "ACTIVE"}} {
 		t.Run(scenario.event, func(t *testing.T) {
-			data := EventData{ProfileID: profile, AggregateVersion: 4, Revision: 1, Mode: "sandbox", Status: scenario.status}
+			data := EventData{ProfileID: profile, AggregateVersion: 4, Revision: 1, Mode: "production", Status: scenario.status}
 			if strings.HasPrefix(scenario.event, "certification.") {
 				eligible := false
 				data.Eligible = &eligible

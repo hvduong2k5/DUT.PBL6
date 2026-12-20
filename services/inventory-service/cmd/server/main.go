@@ -382,7 +382,9 @@ func main() {
 			log.Fatal("apply inventory migration 000005 before enabling the admin API")
 		}
 		mux := http.NewServeMux()
-		mux.Handle("POST "+httpapi.ReceiptPath, httpapi.ReceiptHandler{DB: db, Key: publicKey, Issuer: issuer, Audience: audience})
+		receiptHandler := httpapi.ReceiptHandler{DB: db, Key: publicKey, Issuer: issuer, Audience: audience}
+		mux.Handle("POST "+httpapi.ReceiptPath, receiptHandler)
+		mux.Handle("GET "+httpapi.WorkbenchPath, httpapi.WorkbenchHandler{ReceiptHandler: receiptHandler})
 		if goodsEnabled || examinationsEnabled || disposalEnabled {
 			if publicKey.N.BitLen() < 2048 || audience == "" {
 				log.Fatal("return goods require a strong staff RSA key and audience")
