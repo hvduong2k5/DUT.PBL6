@@ -149,7 +149,7 @@ func TestReturnPickupWorkerResumesPersistedDecision(t *testing.T) {
 			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM return_decisions`).Scan(&decisions))
 			require.Equal(t, 1, decisions)
 			require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM refund_obligations`).Scan(&refunds))
-			require.Zero(t, refunds)
+			require.Equal(t, 1, refunds)
 			require.NoError(t, NewBusinessMetrics(pool, time.Second).collect(ctx))
 		})
 	}

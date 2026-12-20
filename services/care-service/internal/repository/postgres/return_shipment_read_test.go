@@ -49,6 +49,6 @@ func TestReturnShipmentReadPreservesPersistedCaseAndLedgers(t *testing.T) {
 	require.Equal(t, before, after)
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
 	assertRowCount(t, ctx, pool, "returned_goods_tracking", 1)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 	assertRowCount(t, ctx, pool, "return_status_history", 4)
 }

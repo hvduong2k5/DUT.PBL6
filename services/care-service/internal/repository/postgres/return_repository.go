@@ -423,6 +423,9 @@ func (r *ReturnRepository) action(ctx context.Context, record careReturns.Action
 		if _, err := tx.Exec(ctx, `INSERT INTO returned_goods_tracking (id,return_case_id,return_decision_id,status,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$5)`, idgen.New(), record.CaseID, decision.ID, goodsStatus, record.At); err != nil {
 			return careReturns.Case{}, false, fmt.Errorf("create returned-goods projection: %w", err)
 		}
+		if err := createRefundObligation(ctx, tx, record.CaseID, current.OrderID, decision, record.At); err != nil {
+			return careReturns.Case{}, false, err
+		}
 		updated.Decision = decision
 		if decision.ReturnRequired {
 			if _, err := tx.Exec(ctx, `INSERT INTO return_pickup_jobs(case_id,decision_id) VALUES($1,$2)`, record.CaseID, decision.ID); err != nil {
