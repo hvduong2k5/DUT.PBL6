@@ -175,13 +175,14 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	// Optional cross-module contract check: the actual Care HTTP adapter and
 	// intake validator consume this live Order handler, not a copied response.
 	if os.Getenv("ORDER_CARE_CONSUMER_CONTRACT_TEST") == "true" {
+		t.Setenv("ORDER_CARE_CALLER_TOKEN", uuid.NewString())
 		t.Setenv("ORDER_CARE_RETURN_ADMISSIONS_ENABLED", "true")
 		t.Setenv("ORDER_CARE_RETURN_ADMISSION_TOKEN", strings.Repeat("w", 32))
 		server := httptest.NewServer(router)
 		defer server.Close()
 		childCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 		defer cancel()
-		command := osexec.CommandContext(childCtx, "go", "test", "-p", "1", "./internal/returns", "./internal/repository/postgres", "-run", "^TestOrderProviderLive(Contract|PersistenceContract)$", "-count=1", "-timeout=45s")
+		command := osexec.CommandContext(childCtx, "go", "test", "-p", "1", "./internal/returns", "./internal/repository/postgres", "-run", "^TestOrderProviderLive(Contract|PersistenceContract|TicketContract)$", "-count=1", "-timeout=45s")
 		command.Dir = "../../../care-service"
 		command.Env = append(os.Environ(), "CARE_TEST_DATABASE_URL="+os.Getenv("ORDER_CORE_TEST_DATABASE"), "CARE_ORDER_CONTRACT_TEST_ORIGIN="+server.URL, "CARE_ORDER_CONTRACT_TEST_ORDER="+input.OrderID, "CARE_ORDER_CONTRACT_TEST_OWNER="+principal)
 		if output, err := command.CombinedOutput(); err != nil {
