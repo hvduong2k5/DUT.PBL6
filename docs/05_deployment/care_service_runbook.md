@@ -2197,3 +2197,30 @@ then rejected with `EXAMINATION_UNAVAILABLE`; any other mismatch is rejected at 
 fixed code. Rejections keep only hashes. Observing a disposal never changes the case, stock or
 refund: destroying goods is not a refund prerequisite. Staff read:
 `GET /api/v1/admin/returns/cases/{caseID}/disposal` (RETURN_CASE_VIEW). To show it to staff also set `IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED=true` (Identity, needs the existing Care returns relay) and `ADMIN_CARE_DISPOSAL_READ_ENABLED=true` (Web). Kong routing for `care-returns-api` is unchanged.
+
+## Return rollout checklist (all flags default off)
+
+Gateway: `services/api-gateway/config/kong.yml` routes `/api/v1/care-returns-api` and
+`/api/v1/admin/care-returns-api` to Identity (service `identity-care-returns-bff`, no Kong retry,
+15s read timeout above Identity's own 10s Care bound). Routing does not enable anything: every
+Identity/Care/Web flag below still gates its own endpoint with 404 when off. Kong needs a config
+reload or `deck sync`; earlier notes saying "no public Kong route" describe the state before this.
+
+Order of enabling, one step per release, with rollback = turn the flag off (data stays):
+1. Schema: Care 000013-000014, Inventory 000016-000017, Order 000019 applied; Care startup `Verify` passes.
+2. Topics and ACLs: `infra/kafka/provision-care-return-topics.sh` (see `infra/kafka/README.md`).
+3. Care core: `CARE_CUSTOMER_RETURN_CREATE_ENABLED`, `CARE_RETURN_INTAKE_OPTIONS_ENABLED`,
+   `CARE_CUSTOMER_INTAKE_HISTORY_ENABLED`; Identity `IDENTITY_CARE_RETURNS_ENABLED` and the matching
+   `IDENTITY_CARE_RETURN_*` flags; staff `IDENTITY_CARE_STAFF_RETURNS_ENABLED`.
+4. Inspection chain: `CARE_RETURN_INSPECTION_REQUESTS_ENABLED`, `CARE_RETURN_CUSTODY_READ_ENABLED`, then
+   Inventory `INVENTORY_RETURN_EVENT_DELIVERY_ENABLED`, `CARE_RETURN_EXAMINATION_EVENTS_ENABLED`,
+   `CARE_RETURN_EXAMINATION_READ_ENABLED`, then `CARE_RETURN_DISPOSITION_EVENTS_ENABLED` (needs examinations).
+5. Refund: Order `ORDER_CARE_REFUND_REQUESTS_ENABLED` + `ORDER_CARE_REFUND_TOKEN`, then Care
+   `CARE_REFUND_REQUESTS_ENABLED` + `CARE_ORDER_REFUND_TOKEN`. Watch Order finance approvals before widening.
+6. Events: `CARE_RETURN_HOLD_REVISIONS_ENABLED` (Order hold adapter) and `CARE_RETURN_DECISION_EVENTS_ENABLED`.
+7. Staff reads in Identity and Web: `IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED`, `..._CUSTODY_READ_...`,
+   `..._DISPOSAL_READ_...` with Web `ADMIN_CARE_*_READ_ENABLED`.
+
+Acceptance still required in staging and not done in this repository: end-to-end case through real Order,
+Inventory, Shipping and Kafka; Kong reload check; `-race` CI run; alerts for refund FAILED, outbox age and
+consumer lag; backup/restore of the Care database with migrations 000013-000014.
