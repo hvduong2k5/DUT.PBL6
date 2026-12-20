@@ -13,7 +13,7 @@
     "subject": {"$ref": "#/definitions/id"},
     "time": {"type": "string", "format": "date-time"},
     "datacontenttype": {"const": "application/json"},
-    "correlationid": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+    "correlationid": {"$ref": "#/definitions/id"},
     "traceparent": {"type": "string", "pattern": "^00-(?!00000000000000000000000000000000)[0-9a-f]{32}-(?!0000000000000000)[0-9a-f]{16}-[0-9a-f]{2}$"},
     "data": {
       "type": "object", "additionalProperties": false,

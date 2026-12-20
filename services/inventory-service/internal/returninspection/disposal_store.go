@@ -317,7 +317,7 @@ func (s Store) recordDisposalCompletion(ctx context.Context, tx *sql.Tx, out Dis
 	}
 	eventID := uuid.NewString()
 	trace := examinationTraceparent(ctx)
-	event := DisposalEvent{"1.0", eventID, "urn:omama:inventory-service", DisposalEventType, e.CaseID, recorded.UTC(), "application/json", trace[3:35], trace,
+	event := DisposalEvent{"1.0", eventID, "urn:omama:inventory-service", DisposalEventType, e.CaseID, recorded.UTC(), "application/json", uuid.NewString(), trace,
 		DisposalEventData{e.ID, out.ProposalID, e.RequestID, e.ReceiptID, e.CaseID, e.DecisionID, e.DecisionVersion, e.OrderID, e.ScopeHash, e.WarehouseID, plan.Revision, append([]DisposalLine(nil), plan.Lines...), c.OccurredAt.UTC()}}
 	raw, err := json.Marshal(event)
 	if err != nil {
