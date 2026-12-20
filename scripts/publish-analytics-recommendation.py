@@ -192,8 +192,15 @@ def main():
         if not all((args.postgres_container, args.database, args.db_user)):
             parser.error("Provide --postgres-container, --database and --db-user together")
         transport = [
-            "docker", "exec", "-i", args.postgres_container,
-            "psql", "-U", args.db_user, "-d", args.database,
+            "docker",
+            "exec",
+            "-i",
+            args.postgres_container,
+            "psql",
+            "-U",
+            args.db_user,
+            "-d",
+            args.database,
         ]
     interval = (
         args.interval

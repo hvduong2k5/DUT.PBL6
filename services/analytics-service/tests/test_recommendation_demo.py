@@ -4,7 +4,7 @@ from pathlib import Path
 
 
 def test_demo_simulates_cart_stock_and_consent_in_memory():
-    demo = runpy.run_path(str(Path(__file__).parents[1] / "dev/recommendation_demo.py"))
+    demo = runpy.run_path(str(Path(__file__).with_name("recommendation_demo.py")))
     now = datetime.now(UTC)
     codes = sorted(set(" ".join(demo["sets"]).split()))
     catalog = [
