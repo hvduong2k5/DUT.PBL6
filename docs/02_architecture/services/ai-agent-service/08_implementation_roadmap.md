@@ -33,7 +33,7 @@ Thứ tự việc sau lát này: (1) contract test 4 tầng với MS-11 khi PR #
 ## Đợt 2 — phạm vi nhân viên (cùng service)
 
 - `knowledge_assistant` (US-AI-06): hỏi đáp tri thức nội bộ trên chính knowledge platform đợt 1, cộng: gieo permission `AI_KNOWLEDGE_USE` phía Identity, xác thực nhân viên bằng JWT chứa `permission_grants` (baseline 7-B), lọc `visibility` theo quyền **ngay trong truy vấn retrieval**, và khóa endpoint ingestion bằng grant tương ứng.
-- `support_copilot` (US-AI-02): soạn nháp phản hồi từ ticket. Tiền lệ bắt buộc: Care chốt contract đọc ticket (hiện chưa tồn tại trong repo). Copilot chỉ soạn nháp; nhân viên CSKH là người gửi.
+- `support_copilot` (US-AI-02): soạn nháp phản hồi từ ticket. Care #190 cung cấp luồng đọc ticket. Mô-đun nội bộ `modules/support_copilot.py` yêu cầu JWT nhân viên hợp lệ với ba quyền GLOBAL gồm `TICKET_QUEUE_VIEW`, `TICKET_CONVERSATION_VIEW` và `TICKET_REPLY`. Đối chiếu phiên hoạt động với Identity và kiểm tra đúng người được giao, phiên bản hiện tại, trạng thái IN_PROGRESS cùng tin khách cuối. Mô hình chỉ được chọn câu có sẵn từ chủ đề và các lựa chọn đã lọc. Không chuyển nội dung hội thoại, ghi chú, tệp hoặc thông tin cá nhân cho mô hình. Kết quả cần nhân viên duyệt. Mô-đun chưa đăng ký endpoint hoặc kết nối UI. Cần kiểm thử lại Identity và Care trên môi trường tích hợp trước khi mở cho nhân viên.
 - Consumer Kafka đồng bộ tri thức từ sự kiện vòng đời sản phẩm của Catalog, thay dần đường ingestion thủ công.
 
 ## Đợt 3
