@@ -262,6 +262,10 @@ func main() {
 		go func() { defer close(intakeDone); worker.RunIntakeReleases(rootCtx, repo, intakeReleaseClient) }()
 	}
 
+	var refundHandler *httpapi.ReturnRefundHandler
+	if cfg.RefundRequestsEnabled {
+		refundHandler = &httpapi.ReturnRefundHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	var pickupHandler *httpapi.ReturnPickupHandler
 	if cfg.ReturnPickupOperationsEnabled {
 		pickupHandler = &httpapi.ReturnPickupHandler{Repository: postgresrepo.NewReturnRepository(pool)}
@@ -275,6 +279,7 @@ func main() {
 		CustomerIntakeHistoryReader:     postgresrepo.NewReturnRepository(pool),
 		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
 		ReturnPickupHandler:             pickupHandler,
+		ReturnRefundHandler:             refundHandler,
 		IntakeCancellationHandler:       intakeHandler,
 		ReturnCancellationEnabled:       cancellationEnabled,
 		ReturnCancellationToken:         cancellationToken,

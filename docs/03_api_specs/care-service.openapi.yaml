@@ -253,6 +253,30 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/cases/{caseID}/refund:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: readNativeReturnRefund
+      x-lifecycle: draft
+      summary: Read the refund obligation of a Return case
+      security: [{bearerAuth: []}]
+      description: >-
+        Native-only, available when CARE_REFUND_REQUESTS_ENABLED=true. EMPLOYEE
+        with exact RETURN_CASE_VIEW#GLOBAL required. No-store projection of Care's
+        obligation and its status history; it carries no bank, beneficiary or
+        customer data because Order owns money and execution. SUCCEEDED means
+        Order verified the transfer, not that Care moved money. No obligation is
+        404. Queries and request bodies are rejected. Not routed through Kong yet.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses:
+        '200': {$ref: '#/components/responses/RefundObligationStatus'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:
     post:
       servers: [{url: 'https://care.internal'}]
@@ -1020,6 +1044,18 @@ components:
             required: [data]
             properties:
               data: {$ref: '#/components/schemas/PickupRecoveryStatus'}
+    RefundObligationStatus:
+      description: Current no-store refund obligation projection without payment data
+      headers:
+        Cache-Control: {schema: {type: string, enum: [no-store]}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/RefundObligationStatus'}
     Unauthorized:
       description: Missing or invalid employee authentication
       content: {application/json: {schema: {$ref: '#/components/schemas/ErrorEnvelope'}}}
@@ -1175,6 +1211,31 @@ components:
         next_attempt_at: {type: string, format: date-time}
         confirmed_at: {type: string, format: date-time}
         failure_code: {type: string, enum: [SHIPPING_UNAVAILABLE, SHIPPING_CONFLICT, RETRY_EXHAUSTED]}
+    RefundObligationStatus:
+      type: object
+      additionalProperties: false
+      required: [case_id, decision_id, status, amount_minor, currency, attempts, history]
+      properties:
+        case_id: {type: string, format: uuid}
+        decision_id: {type: string, format: uuid}
+        status: {type: string, enum: [NOT_REQUIRED, PENDING_APPROVAL, APPROVED, REQUESTED, PROCESSING, SUCCEEDED, FAILED]}
+        amount_minor: {type: integer, minimum: 0}
+        currency: {type: string, enum: [VND]}
+        attempts: {type: integer, minimum: 0, maximum: 8}
+        failure_code: {type: string}
+        order_refund_id: {type: string}
+        requested_at: {type: string, format: date-time}
+        completed_at: {type: string, format: date-time}
+        history:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [to, created_at]
+            properties:
+              from: {type: string}
+              to: {type: string}
+              created_at: {type: string, format: date-time}
     IntakeReleaseStatus:
       type: object
       additionalProperties: false

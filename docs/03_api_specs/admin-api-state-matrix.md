@@ -308,6 +308,18 @@ identical replay/status refresh only. Successful 202 means accepted, not created
 No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
 key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
 
+CARE-REFUND-001 native refund read (no Identity/Web relay yet): GET
+`/api/v1/admin/returns/cases/{caseID}/refund` requires EMPLOYEE and VIEW#GLOBAL and is
+registered only when CARE_REFUND_REQUESTS_ENABLED=true (otherwise 404). Success: 200
+no-store obligation status and history without bank/beneficiary/customer data; no
+obligation or unknown case: 404; absent/invalid auth: 401; wrong identity/permission:
+403; query or body: 400; throttled: 429; persistence failure: safe 500. SUCCEEDED means
+Order verified the transfer. Order-side FINANCE endpoints
+`GET /api/v1/admin/payments/care-refund-requests` and
+`POST /api/v1/admin/payments/care-refund-requests/{requestID}/approvals` return 401/403
+on missing or insufficient payment permissions (`payment.refund.read` / `payment.refund.approve`),
+404 for an unknown request and 409 when a live approval exists or the receipt budget is exceeded.
+
 CARE-RETURN-029 native pickup operations (no Identity/Web relay yet): GET
 `/api/v1/admin/returns/cases/{caseID}/pickup-recovery` requires EMPLOYEE and
 VIEW#GLOBAL; POST `.../retry` additionally requires DECIDE#GLOBAL. Independent

@@ -2148,3 +2148,28 @@ Inventory's quarantined factual result, not independent Care verification of
 custody, food safety, stock disposition, case completion or refund authority.
 No new REST/UI surface exists in 052; scoped audited staff display is next.
 Real warehouse/provider/full Return acceptance remains required before enabling.
+
+## Refund requests (default off)
+
+Care decides eligibility and amount; Order owns money, beneficiary and execution. Care never
+stores bank data and never confirms a transfer itself.
+
+Enable in Care with `CARE_REFUND_REQUESTS_ENABLED=true`, `CARE_ORDER_SERVICE_BASE_URL` and a
+distinct `CARE_ORDER_REFUND_TOKEN` (>=32 bytes, not reused by any other Order credential).
+Enable the same capability in Order with `ORDER_CARE_REFUND_REQUESTS_ENABLED=true` and
+`ORDER_CARE_REFUND_TOKEN` set to the same value. Apply Care migration 000013 and Order
+migration 000019 first. Leave both flags off until a staging return has been driven end to end.
+
+Flow: a decision creates an obligation (`PENDING_APPROVAL` when goods must come back, `APPROVED`
+otherwise). Inventory's examination observation releases a waiting obligation. The Care worker
+POSTs the request to Order (idempotency key = obligation id, so a lost response is safe to
+repeat) and then polls every 30 seconds. FINANCE sees the request in Order, creates the
+approval with the customer's beneficiary, and executes and verifies the transfer under
+Order's maker-checker rules. Order `FULFILLED` becomes `SUCCEEDED`; `CANCELLED` becomes `FAILED`.
+
+Operate: staff read `GET /api/v1/admin/returns/cases/{caseID}/refund` (RETURN_CASE_VIEW).
+Metric `care_refund_request_total{outcome}` counts requests and polls; watch
+`persist_conflict_or_error` and `retry`. After eight failed attempts or a permanent Order
+rejection the obligation becomes `FAILED` with `failure_code` `ORDER_UNAVAILABLE` or
+`ORDER_REJECTED`; there is no automatic reopen, so review the Order request before acting.
+Never edit `refund_obligations` by hand.
