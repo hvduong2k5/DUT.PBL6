@@ -2188,4 +2188,4 @@ examination event has not been projected yet the completion retries (up to 8 att
 then rejected with `EXAMINATION_UNAVAILABLE`; any other mismatch is rejected at once with a
 fixed code. Rejections keep only hashes. Observing a disposal never changes the case, stock or
 refund: destroying goods is not a refund prerequisite. Staff read:
-`GET /api/v1/admin/returns/cases/{caseID}/disposal` (RETURN_CASE_VIEW).
+`GET /api/v1/admin/returns/cases/{caseID}/disposal` (RETURN_CASE_VIEW). To show it to staff also set `IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED=true` (Identity, needs the existing Care returns relay) and `ADMIN_CARE_DISPOSAL_READ_ENABLED=true` (Web). Kong routing for `care-returns-api` is unchanged.

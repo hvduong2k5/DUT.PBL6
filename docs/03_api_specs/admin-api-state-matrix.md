@@ -322,7 +322,9 @@ identical replay/status refresh only. Successful 202 means accepted, not created
 No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
 key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
 
-CARE-RETURN-058-C native disposal read (no Identity/Web relay yet): GET
+CARE-RETURN-059 relay and Web: Identity relays the read at `/api/v1/admin/care-returns-api/cases/{caseID}/disposal` (IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED, default off, 404 when off) and the Web BFF serves `/api/admin/care-returns/cases/{caseID}/disposal` (ADMIN_CARE_DISPOSAL_READ_ENABLED, default off). Both reject queries, bodies and Idempotency-Key with 400, re-check the employee after the upstream call, and return 502 CARE_INVALID_RESPONSE for any payload that is not the closed quantities-and-times projection. The Web panel shows a warehouse attestation only, never stock, refund or safety conclusions.
+
+CARE-RETURN-058-C native disposal read: GET
 `/api/v1/admin/returns/cases/{caseID}/disposal` requires EMPLOYEE and VIEW#GLOBAL and is
 registered only when CARE_RETURN_DISPOSITION_EVENTS_ENABLED=true (otherwise 404). Success:
 200 no-store list of Inventory disposal attestations (quantities and times only); a known case
