@@ -12,6 +12,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* values are inlined at build time; pass them as build args.
 ARG NEXT_PUBLIC_API_URL
+ARG NEXT_PUBLIC_AI_CHAT_ENABLED
 ARG NEXT_PUBLIC_TERMS_VERSION
 ARG NEXT_PUBLIC_MVP_COD_ENABLED
 ARG NEXT_PUBLIC_MVP_VOUCHER_ENABLED

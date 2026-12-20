@@ -10,7 +10,7 @@ const STREAM_TIMEOUT_MS = 130_000;
 
 function error(status: number, code: string) {
   return NextResponse.json(
-    { code, message: "Trợ lý Ô Mạ đang bận. Bạn thử lại sau ít phút nhé.", requestId: crypto.randomUUID() },
+    { code, message: "Trợ lý Gói Huế đang bận. Bạn thử lại sau ít phút nhé.", requestId: crypto.randomUUID() },
     { status, headers: { "Cache-Control": "private, no-store" } }
   );
 }
