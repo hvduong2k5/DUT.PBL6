@@ -61,7 +61,7 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: "Apps to deploy at the current candidate: identity,catalog,profile,order,fulfillment,shipping,inventory,ai,traceability,analytics-api,analytics-builder,analytics-collector,web,procurement,promotion,media - or 'all'. Empty = reconcile."
+        description: "Apps to deploy at the current candidate: identity,catalog,profile,order,fulfillment,shipping,inventory,ai,traceability,analytics-api,analytics-builder,analytics-collector,procurement,promotion,media,care,web - or 'all'. Empty = reconcile."
         required: false
         default: ""
       sha:
@@ -93,6 +93,13 @@ env:
   APP_UUID_ANALYTICS_API: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_API }}
   APP_UUID_ANALYTICS_BUILDER: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_BUILDER }}
   APP_UUID_ANALYTICS_COLLECTOR: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_COLLECTOR }}
+  APP_UUID_CARE: ${{ vars.COOLIFY_APP_UUID_CARE }}
+  # The private Care compose app uses its own readiness probe, scanner and CA mounts.
+  CARE_CONFIG_CHECK: >-
+    .build_pack == "dockercompose" and .base_directory == "/services/care-service"
+    and .docker_compose_location == "/compose.coolify.yaml"
+    and .health_check_path == "/health/ready"
+    and has("fqdn") and ((.fqdn // "") == "") and ((.ports_mappings // "") == "")
   APP_UUID_WEB: "plf5cnfxylu2d1cl6cginegx"
   APP_UUID_PROCUREMENT: "svv5kaon5iwpnyn6l80d8hph"
   APP_UUID_PROMOTION: "8xydk3xmkve75csg6f4qg2ip"
@@ -186,6 +193,12 @@ jobs:
           if git cat-file -e "$CANDIDATE:.github/workflows/service-delivery.yml" 2>/dev/null; then
             ALL_APPS+=" procurement promotion media"
           fi
+          # Older candidates have Care tests but lack the private deployment manifest.
+          if git cat-file -e "$CANDIDATE:services/care-service/compose.coolify.yaml" 2>/dev/null &&
+             git cat-file -e "$CANDIDATE:.github/workflows/care-service.yml" 2>/dev/null &&
+             git show "$CANDIDATE:.github/workflows/dev-gate.yml" | grep -Eq '^[[:space:]]+uses: \./\.github/workflows/care-service\.yml[[:space:]]*$'; then
+            ALL_APPS+=" care"
+          fi
           ALL_APPS+=" web"
           apps=()
           add() { local a="$1"; for x in "${apps[@]:-}"; do [ "$x" = "$a" ] && return; done; apps+=("$a"); }
@@ -210,7 +223,7 @@ jobs:
               baseline=""
               if git rev-parse --verify -q "refs/tags/deployed/$app" >/dev/null; then
                 baseline=$(git rev-parse "refs/tags/deployed/$app")
-              elif [[ "$app" =~ ^(procurement|promotion|media)$ ]]; then
+              elif [[ "$app" =~ ^(procurement|promotion|media|care)$ ]]; then
                 add "$app"
                 continue
               elif [ -n "$PREVIOUS" ]; then
@@ -241,6 +254,7 @@ jobs:
                   services/analytics-service/*) add_analytics ;;
                   services/procurement-service/*) if [ "$app" = "procurement" ]; then add procurement; fi ;;
                   services/promotion-service/*) if [ "$app" = "promotion" ]; then add promotion; fi ;;
+                  services/care-service/*) if [ "$app" = "care" ]; then add care; fi ;;
                   services/media-service/*) if [ "$app" = "media" ]; then add media; fi ;;
                   scripts/publish-analytics-supply.py|scripts/publish-analytics-recommendation.py) add_analytics ;;
                   apps/web-user/*) if [ "$app" = "web" ]; then add web; fi ;;
@@ -302,6 +316,7 @@ jobs:
             case "$app" in
               procurement) uuid="$APP_UUID_PROCUREMENT" ;;
               promotion) uuid="$APP_UUID_PROMOTION" ;;
+              care) uuid="$APP_UUID_CARE" ;;
               media) uuid="$APP_UUID_MEDIA" ;;
               *) continue ;;
             esac
@@ -315,6 +330,10 @@ jobs:
               "$COOLIFY_BASE/api/v1/applications/$uuid")
             if ! jq -e '.git_branch == "cd-candidate" and .git_commit_sha == "HEAD" and .health_check_enabled == true' <<<"$app_config" >/dev/null; then
               echo "::error::$app must build cd-candidate at HEAD and have a health check enabled in Coolify."
+              exit 1
+            fi
+            if [ "$app" = "care" ] && ! jq -e "$CARE_CONFIG_CHECK" <<<"$app_config" >/dev/null; then
+              echo "::error::Care requires the private service compose manifest, readiness probe and no published domain or host ports."
               exit 1
             fi
             if [ "$app" = "media" ] && ! jq -e 'has("fqdn") and ((.fqdn // "") == "")' <<<"$app_config" >/dev/null; then
@@ -360,6 +379,7 @@ jobs:
             web) uuid="$APP_UUID_WEB" ;;
             procurement) uuid="$APP_UUID_PROCUREMENT" ;;
             promotion) uuid="$APP_UUID_PROMOTION" ;;
+            care) uuid="$APP_UUID_CARE" ;;
             media) uuid="$APP_UUID_MEDIA" ;;
             *) echo "Unknown app: $APP"; exit 1 ;;
           esac
@@ -376,9 +396,13 @@ jobs:
               --resolve "coolify.hvduong.qzz.io:443:$VPS_IP" \
               -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
               "$COOLIFY_BASE/api/v1/applications/$uuid")
-          if [[ "$APP" =~ ^(procurement|promotion|media)$ ]]; then
+          if [[ "$APP" =~ ^(procurement|promotion|media|care)$ ]]; then
             if ! jq -e '.git_branch == "cd-candidate" and .git_commit_sha == "HEAD" and .health_check_enabled == true' <<<"$app_config" >/dev/null; then
               echo "::error::$APP must build cd-candidate at HEAD and have a health check enabled in Coolify."
+              exit 1
+            fi
+            if [ "$APP" = "care" ] && ! jq -e "$CARE_CONFIG_CHECK" <<<"$app_config" >/dev/null; then
+              echo "::error::Care requires the private service compose manifest, readiness probe and no published domain or host ports."
               exit 1
             fi
             if [ "$APP" = "media" ] && ! jq -e 'has("fqdn") and ((.fqdn // "") == "")' <<<"$app_config" >/dev/null; then
@@ -435,7 +459,7 @@ jobs:
           echo "::error::Deployment $deployment did not settle in ~15 min; not baselining."
           exit 1
       - name: Verify the new app is healthy in Coolify
-        if: contains(fromJSON('["procurement","promotion","media"]'), matrix.app)
+        if: contains(fromJSON('["procurement","promotion","media","care"]'), matrix.app)
         env:
           TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
