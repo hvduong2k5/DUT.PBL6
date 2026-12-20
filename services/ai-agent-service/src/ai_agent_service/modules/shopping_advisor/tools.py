@@ -39,6 +39,10 @@ class CatalogAdviceArgs(BaseModel, extra="forbid"):
     budget: int | None = None
 
 
+class PairingArgs(BaseModel, extra="forbid"):
+    previous_product: str | None = None
+
+
 class CheckStockArgs(BaseModel, extra="forbid"):
     sku: str
 
@@ -117,6 +121,41 @@ def build_registry(backends: Backends) -> ToolRegistry:
     async def match_preferences(ctx, args):
         return await by_preference(ctx, args, boxes=False)
 
+    async def basket_advice(ctx: ToolContext, args: PairingArgs) -> dict:
+        """Read aggregate relationships only. Never pass a principal to the cart lookup."""
+        items = await browse(ctx)
+        query = f" {normalize(ctx.question)} "
+        named = [row for row in items if f" {normalize(row['name'])} " in query]
+        if not named and args.previous_product:
+            named = [row for row in items if row["product_id"] == args.previous_product]
+        if len(named) != 1:
+            return {"clarify": True}
+        anchor = await resolve(ctx, named, "")
+        if not anchor["products"] or anchor["products"][0]["stock"] < 1:
+            return {"clarify": True}
+        base = anchor["products"][0]
+        sku = base["sku"]
+        response = await asyncio.to_thread(
+            backends.analytics.recommended, "cart", {"skuCodes": [sku]}, 6, None,
+        )
+        # Resolve only IDs found in public Catalog. Analytics cannot set a price,
+        # product URL, name or availability, or request an arbitrary detail path.
+        public = {item["product_id"]: item for item in items}
+        ranked = {}
+        for row in response.get("items", [])[:6]:
+            if not isinstance(row, dict):
+                continue
+            pid, code = row.get("productId"), row.get("skuCode")
+            if (isinstance(pid, str) and pid in public and isinstance(code, str)
+                    and pid != base["id"] and code != sku and pid not in ranked):
+                ranked[pid] = code
+        result = await resolve(ctx, [public[pid] for pid in ranked][:4], "")
+        result["products"] = [
+            item for item in result["products"] if item["sku"] == ranked.get(item["id"])
+        ]
+        result["anchor"] = base
+        return result
+
     async def check_stock(ctx: ToolContext, args: CheckStockArgs) -> dict:
         if ctx.current_stock is not None:
             return {"sku": args.sku, "available": ctx.current_stock[args.sku]}
@@ -164,6 +203,8 @@ def build_registry(backends: Backends) -> ToolRegistry:
         )
         return {"items": result.get("items", []), "strategy": result.get("strategy", "")}
 
+    registry.register(Tool("basket_advice", "Read public cart suggestions verified by Catalog",
+                           PairingArgs, basket_advice))
     registry.register(Tool("find_gifts", "Read gift boxes and their contents",
                            CatalogAdviceArgs, find_gifts))
     registry.register(Tool("match_preferences", "Read products by family and taste",
