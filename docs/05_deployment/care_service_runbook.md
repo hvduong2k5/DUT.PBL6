@@ -2174,6 +2174,14 @@ rejection the obligation becomes `FAILED` with `failure_code` `ORDER_UNAVAILABLE
 `ORDER_REJECTED`; there is no automatic reopen, so review the Order request before acting.
 Never edit `refund_obligations` by hand.
 
+## Return decision events (default off)
+
+`CARE_RETURN_DECISION_EVENTS_ENABLED=true` makes Care enroll `vn.omama.care.return.decision-recorded.v1`
+on `care.return-decisions.v1` (key order_id) in the same transaction as each decision, delivered by the
+existing outbox worker. Create the topic and ACLs first: an unprovisioned topic makes the outbox retry.
+The flag is not retroactive and carries no staff identity or free text. No consumer exists in this repo;
+Notification email/push stays blocked on its recipient-resolver contract.
+
 ## Disposal results (default off)
 
 Inventory records that an approved disposal was physically completed and publishes
