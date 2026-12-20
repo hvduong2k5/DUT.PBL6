@@ -8,6 +8,7 @@ import { useCustomerSession } from "@/components/auth/customer-session-provider"
 import { createIdempotencyKey, PublicApiError, type OrderTrackingResponse } from "@/lib/api-contract";
 import { isAwaitingPayment, paymentHref } from "@/lib/orders/pending-payment";
 import type { CancelReasonCode, OrderDetail } from "@/lib/orders/types";
+import { afterSalesLink, ticketUrl, type AfterSalesMode } from "@/lib/support/order-help";
 import { orderService } from "@/services/order-service";
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
@@ -16,7 +17,7 @@ function lineAmount(value: number | undefined): string {
   return value === undefined ? "Không có trong snapshot" : VND.format(value);
 }
 
-export function OrderDetailFlow({ orderId }: { orderId: string }) {
+export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId: string; careTickets: boolean; afterSales: AfterSalesMode }) {
   const { hasCapability } = useCustomerSession();
   const canManageOrder = hasCapability("ORDER_HISTORY_VIEW");
   const searchParams = useSearchParams();
@@ -123,6 +124,7 @@ export function OrderDetailFlow({ orderId }: { orderId: string }) {
     return <main className="order-detail-page"><section className="orders-state error"><span>!</span><h1>Chưa thể mở Order</h1><p>{error || "Order không tồn tại hoặc bạn không có quyền xem."}</p><div><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="primary-link" href="/login?returnUrl=/account/orders">Đăng nhập lại</Link></div></section></main>;
   }
 
+  const salesLink = afterSalesLink(order.orderId, afterSales);
   return <main className="order-detail-page">
     <nav className="detail-breadcrumbs" aria-label="Đường dẫn"><Link href="/">Trang chủ</Link><span>›</span><Link href="/account/orders">Đơn hàng của tôi</Link><span>›</span><strong>#{order.orderNumber}</strong></nav>
     <section className="order-detail-hero"><div><span className="eyebrow">Chi tiết đơn hàng</span><h1>Đơn #{order.orderNumber}</h1><p>Đặt hàng · {new Date(order.placedAt).toLocaleString("vi-VN", { dateStyle: "long", timeStyle: "short" })}</p></div><div className="order-detail-actions"><button type="button" className="secondary-button" onClick={() => window.print()}>In thông tin</button>{canManageOrder && order.cancellation.canCancel ? <button type="button" className="order-danger-button" onClick={() => { setDialogOpen(true); setCancelError(""); }}>Hủy đơn</button> : null}</div></section>
@@ -150,7 +152,7 @@ export function OrderDetailFlow({ orderId }: { orderId: string }) {
       <section className="order-detail-card"><header><span className="gh-emblem" aria-hidden="true" /><div><h2>Thông tin nhận hàng</h2><p>Thông tin người nhận tại thời điểm đặt hàng.</p></div></header>{order.recipient ? <dl className="order-recipient"><div><dt>Người nhận</dt><dd>{order.recipient.fullName}</dd></div><div><dt>Điện thoại</dt><dd>{order.recipient.phoneDisplay}</dd></div><div><dt>Địa chỉ</dt><dd>{order.recipient.addressDisplay}</dd></div></dl> : <div className="orders-state"><p>Đơn này chưa có thông tin địa chỉ giao hàng.</p></div>}</section>
     </div><aside>
       <section className="order-total-card"><span className="eyebrow">Chi tiết số tiền</span><dl><div><dt>Tạm tính</dt><dd>{VND.format(order.pricing.subtotalVnd)}</dd></div><div><dt>Phí vận chuyển</dt><dd>{VND.format(order.pricing.shippingFeeVnd)}</dd></div><div className="grand"><dt>Tổng thanh toán</dt><dd>{VND.format(order.pricing.totalVnd)}</dd></div></dl></section>
-      <section className="order-policy-card"><h2>Trạng thái hủy</h2><p>{order.cancellation.message}</p>{order.cancellation.status !== "NONE" ? <small>Trạng thái hủy: {order.cancellation.statusLabel} · Bồi hoàn: {order.cancellation.compensationLabel}</small> : null}<Link href="/support/request">Cần hỗ trợ về đơn này?</Link>{canManageOrder && ["DELIVERED", "COMPLETED"].includes(order.status) ? <Link className="order-after-sales-link" href={`/orders/${encodeURIComponent(order.orderId)}/after-sales/request`}>Tạo yêu cầu hậu mãi / đổi trả</Link> : null}</section>
+      <section className="order-policy-card"><h2>Trạng thái hủy</h2><p>{order.cancellation.message}</p>{order.cancellation.status !== "NONE" ? <small>Trạng thái hủy: {order.cancellation.statusLabel} · Bồi hoàn: {order.cancellation.compensationLabel}</small> : null}<Link href={careTickets && canManageOrder ? ticketUrl(order.orderId) : "/support/request"}>Cần hỗ trợ về đơn này?</Link>{canManageOrder && ["DELIVERED", "COMPLETED"].includes(order.status) ? <Link className="order-after-sales-link" href={salesLink.href}>{salesLink.label}</Link> : null}</section>
     </aside></div>
 
     {dialogOpen ? <div className="order-dialog-backdrop" role="presentation" onMouseDown={() => !cancelling && setDialogOpen(false)}><section className="order-dialog" role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" onMouseDown={(event) => event.stopPropagation()}><span className="order-dialog-icon">!</span><h2 id="cancel-order-title">Gửi yêu cầu hủy đơn</h2><p>{order.cancellation.message}</p><form onSubmit={cancelOrder}><label><span>Lý do hủy <b>*</b></span><select value={reasonCode} onChange={(event) => { setReasonCode(event.target.value as CancelReasonCode); setCancelError(""); }}><option value="">Chọn lý do</option>{order.cancellation.allowedReasons.map((reason) => <option key={reason.code} value={reason.code}>{reason.label}</option>)}</select></label><label><span>Ghi chú</span><textarea value={note} maxLength={220} onChange={(event) => setNote(event.target.value)} placeholder="Thông tin bổ sung cho yêu cầu hủy…" /></label><div className="order-cancel-warning"><strong>Yêu cầu đang chờ xử lý chưa có nghĩa đơn đã hủy.</strong><p>Trang sẽ tự tải lại trạng thái hủy và hoàn tiền sau khi gửi.</p></div>{cancelError ? <div className="status-notice error" role="alert">{cancelError}</div> : null}<footer><button type="button" className="secondary-button" disabled={cancelling} onClick={() => setDialogOpen(false)}>Giữ đơn</button><button className="order-danger-button" disabled={cancelling}>{cancelling ? "Đang gửi…" : "Gửi lệnh hủy"}</button></footer></form></section></div> : null}

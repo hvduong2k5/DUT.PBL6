@@ -9,10 +9,10 @@ import { ReturnOptionsSnapshot } from "./options";
 interface EvidenceRow { job: ReturnEvidenceJob; name: string; id?: string; error?: string }
 const bytes = (value: string) => new TextEncoder().encode(value).length;
 
-export function CustomerReturnCreate() {
+export function CustomerReturnCreate({ initialOrderId = "" }: { initialOrderId?: string } = {}) {
   const [session] = useState(() => new ReturnCreateSession({ fetch: (...args) => fetch(...args), guard: browserIntakeGuard(), uuid: () => crypto.randomUUID(), now: () => Date.now() }));
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getServerSnapshot);
-  const [order, setOrder] = useState(""); const [reason, setReason] = useState(""); const [note, setNote] = useState("");
+  const [order, setOrder] = useState(initialOrderId); const [reason, setReason] = useState(""); const [note, setNote] = useState("");
   const [quantities, setQuantities] = useState<Record<string, string>>({}); const [fresh, setFresh] = useState(false);
   const [files, setFiles] = useState<EvidenceRow[]>([]); const [uploading, setUploading] = useState(false); const [error, setError] = useState("");
   const [now, setNow] = useState(0); const upload = useRef<AbortController | null>(null); const uploadEpoch = useRef(0);

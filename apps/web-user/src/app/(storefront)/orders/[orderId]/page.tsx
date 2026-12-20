@@ -1,3 +1,6 @@
+import { connection } from "next/server";
+import { usesOidc } from "@/lib/auth/oidc-config";
+import { careReturnCreateEnabled, careTicketsEnabled } from "@/lib/support/care-rollout";
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { SiteFooter } from "@/components/layout/site-footer";
@@ -7,6 +10,9 @@ import { OrderDetailFlow } from "./order-detail-flow";
 export const metadata: Metadata = { title: "Chi tiết Order", description: "Xem snapshot và hành trình Order Gói Huế." };
 
 export default async function OrderDetailPage({ params }: { params: Promise<{ orderId: string }> }) {
+  await connection();
   const { orderId } = await params;
-  return <><SiteHeader /><Suspense fallback={null}><OrderDetailFlow orderId={orderId} /></Suspense><SiteFooter /></>;
+  const tickets = careTicketsEnabled();
+  const afterSales = careReturnCreateEnabled() ? "intake" : tickets && usesOidc() ? "advice" : "legacy";
+  return <><SiteHeader /><Suspense fallback={null}><OrderDetailFlow orderId={orderId} careTickets={tickets} afterSales={afterSales} /></Suspense><SiteFooter /></>;
 }
