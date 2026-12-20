@@ -5,12 +5,28 @@ import type { Certificate, Evidence } from "./types";
 
 interface Session { uploadSessionId: string; fileId: string; uploadUrl: string; uploadPermit: string; requiredHeaders: Record<string, string> }
 interface Attempt { fingerprint: string; createKey: string; completeKey: string; session?: Session; uploaded?: boolean }
+class CompletionUnavailable extends Error {}
+
 async function media<T>(path: string, method = "GET", body?: object, key?: string, permit?: string): Promise<T> {
   const response = await fetch(`/api/admin/trace-media/${path}`, { method, credentials: "include", cache: "no-store", headers: { Accept: "application/json", ...(body ? { "Content-Type": "application/json", "Idempotency-Key": key! } : {}), ...(permit ? { "X-Upload-Permit": permit } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const result = await response.json();
+  if (response.status === 503 && method === "POST" && path.endsWith("/complete")) {
+    throw new CompletionUnavailable(result.message ?? "Chưa xác nhận được bản scan.");
+  }
   if (!response.ok) throw new Error(result.message ?? "Không thể tải bản scan lúc này.");
   return result as T;
 }
+export async function completeScan(session: Session, key: string) {
+  const complete = () => media(`upload-sessions/${session.uploadSessionId}/complete`, "POST", {}, key, session.uploadPermit);
+  try {
+    return await complete();
+  } catch (error) {
+    if (!(error instanceof CompletionUnavailable)) throw error;
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    return complete();
+  }
+}
+
 export function CertificateUpload({ productId, onAdd }: { productId: string; onAdd: (certificate: Certificate, evidence: Evidence) => void }) {
   const [file, setFile] = useState<File>(); const [number, setNumber] = useState(""); const [issuer, setIssuer] = useState("");
   const [issued, setIssued] = useState(""); const [until, setUntil] = useState(""); const [stars, setStars] = useState(3);
@@ -36,7 +52,7 @@ export function CertificateUpload({ productId, onAdd }: { productId: string; onA
         current.uploaded = true;
       }
       setNotice("Đang kiểm tra tập tin…");
-      await media(`upload-sessions/${session.uploadSessionId}/complete`, "POST", {}, current.completeKey, session.uploadPermit);
+      await completeScan(session, current.completeKey);
       let ready = false;
       for (let index = 0; index < 20; index++) {
         const info = await media<{ fileId: string; status: string; sha256Checksum: string }>(`files/${session.fileId}`, "GET", undefined, undefined, session.uploadPermit);

@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { CertificateUpload } from "./certificate-upload";
 import { QRLabel } from "./qr-label";
 import { traceabilityService as api } from "./service";
-import { TraceApiError, emptyTraceContent, type TraceBatchContext, type TraceBinding, type TraceContent, type TraceProfile, type TraceProfilePage } from "./types";
+import { TraceApiError, emptyTraceContent, evidenceFileId, type TraceBatchContext, type TraceBinding, type TraceContent, type TraceProfile, type TraceProfilePage } from "./types";
 import "./workspace.css";
 
 const STATE: Record<string, string> = { DRAFT: "Bản nháp", IN_REVIEW: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Cần chỉnh sửa", PUBLISHED: "Đang công khai", ARCHIVED: "Đã lưu trữ", ACTIVE: "Đang hoạt động", SUSPENDED: "Tạm dừng công khai" };
 export function TraceabilityWorkspace({ initial }: { initial: { id?: string; batchId?: string; skuCode?: string } }) {
+  const router = useRouter();
   const { session } = useEmployeeSession(); const [page, setPage] = useState<TraceProfilePage>();
   const [profile, setProfile] = useState<TraceProfile>(); const [context, setContext] = useState<TraceBatchContext>();
   const [content, setContent] = useState<TraceContent>(emptyTraceContent); const [reason, setReason] = useState("");
   const [loading, setLoading] = useState(true); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
+  const [batchInput, setBatchInput] = useState("");
+  const [skuInput, setSkuInput] = useState("");
   const [duplicateProfileId, setDuplicateProfileId] = useState<string>();
   const commands = useRef(new Map<string, string>());
   const authorization = JSON.stringify(session.permissionGrants ?? []);
@@ -60,7 +64,7 @@ export function TraceabilityWorkspace({ initial }: { initial: { id?: string; bat
   const revision = profile ? [...profile.revisions].sort((a, b) => b.number - a.number)[0] : undefined;
   const dirty = Boolean(revision && JSON.stringify(content) !== JSON.stringify(revision.content));
   const warehouse = profile?.warehouse_id ?? context?.warehouse_id;
-  const readable = !profile || can("traceability.read_internal", warehouse);
+  const readable = (!profile && !context) || can("traceability.read_internal", warehouse);
   const editable = profile ? profile.status === "ACTIVE" && revision?.status === "DRAFT" && can("traceability.edit", warehouse) : Boolean(context && can("traceability.create", warehouse));
   async function perform(kind: string, payload: unknown, operation: (key: string) => Promise<TraceProfile>) {
     setBusy(true); setError(""); setNotice("");
@@ -101,7 +105,7 @@ export function TraceabilityWorkspace({ initial }: { initial: { id?: string; bat
     {!loading && readable && (profile || context) ? <>
       <section className="trace-card"><h2>{profile ? content.product_name || profile.sku_code : `Lập hồ sơ cho lô ${context?.batch_code}`}</h2>
         <p>SKU {profile?.sku_code ?? context?.sku_code} · {profile ? STATE[profile.status] : "Nguồn lô đã được xác minh theo kho được giao"}</p>
-        {revision ? <p>Bản {revision.number} · {STATE[revision.status]} · Lần cập nhật {profile?.version}</p> : null}
+        {revision ? <p>Bản {revision.number} · {revision.status === "PUBLISHED" && profile?.status !== "ACTIVE" ? "Đã ngừng công bố" : STATE[revision.status]} · Lần cập nhật {profile?.version}</p> : null}
         {context ? <p>NSX {context.production_date} · HSD {context.expiry_date}{context.restricted ? " · Lô đang bị hạn chế; chưa thể gửi duyệt/công bố." : ""}{context.depleted ? " · Lô đã hết tồn, thông tin nguồn gốc vẫn được giữ." : ""}</p> : null}
       </section>
       <section className="trace-card"><h2>Nội dung hồ sơ {revision ? `— bản ${revision.number}` : "— bản nháp mới"}</h2>
@@ -124,7 +128,13 @@ export function TraceabilityWorkspace({ initial }: { initial: { id?: string; bat
         <h3>Chứng nhận</h3>
         {content.certificates.length === 0 ? <p>Chưa có chứng nhận. Bạn có thể lưu nháp và bổ sung trước khi gửi duyệt.</p> : null}
         {content.certificates.map((certificate) => <div className="trace-certificate-row" key={certificate.id}><div><strong>{certificate.type} {certificate.stars ? `${certificate.stars} sao` : ""} · {certificate.number}</strong><p>{certificate.issuer} · Cấp {certificate.issued_on} · {certificate.valid_until ? `Hết hạn ${certificate.valid_until}` : "Theo lịch rà soát chứng nhận"}</p>
-          {profile && revision ? certificate.evidence_ids.map((id) => content.evidence.find((item) => item.id === id)?.reference ? revision.content.evidence.some((item) => item.id === id) ? <a key={id} href={`/api/admin/trace-files/${profile.id}/${id}?revision=${revision.number}`} target="_blank" rel="noreferrer">Mở bản scan để đối chiếu</a> : <span key={id}>Lưu bản nháp để mở bản scan từ hồ sơ.</span> : <span key={id}>Bản scan cần quyền xem bằng chứng riêng.</span>) : null}</div>
+          {profile && revision ? certificate.evidence_ids.map(id => {
+            const saved = revision.content.evidence.find(item => item.id === id);
+            if (!saved) return <span key={id}>Lưu bản nháp để mở bản scan từ hồ sơ.</span>;
+            if (!saved.reference) return <span key={id}>Bản scan cần quyền xem bằng chứng riêng.</span>;
+            if (!evidenceFileId(saved.reference)) return <span key={id}>Bản scan cũ chưa được chuyển sang kho tài liệu.</span>;
+            return <a key={id} href={`/api/admin/trace-files/${profile.id}/${id}?revision=${revision.number}`} target="_blank" rel="noreferrer">Mở bản scan để đối chiếu</a>;
+          }) : null}</div>
           {editable ? <button type="button" disabled={busy} onClick={() => setContent({ ...content, certificates: content.certificates.filter((item) => item.id !== certificate.id) })}>Bỏ chứng nhận</button> : null}</div>)}
         {editable && !busy ? <CertificateUpload productId={profile?.product_id ?? context!.product_id} onAdd={(certificate, evidence) => setContent((current) => ({ ...current, certificates: [...current.certificates, certificate], evidence: [...current.evidence, evidence] }))} /> : null}
         {editable ? <button className="admin-primary-button" disabled={busy} onClick={save}>{busy ? "Đang ghi nhận…" : "Lưu bản nháp"}</button> : null}
@@ -145,11 +155,25 @@ export function TraceabilityWorkspace({ initial }: { initial: { id?: string; bat
       </section> : null}
       {profile ? <QRLabel key={`${profile.id}:${profile.version}`} profile={profile} /> : null}
     </> : null}
-    {!loading && !profile && !context ? <section className="trace-card"><h2>Hồ sơ trong phạm vi được giao</h2>
+    {!loading && !profile && !context ? <section className="trace-card">
+      <h2>Tra cứu lô hàng</h2>
+      <form action="/admin/traceability" method="get">
+        <div className="trace-form-grid">
+          <label>ID lô hàng<input name="batchId" required pattern="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" title="ID lô dạng UUID" value={batchInput} onChange={e => setBatchInput(e.target.value.trim().toLowerCase())} /></label>
+          <label>Mã SKU<input name="skuCode" required maxLength={128} value={skuInput} onChange={e => setSkuInput(e.target.value.trim())} /></label>
+        </div>
+        <button type="submit" disabled={busy || !batchInput || !skuInput}>Tra cứu hồ sơ theo lô</button>
+      </form>
+      <p>Dùng ID lô và mã SKU trên phiếu nhập. Hệ thống sẽ mở hồ sơ đã có hoặc cho phép lập bản nháp nếu bạn được cấp quyền tại kho.</p>
+      <h2>Hồ sơ trong phạm vi được giao</h2>
       {page?.items.length === 0 ? <p>Chưa có hồ sơ. Mở một lô từ kết quả nhập kho để lập hồ sơ nguồn gốc.</p> : null}
-      <div className="trace-list">{page?.items.map((item) => <button key={item.id} onClick={() => void open(item.id)}><strong>{[...item.revisions].sort((a, b) => b.number - a.number)[0]?.content.product_name || item.sku_code}</strong><span>{item.sku_code} · {STATE[item.status]} · {item.public_revision ? "Đã có bản công khai" : "Chưa công bố"}</span></button>)}</div>
+      <div className="trace-list">{page?.items.map((item) => <button key={item.id} onClick={() => void open(item.id)}><strong>{[...item.revisions].sort((a, b) => b.number - a.number)[0]?.content.product_name || item.sku_code}</strong><span>{item.sku_code} · {STATE[item.status]} · {item.status === "ACTIVE" && item.public_revision ? "Đã công bố bản " + item.public_revision : item.ever_published ? "Đã ngừng công bố" : "Chưa công bố"}</span></button>)}</div>
       {page?.next_cursor ? <button onClick={() => void load(page.next_cursor!)}>Trang tiếp theo</button> : null}
     </section> : null}
-    {profile || context ? <button disabled={busy} onClick={() => { setProfile(undefined); setContext(undefined); void load(); }}>Về danh sách hồ sơ</button> : null}
+    {profile || context ? <button disabled={busy} onClick={() => {
+      if (dirty && !window.confirm("Bỏ thay đổi chưa lưu và về danh sách?")) return;
+      if (initial.id || initial.batchId) { router.push("/admin/traceability"); return; }
+      setProfile(undefined); setContext(undefined); setNotice(""); void load();
+    }}>Về danh sách hồ sơ</button> : null}
   </div>;
 }

@@ -1038,6 +1038,8 @@ Identity staff transport aliases use `/api/v1/admin/trace-api/**` in accordance 
 
 ### Traceability Web workflow — 2026-11-28
 
+The staff list can open an existing profile by batch ID and SKU. Preserve the warehouse grant check for each operation. A missing or inaccessible batch must not open a blank profile without verified batch context. Suspended and archived profiles do not offer restore or label preparation. If Media completion returns 503 after a successful PUT, retry completion once with the same upload permit and idempotency key. Never repeat the binary PUT during that retry. Only a saved Media document reference can open a scan. Show legacy evidence as unavailable and distinguish it from missing access.
+
 Loading/empty/error/auth states đi qua [Web BFF draft](traceability-web-bff-draft.openapi.yaml). Identity session phải giữ permissionGrants; unrelated GLOBAL role không mở rộng WAREHOUSE trace grants. Draft chưa lưu chặn submit/status actions; conflict tạo trùng giữ nội dung đang nhập và đưa link mở profile đã có, không giả đã lưu. Receipt APPLIED vẫn được giữ nếu refresh/context/upload lỗi; retry dùng cùng key cho cùng intent. Scan mới cần lưu draft trước khi mở từ hồ sơ; stored evidence cần quyền read_evidence và kho hiện hành. QR chỉ dùng public DTO còn eligible, PNG/SVG/print recheck; portal in tem tách khỏi shell, xóa sau afterprint. Không restore SUSPENDED/ARCHIVED. [Report11](../04_testing/traceability-service/11_local_workflow_2026-11-28.md) ghi ca live/fixture cụ thể.
 
 ## Order Media Evidence (Media Service integration)
@@ -1049,8 +1051,10 @@ Loading/empty/error/auth states đi qua [Web BFF draft](traceability-web-bff-dra
 ## Care Ticket live adapter
 
 - Identity relay: `/api/v1/admin/care-api/tickets` and ticket detail/actions; disabled by default. Native Care wire DTOs are mapped by `/api/admin/support/tickets` on Web. The existing management/mock DTO routes are not the live provider boundary.
-- Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
+- Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; valid unrelated traceability.* grants confer no ticket access. Queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
 - Reads: messages, private notes and order reference require CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW separately, enforced in Care as well as Web. No unverified order/payment/shipping state is invented.
+- Show the ticket inbox only with TICKET_QUEUE_VIEW. Claim is available for unassigned NEW/TRIAGED tickets. Only the current assignee can reply in ASSIGNED, IN_PROGRESS or either waiting state. Hide writes after CLOSED. Internal notes require separate permission and must never be sent as replies when switching actions.
+- After a successful write followed by a failed read, offer a read-only refresh. Discard late detail responses when a different ticket is open.
 - Loading: disable mutation controls; retain stable idempotency key for retry. Success: reload detail/version and queue. Empty: show an empty page. Pagination uses opaque `meta.next_cursor`; page counts/filters are page-local, not global totals.
 - Errors: 401 reauthenticate; 403 explain missing permission/assignment; 409 refresh stale detail before retry; 429 retain request and honor Retry-After; 502/503 retain user draft/key. No automatic financial or assignment mutation.
 - Attachment access requires CONVERSATION_VIEW#GLOBAL and a verified file association to the requested Ticket, enforced and audited in Care before presigning. Customer order links are verified through Order's dedicated principal ownership proof. External replies, reassignment, Return/Refund and Review remain separate tasks.

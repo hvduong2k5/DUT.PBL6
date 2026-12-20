@@ -35,7 +35,7 @@ func TestJWTStaffAuthenticatorValidatesIdentityTokenAndMapsCareGrants(t *testing
 		"iss": server.URL + "/realms/omama", "sub": uuid.NewString(), "aud": []string{"order-api", "omama-api"},
 		"exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Add(-time.Second).Unix(), "typ": "Bearer",
 		"user_id": actorID.String(), "principal_type": "EMPLOYEE",
-		"permission_grants": []string{"TICKET_QUEUE_VIEW#GLOBAL", "TICKET_REPLY#GLOBAL", "TICKET_CONVERSATION_VIEW#GLOBAL", "TICKET_INTERNAL_NOTE_VIEW#GLOBAL", "TICKET_CONTEXT_VIEW#GLOBAL", "RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL", "RETURN_EVIDENCE_VIEW#GLOBAL", "ORDER_VIEW#GLOBAL"},
+		"permission_grants": []string{"traceability.read_internal#GLOBAL", "TICKET_QUEUE_VIEW#GLOBAL", "TICKET_REPLY#GLOBAL", "TICKET_CONVERSATION_VIEW#GLOBAL", "TICKET_INTERNAL_NOTE_VIEW#GLOBAL", "TICKET_CONTEXT_VIEW#GLOBAL", "RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_DECIDE#GLOBAL", "RETURN_EVIDENCE_VIEW#GLOBAL", "ORDER_VIEW#GLOBAL"},
 	})
 
 	actor, err := authenticator.Authenticate(context.Background(), "Bearer "+token)
@@ -136,12 +136,13 @@ func TestCareGrantsAcceptIdentityScopesWithoutElevatingPermissions(t *testing.T)
 	permissions := map[string]struct{}{}
 	require.NoError(t, validateCarePermissionGrants([]string{
 		"RETURN_CASE_VIEW#GLOBAL", "RETURN_CASE_REVIEW#GLOBAL",
+		"traceability.approve#GLOBAL", "traceability.edit#WAREHOUSE#WH-01",
 		"ORDER_VIEW#BRANCH#BR-01", "CATALOG_VIEW#CHANNEL#WEB",
 		"RETURN_CASE_DECIDE#BRANCH#BR-01", "RETURN_CASE_REFUND_WITHOUT_RETURN#CHANNEL#WEB",
 		"TICKET_QUEUE_VIEW#WAREHOUSE#WH-01", "TICKET_REPLY#DEPARTMENT#LEGACY",
 	}, permissions))
 	require.Equal(t, map[string]struct{}{"RETURN_CASE_VIEW": {}, "RETURN_CASE_REVIEW": {}}, permissions)
-	for _, grant := range []string{"ORDER_VIEW#BRANCH", "ORDER_VIEW#CHANNEL#", "ORDER_VIEW#CHANNEL#WEB#EXTRA", "ORDER_VIEW#GLOBAL#BR-01", "ORDER_VIEW#UNKNOWN#X", "ORDER_VIEW#BRANCH#bad\nvalue"} {
+	for _, grant := range []string{"traceability.#GLOBAL", "traceability.edit#GLOBAL#WH-01", "ticket_reply#GLOBAL", "ORDER_VIEW#BRANCH", "ORDER_VIEW#CHANNEL#", "ORDER_VIEW#CHANNEL#WEB#EXTRA", "ORDER_VIEW#GLOBAL#BR-01", "ORDER_VIEW#UNKNOWN#X", "ORDER_VIEW#BRANCH#bad\nvalue"} {
 		require.ErrorIs(t, validateCarePermissionGrants([]string{grant}, map[string]struct{}{}), errStaffUnauthenticated)
 	}
 }

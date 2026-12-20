@@ -197,7 +197,7 @@ func validateCarePermissionGrants(grants []string, permissions map[string]struct
 		// their shape without rejecting the entire token or granting Care access.
 		// DEPARTMENT remains accepted for existing tokens; only GLOBAL authorizes
 		// current Care operations until resource-scope ACL policy is defined.
-		if global {
+		if global && !strings.HasPrefix(parts[0], "traceability.") {
 			permission := canonicalCarePermission(parts[0])
 			if isCarePermission(permission) {
 				permissions[permission] = struct{}{}
@@ -219,7 +219,20 @@ func isCarePermission(permission string) bool {
 }
 
 func validCarePermissionCode(value string) bool {
-	if len(value) == 0 || len(value) > 160 || value[0] < 'A' || value[0] > 'Z' {
+	if len(value) == 0 || len(value) > 160 {
+		return false
+	}
+	// Employee tokens may also include Identity's lowercase Traceability grants.
+	// Never normalize these as Care aliases or relax the Care code grammar.
+	if name, ok := strings.CutPrefix(value, "traceability."); ok {
+		for _, r := range name {
+			if (r < 'a' || r > 'z') && r != '_' {
+				return false
+			}
+		}
+		return name != ""
+	}
+	if value[0] < 'A' || value[0] > 'Z' {
 		return false
 	}
 	for _, r := range value {

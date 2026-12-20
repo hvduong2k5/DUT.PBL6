@@ -23,6 +23,11 @@ export function QRLabel({ profile }: { profile: TraceProfile }) {
     return () => window.removeEventListener("afterprint", clear);
   }, []);
   const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  if (profile.status !== "ACTIVE" || !profile.public_revision) {
+    return <section className="trace-card"><h2>Tem nguồn gốc theo lô</h2>
+      <p>{profile.status === "ACTIVE" ? "Công bố hồ sơ trước khi in tem." : "Hồ sơ đã ngừng công khai. Không thể tải hoặc in tem."}</p>
+    </section>;
+  }
   async function eligible() {
     const url = publicURL(profile);
     if (profile.status !== "ACTIVE" || !profile.public_revision) throw new Error("Hồ sơ chưa được công bố hoặc đã dừng công khai.");

@@ -1,5 +1,9 @@
 export const TICKET_STATUSES = ["NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER", "WAITING_INTERNAL", "RESOLVED", "CLOSED"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export const ticketStatusLabels: Record<TicketStatus, string> = {
+  NEW: "Mới", TRIAGED: "Đã phân loại", ASSIGNED: "Đã nhận", IN_PROGRESS: "Đang xử lý",
+  WAITING_CUSTOMER: "Chờ khách", WAITING_INTERNAL: "Chờ nội bộ", RESOLVED: "Đã giải quyết", CLOSED: "Đã đóng",
+};
 export type TicketPriority = "LOW" | "NORMAL" | "HIGH" | "IMPORTANT" | "URGENT";
 export type TicketSlaState = "ON_TRACK" | "AT_RISK" | "OVERDUE" | "PAUSED" | "COMPLETE";
 

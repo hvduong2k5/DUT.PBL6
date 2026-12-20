@@ -1872,7 +1872,7 @@ paths:
       - Customer support
       summary: TICKET_QUEUE_VIEW through the Identity Care relay
       description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
-        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        No role bypass or scoped fallback. Valid traceability.* grants may coexist and never grant Care access. Care owns assignment/version rules. Returns native Care data
         envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
         order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
         Cursor pages have no global totals. In-app delivery only.
@@ -1979,7 +1979,7 @@ paths:
       - Customer support
       summary: TICKET_QUEUE_VIEW through the Identity Care relay
       description: Requires active EMPLOYEE and exact TICKET_QUEUE_VIEW#GLOBAL. Relay defaults off (404).
-        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        No role bypass or scoped fallback. Valid traceability.* grants may coexist and never grant Care access. Care owns assignment/version rules. Returns native Care data
         envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
         order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
         Cursor pages have no global totals. In-app delivery only.
@@ -2137,7 +2137,7 @@ paths:
       - Customer support
       summary: TICKET_NOTE_WRITE through the Identity Care relay
       description: Requires active EMPLOYEE and exact TICKET_NOTE_WRITE#GLOBAL. Relay defaults off (404).
-        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        No role bypass or scoped fallback. Valid traceability.* grants may coexist and never grant Care access. Care owns assignment/version rules. Returns native Care data
         envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
         order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
         Cursor pages have no global totals. In-app delivery only.
@@ -2317,7 +2317,7 @@ paths:
       - Customer support
       summary: TICKET_TRANSITION through the Identity Care relay
       description: Requires active EMPLOYEE and exact TICKET_TRANSITION#GLOBAL. Relay defaults off (404).
-        No role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data
+        No role bypass or scoped fallback. Valid traceability.* grants may coexist and never grant Care access. Care owns assignment/version rules. Returns native Care data
         envelope, not the legacy management projection. Detailed reads redact messages, internal_notes and
         order_id without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
         Cursor pages have no global totals. In-app delivery only.
