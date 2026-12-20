@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
 import { handleTraceability, readBoundedText } from "./server";
 import type { TraceProfile } from "./types";
 
@@ -37,10 +38,16 @@ function readPermit(raw: string | null, actor: string): UploadPermit {
   if (value.actor !== actor || !UUID.test(value.file) || typeof value.session !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(value.session) || !Number.isInteger(value.expires) || value.expires < Date.now()) throw new UploadPermitError("Expired upload permit");
   return value;
 }
-async function media(path: string, actor: string, method = "GET", body?: unknown, key?: string) {
+async function media(path: string, request: NextRequest, method = "GET", body?: unknown, key?: string) {
   const base = process.env.TRACEABILITY_MEDIA_HTTP_UPSTREAM_URL?.replace(/\/$/u, "");
   if (!base) throw new Error("Missing Media provider");
-  const response = await fetch(`${base}/${path}`, { method, headers: { Accept: "application/json", "X-User-Id": actor, ...(body ? { "Content-Type": "application/json", "Idempotency-Key": key! } : {}) }, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) });
+  const headers = new Headers({ Accept: "application/json" });
+  // Forward only the trusted session credential (server-verified Bearer in
+  // OIDC mode), never a client-supplied X-User-Id: media-service verifies
+  // the Keycloak token itself and Kong strips identity headers.
+  if (!applyTrustedAuthorization(headers, request)) throw new Error("Missing trusted media credential");
+  if (body) { headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key!); }
+  const response = await fetch(`${base}/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) });
   const reader = response.body?.getReader(); let bytes = 0; let text = ""; const decoder = new TextDecoder();
   if (!reader) throw new Error("Invalid Media response");
   try { for (;;) { const chunk = await reader.read(); if (chunk.done) break; bytes += chunk.value.byteLength; if (bytes > 65536) { await reader.cancel(); throw new Error("Media response too large"); } text += decoder.decode(chunk.value, { stream: true }); } } finally { reader.releaseLock(); }
@@ -67,7 +74,7 @@ export async function handleTraceMedia(request: NextRequest, parts: string[]) {
     if (metadata) {
       const permit = readPermit(request.headers.get("X-Upload-Permit"), actor);
       if (permit.file !== parts[1]) return fail(403, "Mã tập tin không đúng phiên tải lên.");
-      const file = await media(parts[1], actor);
+      const file = await media(parts[1], request);
       if (file.purpose !== "OCOP_CERTIFICATE") return fail(403, "Bạn không có quyền xem trạng thái tập tin này.");
       return NextResponse.json(fileMetadata(file, permit.file), { headers: { "Cache-Control": "no-store" } });
     }
@@ -77,7 +84,7 @@ export async function handleTraceMedia(request: NextRequest, parts: string[]) {
     if (create && (input.purpose !== "OCOP_CERTIFICATE" || typeof input.fileName !== "string" || !input.fileName || input.fileName.length > 250 || typeof input.mediaType !== "string" || !MIME.has(input.mediaType) || !Number.isInteger(input.sizeBytes) || Number(input.sizeBytes) < 1 || Number(input.sizeBytes) > 20971520 || !/^[0-9a-f]{64}$/u.test(String(input.sha256 ?? "")))) return fail(400, "Chọn bản scan PDF, JPEG, PNG hoặc WebP không quá 20 MB.");
     if (complete) { const permit = readPermit(request.headers.get("X-Upload-Permit"), actor); if (permit.session !== parts[1]) return fail(403, "Phiên tải lên không đúng tập tin."); }
     if (create) permitKey();
-    const result = await media(parts.join("/"), actor, "POST", create ? input : {}, request.headers.get("Idempotency-Key")!);
+    const result = await media(parts.join("/"), request, "POST", create ? input : {}, request.headers.get("Idempotency-Key")!);
     if (create) {
       result.uploadUrl = checkedMediaURL(result.uploadUrl);
       if (typeof result.fileId !== "string" || !UUID.test(result.fileId) || typeof result.uploadSessionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(result.uploadSessionId)) throw new Error("Invalid upload session");
@@ -109,7 +116,7 @@ export async function traceEvidenceURL(request: NextRequest, profileId: string, 
     const fileId = evidence?.reference?.startsWith("document:") ? evidence.reference.slice(9) : "";
     if (!UUID.test(fileId)) return fail(403, "Bạn chưa có quyền mở bản scan hoặc tài liệu cũ chưa được chuyển sang Media.");
     const session = await requireEmployeeSession(request);
-    const file = await media(fileId, session.employee.employeeId);
+    const file = await media(fileId, request);
     if (file.purpose !== "OCOP_CERTIFICATE") return fail(403, "Tập tin không thuộc chứng nhận OCOP.");
     return NextResponse.redirect(checkedMediaURL(file.viewUrl), { status: 307, headers: { "Cache-Control": "no-store" } });
   } catch { return fail(503, "Chưa thể mở bản scan; vui lòng thử lại."); }
