@@ -9,7 +9,7 @@
 | `shopping_advisor` | US-AI-01 | Khách (vãng lai + đăng nhập) | 1 | Đã triển khai: chat tư vấn quà/sản phẩm, FAQ, trạng thái đơn của chính khách, ước tính phí ship |
 | `recommendation` | US-AI-04 | Khách | 1 | Đã triển khai phía tiêu thụ: ba placement qua API của MS-11 + fallback phổ biến |
 | `knowledge_assistant` | US-AI-06 | Nhân viên | 2 | Chưa có code; nền tảng tri thức dùng chung đã sẵn sàng |
-| `support_copilot` | US-AI-02 | Nhân viên CSKH | 2 | Chưa có code; chờ contract đọc ticket của Care |
+| `support_copilot` | US-AI-02 | Nhân viên CSKH | 2 | Đã có mô-đun soạn nháp nội bộ. Chờ tích hợp màn hình nhân viên và kiểm thử Care thật. |
 | `content_assistant` | US-AI-03 | Nhân viên nội dung | 3 | Chưa có code |
 | `strategic_advisor` | EPIC 25 | Điều hành | 3 | Chưa có code; đọc kết quả DSS của MS-11 |
 
