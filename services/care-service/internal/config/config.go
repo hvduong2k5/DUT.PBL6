@@ -34,6 +34,7 @@ type Config struct {
 	ReturnPickupOperationsEnabled bool
 	OrderAdmissionToken           string
 	RefundRequestsEnabled         bool
+	ReturnDispositionEventsEnabled bool
 	OrderRefundToken              string
 	ShippingServiceBaseURL        string
 	ShippingInternalToken         string
@@ -104,6 +105,7 @@ func Load() (Config, error) {
 		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
 		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
 		RefundRequestsEnabled:         os.Getenv("CARE_REFUND_REQUESTS_ENABLED") == "true",
+		ReturnDispositionEventsEnabled: os.Getenv("CARE_RETURN_DISPOSITION_EVENTS_ENABLED") == "true",
 		OrderRefundToken:              strings.TrimSpace(os.Getenv("CARE_ORDER_REFUND_TOKEN")),
 		ShippingServiceBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
 		ShippingInternalToken:         strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
@@ -162,6 +164,18 @@ func Load() (Config, error) {
 	}
 	if err := validateExaminationEvents(os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED"), os.Getenv("KAFKA_BROKERS")); err != nil {
 		return cfg, err
+	}
+	if flag := os.Getenv("CARE_RETURN_DISPOSITION_EVENTS_ENABLED"); flag != "" && flag != "true" && flag != "false" {
+		return cfg, errors.New("CARE_RETURN_DISPOSITION_EVENTS_ENABLED must be true or false")
+	}
+	if cfg.ReturnDispositionEventsEnabled {
+		// A disposal can only be bound to a projected examination, so both must run.
+		if os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED") != "true" {
+			return cfg, errors.New("return disposal consumer requires CARE_RETURN_EXAMINATION_EVENTS_ENABLED=true")
+		}
+		if err := validateExaminationEvents("true", os.Getenv("KAFKA_BROKERS")); err != nil {
+			return cfg, errors.New("return disposal consumer requires explicit valid KAFKA_BROKERS")
+		}
 	}
 	return cfg, cfg.Validate()
 }

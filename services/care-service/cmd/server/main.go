@@ -214,6 +214,14 @@ func main() {
 	outbox := worker.NewOutbox(pool, producer, cfg.OutboxPollInterval, cfg.OutboxBatchSize)
 	outbox.SetLagCallback(httpapi.OutboxLag.Set)
 	outbox.Start(rootCtx)
+	var dispositionDone chan struct{}
+	if cfg.ReturnDispositionEventsEnabled {
+		dispositionDone = make(chan struct{})
+		go func() {
+			defer close(dispositionDone)
+			worker.RunReturnDispositions(rootCtx, cfg.KafkaBrokers, postgresrepo.NewReturnRepository(pool))
+		}()
+	}
 	var examinationDone chan struct{}
 	if cfg.ReturnExaminationEventsEnabled {
 		examinationDone = make(chan struct{})
@@ -262,6 +270,10 @@ func main() {
 		go func() { defer close(intakeDone); worker.RunIntakeReleases(rootCtx, repo, intakeReleaseClient) }()
 	}
 
+	var disposalHandler *httpapi.ReturnDisposalHandler
+	if cfg.ReturnDispositionEventsEnabled {
+		disposalHandler = &httpapi.ReturnDisposalHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	var refundHandler *httpapi.ReturnRefundHandler
 	if cfg.RefundRequestsEnabled {
 		refundHandler = &httpapi.ReturnRefundHandler{Repository: postgresrepo.NewReturnRepository(pool)}
@@ -280,6 +292,7 @@ func main() {
 		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
 		ReturnPickupHandler:             pickupHandler,
 		ReturnRefundHandler:             refundHandler,
+		ReturnDisposalHandler:           disposalHandler,
 		IntakeCancellationHandler:       intakeHandler,
 		ReturnCancellationEnabled:       cancellationEnabled,
 		ReturnCancellationToken:         cancellationToken,
@@ -325,6 +338,9 @@ func main() {
 	cancelRoot()
 	if examinationDone != nil {
 		<-examinationDone
+	}
+	if dispositionDone != nil {
+		<-dispositionDone
 	}
 	if refundDone != nil {
 		select {

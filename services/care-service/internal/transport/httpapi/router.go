@@ -23,6 +23,7 @@ type RouterConfig struct {
 	ReturnIntakeOptionsEnabled      bool
 	ReturnPickupHandler             *ReturnPickupHandler
 	ReturnRefundHandler             *ReturnRefundHandler
+	ReturnDisposalHandler           *ReturnDisposalHandler
 	IntakeCancellationHandler       *IntakeCancellationHandler
 	ReturnCancellationEnabled       bool
 	ReturnCancellationToken         string
@@ -118,6 +119,9 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			if cfg.ReturnPickupHandler != nil {
 				staff.Get("/admin/returns/cases/{caseID}/pickup-recovery", cfg.ReturnPickupHandler.Get)
 				staff.Post("/admin/returns/cases/{caseID}/pickup-recovery/retry", cfg.ReturnPickupHandler.Retry)
+			}
+			if cfg.ReturnDisposalHandler != nil {
+				staff.Get("/admin/returns/cases/{caseID}/disposal", cfg.ReturnDisposalHandler.Get)
 			}
 			if cfg.ReturnRefundHandler != nil {
 				staff.Get("/admin/returns/cases/{caseID}/refund", cfg.ReturnRefundHandler.Get)
