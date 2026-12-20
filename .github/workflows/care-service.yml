@@ -100,6 +100,7 @@ jobs:
         # Packaged images are built separately from the race-instrumented test suite.
         # Neither recipe embeds credentials or turns on a Return feature.
         run: |
+          docker compose -f services/care-service/compose.coolify.yaml config --quiet
           docker build --platform linux/amd64 -f services/care-service/Dockerfile.coolify -t care-ci:source services/care-service
           CARE_CONTAINER_TEST_IMAGE=care-ci:source go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
           env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-service ./cmd/server
