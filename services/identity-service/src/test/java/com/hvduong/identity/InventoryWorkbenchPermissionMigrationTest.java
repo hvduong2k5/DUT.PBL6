@@ -45,7 +45,7 @@ class InventoryWorkbenchPermissionMigrationTest {
                 assertEquals("32", config.target("32").load().migrate().targetSchemaVersion);
                 statement.execute("SET search_path TO " + schema);
                 assertEquals(0, countWorkbenchPermissions(statement));
-                assertEquals("37", config.target("37").load().migrate().targetSchemaVersion);
+                assertEquals("44", config.target("44").load().migrate().targetSchemaVersion);
                 assertEquals(2, countWorkbenchPermissions(statement));
                 try (var grants = statement.executeQuery("""
                         SELECT count(*) FROM iam_role_permissions
