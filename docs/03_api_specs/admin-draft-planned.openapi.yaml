@@ -1505,6 +1505,58 @@ paths:
           description: Forbidden
         '404':
           description: Not found
+  /api/v1/admin/payments/care-refund-requests:
+    get:
+      tags: [Payments]
+      operationId: listPaymentCareRefundRequests
+      summary: List Care refund requests with their derived state
+      description: >
+        Requires payment.refund.read. State is REQUESTED, APPROVAL_CREATED,
+        IN_PROGRESS, FULFILLED or CANCELLED and is derived from Order's own
+        approval and refund rows.
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Care refund requests
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+  /api/v1/admin/payments/care-refund-requests/{requestID}/approvals:
+    post:
+      tags: [Payments]
+      operationId: createPaymentRefundApprovalForCareRequest
+      summary: Create the refund approval for a Care request
+      description: >
+        Requires payment.refund.approve. Receipt and amount come from the Care
+        request; the body only carries beneficiary details and a reason. Only
+        one live approval may exist per request.
+      security:
+        - bearerAuth: []
+        - adminSession: []
+      parameters:
+        - name: requestID
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Refund approval created
+        '401':
+          description: Unauthenticated
+        '403':
+          description: Forbidden
+        '404':
+          description: Unknown Care refund request
+        '409':
+          description: Request already has a live approval or exceeds the receipt budget
   /api/v1/admin/payments/refund-approvals:
     get:
       tags: [Payments]
