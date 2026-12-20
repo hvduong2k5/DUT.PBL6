@@ -240,7 +240,7 @@ func (s *Store) CompleteDue(ctx context.Context, authority CompletionAuthority) 
 	if authority == nil {
 		return ErrCapability
 	}
-	rows, e := s.db.Query(ctx, "SELECT id,scope,version FROM orders WHERE cohort=$1 AND status='DELIVERED' AND completion_due_at<=clock_timestamp() AND NOT operational_hold AND NOT has_active_case ORDER BY completion_due_at LIMIT 50", Cohort)
+	rows, e := s.db.Query(ctx, "SELECT id,scope,version FROM orders WHERE cohort=$1 AND status='DELIVERED' AND completion_due_at<=clock_timestamp() AND NOT operational_hold AND NOT has_active_case AND NOT EXISTS(SELECT 1 FROM core_care_return_admissions a WHERE a.order_id=orders.id AND a.state='PENDING') ORDER BY completion_due_at LIMIT 50", Cohort)
 	if e != nil {
 		return e
 	}
@@ -290,6 +290,11 @@ func (s *Store) CompleteDue(ctx context.Context, authority CompletionAuthority) 
 			if !decision.Expires.After(now) {
 				return ErrExpired
 			}
+			var pendingAdmission bool
+			if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_care_return_admissions WHERE order_id=$1 AND state='PENDING')`, c.id).Scan(&pendingAdmission); e != nil {
+				return e
+			}
+			active = active || pendingAdmission
 			settled := a.HasMilestone(core.FirstPaid) || a.Snapshot().Data().Payment.Method == "COD" && decision.Settlement
 			eligible := core.CompletionEligibility{State: a.State(), At: now, DeliveredAt: delivered, WindowEndsAt: due, CareOrderID: decision.Order, OrderID: c.id, CareDecisionID: decision.Decision, CareAllowed: true, SettlementVerified: settled, BlockingHold: held || a.Record().Blocks != 0, ActiveCase: active, UnresolvedRefund: refund, UnresolvedStock: a.Record().Reservation.State != "COMMITTED"}
 			next, e := a.Complete(core.DecisionContext{ExpectedVersion: a.Version(), At: now}, eligible)

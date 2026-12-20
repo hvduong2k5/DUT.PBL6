@@ -49,6 +49,10 @@ func main() {
 		slog.Error("traceability read provider configuration invalid")
 		os.Exit(1)
 	}
+	if err := s.EnableCareHoldsFromEnv(); err != nil {
+		slog.Error("invalid Care return hold configuration")
+		os.Exit(1)
+	}
 	listener, e := net.Listen("tcp", cfg.GRPC)
 	if e != nil {
 		slog.Error("gRPC listen failed")
