@@ -322,6 +322,14 @@ identical replay/status refresh only. Successful 202 means accepted, not created
 No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
 key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
 
+CARE-RETURN-058-C native disposal read (no Identity/Web relay yet): GET
+`/api/v1/admin/returns/cases/{caseID}/disposal` requires EMPLOYEE and VIEW#GLOBAL and is
+registered only when CARE_RETURN_DISPOSITION_EVENTS_ENABLED=true (otherwise 404). Success:
+200 no-store list of Inventory disposal attestations (quantities and times only); a known case
+with none: 200 empty list, which is not proof nothing was disposed; unknown case: 404; absent or
+invalid auth: 401; wrong identity or permission: 403; query or body: 400; throttled: 429;
+persistence failure: safe 500. Observing a disposal never changes case, stock or refund state.
+
 CARE-REFUND-001 native refund read (no Identity/Web relay yet): GET
 `/api/v1/admin/returns/cases/{caseID}/refund` requires EMPLOYEE and VIEW#GLOBAL and is
 registered only when CARE_REFUND_REQUESTS_ENABLED=true (otherwise 404). Success: 200

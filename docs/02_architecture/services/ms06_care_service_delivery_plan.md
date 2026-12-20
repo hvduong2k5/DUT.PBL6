@@ -110,7 +110,8 @@ from CARE-RETURN-052 feature work.
 **CARE-RETURN-058-A - Inactive Inventory disposal journal foundation: implemented and verified locally.**
 **CARE-RETURN-058-B1 - Native disposal planning/decision APIs and scoped permission catalogue: implemented locally, default-off.**
 **CARE-RETURN-058-B2 - Physical-completion command with atomic retained result: implemented locally (Inventory migration 000016), default-off, no delivery yet.**
-**Next: CARE-RETURN-058-C - Deliver the retained disposal result and project it in Care; then 059 display.**
+**CARE-RETURN-058-C - Disposal result delivery (Inventory 000017) and Care projection (Care 000014, native staff read): implemented locally, default-off.**
+**Next: CARE-RETURN-059 - Identity relay and Web display of disposition progress.**
 
 User committed 056 as 5c37dad0. The 057 source review found that existing batch QC
 release cannot be reused for the separate returned-retail-unit journal. Care's

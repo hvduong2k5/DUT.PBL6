@@ -2173,3 +2173,19 @@ Metric `care_refund_request_total{outcome}` counts requests and polls; watch
 rejection the obligation becomes `FAILED` with `failure_code` `ORDER_UNAVAILABLE` or
 `ORDER_REJECTED`; there is no automatic reopen, so review the Order request before acting.
 Never edit `refund_obligations` by hand.
+
+## Disposal results (default off)
+
+Inventory records that an approved disposal was physically completed and publishes
+`vn.omama.inventory.return.disposal.completed.v1` on `inventory.return-dispositions.v1`
+(same `INVENTORY_RETURN_EVENT_DELIVERY_ENABLED` gate as examinations). Care consumes it with
+`CARE_RETURN_DISPOSITION_EVENTS_ENABLED=true`, which also requires
+`CARE_RETURN_EXAMINATION_EVENTS_ENABLED=true` and valid `KAFKA_BROKERS`. Apply Inventory
+migrations 000016-000017 and Care migration 000014 first; create the topic and ACLs before
+enabling. A completion is bound to Care's own examination observation (case, decision,
+request, receipt, scope hash, warehouse, quantities not above what was examined). If the
+examination event has not been projected yet the completion retries (up to 8 attempts) and is
+then rejected with `EXAMINATION_UNAVAILABLE`; any other mismatch is rejected at once with a
+fixed code. Rejections keep only hashes. Observing a disposal never changes the case, stock or
+refund: destroying goods is not a refund prerequisite. Staff read:
+`GET /api/v1/admin/returns/cases/{caseID}/disposal` (RETURN_CASE_VIEW).

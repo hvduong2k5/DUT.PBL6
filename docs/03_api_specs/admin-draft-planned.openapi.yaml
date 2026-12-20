@@ -3137,6 +3137,8 @@ paths:
         acceptance/recovery gates. No auto-retry/polling or money/stock effect.
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery:
     $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1pickup-recovery'
+  /api/v1/admin/returns/cases/{caseID}/disposal:
+    $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1disposal'
   /api/v1/admin/returns/cases/{caseID}/refund:
     $ref: './care-service.openapi.yaml#/paths/~1api~1v1~1admin~1returns~1cases~1{caseID}~1refund'
   /api/v1/admin/returns/cases/{caseID}/pickup-recovery/retry:

@@ -253,6 +253,31 @@ paths:
         '404': {$ref: '#/components/responses/NotFound'}
         '429': {$ref: '#/components/responses/RateLimited'}
         '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
+  /api/v1/admin/returns/cases/{caseID}/disposal:
+    get:
+      servers: [{url: 'https://care.internal'}]
+      tags: [Agent Tickets]
+      operationId: readNativeReturnDisposal
+      x-lifecycle: draft
+      summary: Read Inventory's disposal attestations for a Return case
+      security: [{bearerAuth: []}]
+      description: >-
+        Native-only, available when CARE_RETURN_DISPOSITION_EVENTS_ENABLED=true (which
+        also requires the examination consumer). EMPLOYEE with exact
+        RETURN_CASE_VIEW#GLOBAL required. No-store list of completions Care projected from
+        inventory.return-dispositions.v1: quantities per line and times only, never actors,
+        reasons, warehouse or record reference. An empty list means no attestation has been
+        observed, not that nothing was disposed. It never changes the case, stock or refund.
+        Unknown case is 404. Queries and request bodies are rejected. Not routed through Kong yet.
+      parameters: [{$ref: '#/components/parameters/IntakeCaseID'}]
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalProgress'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '429': {$ref: '#/components/responses/RateLimited'}
+        '500': {$ref: '#/components/responses/IntakeReleaseFailure'}
   /api/v1/admin/returns/cases/{caseID}/refund:
     get:
       servers: [{url: 'https://care.internal'}]
@@ -1044,6 +1069,18 @@ components:
             required: [data]
             properties:
               data: {$ref: '#/components/schemas/PickupRecoveryStatus'}
+    ReturnDisposalProgress:
+      description: Current no-store disposal attestation list; not stock, refund or case state
+      headers:
+        Cache-Control: {schema: {type: string, enum: [no-store]}}
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [data]
+            properties:
+              data: {$ref: '#/components/schemas/ReturnDisposalProgress'}
     RefundObligationStatus:
       description: Current no-store refund obligation projection without payment data
       headers:
@@ -1211,6 +1248,33 @@ components:
         next_attempt_at: {type: string, format: date-time}
         confirmed_at: {type: string, format: date-time}
         failure_code: {type: string, enum: [SHIPPING_UNAVAILABLE, SHIPPING_CONFLICT, RETRY_EXHAUSTED]}
+    ReturnDisposalProgress:
+      type: object
+      additionalProperties: false
+      required: [case_id, completions]
+      properties:
+        case_id: {type: string, format: uuid}
+        completions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [proposal_id, inspection_id, revision, lines, occurred_at, observed_at]
+            properties:
+              proposal_id: {type: string, format: uuid}
+              inspection_id: {type: string, format: uuid}
+              revision: {type: integer, minimum: 1}
+              occurred_at: {type: string, format: date-time}
+              observed_at: {type: string, format: date-time}
+              lines:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [case_line_id, quantity]
+                  properties:
+                    case_line_id: {type: string, format: uuid}
+                    quantity: {type: integer, minimum: 0}
     RefundObligationStatus:
       type: object
       additionalProperties: false
