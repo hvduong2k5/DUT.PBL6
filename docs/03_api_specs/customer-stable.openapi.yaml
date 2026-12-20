@@ -6209,6 +6209,10 @@ paths:
       - Catalog
       operationId: getProducts
       summary: Danh sách sản phẩm kèm bộ lọc & phân trang
+      description: >-
+        Use the exact collection path without a trailing slash. Unmapped Catalog
+        routes such as /api/v1/products/ return HTTP 404 with CATALOG_ROUTE_NOT_FOUND
+        and a requestId. An empty result on the mapped collection still returns 200.
       x-lifecycle: stable
       x-backlog:
       - EPIC_03

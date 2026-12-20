@@ -14,6 +14,8 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -80,6 +82,12 @@ public class GlobalRestExceptionHandler {
   @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
   public ResponseEntity<BaseResponse<Void>> handleMissingHeader() {
     return handleCatalogException(new CatalogException(ErrorCode.INVALID_ARGUMENT));
+  }
+
+  @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
+  public ResponseEntity<BaseResponse<Void>> handleUnmappedRoute() {
+    return ResponseEntity.status(HttpStatus.NOT_FOUND)
+        .body(BaseResponse.error("CATALOG_ROUTE_NOT_FOUND", "Không tìm thấy đường dẫn Catalog."));
   }
 
   @ExceptionHandler(Exception.class)
