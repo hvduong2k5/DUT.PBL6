@@ -147,6 +147,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			staff.With(RequirePermission("TICKET_CONVERSATION_VIEW")).Get("/admin/support/tickets/{ticketID}/attachments/{fileID}/access", cfg.StaffTicketHandler.AttachmentAccess)
 			staff.With(RequirePermission("TICKET_QUEUE_VIEW")).Get("/admin/support/tickets/{ticketID}", cfg.StaffTicketHandler.Get)
 			staff.With(RequirePermission("TICKET_CLAIM")).Post("/admin/support/tickets/{ticketID}/claim", cfg.StaffTicketHandler.Claim)
+			staff.With(RequirePermission("TICKET_CLAIM")).Post("/admin/support/tickets/{ticketID}/release", cfg.StaffTicketHandler.Release)
 			staff.With(RequirePermission("TICKET_NOTE_WRITE")).Post("/admin/support/tickets/{ticketID}/internal-notes", cfg.StaffTicketHandler.AddInternalNote)
 			staff.With(RequirePermission("TICKET_REPLY")).Post("/admin/support/tickets/{ticketID}/messages", cfg.StaffTicketHandler.AddReply)
 			staff.With(RequirePermission("TICKET_TRANSITION")).Post("/admin/support/tickets/{ticketID}/transitions", cfg.StaffTicketHandler.Transition)
