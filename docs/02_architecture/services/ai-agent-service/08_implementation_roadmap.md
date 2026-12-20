@@ -30,6 +30,17 @@ Thứ tự việc sau lát này: (1) contract test 4 tầng với MS-11 khi PR #
 3. **Đối chiếu adapter:** đọc controller thật của Catalog/Inventory/Order/Shipping, sửa `http_clients.py`, bổ sung test contract cho từng service ([chương 07](07_integrations_and_contract_gaps.md)).
 4. **Triển khai:** đưa service vào dự án `pbl6` trên Coolify (VPS đã có Kong/Keycloak/Kafka), thêm route Kong, đặt lịch chạy job `cleanup`, cấu hình `AI_JWT_*` trỏ Keycloak production.
 
+### Gợi ý mua kèm trong chế độ Catalog trực tiếp
+
+Câu hỏi mua kèm gọi công cụ đọc `basket_advice`. Tên đầy đủ hoặc một sản phẩm
+duy nhất của lượt trước xác định món gốc. Nếu chưa rõ, trợ lý hỏi lại. Công cụ
+đọc lại biến thể còn hàng từ Catalog, gọi Analytics ở vị trí `cart` ẩn danh rồi
+đối chiếu từng cặp ID và SKU với Catalog công khai. Trợ lý chỉ dùng giá và liên
+kết của Catalog, kiểm tồn qua `check_stock`. Khi người dùng nêu tổng tiền, trợ lý
+trừ giá một đơn vị món gốc trước khi lọc từng món bổ sung. Kết quả dự phòng
+không được diễn giải là bằng chứng khách đã mua chung. Luồng này không ghi giỏ
+hàng hoặc tự bật quyền cá nhân hóa.
+
 ## Đợt 2 — phạm vi nhân viên (cùng service)
 
 - `knowledge_assistant` (US-AI-06): hỏi đáp tri thức nội bộ trên chính knowledge platform đợt 1, cộng: gieo permission `AI_KNOWLEDGE_USE` phía Identity, xác thực nhân viên bằng JWT chứa `permission_grants` (baseline 7-B), lọc `visibility` theo quyền **ngay trong truy vấn retrieval**, và khóa endpoint ingestion bằng grant tương ứng.

@@ -87,6 +87,7 @@ class Session:
         ]
         self.calls = []
         self.order = {}
+        self.cart = []
         self.timeouts = 0
 
         def serve(request):
@@ -94,6 +95,10 @@ class Session:
                 assert "Authorization" in request.headers
                 return httpx.Response(200, json={"data": self.order})
             assert "Authorization" not in request.headers
+            if request.url.path == "/api/v1/products/recommended":
+                assert request.url.params["placement"] == "cart"
+                assert request.url.params.get_list("skuCodes") == ["item-0"]
+                return httpx.Response(200, json={"strategy": "FALLBACK", "items": self.cart})
             if request.url.path == "/api/v1/products":
                 if self.timeouts:
                     self.timeouts -= 1
@@ -372,3 +377,42 @@ async def test_repeated_indefinite_recipients_are_distinct(chat, phrasing):
     assert chat.skus == ["item-1", "item-2"]
     assert "105.000đ" in await chat.ask("Người thứ nhất đổi sang trà gừng")
     assert chat.skus == ["item-5", "item-2"]
+
+async def test_live_cart_uses_public_products_and_excludes_anchor(chat):
+    chat.cart = [
+        {"productId": "0", "skuCode": "item-0"},
+        {"productId": "../private", "skuCode": "bogus"},
+        {"productId": "1", "skuCode": "wrong"},
+        {"productId": "2", "skuCode": "item-2", "priceVnd": 1, "name": "untrusted"},
+        {"productId": "2", "skuCode": "item-2"},
+        {"productId": "3", "skuCode": "item-3"},
+    ]
+    answer = await chat.ask("Mua kèm gì với Trà cung đình G8 dưới 40k?", customer="owner")
+    assert chat.skus == ["item-2"]
+    assert chat.cards[0]["price_vnd"] == 25000 and chat.cards[0]["name"] == "Bánh ép khô Huế"
+    assert "thường" not in answer and "untrusted" not in answer
+    assert chat.tools[0] == "basket_advice"
+    assert set(chat.tools) <= {"basket_advice", "check_stock"}
+
+
+async def test_pairing_followup_and_sold_out(chat):
+    chat.cart = [{"productId": "2", "skuCode": "item-2"}]
+    assert "tên đầy đủ" in await chat.ask("Mua kèm gì?")
+    await chat.ask("C1")
+    await chat.ask("Mua kèm gì?")
+    assert chat.skus == ["item-2"]
+    chat.stock[2] = 0
+    await chat.ask("Mua kèm gì?")
+    assert not chat.cards
+    assert "tên đầy đủ" in await chat.ask("Mua kèm gì với trà chưa xác định?")
+
+
+async def test_pairing_total_includes_anchor_and_rechecks_price(chat):
+    chat.cart = [{"productId": "2", "skuCode": "item-2"}, {"productId": "1", "skuCode": "item-1"}]
+    answer = await chat.ask("Trà cung đình G8 mua kèm gì, tổng 113k?")
+    assert chat.skus == ["item-2"] and "25.000đ" in answer
+    chat.items[0]["base_price"]["units"] += 1
+    await chat.ask("Trà cung đình G8 mua kèm gì, tổng 113k?")
+    assert not chat.cards
+    await chat.ask("Mua kèm gì với Trà cung đình G8, tổng 88k?")
+    assert not chat.cards

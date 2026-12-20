@@ -27,7 +27,7 @@ from ...platform.knowledge import KnowledgeStore
 from ...platform.runtime import BudgetExceeded, TurnState
 from ...providers.llm import LLMRequest, Message, ProviderError, ToolSpec
 from .bundles import bundle, format_vnd
-from .catalog_advice import normalize
+from .catalog_advice import budget_for, normalize
 from .execution import execute_reads, safety_reply
 from .needs import Needs, update_needs
 from .seed import FAQ_FACTS
@@ -234,6 +234,10 @@ class ShoppingAdvisor:
                 yield event
             return
         if self.settings.catalog_advisor:
+            if any(hint in low for hint in (*BASKET_HINTS, "mua cùng", "ăn kèm")):
+                async for event in self._live_basket(store, conv, ctx, state, user_text):
+                    yield event
+                return
             async for event in self._live_catalog(store, conv, ctx, state, user_text):
                 yield event
             return
@@ -594,6 +598,56 @@ class ShoppingAdvisor:
         async for event in self._present(store, conv, ctx, state, user_text, slots, result):
             yield event
 
+    async def _live_basket(self, store, conv, ctx, state, user_text):
+        slots = await asyncio.to_thread(store.get_slots, conv.id)
+        total = bool(re.search(r"\b(tổng|cả hai|gồm cả|tính cả)\b", user_text, re.I))
+        statement = re.sub(r"\btổng(?: cộng)?\s+(?=\d)", "ngân sách ", user_text, flags=re.I)
+        budget, decision = budget_for(statement, {})
+        if decision in ("invalid_blocked", "ambiguous_clarify") or budget == 0 or (total and budget is None):
+            async for event in self._emit_reply(
+                store, conv, "Bạn muốn chi tối đa bao nhiêu cho món mua kèm?", "clarification"
+            ):
+                yield event
+            return
+        # Reuse an unambiguous single selection only for a direct follow-up.
+        follow_up = re.fullmatch(
+            r"(?:(?:minh|toi|nen|co|the|vay|thi|ban|giup) )*"
+            r"(?:mua kem|kem gi|an kem|mua cung|goi y them|di kem)"
+            r"(?: (?:mon|gi|nao|nua|duoc|khong|nhi|voi|no|nay|duoi|toi da|\d+k?))*",
+            normalize(user_text),
+        )
+        ctx.allowed_tools = frozenset({"basket_advice"})
+        ctx.question = user_text
+        state.step()
+        result = await state.call_tool(
+            self.gateway, "basket_advice",
+            {"previous_product": slots.get("single_product") if follow_up else None}, ctx,
+        )
+        if result.get("clarify"):
+            async for event in self._emit_reply(
+                store, conv, "Bạn muốn mua kèm với món nào? Cho mình tên đầy đủ của một món nhé.",
+                "clarification",
+            ):
+                yield event
+            return
+        if total:
+            budget -= result["anchor"]["price_vnd"]
+            if budget <= 0:
+                async for event in self._emit_reply(
+                    store, conv, "Ngân sách chưa đủ để mua thêm món khác.", "clarification"
+                ):
+                    yield event
+                return
+            result["remaining"] = budget
+        slots["single_product"] = result["anchor"]["id"]
+        await asyncio.to_thread(store.set_slots, conv.id, slots)
+        ctx.allowed_tools = frozenset({"check_stock"})
+        state.step()
+        async for event in self._present(
+            store, conv, ctx, state, user_text, {"budget_vnd": budget}, result
+        ):
+            yield event
+
     async def _live_catalog(self, store, conv, ctx, state, user_text):
         slots = await asyncio.to_thread(store.get_slots, conv.id)
         needs, question = update_needs(user_text, slots)
@@ -612,6 +666,7 @@ class ShoppingAdvisor:
     async def _catalog_reply(self, store, conv, user_text, slots, available):
         first = available[0]
         slots["last_price"] = first["price_vnd"]
+        slots["single_product"] = first["id"] if len(available) == 1 else None
         await asyncio.to_thread(store.set_slots, conv.id, slots)
         if "it ngot" in normalize(user_text) and "ít ngọt" not in first["description"].lower():
             return ("Mình chưa có số liệu về lượng đường để so sánh độ ngọt. "
@@ -707,7 +762,13 @@ class ShoppingAdvisor:
             return
 
         if self.settings.catalog_advisor:
-            if not multi:
+            if result.get("anchor"):
+                reply = "Bạn có thể chọn thêm một trong các món đang còn hàng dưới đây."
+                if "remaining" in result:
+                    reply = (f"Sau khi tính {format_vnd(result['anchor']['price_vnd'])} cho "
+                             f"{result['anchor']['name']}, bạn còn {format_vnd(result['remaining'])}. "
+                             + reply)
+            elif not multi:
                 reply = await self._catalog_reply(store, conv, user_text, slots, available)
         else:
             lines = [
