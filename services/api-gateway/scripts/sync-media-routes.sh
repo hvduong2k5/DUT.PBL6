@@ -95,7 +95,8 @@ kong_put "/services/media-service/routes/media-file-delete" '{
   "service": {"name": "media-service"}
 }'
 
-kong_post_ignore_conflict "/services/media-service/routes/media-public-view-url/plugins" '{
+# Kong mounts plugin collections at the route itself, not under a service route.
+kong_post_ignore_conflict "/routes/media-public-view-url/plugins" '{
   "name": "rate-limiting",
   "config": {"minute": 300, "limit_by": "ip", "policy": "local"}
 }'
