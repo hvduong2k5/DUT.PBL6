@@ -37,6 +37,29 @@ import profile_order_authorization_checks
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def build_gradle(run, gradle, service, folder, **kwargs):
+    """Retry only dependency throttling, retaining each attempt for CI evidence."""
+    launcher = ["sh", gradle] if os.name != "nt" and gradle.endswith("gradlew") else [gradle]
+    with (folder / f"{service}-build.log").open("w+b") as log:
+        for delay in (15, 45, None):
+            offset = log.tell()
+            try:
+                return run(
+                    launcher + ["--no-daemon", "test", "bootJar"],
+                    ROOT / "services" / f"{service}-service",
+                    stdout=log, stderr=log, **kwargs,
+                )
+            except subprocess.CalledProcessError:
+                log.seek(offset)
+                attempt = log.read()
+                if delay is None or not re.search(
+                    rb"Received status code 429 from server|HTTP 429 Too Many Requests", attempt
+                ):
+                    raise
+                print(f"Maven throttled {service} dependencies. Retrying in {delay}s.", flush=True)
+                time.sleep(delay)
+
+
 def port():
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -634,24 +657,15 @@ def main():
                 / ("gradlew.bat" if os.name == "nt" else "gradlew")
             )
         )
-        with (folder / "identity-build.log").open("w") as log:
-            run(
-                (
-                    ["sh", gradle]
-                    if os.name != "nt" and gradle.endswith("gradlew")
-                    else [gradle]
-                )
-                + ["--no-daemon", "test", "bootJar"],
-                ROOT / "services/identity-service",
-                env={
-                    **env,
-                    "IDENTITY_TEST_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{ports['db']}/{db_name}",
-                    "IDENTITY_TEST_DB_USER": "peer",
-                    "IDENTITY_TEST_DB_PASSWORD": password,
-                },
-                stdout=log,
-                stderr=log,
-            )
+        build_gradle(
+            run, gradle, "identity", folder,
+            env={
+                **env,
+                "IDENTITY_TEST_JDBC_URL": f"jdbc:postgresql://127.0.0.1:{ports['db']}/{db_name}",
+                "IDENTITY_TEST_DB_USER": "peer",
+                "IDENTITY_TEST_DB_PASSWORD": password,
+            },
+        )
         # Boot the real Catalog and verify its migration/HTTP wiring before Order.
         catalog_url = f"http://127.0.0.1:{ports['catalog']}"
         env.update(SPRING_DATASOURCE_URL=f"jdbc:postgresql://127.0.0.1:{ports['db']}/{db_name}?currentSchema=catalog_live",
@@ -661,8 +675,7 @@ def main():
                    CATALOG_INTERNAL_TOKEN=env.get("WEB_TEST_INTERNAL_TOKEN", ""))
         catalog_token = secrets.token_urlsafe(32)
         env["CATALOG_INTERNAL_TOKEN"] = catalog_token
-        with (folder / "catalog-build.log").open("w") as log:
-            run((["sh", gradle] if os.name != "nt" and gradle.endswith("gradlew") else [gradle]) + ["--no-daemon", "test", "bootJar"], ROOT / "services/catalog-service", stdout=log, stderr=log)
+        build_gradle(run, gradle, "catalog", folder)
         catalog_jar = next(p for p in (ROOT / "services/catalog-service/build/libs").glob("*.jar") if "plain" not in p.name)
         catalog_environment=env.copy()
         catalog_process=start([args.java, "-Djava.net.preferIPv4Stack=true", "-jar", str(catalog_jar)], "catalog")
