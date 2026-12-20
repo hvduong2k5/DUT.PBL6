@@ -73,7 +73,9 @@ describe("Certificate upload capability", () => {
   }
   it("derives the uploader from Identity and binds metadata/complete to actor, file and session", async () => {
     const { payload, fetcher } = await create();
-    expect(fetcher.mock.calls[2][1].headers["X-User-Id"]).toBe(actor);
+    // Media auth is on the trusted session credential, never a client X-User-Id.
+    expect(fetcher.mock.calls[2][1].headers["X-User-Id"]).toBeUndefined();
+    expect(fetcher.mock.calls[2][1].headers["Cookie"]).toBe(`OMAMA_SESSION=${actor}`);
     expect(payload.uploadPermit).toContain(".");
     setupFetch(staff, Response.json({ id: file, purpose: "OCOP_CERTIFICATE", status: "READY", sha256Checksum: "a".repeat(64) }));
     const metadata = await handleTraceMedia(request(`/api/admin/trace-media/files/${file}`, "GET", undefined, payload.uploadPermit), ["files", file]);
@@ -91,6 +93,19 @@ describe("Certificate upload capability", () => {
     fetcher = setupFetch();
     expect((await handleTraceMedia(request("/api/admin/trace-media/upload-sessions", "POST", "null"), ["upload-sessions"])).status).toBe(400);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it("forwards the trusted OIDC bearer to Media and never a client X-User-Id", async () => {
+    vi.stubEnv("WEB_AUTH_MODE", "oidc");
+    vi.stubEnv("WEB_OIDC_ISSUER", "https://issuer.example.test");
+    vi.stubEnv("WEB_OIDC_CLIENT_ID", "frontend-web");
+    vi.stubEnv("WEB_OIDC_COOKIE_SECRET", "a-server-only-capability-secret-at-least-32-bytes");
+    const fetcher = setupFetch(staff, Response.json({ fileId: file, uploadSessionId: "upload-1", uploadUrl: "https://files.example.test/bucket/file?signature=x", requiredHeaders: {} }));
+    const req = new NextRequest(origin + "/api/admin/trace-media/upload-sessions", { method: "POST", body, headers: { Cookie: `oma_access_token=trusted-token`, Origin: origin, "X-User-Id": other, "Idempotency-Key": "stable-operation-key" } });
+    const result = await handleTraceMedia(req, ["upload-sessions"]);
+    expect(result.status).toBe(201);
+    const headers = fetcher.mock.calls[2][1].headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer trusted-token");
+    expect(headers["X-User-Id"]).toBeUndefined();
   });
   it("pins public storage URLs without credentials or alternative origins", () => {
     expect(checkedMediaURL("https://files.example.test/bucket/file?signature=x")).toContain("signature=x");
