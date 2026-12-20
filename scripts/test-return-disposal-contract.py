@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, Draft7Validator, FormatChecker
 import yaml
 
 root = Path(__file__).resolve().parents[1]
@@ -48,4 +48,16 @@ for record in records:
     Draft202012Validator({"components": api["components"], **schema}, format_checker=FormatChecker()).validate(record["body"])
 assert {("read", 200), ("propose", 201), ("propose", 200), ("decide", 201), ("decide", 200), ("complete", 201), ("complete", 200)} <= seen
 assert {400, 401, 403, 404, 405, 409, 413, 415, 503} <= {record["status"] for record in records}
+event_run = subprocess.run(
+    ["go", "test", "-json", "-count=1", "-timeout=120s", "-run", "^TestDisposalCompletionRecordsResultAtomicallyAndReplaysFrozenReceipt$", "./internal/returninspection"],
+    cwd=root / "services/inventory-service", capture_output=True, text=True, timeout=180, check=True,
+)
+event_output = "".join(json.loads(line).get("Output", "") for line in event_run.stdout.splitlines())
+events = [json.loads(line.partition("DISPOSAL_EVENT=")[2]) for line in event_output.splitlines() if "DISPOSAL_EVENT=" in line]
+assert events, "An actual retained disposal event is required"
+event_schema = json.loads((root / "packages/events/schemas/inventory/v1/return_disposal_completed.event.json").read_text(encoding="utf-8"))
+Draft7Validator.check_schema(event_schema)
+for event in events:
+    Draft7Validator(event_schema, format_checker=FormatChecker()).validate(event)
+print(f"PASS: {len(events)} actual disposal result event(s) match the shared event schema")
 print(f"PASS: {len(records)} actual disposal HTTP observations match shared OpenAPI; private server and staff security overrides retained")

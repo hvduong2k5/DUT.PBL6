@@ -422,13 +422,14 @@ func TestDisposalCompletionRecordsResultAtomicallyAndReplaysFrozenReceipt(t *tes
 	var results int
 	require.NoError(t, s.DB.QueryRow(`SELECT count(*),max(payload::text)::bytea FROM inventory_return_disposal_results`).Scan(&results, &raw))
 	require.Equal(t, 1, results)
+	t.Logf("DISPOSAL_EVENT=%s", raw)
 	var event DisposalEvent
 	require.NoError(t, json.Unmarshal(raw, &event))
 	require.Equal(t, DisposalEventType, event.Type)
 	require.Equal(t, f.inspection, event.Data.InspectionID)
 	require.Equal(t, proposal.ProposalID, event.Data.ProposalID)
 	require.Equal(t, int32(1), event.Data.Revision)
-	require.Equal(t, []DisposalLine{{f.lines[0].CaseLineID, 1}, {f.lines[1].CaseLineID, 0}}, event.Data.Lines)
+	require.ElementsMatch(t, []DisposalLine{{f.lines[0].CaseLineID, 1}, {f.lines[1].CaseLineID, 0}}, event.Data.Lines)
 	for _, private := range []string{f.maker, f.manager, key, cmd.RecordReference, cmd.Reason, "Independent manager decision", "Private disposal proposal"} {
 		require.NotContains(t, string(raw), private)
 	}

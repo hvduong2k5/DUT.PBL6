@@ -323,6 +323,10 @@ func (s Store) recordDisposalCompletion(ctx context.Context, tx *sql.Tx, out Dis
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_results(event_id,completion_id,inspection_id,payload) VALUES($1,$2,$3,$4)`, eventID, completion, e.ID, string(raw))
+	if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_results(event_id,completion_id,inspection_id,payload) VALUES($1,$2,$3,$4)`, eventID, completion, e.ID, string(raw)); err != nil {
+		return err
+	}
+	// Enroll transport in the same transaction; a separate default-off worker sends it.
+	_, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_deliveries(event_id) VALUES($1)`, eventID)
 	return err
 }

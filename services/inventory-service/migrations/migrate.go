@@ -255,6 +255,9 @@ SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_a
 	if _, err := tx.ExecContext(ctx, `SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_disposal_access LIMIT 0`); err != nil {
 		return fmt.Errorf("Inventory return disposal access schema incomplete: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT event_id,topic,status,attempts,next_attempt_at,last_attempt_at,published_at,error_code FROM inventory_return_disposal_deliveries LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal delivery schema incomplete: %w", err)
+	}
 	if _, err := tx.ExecContext(ctx, `SELECT event_id,completion_id,inspection_id,payload,created_at FROM inventory_return_disposal_results LIMIT 0`); err != nil {
 		return fmt.Errorf("Inventory return disposal result schema incomplete: %w", err)
 	}
