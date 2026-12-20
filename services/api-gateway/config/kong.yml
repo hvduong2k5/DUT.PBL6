@@ -214,6 +214,22 @@ services:
   # ----------------------------------------------------------------------------
   # MS-16: IDENTITY SERVICE (Auth, JWT Issuance, JWKS)
   # ----------------------------------------------------------------------------
+  # Identity authenticates customers and staff. Keep the longer scan timeout
+  # on this relay only and never replay a ticket or upload mutation at Kong.
+  - name: identity-care-bff
+    url: http://identity-service:8016
+    connect_timeout: 3000
+    read_timeout: 165000
+    write_timeout: 10000
+    retries: 0
+    routes:
+      - name: identity-care-tickets
+        paths:
+          - '~/api/v1/care-api/(tickets|media)(/|$)'
+          - '~/api/v1/admin/care-api/tickets(/|$)'
+        methods: [GET, POST, OPTIONS]
+        strip_path: false
+        regex_priority: 15
   - name: identity-service
     url: http://identity-service:8016
     connect_timeout: 3000
