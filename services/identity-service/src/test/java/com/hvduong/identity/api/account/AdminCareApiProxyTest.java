@@ -52,6 +52,12 @@ class AdminCareApiProxyTest {
         var post = request("POST", "tickets/" + id + "/claim"); post.setContentType("application/json");
         assertThat(controller.forward(token("TICKET_CLAIM#GLOBAL"), post).getStatusCode().value()).isEqualTo(400);
     }
+    @Test void releaseIsAllowedWithClaimPermissionOnly() throws Exception {
+        enable(); ReflectionTestUtils.setField(controller, "upstreamUrl", "https://care.internal");
+        var post = request("POST", "tickets/" + id + "/release"); post.setContentType("application/json");
+        assertThat(controller.forward(token("TICKET_REPLY#GLOBAL"), post).getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.forward(token("TICKET_CLAIM#GLOBAL"), post).getStatusCode().value()).isEqualTo(400);
+    }
     @Test void forwardsOnlyServerBearerAndRejectsPrivateHttpWithoutOptIn() throws Exception {
         enable(); var headers = new AtomicReference<String>();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
