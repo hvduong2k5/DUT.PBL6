@@ -181,9 +181,27 @@ def main():
     parser.add_argument("dataset", choices=OWNERS)
     parser.add_argument("scope", type=Path)
     parser.add_argument("outbox", type=Path)
+    parser.add_argument("--postgres-container", help="Run psql over the container Unix socket")
+    parser.add_argument("--database")
+    parser.add_argument("--db-user")
     parser.add_argument("--watch", action="store_true", help="Publish repeatedly until stopped")
     parser.add_argument("--interval", type=int, help="Seconds between exports (default by dataset)")
     args = parser.parse_args()
+    transport = None
+    if any((args.postgres_container, args.database, args.db_user)):
+        if not all((args.postgres_container, args.database, args.db_user)):
+            parser.error("Provide --postgres-container, --database and --db-user together")
+        transport = [
+            "docker",
+            "exec",
+            "-i",
+            args.postgres_container,
+            "psql",
+            "-U",
+            args.db_user,
+            "-d",
+            args.database,
+        ]
     interval = (
         args.interval
         if args.interval is not None
@@ -198,7 +216,8 @@ def main():
             signal.signal(signum, lambda *_: stop.set())
     while not stop.is_set():
         try:
-            print(json.dumps(export(args.dataset, scope, args.outbox)), flush=True)
+            result = export(args.dataset, scope, args.outbox, psql_command=transport)
+            print(json.dumps(result), flush=True)
         except Exception as exc:
             if not args.watch:
                 raise
