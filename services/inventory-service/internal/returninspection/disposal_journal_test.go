@@ -78,7 +78,12 @@ func decisionWrite(id string, approved bool) func(*sql.Tx, string) error {
 }
 func completionWrite(id string, at time.Time) func(*sql.Tx, string) error {
 	return func(tx *sql.Tx, command string) error {
-		_, err := tx.Exec(`INSERT INTO inventory_return_disposal_completions(completion_id,command_id,proposal_id,record_reference,reason,occurred_at) VALUES($1,$2,$3,'WAREHOUSE-RECORD-TEST','Operator attests the approved physical act is complete',$4)`, uuid.NewString(), command, id, at)
+		completion := uuid.NewString()
+		_, err := tx.Exec(`INSERT INTO inventory_return_disposal_completions(completion_id,command_id,proposal_id,record_reference,reason,occurred_at) VALUES($1,$2,$3,'WAREHOUSE-RECORD-TEST','Operator attests the approved physical act is complete',$4)`, completion, command, id, at)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO inventory_return_disposal_results(event_id,completion_id,inspection_id,payload) SELECT $1,$2,inspection_id,'{}'::jsonb FROM inventory_return_disposal_proposals WHERE proposal_id=$3`, uuid.NewString(), completion, id)
 		return err
 	}
 }
@@ -208,7 +213,11 @@ func TestDisposalJournalVerifyAndEmptyRollback(t *testing.T) {
 	_, err = db.Exec(original)
 	require.NoError(t, err)
 	require.NoError(t, migrations.Verify(context.Background(), db))
-	down, err := os.ReadFile("../../migrations/000015_return_disposal_access.down.sql")
+	down, err := os.ReadFile("../../migrations/000016_return_disposal_results.down.sql")
+	require.NoError(t, err)
+	_, err = db.Exec(string(down))
+	require.NoError(t, err)
+	down, err = os.ReadFile("../../migrations/000015_return_disposal_access.down.sql")
 	require.NoError(t, err)
 	_, err = db.Exec(string(down))
 	require.NoError(t, err)

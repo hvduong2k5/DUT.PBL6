@@ -33,6 +33,20 @@ records explicitly, deactivate their material and provision a replacement with
 verified Inventory mapping. Never truncate codes, assume L-to-KG or mutate old events.
 Success/loading/empty/auth/retry states otherwise remain unchanged.
 
+## CARE-RETURN-058-B2: native Inventory physical-completion command
+
+POST `/api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/completion`
+on the same private, default-off listener. Requires exact WAREHOUSE-scoped
+RETURN_GOODS_DISPOSITION_PROPOSE (no new permission) and the original proposer.
+Success: 201 new, 200 frozen original replay, `action` COMPLETE. 403 for any other
+actor or missing grant; 404 unknown proposal; 409 STATE_CONFLICT for stale
+expected_revision, an unapproved, rejected, superseded or already completed plan, or
+an occurred_at before the approval or in the future; 409 IDEMPOTENCY_CONFLICT for a
+changed command on a reused key; 400/413/415/401/503 as for other disposal writes.
+The immutable peer-safe result commits with the completion (quantities only; no actors,
+reasons or record reference). It records an attestation, never stock, QC or money
+changes. Delivery to peers is a separate default-off worker.
+
 ## CARE-RETURN-058-B1: native Inventory disposal planning and independent decision
 
 Private Inventory paths under `/api/v1/admin/inventory/return-inspections/{requestID}`:
@@ -51,7 +65,7 @@ assignments, PermissionSync and refreshed sessions; role names are not authority
 | Authentication | 401 absent/invalid bearer or signature/issuer/audience/lifetime, shared safe Error and WWW-Authenticate. Native service secrets are not staff sessions. |
 | Authorization | EMPLOYEE plus RETURN_GOODS_DISPOSITION_VIEW GLOBAL or exact WAREHOUSE for reads. Writes additionally require exact WAREHOUSE PROPOSE or APPROVE respectively; GLOBAL writes denied. Wrong warehouse or self-decision 403. Unrelated valid BRANCH/CHANNEL grants do not invalidate JWT. |
 | Invalid request | 400 closed JSON/required original key/canonical UUID/integer/revision/reason failures; 413 >16 KiB; 415 non-single JSON content type. Reject query, GET body, escaped/noncanonical paths and unsupported methods without redirects. Caller actor/warehouse fields are not accepted. |
-| Not found/off | 404 gate off, unknown registration/proposal or malformed route. No completion endpoint exists. |
+| Not found/off | 404 gate off, unknown registration/proposal or malformed route. |
 | Conflict | 409 IDEMPOTENCY_CONFLICT for reused actor/key with changed command/target; STATE_CONFLICT for stale expected_revision, unresolved/already decided plan or quantities beyond remaining custody. Original proposal replay stays unchanged after later decisions. |
 | Dependency/audit error | 503 safe shared Error, no private SQL/reasons/tokens. Failed write audit rolls back command and stage; failed read/replay audit prevents disclosure. |
 

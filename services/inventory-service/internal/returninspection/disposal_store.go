@@ -133,7 +133,7 @@ func (s Store) ProposeDisposal(ctx context.Context, request, warehouse, actor, k
 	if json.Unmarshal(raw, &normalized) != nil {
 		return DisposalCommandReceipt{}, false, ErrInvalid
 	}
-	return s.disposalWrite(ctx, request, warehouse, actor, key, trace, "PROPOSE", "", raw, normalized, DisposalDecisionCommand{})
+	return s.disposalWrite(ctx, request, warehouse, actor, key, trace, "PROPOSE", "", raw, normalized, DisposalDecisionCommand{}, DisposalCompletionCommand{})
 }
 func (s Store) DecideDisposal(ctx context.Context, request, warehouse, actor, key, trace, proposal string, c DisposalDecisionCommand) (DisposalCommandReceipt, bool, error) {
 	raw, err := c.canonical()
@@ -144,9 +144,23 @@ func (s Store) DecideDisposal(ctx context.Context, request, warehouse, actor, ke
 	if c.Approved {
 		action = "APPROVE"
 	}
-	return s.disposalWrite(ctx, request, warehouse, actor, key, trace, action, proposal, raw, DisposalProposalCommand{}, c)
+	return s.disposalWrite(ctx, request, warehouse, actor, key, trace, action, proposal, raw, DisposalProposalCommand{}, c, DisposalCompletionCommand{})
 }
-func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key, trace, action, target string, raw []byte, proposal DisposalProposalCommand, decision DisposalDecisionCommand) (out DisposalCommandReceipt, created bool, err error) {
+
+// CompleteDisposal records the approved physical act. Only the original proposer may
+// attest it. The immutable peer-safe result commits in the same transaction.
+func (s Store) CompleteDisposal(ctx context.Context, request, warehouse, actor, key, trace, proposal string, c DisposalCompletionCommand) (DisposalCommandReceipt, bool, error) {
+	raw, err := c.canonical()
+	if err != nil || !UUID(proposal) {
+		return DisposalCommandReceipt{}, false, ErrInvalid
+	}
+	var normalized DisposalCompletionCommand
+	if json.Unmarshal(raw, &normalized) != nil {
+		return DisposalCommandReceipt{}, false, ErrInvalid
+	}
+	return s.disposalWrite(ctx, request, warehouse, actor, key, trace, "COMPLETE", proposal, raw, DisposalProposalCommand{}, DisposalDecisionCommand{}, normalized)
+}
+func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key, trace, action, target string, raw []byte, proposal DisposalProposalCommand, decision DisposalDecisionCommand, completion DisposalCompletionCommand) (out DisposalCommandReceipt, created bool, err error) {
 	if !UUID(request) || !UUID(warehouse) || !UUID(actor) || !UUID(trace) || !Key(key) || strings.Contains(key, ",") {
 		return out, false, ErrInvalid
 	}
@@ -184,7 +198,11 @@ func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key
         UNION ALL
         SELECT c.request_id::text,c.warehouse_id::text,p.inspection_id::text,p.proposal_id::text,p.revision,c.action,c.created_at
         FROM inventory_return_disposal_commands c JOIN inventory_return_disposal_decisions d ON d.command_id=c.command_id
-        JOIN inventory_return_disposal_proposals p USING(proposal_id) WHERE c.command_id=$1 AND c.action IN ('APPROVE','REJECT')`, out.CommandID).Scan(&out.RequestID, &out.WarehouseID, &out.InspectionID, &out.ProposalID, &out.Revision, &out.Action, &out.RecordedAt)
+        JOIN inventory_return_disposal_proposals p USING(proposal_id) WHERE c.command_id=$1 AND c.action IN ('APPROVE','REJECT')
+        UNION ALL
+        SELECT c.request_id::text,c.warehouse_id::text,p.inspection_id::text,p.proposal_id::text,p.revision,c.action,c.created_at
+        FROM inventory_return_disposal_commands c JOIN inventory_return_disposal_completions f ON f.command_id=c.command_id
+        JOIN inventory_return_disposal_proposals p USING(proposal_id) WHERE c.command_id=$1 AND c.action='COMPLETE'`, out.CommandID).Scan(&out.RequestID, &out.WarehouseID, &out.InspectionID, &out.ProposalID, &out.Revision, &out.Action, &out.RecordedAt)
 		if err != nil {
 			return out, false, err
 		}
@@ -244,11 +262,20 @@ func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key
 		if err != nil {
 			return out, false, err
 		}
-		if maker == actor {
-			return out, false, ErrGoodsForbidden
-		}
-		if latest == nil || latest.ID != target || decision.ExpectedRevision != revision || latest.Status != "PENDING_APPROVAL" {
-			return out, false, ErrDisposalState
+		if action == "COMPLETE" {
+			if maker != actor {
+				return out, false, ErrGoodsForbidden
+			}
+			if latest == nil || latest.ID != target || completion.ExpectedRevision != revision || latest.Status != "APPROVED_PENDING_EXECUTION" {
+				return out, false, ErrDisposalState
+			}
+		} else {
+			if maker == actor {
+				return out, false, ErrGoodsForbidden
+			}
+			if latest == nil || latest.ID != target || decision.ExpectedRevision != revision || latest.Status != "PENDING_APPROVAL" {
+				return out, false, ErrDisposalState
+			}
 		}
 	}
 	out = DisposalCommandReceipt{Version: "inventory-return-disposal-command.v1", CommandID: uuid.NewString(), RequestID: request, WarehouseID: warehouse, InspectionID: e.ID, ProposalID: target, Revision: revision, Action: action}
@@ -259,6 +286,8 @@ func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key
 	if action == "PROPOSE" {
 		lines, _ := json.Marshal(proposal.Lines)
 		_, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_proposals(proposal_id,command_id,inspection_id,revision,lines,reason) VALUES($1,$2,$3,$4,$5,$6)`, target, out.CommandID, e.ID, revision, string(lines), proposal.Reason)
+	} else if action == "COMPLETE" {
+		err = s.recordDisposalCompletion(ctx, tx, out, completion, g, e, latest)
 	} else {
 		_, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_decisions(decision_id,command_id,proposal_id,approved,reason) VALUES($1,$2,$3,$4,$5)`, uuid.NewString(), out.CommandID, target, decision.Approved, decision.Reason)
 	}
@@ -277,4 +306,23 @@ func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key
 	}
 	out.RecordedAt = out.RecordedAt.UTC()
 	return out, true, nil
+}
+
+func (s Store) recordDisposalCompletion(ctx context.Context, tx *sql.Tx, out DisposalCommandReceipt, c DisposalCompletionCommand, g GoodsReceipt, e *Examination, plan *DisposalPlan) error {
+	completion := uuid.NewString()
+	var recorded time.Time
+	if err := tx.QueryRowContext(ctx, `INSERT INTO inventory_return_disposal_completions(completion_id,command_id,proposal_id,record_reference,reason,occurred_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING recorded_at`,
+		completion, out.CommandID, out.ProposalID, c.RecordReference, c.Reason, c.OccurredAt).Scan(&recorded); err != nil {
+		return err
+	}
+	eventID := uuid.NewString()
+	trace := examinationTraceparent(ctx)
+	event := DisposalEvent{"1.0", eventID, "urn:omama:inventory-service", DisposalEventType, e.CaseID, recorded.UTC(), "application/json", trace[3:35], trace,
+		DisposalEventData{e.ID, out.ProposalID, e.RequestID, e.ReceiptID, e.CaseID, e.DecisionID, e.DecisionVersion, e.OrderID, e.ScopeHash, e.WarehouseID, plan.Revision, append([]DisposalLine(nil), plan.Lines...), c.OccurredAt.UTC()}}
+	raw, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_results(event_id,completion_id,inspection_id,payload) VALUES($1,$2,$3,$4)`, eventID, completion, e.ID, string(raw))
+	return err
 }
