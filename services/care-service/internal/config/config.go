@@ -33,6 +33,8 @@ type Config struct {
 	ReturnPickupRecoveryEnabled   bool
 	ReturnPickupOperationsEnabled bool
 	OrderAdmissionToken           string
+	RefundRequestsEnabled         bool
+	OrderRefundToken              string
 	ShippingServiceBaseURL        string
 	ShippingInternalToken         string
 	OIDCIssuer                    string
@@ -101,6 +103,8 @@ func Load() (Config, error) {
 		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
 		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
 		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
+		RefundRequestsEnabled:         os.Getenv("CARE_REFUND_REQUESTS_ENABLED") == "true",
+		OrderRefundToken:              strings.TrimSpace(os.Getenv("CARE_ORDER_REFUND_TOKEN")),
 		ShippingServiceBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
 		ShippingInternalToken:         strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
 		OIDCIssuer:                    strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
@@ -222,6 +226,16 @@ func (c Config) Validate() error {
 	}
 	if c.ReturnAdmissionsEnabled && (c.OrderServiceBaseURL == "" || len(c.OrderAdmissionToken) < 32 || c.OrderAdmissionToken == strings.TrimSpace(c.InternalToken) || c.OrderAdmissionToken == c.OrderInternalToken || c.OrderAdmissionToken == strings.TrimSpace(os.Getenv("CARE_ORDER_HOLD_READER_TOKEN")) || c.OrderAdmissionToken == strings.TrimSpace(os.Getenv("CARE_ORDER_OWNERSHIP_TOKEN"))) {
 		validationErrors = append(validationErrors, errors.New("Care Return admission requires an Order origin and a separate writer credential of at least 32 bytes"))
+	}
+	if c.RefundRequestsEnabled {
+		for _, other := range []string{c.InternalToken, c.OrderInternalToken, c.OrderAdmissionToken, os.Getenv("CARE_ORDER_HOLD_READER_TOKEN"), os.Getenv("CARE_ORDER_OWNERSHIP_TOKEN"), os.Getenv("CARE_ORDER_CANCELLATION_READER_TOKEN"), os.Getenv("CARE_ORDER_CANCELLATION_COMMAND_TOKEN")} {
+			if strings.TrimSpace(other) == c.OrderRefundToken {
+				c.OrderRefundToken = ""
+			}
+		}
+		if c.OrderServiceBaseURL == "" || len(c.OrderRefundToken) < 32 {
+			validationErrors = append(validationErrors, errors.New("Care refund requests require an Order origin and a separate credential of at least 32 bytes"))
+		}
 	}
 	if value := strings.TrimSpace(os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED")); value != "" && value != "true" && value != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_RETURN_ADMISSIONS_ENABLED must be true or false"))

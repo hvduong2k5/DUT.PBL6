@@ -21,6 +21,7 @@ import (
 	careInspection "github.com/omamx/care-service/internal/inspection"
 	"github.com/omamx/care-service/internal/media"
 	postgresrepo "github.com/omamx/care-service/internal/repository/postgres"
+	careRefunds "github.com/omamx/care-service/internal/refunds"
 	careReturns "github.com/omamx/care-service/internal/returns"
 	careShipping "github.com/omamx/care-service/internal/shipping"
 	"github.com/omamx/care-service/internal/tickets"
@@ -233,6 +234,18 @@ func main() {
 	businessMetrics := worker.NewBusinessMetrics(pool, cfg.BusinessMetricsInterval)
 	businessMetrics.Start(rootCtx)
 	var intakeHandler *httpapi.IntakeCancellationHandler
+	var refundDone chan struct{}
+	if cfg.RefundRequestsEnabled {
+		refundClient, err := careRefunds.NewClient(cfg.OrderServiceBaseURL, cfg.OrderRefundToken, nil)
+		if err != nil {
+			log.Fatal().Err(err).Msg("invalid Order refund client configuration")
+		}
+		refundDone = make(chan struct{})
+		go func() {
+			defer close(refundDone)
+			worker.RunRefundRequests(rootCtx, postgresrepo.NewReturnRepository(pool), refundClient)
+		}()
+	}
 	var pickupDone chan struct{}
 	if cfg.ReturnPickupRecoveryEnabled {
 		pickupDone = make(chan struct{})
@@ -307,6 +320,12 @@ func main() {
 	cancelRoot()
 	if examinationDone != nil {
 		<-examinationDone
+	}
+	if refundDone != nil {
+		select {
+		case <-refundDone:
+		case <-time.After(5 * time.Second):
+		}
 	}
 	if pickupDone != nil {
 		select {

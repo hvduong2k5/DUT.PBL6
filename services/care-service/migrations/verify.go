@@ -147,7 +147,7 @@ func embeddedGuardBody(file, name string) string {
 	return strings.TrimSpace(value)
 }
 
-// Presence inventory for migrations 000001-000012, including the runner ledger.
+// Presence inventory for migrations 000001-000013, including the runner ledger.
 // This is not a full DDL fingerprint: types, indexes, FK/check bodies and grants
 // still require reviewed migration/deployment controls.
 var requiredColumns = map[string]string{
@@ -177,7 +177,7 @@ var requiredColumns = map[string]string{
 	"return_decision_lines":           "id return_case_id return_decision_id return_case_line_id outcome approved_quantity approved_amount_minor reason_code",
 	"return_status_history":           "id return_case_id from_status to_status actor_id reason created_at",
 	"returned_goods_tracking":         "id return_case_id return_decision_id status reverse_shipment_id inspection_id disposition version created_at updated_at received_at inspected_at",
-	"refund_obligations":              "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at",
+	"refund_obligations":              "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at attempts next_attempt_at lease_id lease_until",
 	"refund_status_history":           "id refund_obligation_id from_status to_status event_id actor_id reason created_at",
 	"return_supplements":              "id return_case_id submitted_by message file_ids created_at",
 	"return_hold_revisions":           "case_id revision order_id active occurred_at",
