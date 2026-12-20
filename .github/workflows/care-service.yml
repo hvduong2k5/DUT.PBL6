@@ -80,16 +80,14 @@ jobs:
           go test -count=1 -timeout=180s ./...
           go vet ./...
           go build ./...
-      - name: Order-linked tickets, return admission, cancellation and Care proof handshake
+      - name: Order-linked tickets, return admission, cancellation and refund settlement
         working-directory: services/order-service
         env:
           ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
         run: |
           go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
           go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
-      - name: PostgreSQL refund authorization, budget, settlement and replay
-        working-directory: services/order-service
-        run: go test -count=1 -v -timeout=180s ./internal/persistence ./internal/app -run 'Refund'
+          go test -count=1 -v -timeout=180s ./internal/persistence ./internal/app -run 'Refund'
       - name: Actual Care and Inventory inspection registration contract
         working-directory: services/inventory-service
         env:
