@@ -185,7 +185,7 @@ func main() {
 			log.Fatal().Err(err).Msg("invalid Shipping return-shipment client configuration")
 		}
 	}
-	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool), orderContextProvider, shippingClient)
+	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool).WithDecisionEvents(cfg.ReturnDecisionEventsEnabled), orderContextProvider, shippingClient)
 	if cfg.ReturnInspectionRequestsEnabled || cfg.ReturnCustodyReadEnabled {
 		client, err := careInspection.NewClient(cfg.InventoryInspectionOrigin, cfg.InventoryInspectionToken, cfg.InventoryInspectionAllowHTTP, nil)
 		if err != nil {

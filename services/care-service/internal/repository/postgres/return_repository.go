@@ -20,7 +20,10 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-type ReturnRepository struct{ pool *pgxpool.Pool }
+type ReturnRepository struct {
+	pool           *pgxpool.Pool
+	decisionEvents bool
+}
 
 func NewReturnRepository(pool *pgxpool.Pool) *ReturnRepository { return &ReturnRepository{pool: pool} }
 
@@ -425,6 +428,11 @@ func (r *ReturnRepository) action(ctx context.Context, record careReturns.Action
 		}
 		if err := createRefundObligation(ctx, tx, record.CaseID, current.OrderID, decision, record.At); err != nil {
 			return careReturns.Case{}, false, err
+		}
+		if r.decisionEvents {
+			if err := recordReturnDecisionEvent(ctx, tx, record.CaseID, current.CustomerID, current.OrderID, decision); err != nil {
+				return careReturns.Case{}, false, err
+			}
 		}
 		updated.Decision = decision
 		if decision.ReturnRequired {

@@ -185,3 +185,37 @@ func TestReturnDisposalProgressStaffReadShowsQuantitiesOnly(t *testing.T) {
 	delete(staff.actor.Permissions, "RETURN_CASE_VIEW")
 	require.Equal(t, 403, call(path).Code)
 }
+
+func TestReturnDecisionEventIsDefaultOffClosedAndAtomic(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		ctx, pool := returnTestPool(t)
+		repo := NewReturnRepository(pool).WithDecisionEvents(enabled)
+		order, input := returnFixture()
+		service := careReturns.NewService(repo, order, nil)
+		_, action := approveReturn(t, ctx, service, input, true)
+		_, _, err := service.Action(ctx, action)
+		require.ErrorIs(t, err, domain.ErrDependencyUnavailable) // no shipping client: decision is committed, pickup deferred
+		value, err := repo.Get(ctx, action.CaseID)
+		require.NoError(t, err)
+		var n int
+		require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type=$1`, ReturnDecisionEventType).Scan(&n))
+		if !enabled {
+			require.Zero(t, n, "no decision event while the flag is off")
+			continue
+		}
+		require.Equal(t, 1, n)
+		var topic, key string
+		var payload []byte
+		require.NoError(t, pool.QueryRow(ctx, `SELECT topic,partition_key,payload FROM outbox_events WHERE event_type=$1`, ReturnDecisionEventType).Scan(&topic, &key, &payload))
+		require.Equal(t, ReturnDecisionTopic, topic)
+		require.Equal(t, value.OrderID, key)
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(payload, &body))
+		require.Len(t, body, 13)
+		require.Equal(t, "care-return-decision.v1", body["contract_version"])
+		require.Equal(t, value.Decision.ID.String(), body["decision_id"])
+		for _, private := range []string{"decided_by", "reason", "customer_note", "actor"} {
+			require.NotContains(t, body, private)
+		}
+	}
+}

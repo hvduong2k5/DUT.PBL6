@@ -31,3 +31,19 @@ func TestDispositionEventsAreDefaultOffAndNeedExaminationsAndBrokers(t *testing.
 	require.NoError(t, err)
 	require.True(t, cfg.ReturnDispositionEventsEnabled)
 }
+
+func TestDecisionEventsAreDefaultOffAndValidated(t *testing.T) {
+	t.Setenv("CARE_INTERNAL_TOKEN", strings.Repeat("g", 32))
+	t.Setenv("ENVIRONMENT", "development")
+	t.Setenv("CARE_RETURN_DECISION_EVENTS_ENABLED", "")
+	cfg, err := Load()
+	require.NoError(t, err)
+	require.False(t, cfg.ReturnDecisionEventsEnabled)
+	t.Setenv("CARE_RETURN_DECISION_EVENTS_ENABLED", "maybe")
+	_, err = Load()
+	require.Error(t, err)
+	t.Setenv("CARE_RETURN_DECISION_EVENTS_ENABLED", "true")
+	cfg, err = Load()
+	require.NoError(t, err)
+	require.True(t, cfg.ReturnDecisionEventsEnabled)
+}
