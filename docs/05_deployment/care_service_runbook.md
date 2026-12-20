@@ -2219,7 +2219,7 @@ Order of enabling, one step per release, with rollback = turn the flag off (data
    `CARE_REFUND_REQUESTS_ENABLED` + `CARE_ORDER_REFUND_TOKEN`. Watch Order finance approvals before widening.
 6. Events: `CARE_RETURN_HOLD_REVISIONS_ENABLED` (Order hold adapter) and `CARE_RETURN_DECISION_EVENTS_ENABLED`.
 7. Staff reads in Identity and Web: `IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED`, `..._CUSTODY_READ_...`,
-   `..._DISPOSAL_READ_...` with Web `ADMIN_CARE_*_READ_ENABLED`.
+   `..._DISPOSAL_READ_...`, `IDENTITY_CARE_STAFF_REFUND_READ_ENABLED` with Web `ADMIN_CARE_*_READ_ENABLED` (including `ADMIN_CARE_REFUND_READ_ENABLED`). Ticket release needs no flag: it ships with the existing claim permission.
 
 Acceptance still required in staging and not done in this repository: end-to-end case through real Order,
 Inventory, Shipping and Kafka; Kong reload check; `-race` CI run; alerts for refund FAILED, outbox age and

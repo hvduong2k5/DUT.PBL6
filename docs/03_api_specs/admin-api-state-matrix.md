@@ -322,6 +322,10 @@ identical replay/status refresh only. Successful 202 means accepted, not created
 No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
 key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
 
+CARE-REFUND-001 relay and Web: Identity relays the read at `/api/v1/admin/care-returns-api/cases/{caseID}/refund` (IDENTITY_CARE_STAFF_REFUND_READ_ENABLED, default off, 404 when off) and the Web BFF serves `/api/admin/care-returns/cases/{caseID}/refund` (ADMIN_CARE_REFUND_READ_ENABLED, default off). Same guards as the disposal relay: RETURN_CASE_VIEW, no query/body/Idempotency-Key (400), employee re-check, 502 CARE_INVALID_RESPONSE for any payload outside the closed status, amount, attempts, safe failure code and history projection (never bank or beneficiary data). The panel only observes; it has no refund action.
+
+CARE-TICKET-RELEASE relay: Identity allows `POST care-api/tickets/{id}/release` with TICKET_CLAIM#GLOBAL like claim, and the Web ticket actions offer "Trả về hàng đợi" only to the assignee of an ASSIGNED ticket holding TICKET_CLAIM. A 409 reloads the ticket.
+
 CARE-RETURN-059 relay and Web: Identity relays the read at `/api/v1/admin/care-returns-api/cases/{caseID}/disposal` (IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED, default off, 404 when off) and the Web BFF serves `/api/admin/care-returns/cases/{caseID}/disposal` (ADMIN_CARE_DISPOSAL_READ_ENABLED, default off). Both reject queries, bodies and Idempotency-Key with 400, re-check the employee after the upstream call, and return 502 CARE_INVALID_RESPONSE for any payload that is not the closed quantities-and-times projection. The Web panel shows a warehouse attestation only, never stock, refund or safety conclusions.
 
 CARE-RETURN-058-C native disposal read: GET
