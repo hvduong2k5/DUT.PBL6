@@ -97,14 +97,17 @@ describe("Certificate upload capability", () => {
   });
   it("forwards the trusted OIDC bearer to Media and never a client X-User-Id", async () => {
     vi.stubEnv("WEB_AUTH_MODE", "oidc");
-    vi.stubEnv("WEB_OIDC_ISSUER", "https://issuer.example.test");
-    vi.stubEnv("WEB_OIDC_CLIENT_ID", "frontend-web");
-    vi.stubEnv("WEB_OIDC_COOKIE_SECRET", "a-server-only-capability-secret-at-least-32-bytes");
-    const fetcher = setupFetch(staff, Response.json({ fileId: file, uploadSessionId: "upload-1", uploadUrl: "https://files.example.test/bucket/file?signature=x", requiredHeaders: {} }));
+    vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true");
+    // OIDC mode verifies no session cookie: one Identity profile fetch, then Media.
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ data: staff }))
+      .mockResolvedValueOnce(Response.json({ fileId: file, uploadSessionId: "upload-1", uploadUrl: "https://files.example.test/bucket/file?signature=x", requiredHeaders: {} }));
+    vi.stubGlobal("fetch", fetcher);
     const req = new NextRequest(origin + "/api/admin/trace-media/upload-sessions", { method: "POST", body, headers: { Cookie: `oma_access_token=trusted-token`, Origin: origin, "X-User-Id": other, "Idempotency-Key": "stable-operation-key" } });
     const result = await handleTraceMedia(req, ["upload-sessions"]);
     expect(result.status).toBe(201);
-    const headers = fetcher.mock.calls[2][1].headers as Headers;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    const headers = fetcher.mock.calls[1][1].headers as Headers;
     expect(headers.get("authorization")).toBe("Bearer trusted-token");
     expect(headers.get("x-user-id")).toBeNull();
   });
