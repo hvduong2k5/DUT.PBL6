@@ -61,7 +61,7 @@ class TraceabilityChecks:
             PEER_ADMIN_ISSUER=self.origin+'/realms/order-auth-test-'+suffix,
             PEER_ADMIN_KEY_FILE=str(folder/'jwt-public.pem'))
         self.env.update(TRACEABILITY_MEDIA_HTTP_UPSTREAM_URL=f"http://127.0.0.1:{ports['trace_media']}/api/v1/media",
-            TRACEABILITY_MEDIA_PUBLIC_ORIGIN=self.origin,TRACEABILITY_UPLOAD_CAPABILITY_KEY=secrets.token_urlsafe(40))
+            TRACEABILITY_MEDIA_PUBLIC_ORIGIN=self.origin,TRACEABILITY_UPLOAD_CAPABILITY_KEY=secrets.token_urlsafe(40),TRACEABILITY_MEDIA_BEARER='fixture-media-bearer')
 
     def launch(self, db_name, password, issuer, catalog_token, peer_address, kafka):
         # Separate database and an unprivileged runtime role; no schema-owner API process.

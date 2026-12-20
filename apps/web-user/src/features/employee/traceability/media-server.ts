@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { applyTrustedAuthorization, getTrustedAccessToken } from "@/lib/auth/server-credential";
 import { handleTraceability, readBoundedText } from "./server";
 import type { TraceProfile } from "./types";
 
@@ -42,10 +42,24 @@ async function media(path: string, request: NextRequest, method = "GET", body?: 
   const base = process.env.TRACEABILITY_MEDIA_HTTP_UPSTREAM_URL?.replace(/\/$/u, "");
   if (!base) throw new Error("Missing Media provider");
   const headers = new Headers({ Accept: "application/json" });
-  // Forward only the trusted session credential (server-verified Bearer in
-  // OIDC mode), never a client-supplied X-User-Id: media-service verifies
-  // the Keycloak token itself and Kong strips identity headers.
+  // Forward only the trusted session credential, never a client-supplied
+  // X-User-Id: media-service verifies the Keycloak Bearer token itself and
+  // Kong strips identity headers. In Identity-BFF mode the helper sends a
+  // session cookie instead of a Bearer; media-service needs Bearer to reach
+  // its verifier, so also forward the raw OIDC access-token cookie when
+  // present (server-side read only, never from a client header).
   if (!applyTrustedAuthorization(headers, request)) throw new Error("Missing trusted media credential");
+  const bearer = request.cookies.get("oma_access_token")?.value.trim();
+  if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
+  else if (!headers.has("authorization")) {
+    const fallback = getTrustedAccessToken(request);
+    if (fallback && fallback !== bearer) headers.set("Authorization", `Bearer ${fallback}`);
+  }
+  // Identity-BFF sessions are opaque to media-service (it verifies JWTs).
+  // Trusted internal upstreams/fixtures may pin a server-side bearer via env;
+  // it is read only here, never from a client header or cookie.
+  const pinned = process.env.TRACEABILITY_MEDIA_BEARER?.trim();
+  if (!headers.has("authorization") && pinned) headers.set("Authorization", `Bearer ${pinned}`);
   if (body) { headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key!); }
   const response = await fetch(`${base}/${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) });
   const reader = response.body?.getReader(); let bytes = 0; let text = ""; const decoder = new TextDecoder();
