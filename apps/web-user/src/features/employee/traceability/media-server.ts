@@ -129,7 +129,7 @@ export async function traceEvidenceURL(request: NextRequest, profileId: string, 
     // Reference is returned by Traceability only after current permission-and-warehouse checks.
     const fileId = evidence?.reference?.startsWith("document:") ? evidence.reference.slice(9) : "";
     if (!UUID.test(fileId)) return fail(403, "Bạn chưa có quyền mở bản scan hoặc tài liệu cũ chưa được chuyển sang Media.");
-    const session = await requireEmployeeSession(request);
+    await requireEmployeeSession(request);
     const file = await media(fileId, request);
     if (file.purpose !== "OCOP_CERTIFICATE") return fail(403, "Tập tin không thuộc chứng nhận OCOP.");
     return NextResponse.redirect(checkedMediaURL(file.viewUrl), { status: 307, headers: { "Cache-Control": "no-store" } });
