@@ -279,7 +279,11 @@
   }
   .gh-bottom-nav a:hover, .gh-bottom-nav button:hover, .gh-bottom-nav [aria-current="page"], .gh-bottom-nav [aria-expanded="true"] { color: var(--mat-sang); }
   .gh-bottom-nav b { top: 2px; right: auto; left: calc(50% + 4px); }
-  body:has(.gh-bottom-nav) { padding-bottom: 72px; }
+  body:has(.gh-bottom-nav) {
+    /* 54px targets, 4px top padding, 3px border and the device inset. */
+    --gh-bottom-nav-height: calc(61px + max(6px, env(safe-area-inset-bottom, 0px)));
+    padding-bottom: max(72px, var(--gh-bottom-nav-height));
+  }
 }
 @media (max-width: 760px) {
   .gh-footer__grid { grid-template-columns: 1fr 1fr; }
