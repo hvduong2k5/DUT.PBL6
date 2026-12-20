@@ -12,6 +12,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+import httpx
 from pydantic import BaseModel, ValidationError
 
 from ..observability import TOOL_CALLS, TOOL_SECONDS
@@ -28,6 +29,11 @@ class ToolContext:
     customer_id: str | None = None  # None for guests
     run_id: str | None = None
     authorization: str | None = None  # caller's Bearer header, forwarded to owned-data APIs
+    # Request-local input and projections. Never include chat text in tool audit args.
+    question: str = ""
+    allowed_tools: frozenset[str] | None = None
+    catalog_items: list[dict] | None = None
+    current_stock: dict[str, int] | None = None
 
 
 Handler = Callable[[ToolContext, BaseModel], Awaitable[dict]]
@@ -72,7 +78,7 @@ class ToolGateway:
         status = "ok"
         try:
             tool = self.registry.get(name)
-            if tool is None:
+            if tool is None or (ctx.allowed_tools is not None and name not in ctx.allowed_tools):
                 raise ToolError("tool_not_allowed", f"tool is not registered: {name}")
             if tool.requires_customer and not ctx.customer_id:
                 raise ToolError("customer_required", f"tool {name} requires a logged-in customer")
@@ -84,7 +90,10 @@ class ToolGateway:
                 result = await asyncio.wait_for(
                     tool.handler(ctx, args), timeout=self.timeout_seconds
                 )
-            except TimeoutError as exc:
+            except httpx.HTTPStatusError as exc:
+                code = "upstream_unavailable" if exc.response.status_code >= 500 else "upstream_rejected"
+                raise ToolError(code) from exc
+            except (TimeoutError, httpx.TransportError) as exc:
                 raise ToolError("tool_timeout", f"tool {name} exceeded timeout") from exc
             if not isinstance(result, dict):
                 raise ToolError("invalid_tool_result", f"tool {name} must return an object")

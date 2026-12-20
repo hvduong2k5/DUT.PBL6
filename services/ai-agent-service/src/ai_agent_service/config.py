@@ -56,6 +56,8 @@ class Settings:
 
     # Business adapters (read-only; always via the Tool Gateway)
     fixtures_mode: bool = True
+    catalog_advisor: bool = False
+    bedrock_credentials_present: bool = False
     catalog_base_url: str = "http://localhost:8006"
     order_base_url: str = "http://localhost:8004"
     shipping_base_url: str = "http://localhost:8012"
@@ -77,6 +79,10 @@ class Settings:
     max_steps: int = 8
     max_tool_calls: int = 10
     max_reply_tokens: int = 700
+    planner_input_limit: int = 6000
+    planner_cost_limit_micros: int = 18000
+    planner_input_micros: int = 2
+    planner_output_micros: int = 8
 
     # Unified product eligibility (docs ch. 13): bounded parallel stock
     # checks under one global deadline per eligibility pass.
@@ -108,6 +114,10 @@ class Settings:
             embedding_model=_env("AI_EMBEDDING_MODEL", "amazon.titan-embed-text-v2:0"),
             embedding_dim=_int("AI_EMBEDDING_DIM", 1024),
             fixtures_mode=_bool("AI_FIXTURES", True),
+            catalog_advisor=_bool("AI_CATALOG_ADVISOR", False),
+            bedrock_credentials_present=bool(
+                _env("AWS_ACCESS_KEY_ID") and _env("AWS_SECRET_ACCESS_KEY")
+            ),
             catalog_base_url=_env("AI_CATALOG_BASE_URL", "http://localhost:8006"),
             order_base_url=_env("AI_ORDER_BASE_URL", "http://localhost:8004"),
             shipping_base_url=_env("AI_SHIPPING_BASE_URL", "http://localhost:8012"),
@@ -122,6 +132,10 @@ class Settings:
             llm_timeout_seconds=_float("AI_LLM_TIMEOUT_SECONDS", 20.0),
             max_steps=_int("AI_MAX_STEPS", 8),
             max_tool_calls=_int("AI_MAX_TOOL_CALLS", 10),
+            planner_input_limit=_int("AI_PLANNER_INPUT_LIMIT", 6000),
+            planner_cost_limit_micros=_int("AI_PLANNER_COST_LIMIT_MICROS", 18000),
+            planner_input_micros=_int("AI_PLANNER_INPUT_MICROS", 2),
+            planner_output_micros=_int("AI_PLANNER_OUTPUT_MICROS", 8),
             max_reply_tokens=_int("AI_MAX_REPLY_TOKENS", 700),
             eligibility_concurrency=_int("AI_ELIGIBILITY_CONCURRENCY", 3),
             eligibility_deadline_seconds=_float("AI_ELIGIBILITY_DEADLINE_SECONDS", 1.8),

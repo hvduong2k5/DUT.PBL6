@@ -1,5 +1,42 @@
 # 09 — Workflow tư vấn mua hàng
 
+### Chế độ tư vấn trực tiếp từ Catalog (17/12/2026)
+
+### Chế độ tư vấn trực tiếp từ Catalog
+
+Khi bật `AI_CATALOG_ADVISOR`, dịch vụ xử lý yêu cầu tra đơn riêng bằng mã ORD và
+phiên khách hàng. Nova không nhận quyền đọc đơn, dữ liệu đơn, danh mục thô hay
+lịch sử tin nhắn. Phí giao và ưu đãi chưa xác minh được chuyển sang bước thanh toán.
+
+1. Dịch vụ ghi nhận từ một đến bốn người nhận, sở thích, yêu cầu giống hoặc
+   khác nhau và ngân sách trong phiên. Nếu thiếu mức chi cho nhiều người hoặc
+   chưa rõ tổng hay từng người, dịch vụ hỏi lại. Giá người dùng trích dẫn không
+   thay thế giá trên Catalog.
+2. Nova nhận câu hỏi hiện tại và ngữ cảnh có cấu trúc. Một lần gọi plan_shopping
+   đề xuất mục tiêu và một thao tác đọc cho từng người. catalog_advice tìm tên
+   hoặc quy cách, find_gifts tìm hộp quà và thành phần, match_preferences tìm
+   nhóm sản phẩm và khẩu vị. Dịch vụ kiểm tra schema, ràng buộc của khách và
+   quyền trước khi thực thi. Lỗi model, quá hạn hoặc vượt dự toán dẫn đến
+   tìm kiếm cục bộ theo cùng các ràng buộc. Văn bản tự do của model bị bỏ qua.
+3. Các thao tác trùng nhau dùng chung kết quả. Catalog trả tối đa 100 sản phẩm,
+   mỗi truy vấn đọc chi tiết tối đa bốn sản phẩm. Nếu hộp quà vượt mức chi và
+   khách không bắt buộc mua hộp, dịch vụ có thể tìm thêm món lẻ. check_stock
+   chỉ dùng tồn theo SKU từ chi tiết của chính lượt này. Dịch vụ thử tổ hợp,
+   cộng tiền VND, kiểm tra tổng số lượng từng SKU, mức chi và sở thích. Thẻ
+   chỉ xuất hiện khi cả phương án hợp lệ. Tổng tiền chưa gồm giao hàng hay
+   khuyến mãi. Tư vấn không giữ tồn, thêm giỏ hoặc tạo đơn.
+
+Mặc định mỗi lượt có tối đa 8 bước, 10 lần gọi tool và một yêu cầu Nova
+không retry. Đầu ra tối đa 384 token hoặc AI_MAX_REPLY_TOKENS nếu thấp hơn.
+AI_PLANNER_INPUT_LIMIT giới hạn dự toán đầu vào tính bằng số byte UTF-8
+cộng 512 cho phần bao gói. AI_PLANNER_INPUT_MICROS và AI_PLANNER_OUTPUT_MICROS
+là trọng số nội bộ tính theo micro-USD mỗi token, có thể chỉnh theo cấu hình
+triển khai. Dịch vụ bỏ qua Nova nếu tổng dự toán vượt AI_PLANNER_COST_LIMIT_MICROS
+hoặc một giới hạn bằng 0. Đây là giới hạn dự toán mỗi lượt. Hóa đơn AWS thực tế
+phụ thuộc model và vùng. agent_runs lưu số token do provider trả về và số bước.
+
+### Luồng ban đầu khi tắt cờ
+
 Thiết kế chi tiết của `modules/shopping_advisor/workflow.py`. Nguyên tắc bao trùm: **thứ tự bước do code định đoạt**, LLM không tự ý gọi tool hay bỏ bước.
 
 ## Định tuyến intent
