@@ -24,6 +24,7 @@ export function availableActions(detail: Pick<SupportTicketDetail, "status" | "a
   if (transitions[status] && (mine || (!assigneeLabel && status === "NEW")) && permitted("TICKET_TRANSITION")) {
     actions.push(["transitions", "Chuyển trạng thái"]);
   }
+  if (mine && status === "ASSIGNED" && permitted("TICKET_CLAIM")) actions.push(["release", "Trả về hàng đợi"]);
   return actions;
 }
 

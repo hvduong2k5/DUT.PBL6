@@ -7,8 +7,9 @@ import { InspectionRegistrationPanel } from "@/features/employee/care-returns/in
 import { CustodyPanel } from "@/features/employee/care-returns/custody";
 import { ExaminationPanel } from "@/features/employee/care-returns/examination";
 import { DisposalPanel } from "@/features/employee/care-returns/disposal";
+import { RefundPanel } from "@/features/employee/care-returns/refund";
 export default async function CareReturnsPage() {
   await connection();
   if (process.env.ADMIN_CARE_RETURNS_ENABLED !== "true") return <main className="admin-state"><h1>Return Care chưa bật</h1><p>Không thay đổi luồng Return cũ hoặc mở thực thi hoàn tiền.</p></main>;
-  return <EmployeePermissionGate permission="RETURN_CASE_VIEW"><StaffReturnWorkspace />{process.env.ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED === "true" && <IntakeCancellationPanel />}{process.env.ADMIN_CARE_PICKUP_RECOVERY_ENABLED === "true" && <PickupRecoveryPanel />}{process.env.ADMIN_CARE_INSPECTION_REQUESTS_ENABLED === "true" && <InspectionRegistrationPanel />}{process.env.ADMIN_CARE_CUSTODY_READ_ENABLED === "true" && <CustodyPanel />}{process.env.ADMIN_CARE_EXAMINATION_READ_ENABLED === "true" && <ExaminationPanel />}{process.env.ADMIN_CARE_DISPOSAL_READ_ENABLED === "true" && <DisposalPanel />}</EmployeePermissionGate>;
+  return <EmployeePermissionGate permission="RETURN_CASE_VIEW"><StaffReturnWorkspace />{process.env.ADMIN_CARE_INTAKE_CANCELLATIONS_ENABLED === "true" && <IntakeCancellationPanel />}{process.env.ADMIN_CARE_PICKUP_RECOVERY_ENABLED === "true" && <PickupRecoveryPanel />}{process.env.ADMIN_CARE_INSPECTION_REQUESTS_ENABLED === "true" && <InspectionRegistrationPanel />}{process.env.ADMIN_CARE_CUSTODY_READ_ENABLED === "true" && <CustodyPanel />}{process.env.ADMIN_CARE_EXAMINATION_READ_ENABLED === "true" && <ExaminationPanel />}{process.env.ADMIN_CARE_DISPOSAL_READ_ENABLED === "true" && <DisposalPanel />}{process.env.ADMIN_CARE_REFUND_READ_ENABLED === "true" && <RefundPanel />}</EmployeePermissionGate>;
 }

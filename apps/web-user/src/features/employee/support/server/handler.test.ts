@@ -24,6 +24,7 @@ describe("live Ticket BFF", () => {
   });
   it("enforces action permission and idempotency", async () => {
     expect((await handleAdminSupport(mutation(undefined, ""), ["tickets", id, "claim"])).status).toBe(400);
+    expect((await handleAdminSupport(mutation(undefined, ""), ["tickets", id, "release"])).status).toBe(400);
     vi.mocked(requireEmployeeSession).mockResolvedValue({ permissions: ["TICKET_QUEUE_VIEW"] } as never);
     expect((await handleAdminSupport(mutation(), ["tickets", id, "claim"])).status).toBe(403); expect(fetchMock).not.toHaveBeenCalled();
   });
