@@ -80,7 +80,11 @@ class TraceabilityChecks:
         media_env=self.folder/'trace-media.env'
         values={'DATABASE_URL':f"postgresql://peer:{password}@host.docker.internal:{self.ports['db']}/{media_db}?schema=public",
             'MINIO_ENDPOINT':'http://'+storage['name']+':9000','MINIO_PUBLIC_ENDPOINT':self.origin,
-            'MINIO_ACCESS_KEY':storage['access'],'MINIO_SECRET_KEY':storage['secret'],'MINIO_REGION':'us-east-1','KAFKA_ENABLED':'false'}
+            'MINIO_ACCESS_KEY':storage['access'],'MINIO_SECRET_KEY':storage['secret'],'MINIO_REGION':'us-east-1','KAFKA_ENABLED':'false',
+            # Isolated test fixture: the employee session was already verified
+            # by Web/Identity; media-service accepts its documented local-dev
+            # bypass here instead of requiring a second Keycloak JWKS setup.
+            'MEDIA_AUTH_ENABLED':'false'}
         media_env.write_text(''.join(k+'='+v+'\n' for k,v in values.items()),encoding='utf-8'); media_env.chmod(0o600)
         image=self.env.get('TRACEABILITY_TEST_MEDIA_IMAGE','omamx/media-service:traceability-test')
         args=['--network',storage['network'],'--add-host','host.docker.internal:host-gateway','--env-file',str(media_env)]
