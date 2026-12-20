@@ -922,6 +922,37 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /admin/support/tickets/{ticketId}/release:
+    post:
+      tags: [Agent Tickets]
+      operationId: releaseStaffSupportTicket
+      summary: Return the authenticated staff member's own ASSIGNED ticket to the queue
+      description: >-
+        Requires the trusted `care.tickets.claim` permission. Only the current assignee may release
+        a ticket in ASSIGNED status; it becomes TRIAGED and unassigned, keeping its queue. The
+        assignment history, status history, audit and outbox event `vn.omama.care.ticket.released.v1`
+        commit atomically. `expected_version` provides optimistic concurrency and the
+        Idempotency-Key replays the stored result. Assigning to another staff member or queue is not
+        offered until a target-authorization contract is ratified.
+      parameters:
+        - $ref: '#/components/parameters/TicketId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ClaimTicketRequest' }
+      responses:
+        '200':
+          description: Ticket released, or the existing result returned for an idempotent replay
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StaffTicketResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /admin/support/tickets/{ticketId}/internal-notes:
     post:
       tags: [Agent Tickets]
