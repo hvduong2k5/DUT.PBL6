@@ -86,9 +86,6 @@ describe("cart handler upstream wiring (oidc mode)", () => {
   });
 
   afterEach(async () => {
-    // Restore the environment first and synchronously: this suite runs
-    // non-isolated, so a leaked WEB_AUTH_MODE would flip later files
-    // into OIDC resolution.
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     server.closeAllConnections();

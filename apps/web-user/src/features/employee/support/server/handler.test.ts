@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 vi.mock("@/features/employee/auth/server", () => ({ requireEmployeeSession: vi.fn(), EmployeeAuthorizationError: class extends Error {} }));
 import { requireEmployeeSession } from "@/features/employee/auth/server";
@@ -10,6 +10,10 @@ function mutation(origin = "http://localhost:3000", key = "repeatable-action-123
   return new NextRequest(`http://localhost:3000/api/admin/support/tickets/${id}/claim`, { method: "POST", headers: { origin, "content-type": "application/json", "idempotency-key": key, cookie: "OMAMA_SESSION=5ec62d4a-0108-4da8-a562-a38debe807c5", "X-Internal-Token": "forged" }, body: JSON.stringify({ expected_version: 2, reason: "Handle support" }) });
 }
 describe("live Ticket BFF", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
   beforeEach(() => {
     vi.stubEnv("WEB_AUTH_MODE", "identity-bff"); vi.stubEnv("WEB_PUBLIC_URL", "http://localhost:3000"); vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true"); vi.stubEnv("IDENTITY_UPSTREAM_URL", "http://identity.test/api/v1");
     fetchMock.mockReset(); vi.stubGlobal("fetch", fetchMock);

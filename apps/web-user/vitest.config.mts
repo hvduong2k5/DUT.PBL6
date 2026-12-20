@@ -9,7 +9,8 @@ export default defineConfig({
   },
   test: {
     fileParallelism: false,
-    isolate: false,
+    // Ticket suites use different auth mocks. Never share their module caches.
+    isolate: true,
     maxWorkers: 1
   }
 });
