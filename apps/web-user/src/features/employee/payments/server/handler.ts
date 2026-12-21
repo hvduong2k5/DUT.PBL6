@@ -5,6 +5,7 @@ import { applyTrustedSessionCookie, getTrustedAccessToken } from "@/lib/auth/ser
 import { usesIdentityBff } from "@/lib/auth/oidc-config";
 import { PAYMENT_CASE_REASON_LABELS, PAYMENT_CASE_RESOLUTIONS, PAYMENT_CASE_RESOLUTION_LABELS, PAYMENT_CASE_STATUS_LABELS, PAYMENT_REFUND_EXECUTION_LABELS, PAYMENT_REFUND_STATUS_LABELS, REFUND_APPROVAL_STATE_LABELS, REFUND_EVIDENCE_DECISION_LABELS, EVIDENCE_STATUS_LABELS, type EvidenceObjectView, type PaymentCaseDecision, type PaymentCaseDetail, type PaymentCaseList, type PaymentCaseSummary, type PaymentRefundList, type PaymentRefundSummary, type RefundApprovalItem, type RefundCertificateItem, type RefundStartInstructionView } from "@/features/employee/payments/types";
 import { parseAdminPaymentPath } from "@/features/employee/payments/validation";
+import { hasTrustedOrigin } from "@/lib/auth/request-origin";
 
 interface UpstreamError { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 class UpstreamHttpError extends Error { constructor(readonly status: number, readonly body: UpstreamError = {}) { super(body.message || `Admin payment upstream returned ${status}`); } }
@@ -263,6 +264,22 @@ export async function handleAdminPayments(request: NextRequest, path: string[]) 
   try {
     const currentSession = await session(request);
     if (!currentSession.permissions.includes("PAYMENT_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền xem Payment.", 403);
+    if (route.kind === "cod") {
+      if (!currentSession.permissions.includes("PAYMENT_RECONCILIATION_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Bạn chưa có quyền xem đối soát.", 403);
+      const target = "admin/payments/cod-settlements";
+      const headers = { "Cache-Control": "no-store" };
+      if (request.method === "GET") {
+        const page = request.nextUrl.searchParams.get("page") ?? "1";
+        if (!/^[1-9]\d{0,4}$/.test(page) || Number(page) > 10000) return responseError("INVALID_REQUEST", "Trang không hợp lệ.", 400);
+        return NextResponse.json(await upstream(request, target + "?page=" + page), { headers });
+      }
+      if (request.method !== "POST") return responseError("METHOD_NOT_ALLOWED", "Thao tác không được hỗ trợ.", 405);
+      if (!hasTrustedOrigin(request) || !currentSession.permissions.includes("PAYMENT_CASE_RESOLVE")) return responseError("PERMISSION_FORBIDDEN", "Bạn chưa có quyền xác nhận thu hộ.", 403);
+      const idempotencyKey = request.headers.get("Idempotency-Key");
+      const body: unknown = await request.json().catch(() => null);
+      if (!record(body) || !idempotencyKey || !/^[a-f0-9-]{36}$/.test(idempotencyKey)) return responseError("INVALID_REQUEST", "Thiếu dữ liệu đối soát.", 400);
+      return NextResponse.json(await upstream(request, target, { method: "POST", idempotencyKey, body }), { headers });
+    }
     if (request.method === "GET") {
       if (route.kind === "step-up-status") return NextResponse.json(stepUpStatus(request), { headers: { "Cache-Control": "no-store" } });
       const canReadRefunds = currentSession.permissions.includes("PAYMENT_REFUND_VIEW") && currentSession.permissions.includes("PAYMENT_SENSITIVE_VIEW");

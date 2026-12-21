@@ -1366,6 +1366,10 @@ Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409
 
 ## COD reconciliation
 
+`GET /api/v1/admin/payments/cod-settlements` requires GLOBAL PAYMENT_RECONCILIATION_VIEW within the payment scope. Web also requires PAYMENT_VIEW. Show loading, the pending and confirmed rows or an empty state, and retry on errors. Hide customer information.
+
+`POST /api/v1/admin/payments/cod-settlements` additionally requires GLOBAL PAYMENT_CASE_RESOLVE and recent MFA. Show the OTP action for stale sessions. Disable blocked rows and repeat submits. Keep the same key on uncertain retries. Refresh after success or 409. Show a mismatch for 422 and preserve input on transient failures. Require login on 401 and deny unprivileged sessions on 403.
+
 An employee reading a delivered COD order sees payment confirmation only after
 reconciliation. A mismatched or duplicate carrier statement must not create a second payment.
 

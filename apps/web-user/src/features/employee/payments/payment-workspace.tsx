@@ -5,6 +5,7 @@ import { useEmployeeSession } from "@/components/auth/employee-session-provider"
 import type { EvidenceObjectView, PaymentCaseDecision, PaymentCaseDetail, PaymentCaseList, PaymentCaseSummary, PaymentRefundSummary, RefundApprovalItem, RefundCertificateItem, RefundStartInstructionView } from "@/features/employee/payments/types";
 import { AdminPaymentApiError, PAYMENT_CASE_RESOLUTIONS, PAYMENT_CASE_RESOLUTION_LABELS } from "@/features/employee/payments/types";
 import { adminPaymentService } from "@/features/employee/payments/service";
+import { CodReconciliation } from "./cod-reconciliation";
 
 function shortId(value: string | null | undefined) { return value ? value.slice(0, 8) : "—"; }
 function fmtVnd(value: number) { return `${new Intl.NumberFormat("vi-VN").format(value)}₫`; }
@@ -15,6 +16,7 @@ export function PaymentWorkspace() {
   const { session, hasPermission } = useEmployeeSession();
   const myId = session.employee.employeeId;
   const canResolve = hasPermission("PAYMENT_CASE_RESOLVE");
+  const cod = hasPermission("PAYMENT_RECONCILIATION_VIEW") ? <CodReconciliation canResolve={canResolve} /> : null;
   const canDecide = hasPermission("PAYMENT_CASE_DECIDE");
   const canApproveRefund = hasPermission("PAYMENT_REFUND_APPROVE");
   const canExecuteRefund = hasPermission("PAYMENT_REFUND_EXECUTE");
@@ -45,8 +47,9 @@ export function PaymentWorkspace() {
   async function actWithdrawApproval(approval: RefundApprovalItem, reference: string, reasonText: string) { await adminPaymentService.withdrawApproval(approval.approvalId, { withdrawalReference: reference, reason: reasonText }); await loadRefunds(); }
   async function actCreateApproval(input: { receiptId: string; amount: number; beneficiaryAccount: string; beneficiaryBank: string; beneficiaryHolder: string; reason: string }) { await adminPaymentService.createApproval(input); setApprovalForm(false); await loadRefunds(); }
   if (loading) return <div className="admin-page"><div className="admin-page-skeleton"><div /><div /><div /></div></div>;
-  if (!data) return <div className="admin-page"><section className="admin-error-state"><span>!</span><h1>Chưa thể tải thanh toán</h1><p>{loadError}</p><button className="admin-primary-button" onClick={() => void load()}>Thử lại</button></section></div>;
+  if (!data) return <div className="admin-page">{cod}<section className="admin-error-state"><span>!</span><h1>Chưa thể tải đối soát SePay</h1><p>{loadError}</p><button className="admin-primary-button" onClick={() => void load()}>Thử lại</button></section></div>;
   return <div className="admin-page"><header className="admin-page-header"><div><nav>Admin <span>›</span> Kinh doanh <span>›</span> Thanh toán</nav><h1>Vận hành thanh toán</h1><p>Các hồ sơ đối soát phát sinh khi giao dịch SePay/VietQR lệch so với đơn hàng (trả thiếu, trả thừa, trả muộn, không khớp tham chiếu). Hồ sơ được xử lý theo kiểm soát hai người: người giữ quyền ra quyết định ghi nhận quyết định, người được giao hồ sơ mới hoàn tất xử lý. Hoàn tiền thủ công được xử lý ở mục Hoàn tiền ngay bên dưới, theo kiểm soát ba người: duyệt, thực thi và xác minh tách bạch.</p></div><div className="admin-page-actions"><button className="admin-secondary-button" type="button" onClick={() => void load()}>↻ Làm mới</button></div></header>
+    {cod}
     {stepUp && (canResolve || canDecide || canApproveRefund || canExecuteRefund || canVerifyRefund) && !stepUp.stepUpFresh ? <div className="admin-inline-error" role="alert"><p>Thao tác tiền (tiếp nhận/xử lý hồ sơ, duyệt/thực thi/xác minh hoàn tiền) yêu cầu xác thực OTP (step-up MFA). Phiên hiện tại chưa qua OTP hoặc lần xác thực đã quá 15 phút.</p><button className="admin-primary-button" type="button" onClick={() => { window.location.href = "/api/auth/oidc/step-up?returnUrl=%2Fadmin%2Fpayments"; }}>Xác thực OTP</button></div> : null}
     {stepUp?.stepUpFresh ? <p>Đã xác thực OTP — thao tác tiền đang mở trong cửa sổ 15 phút kể từ lúc nhập mã.</p> : null}
     <section className="admin-summary-grid"><article><span>Tổng hồ sơ</span><strong>{data.items.length}</strong><small>Hồ sơ đối soát trong phạm vi connection SePay của hệ thống</small></article><article><span>Chưa xử lý</span><strong>{counts.get("OPEN") ?? 0}</strong><small>Hồ sơ đang chờ nhân viên tài chính tiếp nhận</small></article><article><span>Đã tiếp nhận</span><strong>{counts.get("ASSIGNED") ?? 0}</strong><small>Hồ sơ đã có người phụ trách</small></article><article><span>Đã xử lý</span><strong>{counts.get("RESOLVED") ?? 0}</strong><small>Hồ sơ đã có quyết định xử lý</small></article></section>

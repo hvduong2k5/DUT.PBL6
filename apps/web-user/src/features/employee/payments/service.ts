@@ -49,3 +49,25 @@ export const adminPaymentService = {
     return payload as { stored: boolean };
   }
 };
+export interface CodRow {
+  order_id: string;
+  order_code: string;
+  shipment_id: string;
+  amount_vnd: number;
+  version: number;
+  delivered_at: string;
+  state: "PENDING" | "CONFIRMED" | "BLOCKED";
+  recorded_at?: string;
+  reference?: string;
+}
+export const codService = {
+  list(page: number) {
+    return request<{ items: CodRow[]; has_more: boolean }>("/cod-settlements?page=" + page);
+  },
+  settle(row: CodRow, reference: string, amount: number, key: string) {
+    return request<{ state: "CONFIRMED"; replay: boolean }>("/cod-settlements", {
+      method: "POST", headers: { "Idempotency-Key": key },
+      body: JSON.stringify({ order_id: row.order_id, shipment_id: row.shipment_id, expected_version: row.version, amount_vnd: amount, reference })
+    });
+  },
+};
