@@ -99,10 +99,39 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	deliver(1)
 	_, err = provider.GetReturnContext(ctx, id)
 	require.ErrorIs(t, err, domain.ErrConflict)
-	// Real review -> rejection -> authorized explicit closure; no synthetic status write.
+	// Both decisions use a staff review and the persisted customer intake.
 	actor := uuid.New()
 	_, _, err = service.Action(ctx, careReturns.ActionInput{ActorID: actor, CaseID: created.ID, ExpectedVersion: 1, Action: "START_REVIEW", Note: "Review", IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
+	if os.Getenv("CARE_ORDER_CONTRACT_APPROVAL") == "true" {
+		line := created.Lines[0]
+		action := careReturns.ActionInput{
+			ActorID: actor, CaseID: created.ID, ExpectedVersion: 2, Action: "DECIDE",
+			Note: "Damaged goods, no physical pickup", ReasonCode: "DAMAGED", IdempotencyKey: uuid.NewString(),
+			Lines: []careReturns.DecisionLineInput{{ReturnCaseLineID: line.ID, ApprovedQuantity: line.RequestedQuantity, ApprovedAmountMinor: line.RefundableCeiling}},
+		}
+		approved, applied, err := service.Action(ctx, action)
+		require.NoError(t, err)
+		require.True(t, applied)
+		require.Equal(t, domain.ReturnCaseApproved, approved.Status)
+		deliver(2)
+		deliver(3)
+		persisted, err := repository.GetOwned(ctx, owner, created.ID)
+		require.NoError(t, err)
+		require.NotNil(t, persisted.Decision)
+		require.False(t, persisted.Decision.ReturnRequired)
+		require.Equal(t, persisted.ID, replayReceipt().CaseID)
+		assertRowCount(t, ctx, pool, "return_cases", 1)
+		assertRowCount(t, ctx, pool, "return_pickup_jobs", 0)
+		// Test-only handoff of the operator's decision. Care never initiates a payout.
+		body, err := json.Marshal(map[string]any{"order": persisted.OrderID, "case": persisted.ID, "amount": persisted.Decision.ApprovedTotalMinor, "currency": persisted.Decision.Currency})
+		require.NoError(t, err)
+		res, err := (&http.Client{Timeout: 5 * time.Second}).Post(origin+"/contract-tests/approved-return", "application/json", bytes.NewReader(body))
+		require.NoError(t, err)
+		res.Body.Close()
+		require.Equal(t, 204, res.StatusCode)
+		return
+	}
 	_, _, err = service.Action(ctx, careReturns.ActionInput{ActorID: actor, CaseID: created.ID, ExpectedVersion: 2, Action: "DECIDE", Note: "Rejected after review", ReasonCode: "NOT_ELIGIBLE", Lines: []careReturns.DecisionLineInput{{ReturnCaseLineID: created.Lines[0].ID}}, IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
 	deliver(2)

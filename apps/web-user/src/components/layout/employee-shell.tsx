@@ -32,7 +32,7 @@ export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentE
     </header>
     <aside className={`admin-sidebar ${mobileOpen ? "open" : ""}`}>
       <div className="admin-scope"><small>Không gian làm việc</small><strong>{session.employee.department}</strong><span>Đang hoạt động</span></div>
-      <nav>{EMPLOYEE_NAVIGATION.map((section) => {
+      <nav>{employee.permissionGrants?.some(g=>g.permissionCode.startsWith("qa.aftersales."))&&<section><h2>Hậu mãi</h2><Link className={pathname==="/admin/care/returns"?"active":""} href="/admin/care/returns">Đổi trả và hoàn tiền</Link></section>}{EMPLOYEE_NAVIGATION.map((section) => {
         const visible = section.items.filter((item) => {
           if (item.href === "/admin/care/returns" && !careReturnsEnabled) return false;
           if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);

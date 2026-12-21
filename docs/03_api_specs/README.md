@@ -46,6 +46,8 @@ npx @redocly/cli lint .\docs\03_api_specs\customer-draft-planned.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\admin-stable.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\admin-draft-planned.openapi.yaml
 npx @redocly/cli lint .\docs\03_api_specs\media-service.openapi.yaml
+# Kiểm tra riêng giao tiếp nội bộ của bản demo hậu mãi
+npx @redocly/cli lint .\docs\03_api_specs\after-sales-qa.openapi.yaml
 ```
 
 CI chạy tự động tại `.github/workflows/ci.yml` trên mỗi PR — xem bước `Lint OpenAPI handoff contracts`.
@@ -57,6 +59,7 @@ Contract vận hành Media được lint riêng trong `.github/workflows/service
 
 | File / Thư mục | Mô tả |
 |---|---|
+| [`after-sales-qa.openapi.yaml`](./after-sales-qa.openapi.yaml) | Giao tiếp nội bộ giữa Web và tiến trình thử nghiệm hậu mãi, chỉ dùng trên mạng QA. |
 | [`01_grpc_contracts.md`](./01_grpc_contracts.md) | Đặc tả 8 gRPC Services nội bộ, SLA timeout, Retry Idempotent |
 | [`02_kafka_event_catalog.md`](./02_kafka_event_catalog.md) | Danh bạ Kafka Topics (100% 18 microservices), CloudEvents 1.0, Dead-Letter-Queue |
 | [`schema.graphql`](./schema.graphql) | GraphQL Schema cho Mobile BFF (NFR-02 Mobile First) |
