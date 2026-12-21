@@ -1696,6 +1696,10 @@ paths:
         active, scope payment:read, issuer order-service-guest and audience order-payment. Polling never
         settles money. Settlement uses the authenticated SePay webhook observation and canonical API reconciliation/finalization
         pipeline; replay is idempotent. Late money enters reconciliation and never reopens an expired order.
+        For an unpaid order with no open reconciliation, customer or staff cancellation returns
+        CANCELLED for intent_status and display_state, while a payment timeout returns EXPIRED for both.
+        In either case can_pay is false and next_poll_after_seconds is zero. Open reconciliation
+        takes precedence over cancellation or expiry in display_state.
         All responses are no-store.
       responses:
         '200':
