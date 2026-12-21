@@ -34,6 +34,9 @@ media session, streams exactly the declared bytes to its signed PUT URL, and
 returns only `file_id/status`. The browser then completes the upload and polls
 metadata until VERIFIED/REJECTED. A stopped scanner never makes a video valid.
 
+Route `/api/admin/fulfillment/` to the main Web even for browsers with a
+preview cookie. Check every Web replica that can serve packing requests.
+Missing or malformed storage configuration returns 503 before session creation.
 Configure `FULFILLMENT_STORAGE_UPLOAD_ORIGIN` as the exact origin used by the
 storage signer, e.g. `http://packing-storage:9000`. A Web process outside Docker
 may additionally set `FULFILLMENT_STORAGE_UPLOAD_CONNECT_ORIGIN` to the published

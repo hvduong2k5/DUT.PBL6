@@ -1363,3 +1363,10 @@ Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin oper
 | POST `.../{id}/restore` | 200 the same approved snapshot becomes public again | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409 not hidden; 500 |
 
 Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.
+## Packing video relay
+
+The Web relay checks its storage origins before requesting a media session.
+If configuration is missing or invalid, staff see the existing unavailable
+state (503) and can retry after configuration is restored. Only a successful
+scan permits sealing.
+
