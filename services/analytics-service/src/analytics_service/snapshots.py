@@ -224,6 +224,23 @@ def abandon(settings, generation):
         )
 
 
+def purge_generation(client, generation: UUID):
+    # A client timeout does not cancel a synchronous mutation on the server.
+    # Reuse its query ID across retries and skip tables already cleaned.
+    for table in (DAILY, FACT):
+        present = client.query(
+            f"SELECT 1 FROM {table} WHERE generation_id={{generation:UUID}} LIMIT 1",
+            parameters={"generation": generation},
+            settings={"max_threads": 1, "max_execution_time": 3},
+        ).result_rows
+        if present:
+            client.command(
+                f"ALTER TABLE {table} DELETE WHERE generation_id=toUUID('{generation}') "
+                "SETTINGS mutations_sync=1",
+                settings={"query_id": f"analytics-purge-{table}-{generation}"},
+            )
+
+
 def purge(settings, client):
     with db.connect(settings) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 12))", (settings.scope,))
@@ -248,11 +265,7 @@ def purge(settings, client):
         ).fetchall()
     for row in stale:
         generation = row["generation_id"]
-        for table in (DAILY, FACT):
-            client.command(
-                f"ALTER TABLE {table} DELETE WHERE generation_id=toUUID('{generation}') "
-                "SETTINGS mutations_sync=1",
-            )
+        purge_generation(client, generation)
         with db.connect(settings) as conn:
             conn.execute(
                 "UPDATE serving_generation SET purged_at=clock_timestamp() WHERE generation_id=%s",
