@@ -510,8 +510,10 @@ The simulator validates province/ward pairs against the canonical administrative
 | Operation | Success/loading | Failure/auth |
 | --- | --- | --- |
 | Web `POST /api/payments/orders/{orderId}/guest-access` | 204 / disable duplicate action; token never exposed | 400 input, 401 missing/invalid credential, 403 flag/principal, 404 ownership, 409 replay, 503 dependency |
-| `GET /api/v1/orders/{order_id}/payment` | 200 / display current state and bounded polling | 401 grant, 403 principal, 404 owner, 503 dependency |
+| `GET /api/v1/orders/{order_id}/payment` | 200 / unpaid actor cancellation shows CANCELLED, timeout shows EXPIRED. Open reconciliation takes precedence over both. Stop polling at zero and hide QR and countdown when payment is unavailable. | 401 grant, 403 principal, 404 owner, 503 dependency |
 | `GET /api/v1/orders/{order_id}/payment-instructions` | 200 / display QR only while payable | 401 grant, 403 principal, 404 owner, 409 expired, 503 dependency |
+
+On a transient payment status read failure, hide stale instructions and retry the read after 5, 10, 20 and 40 seconds. A successful read resumes the server polling interval. Leave manual retry available after exhaustion. Never retry checkout or switch identity on a polling failure.
 
 SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute window), durable deduplicated observation, canonical API row verification and exactly-once allocation/finalization. An observation alone cannot settle. Late money stays in reconciliation and cannot auto-fulfil. `PROOF-VQR-01` requires the separately approved live transfer and duplicate replay; local TEST statements do not satisfy that live proof.
 
@@ -643,3 +645,13 @@ A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway pur
 Campaign links may supply an optional signed campaign token to checkout acceptance.
 An absent, expired or unverifiable token leaves the order unattributed. Checkout
 status, payment and existing customer/guest authorization apply as usual.
+
+### QA hậu mãi trên VPS
+
+Trang HTML riêng `/hau-mai/` dùng dữ liệu QA và phiên thử nghiệm tách khỏi tài khoản cửa hàng. Không thêm API REST. Khách chỉ đọc đơn của mình, chọn số lượng và hình thức trả hàng hoặc chỉ hoàn tiền trong 48 giờ. Hồ sơ thiếu thông tin cho phép bổ sung. Đọc lại sau khi gửi và làm mới khi chờ nhân viên. Hiển thị riêng số tiền tối đa, số tiền duyệt, từ chối, chờ kho, tạm dừng và đã hoàn sau đối soát. Danh sách rỗng khi chưa có đơn. Phiên hết hạn yêu cầu đăng nhập lại, sai chủ đơn trả 404, hồ sơ thay đổi yêu cầu tải lại, lỗi phụ thuộc không suy diễn thành công.
+
+Khách QA gửi yêu cầu trả hàng và hoàn tiền. Chỉ khi nhân viên duyệt ngoại lệ, khách mới thấy thông báo được miễn gửi trả hàng.
+
+### Nghiệm thu tích hợp trên Web dev
+
+Sau đăng nhập Keycloak, khách QA có hồ sơ ACTIVE và đúng chủ đơn, không mang quyền kho, được gửi yêu cầu tại /account/orders và /care/returns. Có thể chọn trả hàng hoàn tiền hoặc đổi cùng SKU theo số lượng đã mua trong hạn. Hồ sơ hiển thị bổ sung thông tin, từ chối, kiểm hàng, tạm giữ, số tiền được duyệt và kết quả xác minh, hoặc đóng gói, mã vận đơn đổi hàng và xác nhận đã nhận. Chờ xử lý thì tự cập nhật. Không có đơn thuộc phiên thì hiển thị danh sách trống. Phiên hoặc quyền không hợp lệ không cung cấp dữ liệu QA. Lỗi tải, thao tác cũ, lỗi dữ liệu hoặc mất kết nối yêu cầu tải lại. Giao diện dùng Server Actions, không thêm REST công khai.
