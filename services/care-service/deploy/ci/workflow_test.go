@@ -125,6 +125,7 @@ func TestCareGateIsReusableAndMandatoryOnDev(t *testing.T) {
 		if step.Directory == "services/order-service" {
 			require.Contains(t, step.Run, "./internal/careprovider ./internal/persistence")
 			require.Contains(t, step.Run, "TestCareCancellation|TestCancellation")
+			require.Contains(t, step.Run, "./internal/persistence ./internal/app -run 'Refund'")
 			bridge = true
 			require.Equal(t, "true", step.Env["ORDER_CARE_CONSUMER_CONTRACT_TEST"])
 			require.Contains(t, step.Run, "TestCareReturnContextWithPostgresAndEncryptedProofs")

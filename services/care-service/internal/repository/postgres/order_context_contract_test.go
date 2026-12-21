@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/omamx/care-service/internal/domain"
 	careReturns "github.com/omamx/care-service/internal/returns"
+	"github.com/omamx/care-service/internal/tickets"
 	"github.com/omamx/care-service/internal/transport/httpapi"
 	"github.com/stretchr/testify/require"
 )
@@ -98,10 +99,39 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	deliver(1)
 	_, err = provider.GetReturnContext(ctx, id)
 	require.ErrorIs(t, err, domain.ErrConflict)
-	// Real review -> rejection -> authorized explicit closure; no synthetic status write.
+	// Both decisions use a staff review and the persisted customer intake.
 	actor := uuid.New()
 	_, _, err = service.Action(ctx, careReturns.ActionInput{ActorID: actor, CaseID: created.ID, ExpectedVersion: 1, Action: "START_REVIEW", Note: "Review", IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
+	if os.Getenv("CARE_ORDER_CONTRACT_APPROVAL") == "true" {
+		line := created.Lines[0]
+		action := careReturns.ActionInput{
+			ActorID: actor, CaseID: created.ID, ExpectedVersion: 2, Action: "DECIDE",
+			Note: "Damaged goods, no physical pickup", ReasonCode: "DAMAGED", IdempotencyKey: uuid.NewString(),
+			Lines: []careReturns.DecisionLineInput{{ReturnCaseLineID: line.ID, ApprovedQuantity: line.RequestedQuantity, ApprovedAmountMinor: line.RefundableCeiling}},
+		}
+		approved, applied, err := service.Action(ctx, action)
+		require.NoError(t, err)
+		require.True(t, applied)
+		require.Equal(t, domain.ReturnCaseApproved, approved.Status)
+		deliver(2)
+		deliver(3)
+		persisted, err := repository.GetOwned(ctx, owner, created.ID)
+		require.NoError(t, err)
+		require.NotNil(t, persisted.Decision)
+		require.False(t, persisted.Decision.ReturnRequired)
+		require.Equal(t, persisted.ID, replayReceipt().CaseID)
+		assertRowCount(t, ctx, pool, "return_cases", 1)
+		assertRowCount(t, ctx, pool, "return_pickup_jobs", 0)
+		// Test-only handoff of the operator's decision. Care never initiates a payout.
+		body, err := json.Marshal(map[string]any{"order": persisted.OrderID, "case": persisted.ID, "amount": persisted.Decision.ApprovedTotalMinor, "currency": persisted.Decision.Currency})
+		require.NoError(t, err)
+		res, err := (&http.Client{Timeout: 5 * time.Second}).Post(origin+"/contract-tests/approved-return", "application/json", bytes.NewReader(body))
+		require.NoError(t, err)
+		res.Body.Close()
+		require.Equal(t, 204, res.StatusCode)
+		return
+	}
 	_, _, err = service.Action(ctx, careReturns.ActionInput{ActorID: actor, CaseID: created.ID, ExpectedVersion: 2, Action: "DECIDE", Note: "Rejected after review", ReasonCode: "NOT_ELIGIBLE", Lines: []careReturns.DecisionLineInput{{ReturnCaseLineID: created.Lines[0].ID}}, IdempotencyKey: uuid.NewString()})
 	require.NoError(t, err)
 	deliver(2)
@@ -125,4 +155,77 @@ func TestOrderProviderLivePersistenceContract(t *testing.T) {
 	assertRowCount(t, ctx, pool, "return_cases", 1)
 	_, err = provider.GetReturnContext(ctx, id)
 	require.NoError(t, err)
+}
+
+func TestOrderProviderLiveTicketContract(t *testing.T) {
+	origin := os.Getenv("CARE_ORDER_CONTRACT_TEST_ORIGIN")
+	if origin == "" {
+		t.Skip("run via Order's opt-in live consumer contract test")
+	}
+	target, err := url.Parse(origin)
+	require.NoError(t, err)
+	require.Equal(t, "http", target.Scheme)
+	require.Equal(t, "127.0.0.1", target.Hostname())
+	ctx, pool := returnTestPool(t)
+	owner := uuid.MustParse(os.Getenv("CARE_ORDER_CONTRACT_TEST_OWNER"))
+	other := uuid.New()
+	orderID := uuid.MustParse(os.Getenv("CARE_ORDER_CONTRACT_TEST_ORDER")).String()
+	gateway := uuid.NewString()
+	routerFor := func(token string) http.Handler {
+		verifier, err := tickets.NewHTTPOrderOwnership(origin, token)
+		require.NoError(t, err)
+		service := tickets.NewService(NewTicketRepository(pool, "care.events.v1"), verifier)
+		return httpapi.NewRouter(httpapi.RouterConfig{InternalToken: gateway, TicketHandler: httpapi.NewTicketHandler(service)})
+	}
+	router := routerFor(os.Getenv("ORDER_CARE_CALLER_TOKEN"))
+	call := func(handler http.Handler, actor uuid.UUID, path, key string, want int) uuid.UUID {
+		t.Helper()
+		method := http.MethodGet
+		var body bytes.Buffer
+		if key != "" {
+			method = http.MethodPost
+			require.NoError(t, json.NewEncoder(&body).Encode(map[string]string{
+				"order_id": orderID, "category": "RETURN_REFUND",
+				"subject": "Return request for delivered order", "message": "Please review the damaged item.",
+			}))
+		}
+		req := httptest.NewRequest(method, "/api/v1/tickets"+path, &body)
+		req.Header.Set("X-Internal-Token", gateway)
+		req.Header.Set("X-User-ID", actor.String())
+		req.Header.Set("Content-Type", "application/json")
+		if key != "" {
+			req.Header.Set("Idempotency-Key", key)
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, req)
+		require.Equal(t, want, response.Code, response.Body.String())
+		if want >= 400 {
+			require.NotContains(t, response.Body.String(), orderID)
+			return uuid.Nil
+		}
+		var result struct {
+			Data struct {
+				ID       uuid.UUID
+				OrderID  string `json:"order_id"`
+				Messages []json.RawMessage
+			}
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+		require.NotEqual(t, uuid.Nil, result.Data.ID)
+		require.Equal(t, orderID, result.Data.OrderID)
+		require.Len(t, result.Data.Messages, 1)
+		return result.Data.ID
+	}
+	key := uuid.NewString()
+	call(router, other, "", key, http.StatusNotFound)
+	call(routerFor(uuid.NewString()), owner, "", key, http.StatusServiceUnavailable)
+	assertRowCount(t, ctx, pool, "support_tickets", 0)
+	assertRowCount(t, ctx, pool, "outbox_events", 0)
+	id := call(router, owner, "", key, http.StatusCreated)
+	require.Equal(t, id, call(router, owner, "", key, http.StatusOK))
+	require.Equal(t, id, call(router, owner, "/"+id.String(), "", http.StatusOK))
+	call(router, other, "/"+id.String(), "", http.StatusNotFound)
+	assertRowCount(t, ctx, pool, "support_tickets", 1)
+	assertRowCount(t, ctx, pool, "ticket_messages", 1)
+	assertRowCount(t, ctx, pool, "outbox_events", 1)
 }

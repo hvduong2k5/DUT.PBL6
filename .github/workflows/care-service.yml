@@ -80,13 +80,14 @@ jobs:
           go test -count=1 -timeout=180s ./...
           go vet ./...
           go build ./...
-      - name: Actual Order HTTP admission, cancellation and Care persistence/proof handshake
+      - name: Order-linked tickets, return admission, cancellation and refund settlement
         working-directory: services/order-service
         env:
           ORDER_CARE_CONSUMER_CONTRACT_TEST: 'true'
         run: |
           go test ./internal/careprovider ./internal/persistence ./internal/transport -run 'TestCareCancellation|TestCancellation' -count=1 -timeout=180s
           go test ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$' -count=1 -v -timeout=240s
+          go test -count=1 -v -timeout=180s ./internal/persistence ./internal/app -run 'Refund'
       - name: Actual Care and Inventory inspection registration contract
         working-directory: services/inventory-service
         env:
@@ -99,6 +100,7 @@ jobs:
         # Packaged images are built separately from the race-instrumented test suite.
         # Neither recipe embeds credentials or turns on a Return feature.
         run: |
+          docker compose -f services/care-service/compose.coolify.yaml config --quiet
           docker build --platform linux/amd64 -f services/care-service/Dockerfile.coolify -t care-ci:source services/care-service
           CARE_CONTAINER_TEST_IMAGE=care-ci:source go -C services/care-service test ./deploy/container -run '^TestPackagedRuntimeTools$' -count=1 -timeout=60s
           env GOFLAGS= CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go -C services/care-service build -trimpath -ldflags='-s -w' -o bin/linux-amd64/care-service ./cmd/server
