@@ -83,7 +83,7 @@ func TestReturnPickupQueueIsAtomicBoundedAndLeaseFenced(t *testing.T) {
 	_, rollbackErr := conn.Exec(ctx, "ROLLBACK")
 	require.NoError(t, rollbackErr)
 	conn.Release()
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 }
 
 func TestReturnPickupConfirmationIsAtomicAndTerminal(t *testing.T) {
@@ -122,7 +122,7 @@ func TestReturnPickupConfirmationIsAtomicAndTerminal(t *testing.T) {
 	require.NoError(t, err)
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
 	assertRowCount(t, ctx, pool, "return_pickup_jobs", 1)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 }
 
 func TestReturnPickupCrashedClaimsCannotRetryForever(t *testing.T) {

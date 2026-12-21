@@ -59,7 +59,7 @@ func TestWorkerRecoversAfterLostReceipt(t *testing.T) {
  create temp table refunds(order_id uuid,budget_held bool,status text);
  create temp table core_care_return_admissions(order_id uuid,state text);
  set search_path=pg_temp;`)
-	ddl, err := os.ReadFile("../../migrations/000021_loyalty_delivery.up.sql")
+	ddl, err := os.ReadFile("../../migrations/000022_loyalty_delivery.up.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

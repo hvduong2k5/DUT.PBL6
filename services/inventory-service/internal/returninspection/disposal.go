@@ -146,3 +146,59 @@ func disposalHash(request, warehouse, actor, action, target string, raw []byte) 
 	}{request, warehouse, actor, action, target, raw})
 	return Digest(body)
 }
+
+// DisposalCompletionCommand records that the approved physical act happened. The
+// reference and reason stay private to Inventory; peers only learn the quantities.
+type DisposalCompletionCommand struct {
+	ExpectedRevision int32     `json:"expected_revision"`
+	RecordReference  string    `json:"record_reference"`
+	Reason           string    `json:"reason"`
+	OccurredAt       time.Time `json:"occurred_at"`
+}
+
+func (c DisposalCompletionCommand) canonical() ([]byte, error) {
+	if c.ExpectedRevision < 1 || !disposalReason(c.Reason) || !disposalReason(c.RecordReference) || len(c.RecordReference) > 200 || c.OccurredAt.IsZero() {
+		return nil, ErrInvalid
+	}
+	c.OccurredAt = c.OccurredAt.UTC()
+	return json.Marshal(c)
+}
+func decodeDisposalCompletion(raw []byte) (DisposalCompletionCommand, error) {
+	var c DisposalCompletionCommand
+	if _, err := disposalJSON(raw, &c, "expected_revision", "record_reference", "reason", "occurred_at"); err != nil {
+		return c, err
+	}
+	_, err := c.canonical()
+	return c, err
+}
+
+const DisposalEventType = "vn.omama.inventory.return.disposal.completed.v1"
+
+// DisposalEvent never carries actors, keys, reasons or the warehouse record reference.
+type DisposalEvent struct {
+	SpecVersion   string            `json:"specversion"`
+	ID            string            `json:"id"`
+	Source        string            `json:"source"`
+	Type          string            `json:"type"`
+	Subject       string            `json:"subject"`
+	Time          time.Time         `json:"time"`
+	ContentType   string            `json:"datacontenttype"`
+	CorrelationID string            `json:"correlationid"`
+	Traceparent   string            `json:"traceparent"`
+	Data          DisposalEventData `json:"data"`
+}
+type DisposalEventData struct {
+	InspectionID    string         `json:"inspection_id"`
+	ProposalID      string         `json:"proposal_id"`
+	RequestID       string         `json:"request_id"`
+	ReceiptID       string         `json:"goods_receipt_id"`
+	CaseID          string         `json:"case_id"`
+	DecisionID      string         `json:"decision_id"`
+	DecisionVersion int            `json:"decision_version"`
+	OrderID         string         `json:"order_id"`
+	ScopeHash       string         `json:"scope_hash"`
+	WarehouseID     string         `json:"warehouse_id"`
+	Revision        int32          `json:"revision"`
+	Lines           []DisposalLine `json:"lines"`
+	OccurredAt      time.Time      `json:"occurred_at"`
+}

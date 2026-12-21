@@ -378,6 +378,46 @@ func sepayStaffRoutes(s *app.Service, r chi.Router) {
 	// refund obligations by a different accept-tier actor; bank-statement
 	// certificates are issued by verify-tier actors, attached by the
 	// executor and settled against by the verifier.
+	// Care refund requests: FINANCE finds open requests and creates the approval
+	// (with the beneficiary) from one; amount and receipt come from the request.
+	r.Get("/api/v1/admin/payments/care-refund-requests", func(w http.ResponseWriter, r *http.Request) {
+		actor, ok := paymentStaff(s, w, r)
+		if !ok {
+			return
+		}
+		limit := 0
+		if r.URL.Query().Get("limit") != "" {
+			limit, _ = strconv.Atoi(r.URL.Query().Get("limit"))
+		}
+		items, e := s.Payment.ListCareRefundRequests(r.Context(), actor, limit)
+		if e != nil {
+			sepayError(s, w, e)
+			return
+		}
+		write(w, 200, map[string]any{"items": items})
+	})
+	r.Post("/api/v1/admin/payments/care-refund-requests/{requestID}/approvals", func(w http.ResponseWriter, r *http.Request) {
+		actor, ok := paymentStaff(s, w, r)
+		if !ok {
+			return
+		}
+		var in struct {
+			Beneficiary string `json:"beneficiary_account"`
+			Bank        string `json:"beneficiary_bank"`
+			Holder      string `json:"beneficiary_holder"`
+			Reason      string `json:"reason"`
+		}
+		if e := paymentDecode(w, r, &in); e != nil {
+			failure(s, w, e)
+			return
+		}
+		view, e := s.Payment.CreateRefundApprovalForCareRequest(r.Context(), actor, chi.URLParam(r, "requestID"), in.Beneficiary, in.Bank, in.Holder, in.Reason)
+		if e != nil {
+			sepayError(s, w, e)
+			return
+		}
+		write(w, 201, view)
+	})
 	r.Post("/api/v1/admin/payments/refund-approvals", func(w http.ResponseWriter, r *http.Request) {
 		actor, ok := paymentStaff(s, w, r)
 		if !ok {

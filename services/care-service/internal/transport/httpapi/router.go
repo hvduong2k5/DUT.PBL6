@@ -22,6 +22,8 @@ type RouterConfig struct {
 	CustomerIntakeHistoryReader     domain.CustomerIntakeHistoryReader
 	ReturnIntakeOptionsEnabled      bool
 	ReturnPickupHandler             *ReturnPickupHandler
+	ReturnRefundHandler             *ReturnRefundHandler
+	ReturnDisposalHandler           *ReturnDisposalHandler
 	IntakeCancellationHandler       *IntakeCancellationHandler
 	ReturnCancellationEnabled       bool
 	ReturnCancellationToken         string
@@ -118,6 +120,12 @@ func NewRouter(cfg RouterConfig) http.Handler {
 				staff.Get("/admin/returns/cases/{caseID}/pickup-recovery", cfg.ReturnPickupHandler.Get)
 				staff.Post("/admin/returns/cases/{caseID}/pickup-recovery/retry", cfg.ReturnPickupHandler.Retry)
 			}
+			if cfg.ReturnDisposalHandler != nil {
+				staff.Get("/admin/returns/cases/{caseID}/disposal", cfg.ReturnDisposalHandler.Get)
+			}
+			if cfg.ReturnRefundHandler != nil {
+				staff.Get("/admin/returns/cases/{caseID}/refund", cfg.ReturnRefundHandler.Get)
+			}
 			if cfg.IntakeCancellationHandler != nil {
 				staff.Get("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Get)
 				staff.Post("/admin/returns/intakes/{caseID}/cancellation", cfg.IntakeCancellationHandler.Request)
@@ -139,6 +147,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			staff.With(RequirePermission("TICKET_CONVERSATION_VIEW")).Get("/admin/support/tickets/{ticketID}/attachments/{fileID}/access", cfg.StaffTicketHandler.AttachmentAccess)
 			staff.With(RequirePermission("TICKET_QUEUE_VIEW")).Get("/admin/support/tickets/{ticketID}", cfg.StaffTicketHandler.Get)
 			staff.With(RequirePermission("TICKET_CLAIM")).Post("/admin/support/tickets/{ticketID}/claim", cfg.StaffTicketHandler.Claim)
+			staff.With(RequirePermission("TICKET_CLAIM")).Post("/admin/support/tickets/{ticketID}/release", cfg.StaffTicketHandler.Release)
 			staff.With(RequirePermission("TICKET_NOTE_WRITE")).Post("/admin/support/tickets/{ticketID}/internal-notes", cfg.StaffTicketHandler.AddInternalNote)
 			staff.With(RequirePermission("TICKET_REPLY")).Post("/admin/support/tickets/{ticketID}/messages", cfg.StaffTicketHandler.AddReply)
 			staff.With(RequirePermission("TICKET_TRANSITION")).Post("/admin/support/tickets/{ticketID}/transitions", cfg.StaffTicketHandler.Transition)

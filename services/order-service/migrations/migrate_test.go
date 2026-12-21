@@ -169,7 +169,15 @@ func TestCareMigrationsFollowMergedPromotionWithoutChangingDevVersions(t *testin
 	for _, step := range plan {
 		names[step.version] = step.name
 	}
-	for i, name := range []string{"000016_care_return_holds.up.sql", "000017_care_return_admissions.up.sql", "000018_care_return_cancellations.up.sql"} {
+	for i, name := range []string{
+		"000016_care_return_holds.up.sql",
+		"000017_care_return_admissions.up.sql",
+		"000018_care_return_cancellations.up.sql",
+		"000019_care_refund_requests.up.sql",
+		"000020_cod_settlements.up.sql",
+		"000021_staff_cod.up.sql",
+		"000022_loyalty_delivery.up.sql",
+	} {
 		if names[16+i] != name {
 			t.Fatal("Care migration ordering", plan)
 		}
