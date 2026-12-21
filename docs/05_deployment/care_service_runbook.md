@@ -2203,8 +2203,34 @@ refund: destroying goods is not a refund prerequisite. Staff read:
 Gateway: `services/api-gateway/config/kong.yml` routes `/api/v1/care-returns-api` and
 `/api/v1/admin/care-returns-api` to Identity (service `identity-care-returns-bff`, no Kong retry,
 15s read timeout above Identity's own 10s Care bound). Routing does not enable anything: every
-Identity/Care/Web flag below still gates its own endpoint with 404 when off. Kong needs a config
-reload or `deck sync`; earlier notes saying "no public Kong route" describe the state before this.
+Identity/Care/Web flag below still gates its own endpoint with 404 when off. Earlier notes saying
+"no public Kong route" describe the state before this.
+
+Production Kong (Coolify) runs in database mode (`KONG_DATABASE=postgres`) and does not read
+`kong.yml`, so merging the file or restarting Kong adds no route. Until the route exists, a public
+call to `/api/v1/admin/care-returns-api/...` returns `400 transcoding requests require a .proto file`
+(it falls into the `catalog-api` gRPC route) and the admin Care page shows a generic upstream error.
+The route must be created once through the Kong Admin API (`:8001` on the Kong container, reachable
+from the host; do not expose it publicly). Production reaches Identity as `identity-svc:8016`, not
+`identity-service` as in `kong.yml`, so keep that host:
+
+```sh
+KIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' <kong-container> | awk '{print $1}')
+curl -X POST "http://$KIP:8001/services" -H 'Content-Type: application/json' \
+  -d '{"name":"identity-care-returns-bff","protocol":"http","host":"identity-svc","port":8016,"connect_timeout":3000,"read_timeout":15000,"write_timeout":10000,"retries":0}'
+curl -X POST "http://$KIP:8001/services/identity-care-returns-bff/routes" -H 'Content-Type: application/json' \
+  -d '{"name":"identity-care-returns-staff","paths":["~/api/v1/admin/care-returns-api(/|$)"],"methods":["GET","POST","OPTIONS"],"strip_path":false,"regex_priority":15}'
+```
+
+Add `identity-care-returns-customer` (`~/api/v1/care-returns-api(/|$)`, same options) only when the
+customer-side flags are enabled. Check: an unauthenticated call to the staff path must return `401`
+(not `400`). Rollback: `DELETE /routes/<name>` then `DELETE /services/identity-care-returns-bff`.
+
+Staff tokens carry every permission as `permission_grants` and exceed 4 KB, so the Web access-token
+cookie is split across `oma_access_token`, `oma_access_token.1`, ... Migrations that add permissions
+(V39/V40) do not reach Keycloak: each affected principal needs
+`POST /api/v1/admin/iam/principals/{principalId}/sync-permissions?forceRelogin=true` once, then a
+fresh sign-in, before Identity accepts `RETURN_CASE_*` from the token.
 
 Order of enabling, one step per release, with rollback = turn the flag off (data stays):
 1. Schema: Care 000013-000014, Inventory 000016-000017, Order 000019 applied; Care startup `Verify` passes.
