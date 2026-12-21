@@ -1,28 +1,42 @@
-# Kiểm thử hậu mãi trên VPS dev
+# Đổi hàng cùng SKU và hoàn tiền trên Web dev
 
-Truy cập [Hậu mãi QA](https://pbl.npanhbao.dev/hau-mai/) bằng tài khoản thử riêng cho từng vai trò. Dùng các hồ sơ trình duyệt tách biệt hoặc đăng xuất trước khi đổi vai trò. Dấu chấm cạnh mã đơn cho biết đơn đã có hồ sơ. Các đơn chưa gửi được dùng trong 48 giờ từ lúc giao. Phiên QA có hiệu lực 14 phút. Tài khoản tài chính yêu cầu TOTP 6 chữ số, mỗi mã chỉ dùng một lần trong cùng tiến trình.
+## Mốc nghiệm thu
 
-## Phạm vi
+[Khách hàng](https://pbl.npanhbao.dev/hau-mai) đăng nhập bằng Keycloak và mở Đơn hàng của tôi. [Nhân viên](https://pbl.npanhbao.dev/hau-mai?view=staff) đăng nhập trong một hồ sơ trình duyệt khác và mở Đổi trả và hoàn tiền. [Thoát chế độ demo](https://pbl.npanhbao.dev/hau-mai?view=exit) gỡ lựa chọn bản Web demo. Đăng xuất riêng khi cần đổi tài khoản.
 
-Đây là trang HTML dành cho QA. Go workspace liên kết trực tiếp các mô-đun Care, Order, Inventory và dùng Shipping qua HTTP. Bốn cơ sở dữ liệu riêng sử dụng socket PostgreSQL của QA. Không dùng thông tin đăng nhập cửa hàng, không kích hoạt các cờ trên Web, không nối Kafka dùng chung, không gửi lệnh đến ngân hàng hoặc hãng vận chuyển thật. Kết quả chỉ xác nhận luồng QA. Kiểm thử qua Keycloak, BFF, cổng API và các worker của cửa hàng vẫn là hạng mục riêng.
+Bản Web dùng mã nguồn của apps/web-user, trang /account/orders, /care/returns, /admin/care/returns, bố cục, tài khoản và đăng nhập OIDC hiện có. Trên VPS dev, proxy chuyển các phiên tự chọn demo sang bản build riêng. Cookie chọn bản Web hết hạn sau hai giờ và không cấp quyền. Phiên dùng chung không đổi. Khi cập nhật code Web, cần dựng lại bản demo riêng.
 
-## Thao tác
+## Quyền và phạm vi
 
-| Tài khoản QA | Thao tác |
-|---|---|
-| buyer | Chọn số lượng, ghi lý do, gửi yêu cầu, bổ sung thông tin và xem kết quả |
-| other | Kiểm tra quyền sở hữu với một khách khác |
-| care | Tiếp nhận, yêu cầu bổ sung, thử lại vận đơn hoặc đóng hồ sơ bị từ chối |
-| lead | Xem xét, duyệt số lượng từng dòng hoặc từ chối |
-| exception | Chỉ duyệt ngoại lệ miễn thu hồi hàng, bắt buộc ghi lý do |
-| warehouse | Xác nhận nhận đủ và kiểm tra kiện hàng, giữ cách ly |
-| approver | Duyệt số tiền từ quyết định và biên nhận của đúng đơn |
-| accounting | Tiếp nhận, nhận việc, bắt đầu hoàn mô phỏng, đính kèm chứng từ |
-| control | Tạo chứng từ mô phỏng sau khi bắt đầu hoàn, đối soát sau khi kế toán đính kèm |
+Mỗi Server Action xác minh danh tính theo cấu hình OIDC, giới hạn trong danh sách principal QA và kiểm tra lại phiên Identity. Hai khách có hồ sơ Profile ACTIVE, không có quyền nhân viên. Chỉ buyer sở hữu các đơn mẫu. Tài khoản other dùng để kiểm tra truy cập chéo. Quyền nhân viên phải có cùng mã quyền và cùng phạm vi kho QA ở cả Keycloak và IAM. Không cấp quyền từ tên vai trò hoặc danh sách quyền phẳng.
 
-Nếu kết quả chưa xác định, hồ sơ chờ xử lý thủ công. Kho chưa nhập lại tồn bán được. Không thay đổi quyết định đã chốt để chạy lại bài thử. Chọn đơn QA chưa có hồ sơ. Trình duyệt khách tự cập nhật mỗi 15 giây khi chờ nhân viên. Bộ đối soát chạy khi khởi động và mỗi phút, chỉ ghi nhận hoàn tất sau khi Order đã xác minh, có sự kiện quyết toán và đúng liên kết biên nhận, hồ sơ, quyết định, kiểm hàng, số tiền.
+| Tài khoản QA | Quyền có tiền tố qa.aftersales. | Công việc |
+|---|---|---|
+| care | review | Tiếp nhận, yêu cầu bổ sung, thử lại yêu cầu vận đơn hoặc đóng hồ sơ bị từ chối |
+| lead | decide | Duyệt số lượng từng dòng, yêu cầu bổ sung hoặc từ chối |
+| exception | waive | Duyệt ngoại lệ miễn gửi trả hàng khi hoàn tiền |
+| warehouse | inspect | Nhận và kiểm hàng, đóng gói và gửi hàng thay thế |
+| approver | approve | Duyệt khoản hoàn |
+| accounting | execute | Tiếp nhận, nhận việc, thực hiện và gắn chứng từ |
+| control | verify | Cấp chứng từ mô phỏng và đối soát độc lập |
 
-## Dựng và kiểm tra
+Ba tài khoản tài chính phải nhập TOTP cho từng thao tác. Dùng mã mới cho thao tác tiếp theo của cùng tài khoản. Không đưa thông tin cấp phát hay nội dung tệp cấu hình vào repo, ảnh chụp hoặc log.
+
+## Quy trình
+
+1. Chọn một đơn QA chưa có hồ sơ trong vòng 48 giờ từ khi giao. Chọn số lượng, lý do và hình thức xử lý. Hạn hiển thị theo giờ Việt Nam.
+2. CSKH tiếp nhận. Khi cần bổ sung, khách trả lời trên hồ sơ. Trưởng nhóm xét duyệt từng dòng. Quyết định từ chối được đóng riêng.
+3. Kho xác nhận đủ hàng và kiểm tra tình trạng kiện. Hàng trả cách ly. Trường hợp chưa xác định dừng để xác minh.
+4. Với đổi hàng, kho đóng gói đúng số lượng và mã hàng được duyệt từ tồn thử nghiệm riêng. Gửi tạo một mã vận đơn mô phỏng. Khách xác nhận đã nhận để hoàn tất. Không tạo khoản hoàn.
+5. Với hoàn tiền, kế toán trưởng duyệt, kế toán nhận và thực hiện, kiểm soát viên cấp chứng từ mô phỏng. Kế toán đính kèm để kiểm soát viên xác minh. Care đối chiếu biên nhận, quyết định, kết quả kho và giao dịch Order rồi lưu trạng thái hoàn tất.
+6. Trang chờ tự làm mới mỗi 10 giây khi đang hiển thị. Dữ liệu cũ phải được tải lại trước khi tiếp tục.
+
+## Giới hạn môi trường
+
+Bản tích hợp chỉ dành cho QA. Web gửi lệnh qua giao tiếp nội bộ mô tả tại docs/03_api_specs/after-sales-qa.openapi.yaml. Backend dùng module Go của Care, Order và Inventory cùng dịch vụ Shipping FAKE, dữ liệu PostgreSQL độc lập. Ý định đổi hàng, tồn cấp đổi và vận đơn thay thế được ghi riêng trong các bảng qa_order_choices, qa_replacement_stock và qa_replacement_events. Không phát Kafka ra môi trường chung, không giao hàng thật hoặc chuyển tiền, không thay đổi tồn dùng chung. Mỗi đơn mẫu dùng cho một hồ sơ. Chưa hỗ trợ đổi khác SKU, bù tiền chênh lệch hoặc xử lý kiện chưa xác định.
+
+Khi bật AFTERSALES_QA_KEY và AFTERSALES_QA_IDS, tiến trình Go chỉ phục vụ giao tiếp riêng tại /native. Cấu hình AFTERSALES_QA_SCOPE của Web phải khớp kho QA. Không công khai cổng 8006. Tệp cấp phát Keycloak và tệp TOTP chỉ gắn vào trình chạy riêng ở /config/accounts.json và /config/qa-access.json. Chạy portal/native-ui.cjs bằng Chromium và playwright-core với mã đơn cùng một trong các ca exchange, refund, reject, hold, smoke. Chạy tuần tự nếu dùng chung tài khoản. Khi chạy tiếp, công cụ bắt đầu từ trạng thái hiện tại, không sửa lại các đơn cũ.
+## Chạy bộ kiểm thử độc lập trước đây
 
 Chạy trong thư mục này với Go 1.25 trở lên. Go workspace phải được bật.
 
