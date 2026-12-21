@@ -253,7 +253,7 @@ func TestReturnDecisionRetryRecoversShippingWithoutDuplicateDecision(t *testing.
 	assertRowCount(t, ctx, pool, "return_decision_lines", 1)
 	assertRowCount(t, ctx, pool, "returned_goods_tracking", 1)
 	assertRowCount(t, ctx, pool, "return_status_history", 4)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 	_, err = repo.AttachReverseShipment(ctx, result.ID, result.Decision.ID, "reverse-1", time.Now())
 	require.NoError(t, err)
 	_, err = repo.AttachReverseShipment(ctx, result.ID, result.Decision.ID, "different-shipment", time.Now())

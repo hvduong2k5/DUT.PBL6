@@ -6,7 +6,7 @@ import { parseAdminSupportPath } from "@/features/employee/support/validation";
 import { mapCareDetail, mapCareList } from "./mapping";
 import { handleMockAdminSupport } from "./mock-handler";
 
-const permissions: Record<string, string> = { claim: "TICKET_CLAIM", "internal-notes": "TICKET_NOTE_WRITE", messages: "TICKET_REPLY", transitions: "TICKET_TRANSITION" };
+const permissions: Record<string, string> = { claim: "TICKET_CLAIM", release: "TICKET_CLAIM", "internal-notes": "TICKET_NOTE_WRITE", messages: "TICKET_REPLY", transitions: "TICKET_TRANSITION" };
 function error(status: number, code: string, message: string) {
   return NextResponse.json({ code, message, requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
 }

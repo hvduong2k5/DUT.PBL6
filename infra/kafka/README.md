@@ -76,3 +76,22 @@ It creates procurement.events.v1 and procurement.events.dlq.v1 and sets DLQ
 retention to 90 days. Grant the Inventory principal source READ/group access and
 DLQ WRITE; grant monitoring access to read group offsets. Do not depend on topic
 auto-creation. Alert on the Inventory private operations endpoint and broker group lag.
+
+## Care Return topics (rollout)
+
+Run `provision-care-return-topics.sh` before enabling any Care Return event flag. It creates
+`care.return-holds.v1`, `care.return-decisions.v1`, `inventory.return-examinations.v1` and
+`inventory.return-dispositions.v1`. Nothing auto-creates topics.
+
+| Topic | Producer principal (WRITE) | Consumer principal (READ + group) |
+|---|---|---|
+| care.return-holds.v1 | care-service | order-service (hold adapter) |
+| care.return-decisions.v1 | care-service | none yet (Notification is gated on its recipient resolver) |
+| inventory.return-examinations.v1 | inventory-service | care-service, group `care.return-examinations.v1` |
+| inventory.return-dispositions.v1 | inventory-service | care-service, group `care.return-dispositions.v1` |
+
+Enable in this order, one flag per release, checking group lag and Care/Inventory logs between steps:
+1. Inventory migrations 000016-000017 and Care migrations 000013-000014 applied.
+2. `INVENTORY_RETURN_EVENT_DELIVERY_ENABLED` (publishes examinations and dispositions).
+3. `CARE_RETURN_EXAMINATION_EVENTS_ENABLED`, then `CARE_RETURN_DISPOSITION_EVENTS_ENABLED` (needs the former).
+4. `CARE_RETURN_DECISION_EVENTS_ENABLED` once `care.return-decisions.v1` exists.

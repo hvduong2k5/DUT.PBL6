@@ -191,6 +191,7 @@ func main() {
 	workerCtx, workerCancel := context.WithCancel(context.Background())
 	defer workerCancel()
 	var returnDeliveryDone chan struct{}
+	var returnDisposalDone chan struct{}
 	if returnDeliveryEnabled {
 		producer := kafkainfra.NewReturnExaminationProducer(strings.Split(kafkaBrokersStr, ","))
 		defer producer.Close()
@@ -199,6 +200,15 @@ func main() {
 			defer close(returnDeliveryDone)
 			returninspection.ExaminationDelivery{Store: returninspection.Store{DB: db}, Publisher: producer}.Run(workerCtx)
 		}()
+		// Same gate: disposal results leave through their own acknowledged producer.
+		disposalProducer := kafkainfra.NewReturnDisposalProducer(strings.Split(kafkaBrokersStr, ","))
+		defer disposalProducer.Close()
+		disposalDone := make(chan struct{})
+		go func() {
+			defer close(disposalDone)
+			returninspection.DisposalDelivery{Store: returninspection.Store{DB: db}, Publisher: disposalProducer}.Run(workerCtx)
+		}()
+		returnDisposalDone = disposalDone
 	}
 
 	if procurementEnabled {
@@ -420,6 +430,9 @@ func main() {
 	workerCancel()
 	if returnDeliveryDone != nil {
 		<-returnDeliveryDone
+	}
+	if returnDisposalDone != nil {
+		<-returnDisposalDone
 	}
 	_ = outboxWorker.Stop(3 * time.Second)
 	_ = cleanupWorker.Stop(3 * time.Second)

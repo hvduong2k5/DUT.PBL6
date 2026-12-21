@@ -14,6 +14,7 @@ type fakeStaffTicketRepository struct {
 	filter           domain.StaffTicketFilter
 	access           domain.StaffTicketAccess
 	claimRecord      domain.ClaimTicketRecord
+	releaseRecord    domain.ReleaseTicketRecord
 	noteRecord       domain.AddInternalNoteRecord
 	transitionRecord domain.TransitionTicketRecord
 	replyRecord      domain.AddStaffReplyRecord
@@ -35,6 +36,11 @@ func (f *fakeStaffTicketRepository) ClaimForStaff(_ context.Context, record doma
 		ID: record.TicketID, AssignedStaffID: record.StaffID,
 		Status: domain.TicketStatusAssigned, Version: record.ExpectedVersion + 1,
 	}, true, nil
+}
+
+func (f *fakeStaffTicketRepository) ReleaseForStaff(_ context.Context, record domain.ReleaseTicketRecord) (domain.SupportTicket, bool, error) {
+	f.releaseRecord = record
+	return domain.SupportTicket{ID: record.TicketID, Status: domain.TicketStatusTriaged, Version: record.ExpectedVersion + 1}, true, nil
 }
 
 func (f *fakeStaffTicketRepository) AddInternalNote(_ context.Context, record domain.AddInternalNoteRecord) (domain.TicketInternalNote, bool, error) {
@@ -325,4 +331,27 @@ func TestTransitionDigestIgnoresTransportMetadata(t *testing.T) {
 
 	other.ToStatus = domain.TicketStatusResolved
 	require.NotEqual(t, transitionRequestDigest(input), transitionRequestDigest(other))
+}
+
+func TestStaffReleaseBuildsReleaseRecordAndValidates(t *testing.T) {
+	repository := &fakeStaffTicketRepository{}
+	service := NewStaffService(repository)
+	now := time.Date(2026, time.October, 10, 8, 30, 0, 0, time.UTC)
+	service.now = func() time.Time { return now }
+	actorID, ticketID := uuid.New(), uuid.New()
+	ticket, applied, err := service.Release(context.Background(), ClaimInput{ActorID: actorID, TicketID: ticketID, ExpectedVersion: 3, Reason: " Back to queue ", RequestID: "r1", IdempotencyKey: "release-key-0001"})
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, domain.TicketStatusTriaged, ticket.Status)
+	require.Equal(t, actorID, repository.releaseRecord.StaffID)
+	require.Equal(t, "Back to queue", repository.releaseRecord.Reason)
+	require.Equal(t, now, repository.releaseRecord.ReleasedAt)
+	for _, bad := range []ClaimInput{{TicketID: ticketID, ExpectedVersion: 1, Reason: "x", IdempotencyKey: "release-key-0001"},
+		{ActorID: actorID, ExpectedVersion: 1, Reason: "x", IdempotencyKey: "release-key-0001"},
+		{ActorID: actorID, TicketID: ticketID, Reason: "x", IdempotencyKey: "release-key-0001"},
+		{ActorID: actorID, TicketID: ticketID, ExpectedVersion: 1, IdempotencyKey: "release-key-0001"},
+		{ActorID: actorID, TicketID: ticketID, ExpectedVersion: 1, Reason: "x", IdempotencyKey: " "}} {
+		_, _, err = service.Release(context.Background(), bad)
+		require.Error(t, err)
+	}
 }

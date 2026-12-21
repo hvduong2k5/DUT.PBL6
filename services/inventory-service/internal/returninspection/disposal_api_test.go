@@ -315,7 +315,37 @@ func TestDisposalHTTPActualJWTAndPostgresPlanningFlow(t *testing.T) {
 	require.NotContains(t, w.Body.String(), "synthetic")
 	var completions int
 	require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM inventory_return_disposal_completions").Scan(&completions))
-	require.Zero(t, completions)
+	require.Zero(t, completions, "approval alone is not a physical completion")
+	_, err = s.DB.Exec(`DROP TRIGGER fail_disposal_http_test ON inventory_return_disposal_access`)
+	require.NoError(t, err)
+	completionPath := path + "/disposal-proposals/" + p.ProposalID + "/completion"
+	time.Sleep(20 * time.Millisecond)
+	completion := `{"expected_revision":1,"record_reference":"WAREHOUSE-RECORD-9","reason":"Destruction performed as approved","occurred_at":"` + time.Now().UTC().Format(time.RFC3339Nano) + `"}`
+	completionKey := uuid.NewString()
+	w = call("POST", completionPath, manager, uuid.NewString(), completion, nil)
+	require.Equal(t, 403, w.Code, "only the proposer attests execution")
+	w = call("POST", completionPath, sign(f.maker, []string{DisposalView + "#GLOBAL"}), uuid.NewString(), completion, nil)
+	require.Equal(t, 403, w.Code)
+	for _, invalid := range []string{`{}`, `{"expected_revision":1,"record_reference":" ","reason":"x","occurred_at":"2026-01-01T00:00:00Z"}`, `{"expected_revision":1,"record_reference":"a","reason":"x","occurred_at":"not-a-time"}`, `{"expected_revision":1,"record_reference":"a","reason":"x","occurred_at":"2026-01-01T00:00:00Z","extra":1}`} {
+		w = call("POST", completionPath, maker, uuid.NewString(), invalid, nil)
+		require.Equal(t, 400, w.Code, invalid)
+	}
+	w = call("POST", completionPath, maker, completionKey, strings.Replace(completion, `"expected_revision":1`, `"expected_revision":2`, 1), nil)
+	require.Equal(t, 409, w.Code)
+	w = call("POST", completionPath, maker, completionKey, completion, nil)
+	require.Equal(t, 201, w.Code, w.Body.String())
+	completionBody := w.Body.String()
+	require.Contains(t, completionBody, `"action":"COMPLETE"`)
+	for _, private := range []string{"WAREHOUSE-RECORD-9", "Destruction performed", f.maker, f.manager} {
+		require.NotContains(t, completionBody, private)
+	}
+	w = call("POST", completionPath, maker, completionKey, completion, nil)
+	require.Equal(t, 200, w.Code)
+	require.Equal(t, completionBody, w.Body.String())
+	w = call("POST", completionPath, maker, uuid.NewString(), completion, nil)
+	require.Equal(t, 409, w.Code)
+	require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM inventory_return_disposal_completions").Scan(&completions))
+	require.Equal(t, 1, completions)
 }
 func TestDisposalDefaultOffAndSettings(t *testing.T) {
 	for _, flag := range []string{"", "false"} {
@@ -333,4 +363,96 @@ func TestDisposalDefaultOffAndSettings(t *testing.T) {
 	w := httptest.NewRecorder()
 	DisposalHandler(nil, GoodsOptions{}).ServeHTTP(w, httptest.NewRequest("GET", GoodsPath+uuid.NewString()+"/disposal", nil))
 	require.Equal(t, 404, w.Code)
+}
+
+func approvedDisposal(t *testing.T, s Store, f disposalFixtureData) DisposalCommandReceipt {
+	t.Helper()
+	ctx := context.Background()
+	proposal, _, err := s.ProposeDisposal(ctx, f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), apiProposal(f))
+	require.NoError(t, err)
+	_, _, err = s.DecideDisposal(ctx, f.request, f.warehouse, f.manager, uuid.NewString(), uuid.NewString(), proposal.ProposalID, DisposalDecisionCommand{1, true, "Independent manager decision"})
+	require.NoError(t, err)
+	return proposal
+}
+
+func TestDisposalCompletionRecordsResultAtomicallyAndReplaysFrozenReceipt(t *testing.T) {
+	s := Store{inspectionDB(t)}
+	f := disposalFixture(t, s.DB)
+	ctx := context.Background()
+	proposal := approvedDisposal(t, s, f)
+	time.Sleep(20 * time.Millisecond) // occurrence cannot precede the approval
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	cmd := DisposalCompletionCommand{ExpectedRevision: 1, RecordReference: "WAREHOUSE-RECORD-7", Reason: "Private completion note", OccurredAt: at}
+	key := uuid.NewString()
+
+	_, _, err := s.CompleteDisposal(ctx, f.request, f.warehouse, f.manager, uuid.NewString(), uuid.NewString(), proposal.ProposalID, cmd)
+	require.ErrorIs(t, err, ErrGoodsForbidden, "only the original proposer records execution")
+	stale := cmd
+	stale.ExpectedRevision = 2
+	_, _, err = s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), proposal.ProposalID, stale)
+	require.ErrorIs(t, err, ErrDisposalState)
+	future := cmd
+	future.OccurredAt = time.Now().UTC().Add(time.Hour)
+	_, _, err = s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), proposal.ProposalID, future)
+	require.ErrorIs(t, err, ErrDisposalState)
+	_, _, err = s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), uuid.NewString(), cmd)
+	require.ErrorIs(t, err, ErrNotFound)
+
+	receipt, created, err := s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, key, uuid.NewString(), proposal.ProposalID, cmd)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Equal(t, "COMPLETE", receipt.Action)
+	require.Equal(t, proposal.ProposalID, receipt.ProposalID)
+	replay, created, err := s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, key, uuid.NewString(), proposal.ProposalID, cmd)
+	require.NoError(t, err)
+	require.False(t, created)
+	require.Equal(t, receipt, replay)
+	changed := cmd
+	changed.RecordReference = "OTHER-RECORD"
+	_, _, err = s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, key, uuid.NewString(), proposal.ProposalID, changed)
+	require.ErrorIs(t, err, ErrConflict)
+	_, _, err = s.CompleteDisposal(ctx, f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), proposal.ProposalID, cmd)
+	require.ErrorIs(t, err, ErrDisposalState, "one completion per proposal")
+
+	view, err := s.DisposalRead(ctx, f.request, f.warehouse, f.manager, uuid.NewString())
+	require.NoError(t, err)
+	require.Equal(t, "COMPLETED", view.Latest.Status)
+
+	var raw []byte
+	var results int
+	require.NoError(t, s.DB.QueryRow(`SELECT count(*),max(payload::text)::bytea FROM inventory_return_disposal_results`).Scan(&results, &raw))
+	require.Equal(t, 1, results)
+	t.Logf("DISPOSAL_EVENT=%s", raw)
+	var event DisposalEvent
+	require.NoError(t, json.Unmarshal(raw, &event))
+	require.Equal(t, DisposalEventType, event.Type)
+	require.Equal(t, f.inspection, event.Data.InspectionID)
+	require.Equal(t, proposal.ProposalID, event.Data.ProposalID)
+	require.Equal(t, int32(1), event.Data.Revision)
+	require.ElementsMatch(t, []DisposalLine{{f.lines[0].CaseLineID, 1}, {f.lines[1].CaseLineID, 0}}, event.Data.Lines)
+	for _, private := range []string{f.maker, f.manager, key, cmd.RecordReference, cmd.Reason, "Independent manager decision", "Private disposal proposal"} {
+		require.NotContains(t, string(raw), private)
+	}
+	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
+		var n int
+		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM "+table).Scan(&n))
+		require.Zero(t, n, table+" must stay untouched by physical disposal records")
+	}
+}
+
+func TestDisposalCompletionRollsBackWhenAuditFails(t *testing.T) {
+	s := Store{inspectionDB(t)}
+	f := disposalFixture(t, s.DB)
+	proposal := approvedDisposal(t, s, f)
+	time.Sleep(20 * time.Millisecond)
+	_, err := s.DB.Exec(`CREATE FUNCTION fail_disposal_audit_test() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic'; END $$;
+    CREATE TRIGGER fail_disposal_audit_test BEFORE INSERT ON inventory_return_disposal_audit FOR EACH ROW EXECUTE FUNCTION fail_disposal_audit_test()`)
+	require.NoError(t, err)
+	_, _, err = s.CompleteDisposal(context.Background(), f.request, f.warehouse, f.maker, uuid.NewString(), uuid.NewString(), proposal.ProposalID, DisposalCompletionCommand{1, "WAREHOUSE-RECORD-8", "Private note", time.Now().UTC()})
+	require.Error(t, err)
+	for _, table := range []string{"completions", "results"} {
+		var n int
+		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM inventory_return_disposal_"+table).Scan(&n))
+		require.Zero(t, n, table)
+	}
 }

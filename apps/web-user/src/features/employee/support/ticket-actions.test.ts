@@ -18,7 +18,7 @@ describe("Care staff ticket actions", () => {
     expect(options("NEW", null, () => false)).toEqual([]);
   });
   it.each(["ASSIGNED", "IN_PROGRESS", "WAITING_INTERNAL", "WAITING_CUSTOMER"] as const)("checks the assignee in %s", status => {
-    expect(options(status, "actor")).toEqual(["messages", "internal-notes", "transitions"]);
+    expect(options(status, "actor")).toEqual(status === "ASSIGNED" ? ["messages", "internal-notes", "transitions", "release"] : ["messages", "internal-notes", "transitions"]);
     expect(options(status, "other")).toEqual(["internal-notes"]);
     expect(options(status, "other", p => p === "TICKET_REPLY")).toEqual([]);
   });

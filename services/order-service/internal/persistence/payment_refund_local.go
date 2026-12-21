@@ -110,7 +110,11 @@ func approvalView(a RefundApproval, order *string, created time.Time) RefundAppr
 // beyond the receipt's remaining refundable balance (settled refunds,
 // held obligations and unconsumed approvals counted) so an approval
 // that could never be accepted fails here, not at intake.
-func (p *Payment) CreateRefundApproval(ctx context.Context, actor PaymentActor, receiptID string, amount int64, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, reason string) (out RefundApprovalView, err error) {
+func (p *Payment) CreateRefundApproval(ctx context.Context, actor PaymentActor, receiptID string, amount int64, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, reason string) (RefundApprovalView, error) {
+	return p.createRefundApproval(ctx, actor, receiptID, amount, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, reason, "")
+}
+
+func (p *Payment) createRefundApproval(ctx context.Context, actor PaymentActor, receiptID string, amount int64, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, reason, careRequestID string) (out RefundApprovalView, err error) {
 	if !actor.allows(p, "payment.refund.approve", false) {
 		return out, ErrForbidden
 	}
@@ -135,7 +139,7 @@ func (p *Payment) CreateRefundApproval(ctx context.Context, actor PaymentActor, 
 		}
 		var ref string
 		var created time.Time
-		if e := tx.QueryRow(ctx, `INSERT INTO payment_refund_approvals(approval_id,receipt_id,connection_id,receiver_profile_id,approver_id,amount,currency,state,beneficiary_account,beneficiary_bank,beneficiary_holder,policy_version,version,reason) VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,'VND','APPROVED',$6,$7,$8,$9,1,$10) RETURNING approval_id,created_at`, receiptID, p.Connection, p.Receiver, actor.ID, amount, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, LocalRefundPolicyVersion, reason).Scan(&ref, &created); e != nil {
+		if e := tx.QueryRow(ctx, `INSERT INTO payment_refund_approvals(approval_id,receipt_id,connection_id,receiver_profile_id,approver_id,amount,currency,state,beneficiary_account,beneficiary_bank,beneficiary_holder,policy_version,version,reason,care_request_id) VALUES(gen_random_uuid()::text,$1,$2,$3,$4,$5,'VND','APPROVED',$6,$7,$8,$9,1,$10,NULLIF($11,'')::uuid) RETURNING approval_id,created_at`, receiptID, p.Connection, p.Receiver, actor.ID, amount, beneficiaryAccount, beneficiaryBank, beneficiaryHolder, LocalRefundPolicyVersion, reason, careRequestID).Scan(&ref, &created); e != nil {
 			return e
 		}
 		approval := RefundApproval{ID: ref, Receipt: receiptID, Connection: p.Connection, Receiver: p.Receiver, Approver: actor.ID, Amount: amount, Currency: "VND", State: "APPROVED", Beneficiary: beneficiaryAccount, Bank: beneficiaryBank, Holder: beneficiaryHolder, Policy: LocalRefundPolicyVersion, Version: 1}

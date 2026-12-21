@@ -2,6 +2,22 @@
 
 
 > Container packaging: local `Dockerfile` consumes prebuilt Linux artifacts; `Dockerfile.coolify` builds independently from source. Shared test infrastructure and pinned tools are maintained in [infra](../../infra/docker/stacks/README.md).
+## Care refund requests (default off)
+
+Migration 000019 and private POST `/api/v1/internal/care/refund-requests` plus GET
+`/api/v1/internal/care/refund-requests/{requestID}` let Care ask for a refund of an
+approved return decision. Enable with `ORDER_CARE_REFUND_REQUESTS_ENABLED=true` and a
+distinct >=32-character `ORDER_CARE_REFUND_TOKEN` (reuse of another Care token returns 503).
+POST requires `Idempotency-Key` equal to `request_id`; the same id replays, a changed body or a
+second request for one decision returns 409. A request moves no money and reserves no budget; it
+must fit the order's single receipt after held refunds and live approvals.
+
+FINANCE lists requests at `GET /api/v1/admin/payments/care-refund-requests` and creates the
+approval with `POST .../care-refund-requests/{requestID}/approvals` (beneficiary and reason only;
+receipt and amount come from the request). State is derived: `REQUESTED`, `APPROVAL_CREATED`,
+`IN_PROGRESS`, `FULFILLED` (verified sent) or `CANCELLED`. A withdrawn approval reopens the request.
+Care never executes or confirms a refund. See `docs/02_architecture/services/ms06_care_refund_design.md`.
+
 ## Gated Care return admission foundation
 
 Migration 000017 and default-off private POST

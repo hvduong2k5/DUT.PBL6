@@ -63,6 +63,18 @@ type StaffTicketAccess struct {
 	RequestID string
 }
 
+type ReleaseTicketRecord struct {
+	TicketID          uuid.UUID
+	StaffID           uuid.UUID
+	ExpectedVersion   int
+	Reason            string
+	RequestID         string
+	ReleasedAt        time.Time
+	IdempotencyKey    string
+	RequestHash       string
+	IdempotencyExpiry time.Time
+}
+
 type ClaimTicketRecord struct {
 	TicketID          uuid.UUID
 	StaffID           uuid.UUID
@@ -112,6 +124,7 @@ type StaffTicketRepository interface {
 	ListForStaff(context.Context, StaffTicketFilter) (TicketPage, error)
 	GetForStaff(context.Context, StaffTicketAccess) (StaffTicketDetail, error)
 	ClaimForStaff(context.Context, ClaimTicketRecord) (SupportTicket, bool, error)
+	ReleaseForStaff(context.Context, ReleaseTicketRecord) (SupportTicket, bool, error)
 	AddInternalNote(context.Context, AddInternalNoteRecord) (TicketInternalNote, bool, error)
 	TransitionForStaff(context.Context, TransitionTicketRecord) (SupportTicket, bool, error)
 	AddStaffReply(context.Context, AddStaffReplyRecord) (TicketMessage, bool, error)
