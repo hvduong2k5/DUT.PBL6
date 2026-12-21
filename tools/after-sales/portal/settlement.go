@@ -34,6 +34,9 @@ func (a *app) reconcile() {
 func (a *app) sync(ctx context.Context, o order.Order) error {
 	v := view{Order: o, Approved: map[uuid.UUID]int{}}
 	next, e := a.next(ctx, &v)
+	if e == nil && v.Case.Decision != nil && !v.inspection.Received.IsZero() {
+		e = a.projectGoods(ctx, v)
+	}
 	if e != nil || next != "done" || v.Case.Status == domain.ReturnCaseCompleted {
 		return e
 	}
@@ -67,12 +70,12 @@ FOR UPDATE OF c`, c.ID, a.orders.Owner, o.ID, d.ID, v.Total).Scan(&status, &vers
 		if x.Inspection == "" || x.Received.IsZero() || x.Examined.Before(x.Received) || x.Next != "approve" {
 			return invalid
 		}
-		tag, err := tx.Exec(ctx, `UPDATE returned_goods_tracking SET status='INSPECTED',disposition='QUARANTINE',inspection_id=$1,received_at=$2,inspected_at=$3,updated_at=now(),version=version+1
-WHERE return_case_id=$4 AND return_decision_id=$5 AND reverse_shipment_id=$6 AND inspection_id IS NULL`, x.Inspection, x.Received, x.Examined, c.ID, d.ID, c.ReverseShipmentID)
+		var inspected bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM returned_goods_tracking WHERE return_case_id=$1 AND return_decision_id=$2 AND reverse_shipment_id=$3 AND inspection_id=$4 AND status='INSPECTED' AND disposition='QUARANTINE')`, c.ID, d.ID, c.ReverseShipmentID, x.Inspection).Scan(&inspected)
 		if err != nil {
 			return err
 		}
-		if tag.RowsAffected() != 1 {
+		if !inspected {
 			return invalid
 		}
 	}
@@ -108,4 +111,21 @@ VALUES($1,$2,$3,$4,$5,'ORIGINAL_PAYMENT','SUCCEEDED',$6,$7,'VND',$8,now())`, id,
 		return e
 	}
 	return tx.Commit(ctx)
+}
+
+// Reflect only the retained Inventory facts. An undetermined examination
+// remains in quarantine and never authorizes a payment.
+func (a *app) projectGoods(ctx context.Context, v view) error {
+	x, c := v.inspection, v.Case
+	if x.Inspection == "" {
+		_, e := a.db.Exec(ctx, `UPDATE returned_goods_tracking SET status='RECEIVED',received_at=$1,updated_at=now(),version=version+1
+WHERE return_case_id=$2 AND return_decision_id=$3 AND reverse_shipment_id=$4 AND inspection_id IS NULL AND received_at IS NULL`, x.Received, c.ID, c.Decision.ID, c.ReverseShipmentID)
+		return e
+	}
+	if x.Examined.Before(x.Received) {
+		return invalid
+	}
+	_, e := a.db.Exec(ctx, `UPDATE returned_goods_tracking SET status='INSPECTED',disposition='QUARANTINE',inspection_id=$1,received_at=$2,inspected_at=$3,updated_at=now(),version=version+1
+WHERE return_case_id=$4 AND return_decision_id=$5 AND reverse_shipment_id=$6 AND inspection_id IS NULL`, x.Inspection, x.Received, x.Examined, c.ID, c.Decision.ID, c.ReverseShipmentID)
+	return e
 }

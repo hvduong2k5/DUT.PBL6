@@ -79,7 +79,7 @@ func (w Store) Step(ctx context.Context, raw []byte, actor, action, key, note st
 	}
 	if x == nil {
 		if action == "" {
-			return State{Next: "inspect"}, nil
+			return State{Next: "inspect", Received: g.Receipt.ReceivedAt}, nil
 		}
 		c := ri.ExaminationCommand{ScopeHash: reg.ScopeHash, ReceiptID: g.Receipt.ID, Reason: note}
 		for _, l := range g.Receipt.Lines {
@@ -102,13 +102,28 @@ func (w Store) Step(ctx context.Context, raw []byte, actor, action, key, note st
 	if action != "" || x.ReceiptID != g.Receipt.ID || x.ScopeHash != reg.ScopeHash || len(x.Lines) != len(r.Lines) {
 		return State{}, ri.ErrConflict
 	}
+	// Never release the entire approved amount for a partial physical receipt.
+	approved := make(map[string]int32, len(r.Lines))
+	for _, l := range r.Lines {
+		approved[l.CaseLineID] = l.Quantity
+	}
+	for _, l := range g.Receipt.Lines {
+		if l.Quantity <= 0 || approved[l.CaseLineID] != l.Quantity {
+			return State{}, ri.ErrConflict
+		}
+		delete(approved, l.CaseLineID)
+	}
+	if len(approved) != 0 {
+		return State{}, ri.ErrConflict
+	}
 	if x.Disposition != "QUARANTINE" || x.Status != "RECORDED_PENDING_DISPOSITION" {
 		return State{}, ri.ErrConflict
 	}
 	st := State{Next: "approve", Received: g.Receipt.ReceivedAt, Examined: x.RecordedAt, Inspection: x.ID, Result: "Nguyên vẹn"}
 	for _, line := range x.Lines {
 		if line.Undetermined > 0 {
-			return State{Next: "hold", Result: "Chưa xác định"}, nil
+			st.Next, st.Result = "hold", "Chưa xác định"
+			return st, nil
 		}
 		if line.Damaged > 0 {
 			st.Result = "Hư hỏng"

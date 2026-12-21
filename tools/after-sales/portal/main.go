@@ -154,7 +154,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			v.Error = "Không thể xác nhận. Kiểm tra số lượng, ghi chú và tải lại trạng thái trước khi thử lại."
 			w.WriteHeader(422)
 		} else {
-			if act == "verify" {
+			if act == "verify" || act == "receive" || act == "intact" || act == "damaged" || act == "uncertain" {
 				if err := a.sync(ctx, v.Order); err != nil {
 					report("settlement", err)
 				}
