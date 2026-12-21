@@ -637,3 +637,5 @@ A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway pur
 Campaign links may supply an optional signed campaign token to checkout acceptance.
 An absent, expired or unverifiable token leaves the order unattributed. Checkout
 status, payment and existing customer/guest authorization apply as usual.
+On order confirmation and details, show a single discount row when subtotal plus shipping exceeds the final amount. Never recompute the amount due from current catalog prices.
+

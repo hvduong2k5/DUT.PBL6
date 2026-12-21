@@ -141,3 +141,7 @@ describe("MVP order mappers (F-36)", () => {
     expect(mapMvpOrderDetail(cod).payment.expiresAt).toBeNull();
   });
 });
+it("shows the combined discount only when it reduces the final amount", () => {
+  expect(mapMvpOrderDetail(ownedOrder({ subtotal: 25000, shipping_fee: 27000, final_amount: 47000 })).pricing.discountVnd).toBe(5000);
+  expect(mapMvpOrderDetail(ownedOrder()).pricing.discountVnd).toBeUndefined();
+});

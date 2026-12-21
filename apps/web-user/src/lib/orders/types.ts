@@ -79,7 +79,7 @@ export interface OrderDetail {
   shipmentId: string | null;
   lines: OrderLine[];
   snapshotAvailable: boolean;
-  pricing: { subtotalVnd: number; shippingFeeVnd: number; totalVnd: number; currency: "VND" };
+  pricing: { subtotalVnd: number; shippingFeeVnd: number; discountVnd?: number; totalVnd: number; currency: "VND" };
   recipient?: { fullName: string; phoneDisplay: string; addressDisplay: string };
   allowedActions: OrderAllowedAction[];
   operationalHold: boolean;
