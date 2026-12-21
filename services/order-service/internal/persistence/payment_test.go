@@ -279,6 +279,21 @@ func TestSePayPagedSyncQuarantineAndLostLease(t *testing.T) {
 	}
 }
 
+func TestSePayUserCancellationStatusContract(t *testing.T) {
+	h, p, a, _ := paymentFixture(t)
+	scope := ownerScope(a.Owner())
+	if _, err := h.store.CancelPending(h.ctx, a.ID(), scope, uuid.NewString(), a.Version(), "Changed my mind"); err != nil {
+		t.Fatal(err)
+	}
+	status, err := p.Status(h.ctx, a.ID(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.IntentStatus != "CANCELLED" || status.Display != "CANCELLED" || status.CanPay || status.Poll != 0 {
+		t.Fatalf("cancelled payment: intent=%s display=%s canPay=%t poll=%d", status.IntentStatus, status.Display, status.CanPay, status.Poll)
+	}
+}
+
 func TestSePayLatePaymentAfterTimeoutStatusContract(t *testing.T) {
 	h, p, a, tr := paymentFixture(t)
 	scope := ownerScope(a.Owner())
@@ -310,6 +325,13 @@ func TestSePayLatePaymentAfterTimeoutStatusContract(t *testing.T) {
 	current, e := h.store.LoadOrder(h.ctx, a.ID(), scope)
 	if e != nil || current.State() != core.CancelledTimeout {
 		t.Fatal(current.State(), e)
+	}
+	expired, err := p.Status(h.ctx, a.ID(), scope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expired.IntentStatus != "EXPIRED" || expired.Display != "EXPIRED" || expired.CanPay || expired.Poll != 0 {
+		t.Fatalf("timed out payment: intent=%s display=%s canPay=%t poll=%d", expired.IntentStatus, expired.Display, expired.CanPay, expired.Poll)
 	}
 	// The exact amount arrives after the deadline: it must land in
 	// reconciliation as LATE_PAYMENT and never allocate.

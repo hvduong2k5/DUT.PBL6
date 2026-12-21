@@ -99,6 +99,9 @@ func (p *Payment) statusLocked(ctx context.Context, tx pgx.Tx, id, scope string)
 			// reference), not a bare expiry (F-54).
 			out.Display = "RECONCILIATION_REQUIRED"
 			out.Poll = 0
+		case out.IntentStatus == "CANCELLED":
+			out.Display = "CANCELLED"
+			out.Poll = 0
 		case a.State().Terminal() || !out.Now.Before(out.Expires):
 			out.Display = "EXPIRED"
 			out.Poll = 0
