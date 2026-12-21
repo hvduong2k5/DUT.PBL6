@@ -40,7 +40,7 @@ var steps = map[string]step{
 	"expired": {"Đã hết hạn gửi yêu cầu 48 giờ", "", nil, 0},
 	"review":  {"Đã gửi yêu cầu", "care", []string{"review", "ask"}, 1},
 	"more":    {"Cần bổ sung thông tin", "buyer", []string{"more"}, 1},
-	"decide":  {"Đang xem xét", "lead", []string{"allow", "reject", "ask"}, 1},
+	"decide":  {"Đang xem xét", "lead", []string{"allow", "reject", "ask", "waive"}, 1},
 	"reject":  {"Yêu cầu bị từ chối", "care", []string{"close"}, 1},
 	"closed":  {"Đã đóng yêu cầu bị từ chối", "", nil, 1},
 	"pickup":  {"Đã duyệt · Chờ tạo vận đơn trả hàng", "care", []string{"pickup"}, 2},
@@ -56,7 +56,7 @@ var steps = map[string]step{
 	"verify":  {"Chờ đối soát độc lập", "control", []string{"verify"}, 3},
 	"done":    {"Đã hoàn tiền", "", nil, 4},
 }
-var labels = map[string]string{"create": "Gửi yêu cầu", "review": "Tiếp nhận", "ask": "Yêu cầu bổ sung", "more": "Gửi bổ sung", "allow": "Duyệt số lượng đã chọn", "reject": "Từ chối", "close": "Đóng hồ sơ", "pickup": "Thử tạo lại vận đơn", "receive": "Xác nhận đã nhận đủ", "intact": "Nguyên vẹn", "damaged": "Hư hỏng", "uncertain": "Chưa xác định", "approve": "Duyệt khoản hoàn", "accept": "Tiếp nhận khoản hoàn", "claim": "Nhận xử lý", "start": "Bắt đầu hoàn mô phỏng", "issue": "Tạo chứng từ QA", "attach": "Đính kèm chứng từ", "verify": "Xác nhận đã hoàn mô phỏng"}
+var labels = map[string]string{"create": "Gửi yêu cầu", "review": "Tiếp nhận", "ask": "Yêu cầu bổ sung", "more": "Gửi bổ sung", "waive": "Duyệt hoàn không thu hồi hàng", "allow": "Duyệt số lượng đã chọn", "reject": "Từ chối", "close": "Đóng hồ sơ", "pickup": "Thử tạo lại vận đơn", "receive": "Xác nhận đã nhận đủ", "intact": "Nguyên vẹn", "damaged": "Hư hỏng", "uncertain": "Chưa xác định", "approve": "Duyệt khoản hoàn", "accept": "Tiếp nhận khoản hoàn", "claim": "Nhận xử lý", "start": "Bắt đầu hoàn mô phỏng", "issue": "Tạo chứng từ QA", "attach": "Đính kèm chứng từ", "verify": "Xác nhận đã hoàn mô phỏng"}
 
 type view struct {
 	Session                                   session
@@ -70,9 +70,14 @@ type view struct {
 	Statuses                                  map[string]string
 	link                                      order.Link
 	scope                                     []byte
+	inspection                                warehouse.State
+	payment                                   order.Progress
 }
 
 func (v view) Can(action string) bool {
+	if action == "waive" {
+		return v.Next == "decide" && v.Session.Role == "exception"
+	}
 	if v.Session.Role != v.Stage.Role {
 		return false
 	}
@@ -168,6 +173,21 @@ func (a *app) next(ctx context.Context, v *view) (string, error) {
 		return "decide", nil
 	case "REJECTED":
 		return "reject", nil
+	case "COMPLETED":
+		if c.Decision == nil {
+			return "", invalid
+		}
+		for _, l := range c.Decision.Lines {
+			v.Approved[l.ReturnCaseLineID] = l.ApprovedQuantity
+		}
+		e = a.db.QueryRow(ctx, `SELECT approved_amount_minor FROM refund_obligations WHERE return_case_id=$1 AND return_decision_id=$2 AND status='SUCCEEDED' AND order_id=$3 AND currency='VND' AND completed_at IS NOT NULL`, id, c.Decision.ID, c.OrderID).Scan(&v.Total)
+		if e != nil || v.Total != c.Decision.ApprovedTotalMinor {
+			return "", invalid
+		}
+		if c.Decision.ReturnRequired {
+			v.Result = "Đã kiểm tra · Cách ly tại kho"
+		}
+		return "done", nil
 	case "CLOSED":
 		return "closed", nil
 	case "APPROVED", "PARTIALLY_APPROVED", "IN_FULFILLMENT":
@@ -199,18 +219,20 @@ func (a *app) next(ctx context.Context, v *view) (string, error) {
 		if e != nil {
 			return "", e
 		}
+		v.inspection = st
 		v.Result = st.Result
 		if st.Next != "approve" {
 			return st.Next, nil
 		}
 		v.link.Inspection = st.Inspection
 	} else {
-		if c.Resolution != "REFUND_WITHOUT_RETURN" {
+		if d.ActorID != actorID("exception") || d.ReasonCode != "QA_WAIVE" {
 			return "", invalid
 		}
 		v.link.Inspection = "not-required"
 	}
 	p, e := a.orders.Progress(ctx, v.link)
+	v.payment = p
 	return p.Next, e
 }
 func (a *app) act(ctx context.Context, v view, f url.Values) error {
@@ -228,7 +250,7 @@ func (a *app) act(ctx context.Context, v view, f url.Values) error {
 	req := uuid.NewString()
 	switch action {
 	case "create":
-		in := returns.CreateInput{ActorID: s.Actor, OrderID: v.Order.ID, Resolution: f.Get("resolution"), ReasonCode: f.Get("reason"), CustomerNote: note, IdempotencyKey: key, RequestID: req}
+		in := returns.CreateInput{ActorID: s.Actor, OrderID: v.Order.ID, Resolution: "RETURN_AND_REFUND", ReasonCode: f.Get("reason"), CustomerNote: note, IdempotencyKey: key, RequestID: req}
 		if in.ReasonCode != "DAMAGED" && in.ReasonCode != "WRONG_ITEM" && in.ReasonCode != "OTHER" {
 			return invalid
 		}
@@ -249,14 +271,17 @@ func (a *app) act(ctx context.Context, v view, f url.Values) error {
 	case "more":
 		_, _, e := a.care.Supplement(ctx, returns.SupplementInput{ActorID: s.Actor, CaseID: c.ID, ExpectedVersion: c.Version, Message: note, IdempotencyKey: key, RequestID: req})
 		return e
-	case "review", "allow", "reject", "ask", "close":
-		in := returns.ActionInput{ActorID: s.Actor, CaseID: c.ID, ExpectedVersion: c.Version, Note: note, RequestID: req, IdempotencyKey: key, Action: map[string]string{"review": "START_REVIEW", "allow": "DECIDE", "reject": "DECIDE", "ask": "REQUEST_INFORMATION", "close": "CLOSE_REJECTED"}[action], ReasonCode: "QA_REVIEW"}
+	case "review", "waive", "allow", "reject", "ask", "close":
+		in := returns.ActionInput{ActorID: s.Actor, CaseID: c.ID, ExpectedVersion: c.Version, Note: note, RequestID: req, IdempotencyKey: key, Action: map[string]string{"review": "START_REVIEW", "allow": "DECIDE", "waive": "DECIDE", "reject": "DECIDE", "ask": "REQUEST_INFORMATION", "close": "CLOSE_REJECTED"}[action], ReasonCode: "QA_REVIEW"}
 		if in.Action == "DECIDE" {
-			in.ReturnRequired = action == "allow" && c.Resolution == "RETURN_AND_REFUND"
+			in.ReturnRequired = action == "allow"
+			if action == "waive" {
+				in.ReasonCode = "QA_WAIVE"
+			}
 			total := 0
 			for _, l := range c.Lines {
 				q := 0
-				if action == "allow" {
+				if action == "allow" || action == "waive" {
 					var e error
 					q, e = strconv.Atoi(f.Get(l.ID.String()))
 					if e != nil || q < 0 || q > l.RequestedQuantity {
@@ -266,7 +291,7 @@ func (a *app) act(ctx context.Context, v view, f url.Values) error {
 				total += q
 				in.Lines = append(in.Lines, returns.DecisionLineInput{ReturnCaseLineID: l.ID, ApprovedQuantity: q, ApprovedAmountMinor: int64(q) * l.RefundableUnitCeiling})
 			}
-			if total == 0 && action == "allow" {
+			if total == 0 && action != "reject" {
 				return invalid
 			}
 		}

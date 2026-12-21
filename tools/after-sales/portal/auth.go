@@ -22,7 +22,7 @@ import (
 const root = "/hau-mai/"
 const cookieName = "__Secure-pblqa"
 
-var roles = map[string]string{"buyer": "Khách hàng", "other": "Khách khác", "care": "CSKH", "lead": "Trưởng nhóm CSKH", "warehouse": "Thủ kho", "approver": "Kế toán trưởng", "accounting": "Kế toán", "control": "Kiểm soát viên"}
+var roles = map[string]string{"buyer": "Khách hàng", "other": "Khách khác", "care": "CSKH", "lead": "Trưởng nhóm CSKH", "exception": "Duyệt ngoại lệ trả hàng", "warehouse": "Thủ kho", "approver": "Kế toán trưởng", "accounting": "Kế toán", "control": "Kiểm soát viên"}
 
 type credential struct{ Hash, OTP string }
 type session struct {

@@ -87,6 +87,14 @@ WHERE f.approval_id=$1 AND f.order_id=$2 AND f.receipt_id=$3`, v.approval, l.Ord
 		if status != "SUCCEEDED" {
 			return v, conflict
 		}
+		var recorded bool
+		e = s.s.DB.QueryRow(ctx, `SELECT payment_status IN ('REFUNDED','PARTIALLY_REFUNDED') AND EXISTS(SELECT 1 FROM outbox_events WHERE order_id=$1 AND event_type='vn.omama.payment.refund_settled.v1') FROM orders WHERE id=$1`, l.Order).Scan(&recorded)
+		if e != nil {
+			return v, e
+		}
+		if !recorded {
+			return v, conflict
+		}
 		v.Next = "done"
 	default:
 		v.Next = "hold"
@@ -139,4 +147,8 @@ func (s *Store) Act(ctx context.Context, l Link, action, actor, key, note string
 		return conflict
 	}
 	return e
+}
+
+func (v Progress) Settlement() (string, string, bool) {
+	return v.receipt, v.refund, v.Next == "done" && v.receipt != "" && v.refund != ""
 }

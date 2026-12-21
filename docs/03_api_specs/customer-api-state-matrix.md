@@ -636,3 +636,5 @@ status, payment and existing customer/guest authorization apply as usual.
 ### QA hậu mãi trên VPS
 
 Trang HTML riêng `/hau-mai/` dùng dữ liệu QA và phiên thử nghiệm tách khỏi tài khoản cửa hàng. Không thêm API REST. Khách chỉ đọc đơn của mình, chọn số lượng và hình thức trả hàng hoặc chỉ hoàn tiền trong 48 giờ. Hồ sơ thiếu thông tin cho phép bổ sung. Đọc lại sau khi gửi và làm mới khi chờ nhân viên. Hiển thị riêng số tiền tối đa, số tiền duyệt, từ chối, chờ kho, tạm dừng và đã hoàn sau đối soát. Danh sách rỗng khi chưa có đơn. Phiên hết hạn yêu cầu đăng nhập lại, sai chủ đơn trả 404, hồ sơ thay đổi yêu cầu tải lại, lỗi phụ thuộc không suy diễn thành công.
+
+Khách QA gửi yêu cầu trả hàng và hoàn tiền. Chỉ khi nhân viên duyệt ngoại lệ, khách mới thấy thông báo được miễn gửi trả hàng.

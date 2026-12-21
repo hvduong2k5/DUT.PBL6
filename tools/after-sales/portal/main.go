@@ -62,7 +62,7 @@ func main() {
 	check("accounts", e)
 	orders, e := order.Open(ctx, os.Getenv("QA_KEY"))
 	check("orders", e)
-	stock, e := warehouse.Open(ctx, orders.Warehouse)
+	stock, e := warehouse.Open(ctx, actorID("warehouse-scope-"+orders.Warehouse).String())
 	check("inventory", e)
 	db, e := pgxpool.New(ctx, "postgres://admin@/qa_care?host=/dbsocket&sslmode=disable")
 	check("db", e)
@@ -75,6 +75,7 @@ func main() {
 	ship, e := shipping.NewClient("http://pbl6-after-shipping:8012", os.Getenv("SHIPPING_INTERNAL_TOKEN"), nil)
 	check("shipping", e)
 	a := &app{auth: auth, db: db, orders: orders, care: returns.NewService(postgres.NewReturnRepository(db), provider, ship).WithAdmission(admission), stock: stock}
+	go a.reconcile()
 	log.Print("QA portal ready")
 	srv := http.Server{Addr: ":8006", Handler: a, ReadTimeout: 6 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 45 * time.Second}
 	check("http", srv.ListenAndServe())
@@ -153,6 +154,11 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			v.Error = "Không thể xác nhận. Kiểm tra số lượng, ghi chú và tải lại trạng thái trước khi thử lại."
 			w.WriteHeader(422)
 		} else {
+			if act == "verify" {
+				if err := a.sync(ctx, v.Order); err != nil {
+					report("settlement", err)
+				}
+			}
 			http.Redirect(w, r, root+"?order="+v.Order.Code, 303)
 			return
 		}

@@ -26,7 +26,7 @@
 <section><article>
 {{if .Case.Code}}
 <h2>{{reason .Case.ReasonCode}}</h2>
-<p>{{if eq .Case.Resolution "RETURN_AND_REFUND"}}Trả hàng và hoàn tiền{{else}}Hoàn tiền không trả hàng{{end}}</p>
+<p>{{if and .Case.Decision (eq .Case.Decision.ReasonCode "QA_WAIVE")}}Được miễn gửi trả hàng{{else}}Trả hàng và hoàn tiền{{end}}</p>
 <p>{{.Case.CustomerNote}}</p>
 {{if .Question}}<p class="notice">CSKH cần thêm thông tin · {{.Question}}</p>{{end}}
 {{range .Case.Supplements}}<p class="notice">Khách bổ sung · {{.Message}}</p>{{end}}
@@ -36,18 +36,18 @@
 {{if eq .Next "done"}}<p class="notice">Đã đối soát khoản hoàn {{money .Total}} trên sổ thử nghiệm.</p>{{end}}
 {{if eq .Next "hold"}}<p class="notice">Chưa đủ căn cứ để hoàn tiền. Cần kiểm tra lại hồ sơ.</p>{{end}}
 {{else}}<h2>Đơn đã giao</h2><p>Gửi yêu cầu trong 48 giờ kể từ khi nhận hàng. Phí giao hàng không tính vào tiền hoàn.</p>{{end}}
-{{if eq .Session.Role .Stage.Role}}
+{{if or (eq .Session.Role .Stage.Role) (.Can "waive")}}
 <form method="post">
 <input type="hidden" name="stage" value="{{.Stamp}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="csrf" value="{{.Session.CSRF}}">
 {{if eq .Next "create"}}
 {{range .Order.Items}}<label class="row">{{.Name}}<input name="{{.LineID}}" type="number" min="0" max="{{.Quantity}}" value="0" required></label>{{end}}
-<label>Hình thức<select name="resolution"><option value="RETURN_AND_REFUND">Trả hàng và hoàn tiền</option><option value="REFUND_WITHOUT_RETURN">Chỉ hoàn tiền</option></select></label>
+<p>Yêu cầu trả hàng và hoàn tiền</p>
 <label>Lý do<select name="reason"><option value="DAMAGED">Hàng hư hỏng</option><option value="WRONG_ITEM">Giao sai hàng</option><option value="OTHER">Lý do khác</option></select></label>
 {{else if eq .Next "decide"}}<h2>Số lượng duyệt</h2>
 {{range .Case.Lines}}<label class="row">{{.ProductName}}<input name="{{.ID}}" type="number" min="0" max="{{.RequestedQuantity}}" value="{{.RequestedQuantity}}" required></label>{{end}}
 {{end}}
 <label>Ghi chú<textarea name="note" rows="3" maxlength="300" placeholder="Ghi rõ lý do, không nhập thông tin cá nhân" required></textarea></label>
-{{range .Stage.Actions}}<button name="action" value="{{.}}">{{label .}}</button> {{end}}</form>
+{{range .Stage.Actions}}{{if $.Can .}}<button name="action" value="{{.}}">{{label .}}</button> {{end}}{{end}}</form>
 {{end}}</article>
 <aside><h2>Chi tiết đơn hàng</h2>
 {{range .Order.Items}}<div class="item">{{.Name}}<div class="row muted"><span>{{.Quantity}} × {{money .UnitPrice}}</span><strong>{{money .LineSubtotal}}</strong></div></div>{{end}}

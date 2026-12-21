@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	ri "dut-pbl6/inventory-service/internal/returninspection"
 	"dut-pbl6/inventory-service/migrations"
@@ -27,7 +28,10 @@ func Open(ctx context.Context, warehouse string) (Store, error) {
 	return Store{ri.Store{DB: db}, warehouse}, migrations.Apply(ctx, db)
 }
 
-type State struct{ Next, Inspection, Result string }
+type State struct {
+	Next, Inspection, Result string
+	Received, Examined       time.Time
+}
 
 func (w Store) Step(ctx context.Context, raw []byte, actor, action, key, note string) (State, error) {
 	r, e := ri.Decode(raw)
@@ -98,7 +102,10 @@ func (w Store) Step(ctx context.Context, raw []byte, actor, action, key, note st
 	if action != "" || x.ReceiptID != g.Receipt.ID || x.ScopeHash != reg.ScopeHash || len(x.Lines) != len(r.Lines) {
 		return State{}, ri.ErrConflict
 	}
-	st := State{Next: "approve", Inspection: x.ID, Result: "Nguyên vẹn"}
+	if x.Disposition != "QUARANTINE" || x.Status != "RECORDED_PENDING_DISPOSITION" {
+		return State{}, ri.ErrConflict
+	}
+	st := State{Next: "approve", Received: g.Receipt.ReceivedAt, Examined: x.RecordedAt, Inspection: x.ID, Result: "Nguyên vẹn"}
 	for _, line := range x.Lines {
 		if line.Undetermined > 0 {
 			return State{Next: "hold", Result: "Chưa xác định"}, nil

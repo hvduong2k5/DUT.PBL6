@@ -159,14 +159,14 @@ func seed(ctx context.Context, s *app.Service, crypto *persistence.Cipher, input
 	for _, item := range input.Items {
 		exec(`INSERT INTO order_items(order_id,sku,quantity,unit_price,line_total,product_name) VALUES($1,$2,$3,$4,$5,$6)`, input.OrderID, item.SKU, item.Quantity, item.UnitPrice, item.LineSubtotal, item.Name)
 	}
-	exec(`INSERT INTO core_source_evidence(source,event_id,order_id,resource_id,source_version,evidence_hash,evidence_cipher,occurred_at) VALUES('shipping','delivery-'||$1::text,$1,$2,3,'fixture','fixture',$3)`, input.OrderID, shipment, delivered)
-	exec(`INSERT INTO core_lifecycle_facts(order_id,delivered_at,source,event_id) VALUES($1,$2,'shipping','delivery-'||$1::text)`, input.OrderID, delivered)
+	exec(`INSERT INTO core_source_evidence(source,event_id,order_id,resource_id,source_version,evidence_hash,evidence_cipher,occurred_at) VALUES('shipping','delivery-'||$1::uuid::text,$1,$2,3,'fixture','fixture',$3)`, input.OrderID, shipment, delivered)
+	exec(`INSERT INTO core_lifecycle_facts(order_id,delivered_at,source,event_id) VALUES($1,$2,'shipping','delivery-'||$1::uuid::text)`, input.OrderID, delivered)
 	if first {
 		exec(`INSERT INTO payment_provider_connections(id,provider,merchant_identity,environment,secret_ref) VALUES($1,'SEPAY','fixture','TEST','fixture')`, connection)
 		exec(`INSERT INTO payment_receiver_profiles(id,connection_id,bank_account_uuid,config_version,config_cipher,accepting_new_payments) VALUES($1,$2,gen_random_uuid()::text,1,'fixture',true)`, *input.Payment.ReceiverProfileID, connection)
 	}
 	exec(`INSERT INTO receipts(id,provider,transaction_id,order_id,reference,receiver,amount,currency,payload_hash,status,provider_status,provider_paid_at,connection_id,receiver_profile_id,evidence_cipher,api_observed_at)
-        VALUES($1,'SEPAY',$1::text,$2,$1::text,'fixture',$3,'VND','fixture','ALLOCATED','SUCCEEDED',$4,$5,$6,'fixture',$4)`, receipt, input.OrderID, input.Money.FinalAmount, record.AllocatedAt, connection, *input.Payment.ReceiverProfileID)
+        VALUES($1,'SEPAY',$1::uuid::text,$2,$1::uuid::text,'fixture',$3,'VND','fixture','ALLOCATED','SUCCEEDED',$4,$5,$6,'fixture',$4)`, receipt, input.OrderID, input.Money.FinalAmount, record.AllocatedAt, connection, *input.Payment.ReceiverProfileID)
 	exec(`INSERT INTO allocations(receipt_id,order_id,amount) VALUES($1,$2,$3)`, receipt, input.OrderID, input.Money.FinalAmount)
 	request := &shipping.CreateShipmentRequest{OrderId: input.OrderID, PackageId: pkg, SealCode: record.Fulfillment.Seal, ReadyGeneration: 1, ItemsDigest: string(input.Provenance.ItemsDigest), ParcelWeight: &common.Weight{DecimalValue: "1250", Unit: common.WeightUnit_WEIGHT_UNIT_GRAM}, ParcelDimensions: &shipping.ParcelDimensions{LengthCm: 30, WidthCm: 20, HeightCm: 10}}
 	packed, _ := proto.Marshal(request)
