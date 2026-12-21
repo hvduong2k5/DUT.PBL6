@@ -2,6 +2,38 @@
 
 
 > Container packaging: local `Dockerfile` consumes prebuilt Linux artifacts; `Dockerfile.coolify` builds independently from source. Shared test infrastructure and pinned tools are maintained in [infra](../../infra/docker/stacks/README.md).
+## COD reconciliation and purchase points
+
+The tools below run as trusted operator jobs from this module. Both are
+one-shot commands. No browser or public write endpoint accepts a settlement
+or a points amount. The default service images exclude the two commands.
+
+* Apply migration 19 before recording any simulated COD statement. Keep the
+  new Order reader deployed once the first statement is committed. Older
+  readers expect every COD projection to remain UNPAID. Back up Order before
+  rollout and use a compatible reader for rollback.
+* For sandbox exercises only, compare the FAKE carrier's delivered shipment
+  and collection amount with the order first. Run
+  `go run ./cmd/qa-cod ORDER_UUID CUSTOMER_UUID SHIPMENT_UUID STATEMENT_UUID VND`
+  with the sandbox Order configuration. Reuse the same statement UUID on
+  retries. This requires a QA seal, committed stock, matching shipment and
+  total, and no active hold. It does not create a bank receipt or move funds.
+* For a completed order run `go run ./cmd/loyalty-earn ORDER_UUID` with a
+  read-only Order `DATABASE_URL`, `ORDER_LOYALTY_ORIGIN` (an HTTPS origin
+  without a path, or HTTP on 127.0.0.1 for isolated tests),
+  `PROMOTION_LOYALTY_ORDER_TOKEN` and `ORDER_LOYALTY_POLICY_VERSION`. Use
+  the same policy version on retry. Provision the dedicated Order token on
+  Promotion through its secret store. Keep the internal path private.
+* Order requires the completion milestone, payment confirmation, committed
+  stock and a clear return/refund state. Care intake expires after 48 hours.
+  Connected Order currently schedules completion seven days after delivery.
+  Both deadlines must have passed at the time of the completion decision.
+  Leave auto-completion disabled until the authoritative completion checks
+  are available. The command does not create or backdate a decision.
+* The basis is subtotal minus merchandise discounts. Promotion applies its
+  versioned rate and rounding policy. The order ID determines the replay key.
+  Confirm the receipt and wallet balance after retrying a delivery.
+
 ## Gated Care return admission foundation
 
 Migration 000017 and default-off private POST

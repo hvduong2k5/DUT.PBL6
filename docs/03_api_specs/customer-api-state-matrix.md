@@ -467,7 +467,11 @@ These rows are proposals. Backend may refine them, but must record the decision 
 6. Error responses preserve `code` and `requestId`; clients do not branch on translated `message`.
 
 
+## Loyalty and checkout
+
 Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Active registered customers receive this capability. Pending profiles do not. Direct navigation requires the same capability. The customer proxy allows only GET of the current customer's wallet.
+
+On order confirmation and details, show a single discount row when subtotal plus shipping exceeds the final amount. Never recompute the amount due from current catalog prices.
 
 Customer-specific vouchers are excluded from public results. Guest and other
 customers receive the existing unknown-code outcome at quote and reservation.
@@ -637,5 +641,3 @@ A hide reaches a CDN after at most `s-maxage` (5 minutes) unless the gateway pur
 Campaign links may supply an optional signed campaign token to checkout acceptance.
 An absent, expired or unverifiable token leaves the order unattributed. Checkout
 status, payment and existing customer/guest authorization apply as usual.
-On order confirmation and details, show a single discount row when subtotal plus shipping exceeds the final amount. Never recompute the amount due from current catalog prices.
-
