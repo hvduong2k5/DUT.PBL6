@@ -1,0 +1,44 @@
+name: Care CD checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/cd-deploy-v2.yml'
+      - '.github/workflows/care-cd-checks.yml'
+      - 'scripts/check_care_schema.py'
+      - 'scripts/export-care-ledger.sh'
+      - 'scripts/test_care_cd.py'
+
+permissions:
+  contents: read
+
+jobs:
+  simulated-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: care_ci
+          POSTGRES_PASSWORD: disposable
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd="pg_isready -U postgres -d care_ci"
+          --health-interval=2s --health-timeout=3s --health-retries=15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise the CD workflow with mock Coolify and isolated PostgreSQL
+        env:
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGDATABASE: care_ci
+          PGPASSWORD: disposable
+        run: |
+          python3 -m venv "$RUNNER_TEMP/care-ci"
+          "$RUNNER_TEMP/care-ci/bin/pip" install PyYAML==6.0.2
+          "$RUNNER_TEMP/care-ci/bin/python" scripts/test_care_cd.py -v

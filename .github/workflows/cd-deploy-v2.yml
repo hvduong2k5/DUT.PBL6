@@ -61,7 +61,11 @@ on:
   workflow_dispatch:
     inputs:
       apps:
-        description: "Apps to deploy at the current candidate: identity,catalog,profile,order,fulfillment,shipping,inventory,ai,traceability,analytics-api,analytics-builder,analytics-collector,web,procurement,promotion,media - or 'all'. Empty = reconcile."
+        description: "Apps to deploy at the current candidate: identity,catalog,profile,order,fulfillment,shipping,inventory,ai,traceability,analytics-api,analytics-builder,analytics-collector,procurement,promotion,media,care,web - or 'all'. Empty = reconcile."
+        required: false
+        default: ""
+      care_first_sha:
+        description: "First Care deploy only: request care alone and confirm the full existing cd-candidate SHA. Leave sha blank."
         required: false
         default: ""
       sha:
@@ -93,6 +97,13 @@ env:
   APP_UUID_ANALYTICS_API: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_API }}
   APP_UUID_ANALYTICS_BUILDER: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_BUILDER }}
   APP_UUID_ANALYTICS_COLLECTOR: ${{ vars.COOLIFY_APP_UUID_ANALYTICS_COLLECTOR }}
+  APP_UUID_CARE: ${{ vars.COOLIFY_APP_UUID_CARE }}
+  # The private Care compose app uses its own readiness probe, scanner and CA mounts.
+  CARE_CONFIG_CHECK: >-
+    .build_pack == "dockercompose" and .base_directory == "/services/care-service"
+    and .docker_compose_location == "/compose.coolify.yaml"
+    and .health_check_path == "/health/ready"
+    and has("fqdn") and ((.fqdn // "") == "") and has("ports_mappings") and ((.ports_mappings // "") == "")
   APP_UUID_WEB: "plf5cnfxylu2d1cl6cginegx"
   APP_UUID_PROCUREMENT: "svv5kaon5iwpnyn6l80d8hph"
   APP_UUID_PROMOTION: "8xydk3xmkve75csg6f4qg2ip"
@@ -116,10 +127,18 @@ jobs:
           fetch-depth: 0
           ref: dev
       - id: adv
+        env:
+          FIRST_CARE_SHA: ${{ inputs.care_first_sha }}
+          REQUESTED_APPS: ${{ inputs.apps }}
+          REQUESTED_SHA: ${{ inputs.sha }}
         shell: bash
         run: |
           set -euo pipefail
           git fetch origin '+refs/heads/*:refs/remotes/origin/*' || true
+          if [ -n "$FIRST_CARE_SHA" ] && { [ -n "$REQUESTED_SHA" ] || [ "$REQUESTED_APPS" != care ]; }; then
+            echo "::error::First Care confirmation cannot advance the candidate or target other apps."
+            exit 1
+          fi
           previous=""
           if git rev-parse --verify -q origin/cd-candidate >/dev/null; then
             previous=$(git rev-parse origin/cd-candidate)
@@ -127,8 +146,9 @@ jobs:
           target=""
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             target="${{ github.event.workflow_run.head_sha }}"
-          elif [ -n "${{ inputs.sha }}" ]; then
-            target="${{ inputs.sha }}"
+          elif [ -n "$REQUESTED_SHA" ]; then
+            [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+            target="$REQUESTED_SHA"
           fi
           if [ -z "$target" ]; then
             if [ -z "$previous" ]; then
@@ -178,15 +198,28 @@ jobs:
           CANDIDATE: ${{ needs.advance.outputs.candidate }}
           PREVIOUS: ${{ needs.advance.outputs.previous }}
           REQUESTED_APPS: ${{ inputs.apps }}
+          FIRST_CARE_SHA: ${{ inputs.care_first_sha }}
         run: |
           set -euo pipefail
-          git fetch origin '+refs/tags/deployed/*:refs/tags/deployed/*' || true
+          git fetch origin '+refs/tags/deployed/*:refs/tags/deployed/*'
           ALL_APPS="identity catalog profile order fulfillment shipping inventory ai traceability analytics-api analytics-builder analytics-collector"
           # New apps enter the matrix only after their delivery gate is on the candidate.
           if git cat-file -e "$CANDIDATE:.github/workflows/service-delivery.yml" 2>/dev/null; then
             ALL_APPS+=" procurement promotion media"
           fi
+          # Older candidates have Care tests but lack the private deployment manifest.
+          if git cat-file -e "$CANDIDATE:services/care-service/compose.coolify.yaml" 2>/dev/null &&
+             git cat-file -e "$CANDIDATE:.github/workflows/care-service.yml" 2>/dev/null &&
+             git show "$CANDIDATE:.github/workflows/dev-gate.yml" | grep -Eq '^[[:space:]]+uses: \./\.github/workflows/care-service\.yml[[:space:]]*$'; then
+            ALL_APPS+=" care"
+          fi
           ALL_APPS+=" web"
+          # Unenrolled Care must not participate in automatic reconciliation.
+          # Catch missing tags as well as an initial rollout. Never seed a tag manually.
+          first_care=false
+          if ! git rev-parse --verify -q refs/tags/deployed/care >/dev/null; then
+            first_care=true
+          fi
           apps=()
           add() { local a="$1"; for x in "${apps[@]:-}"; do [ "$x" = "$a" ] && return; done; apps+=("$a"); }
           add_analytics() { add analytics-api; add analytics-builder; add analytics-collector; }
@@ -210,6 +243,9 @@ jobs:
               baseline=""
               if git rev-parse --verify -q "refs/tags/deployed/$app" >/dev/null; then
                 baseline=$(git rev-parse "refs/tags/deployed/$app")
+              elif [ "$app" = care ]; then
+                echo "::notice::Care awaits a confirmed first deployment."
+                continue
               elif [[ "$app" =~ ^(procurement|promotion|media)$ ]]; then
                 add "$app"
                 continue
@@ -241,6 +277,7 @@ jobs:
                   services/analytics-service/*) add_analytics ;;
                   services/procurement-service/*) if [ "$app" = "procurement" ]; then add procurement; fi ;;
                   services/promotion-service/*) if [ "$app" = "promotion" ]; then add promotion; fi ;;
+                  services/care-service/*) if [ "$app" = "care" ]; then add care; fi ;;
                   services/media-service/*) if [ "$app" = "media" ]; then add media; fi ;;
                   scripts/publish-analytics-supply.py|scripts/publish-analytics-recommendation.py) add_analytics ;;
                   apps/web-user/*) if [ "$app" = "web" ]; then add web; fi ;;
@@ -256,6 +293,13 @@ jobs:
                 esac
               done <<< "$files"
             done
+          fi
+          if [ "$first_care" = true ] && [[ " ${apps[*]} " == *" care "* ]]; then
+            if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] || [ "$REQUESTED_APPS" != care ] ||
+               [ "$FIRST_CARE_SHA" != "$CANDIDATE" ] || [ "$PREVIOUS" != "$CANDIDATE" ]; then
+              echo "::error::Bootstrap Care alone with care_first_sha matching the existing candidate."
+              exit 1
+            fi
           fi
           # Apply dependency order even when dispatch inputs list web before media.
           ordered_apps=()
@@ -302,6 +346,7 @@ jobs:
             case "$app" in
               procurement) uuid="$APP_UUID_PROCUREMENT" ;;
               promotion) uuid="$APP_UUID_PROMOTION" ;;
+              care) uuid="$APP_UUID_CARE" ;;
               media) uuid="$APP_UUID_MEDIA" ;;
               *) continue ;;
             esac
@@ -317,6 +362,10 @@ jobs:
               echo "::error::$app must build cd-candidate at HEAD and have a health check enabled in Coolify."
               exit 1
             fi
+            if [ "$app" = "care" ] && ! jq -e "$CARE_CONFIG_CHECK" <<<"$app_config" >/dev/null; then
+              echo "::error::Care requires the private service compose manifest, readiness probe and no published domain or host ports."
+              exit 1
+            fi
             if [ "$app" = "media" ] && ! jq -e 'has("fqdn") and ((.fqdn // "") == "")' <<<"$app_config" >/dev/null; then
               echo "::error::Media must have no public Coolify domain before CD can deploy it."
               exit 1
@@ -327,6 +376,7 @@ jobs:
   deploy:
     name: Deploy ${{ matrix.app }}
     permissions:
+      actions: read
       contents: write
     needs: [advance, detect, authorize]
     if: needs.detect.outputs.apps != '[]'
@@ -337,6 +387,39 @@ jobs:
       matrix:
         app: ${{ fromJSON(needs.detect.outputs.apps) }}
     steps:
+      # Only trusted CD code from the default branch reads the restricted ledger.
+      # Candidate files are read as Git blobs, never executed with the SSH key.
+      - name: Check out the verifier from the workflow revision
+        if: matrix.app == 'care'
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the deployed Care migration history
+        if: matrix.app == 'care'
+        env:
+          CANDIDATE: ${{ needs.advance.outputs.candidate }}
+          CARE_LEDGER_KEY: ${{ secrets.CARE_LEDGER_SSH_KEY }}
+          CARE_LEDGER_HOST_KEY: ${{ vars.CARE_LEDGER_HOST_KEY }}
+        run: python3 scripts/check_care_schema.py
+      - name: Require Care success from this run before Web
+        if: matrix.app == 'web' && contains(fromJSON(needs.detect.outputs.apps), 'care')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A deployed tag from an earlier attempt cannot authorize a retry.
+          for i in 1 2 3; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" |
+               jq -e 'any(.jobs[]; .name == "Deploy care" and .conclusion == "success")' >/dev/null; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Care has not succeeded in this attempt. Web deployment blocked."
+          exit 1
       - name: Trigger Coolify deploy
         shell: bash
         env:
@@ -360,6 +443,7 @@ jobs:
             web) uuid="$APP_UUID_WEB" ;;
             procurement) uuid="$APP_UUID_PROCUREMENT" ;;
             promotion) uuid="$APP_UUID_PROMOTION" ;;
+            care) uuid="$APP_UUID_CARE" ;;
             media) uuid="$APP_UUID_MEDIA" ;;
             *) echo "Unknown app: $APP"; exit 1 ;;
           esac
@@ -376,9 +460,13 @@ jobs:
               --resolve "coolify.hvduong.qzz.io:443:$VPS_IP" \
               -H "Authorization: Bearer $TOKEN" -H 'Accept: application/json' \
               "$COOLIFY_BASE/api/v1/applications/$uuid")
-          if [[ "$APP" =~ ^(procurement|promotion|media)$ ]]; then
+          if [[ "$APP" =~ ^(procurement|promotion|media|care)$ ]]; then
             if ! jq -e '.git_branch == "cd-candidate" and .git_commit_sha == "HEAD" and .health_check_enabled == true' <<<"$app_config" >/dev/null; then
               echo "::error::$APP must build cd-candidate at HEAD and have a health check enabled in Coolify."
+              exit 1
+            fi
+            if [ "$APP" = "care" ] && ! jq -e "$CARE_CONFIG_CHECK" <<<"$app_config" >/dev/null; then
+              echo "::error::Care requires the private service compose manifest, readiness probe and no published domain or host ports."
               exit 1
             fi
             if [ "$APP" = "media" ] && ! jq -e 'has("fqdn") and ((.fqdn // "") == "")' <<<"$app_config" >/dev/null; then
@@ -435,7 +523,7 @@ jobs:
           echo "::error::Deployment $deployment did not settle in ~15 min; not baselining."
           exit 1
       - name: Verify the new app is healthy in Coolify
-        if: contains(fromJSON('["procurement","promotion","media"]'), matrix.app)
+        if: contains(fromJSON('["procurement","promotion","media","care"]'), matrix.app)
         env:
           TOKEN: ${{ secrets.COOLIFY_API_TOKEN }}
         run: |
