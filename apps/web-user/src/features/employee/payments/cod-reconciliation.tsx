@@ -100,7 +100,7 @@ function Statement({ row, close, finish }: { row: CodRow; close: () => void; fin
       try {
         const result = await codService.settle(row, reference, Number(amount), retry.current.key);
         if (result.state !== "CONFIRMED") throw new Error();
-        finish("Đã đối soát " + money.format(row.amount_vnd) + " cho đơn " + row.order_code + ".");
+        finish("Đã đối soát " + money.format(row.amount_vnd) + ".");
       } catch (cause) {
         if (cause instanceof AdminPaymentApiError && cause.status === 409) { finish(errorText(cause), true); return; }
         setExpired(cause instanceof AdminPaymentApiError && cause.status === 403);

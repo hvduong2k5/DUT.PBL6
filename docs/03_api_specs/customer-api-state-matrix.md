@@ -629,6 +629,10 @@ and cancellation proof gates; existing credential validation still applies.
 - Disabled: 404 when the native write flag is off; existing read preparation and
   history flags do not enable this mutation. Rate limits still return 429.
 
+## Customer-facing references
+
+During checkout, show the action in progress and preserve the operation identifier internally for retries. The confirmation heading describes the outcome without an order number. Distinguish pending payment, verification and cancellation from success. Keep the public order code in history, device lookup and the detail header with a copy action. Show the shipment reference once in tracking. Keep bank details, exact transfer content, expiry and support references when needed. Use links to related orders and cases in support and returns. Omit internal wallet, payment, revision and file identifiers from routine messages.
+
 ## Published editorial content (MS-10)
 
 Contract: `docs/03_api_specs/customer-draft-planned.openapi.yaml`. Anonymous access; no customer token is required.

@@ -1364,6 +1364,10 @@ Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin oper
 
 Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.
 
+## Staff-facing references
+
+Success messages describe the completed action. Keep business references on selectable rows and in confirmation dialogs where staff must verify the target. Show technical identifiers on demand when needed for support, fulfillment or audit. Preserve statement references, shipment and seal verification, payment evidence, data used for reconciliation and retry identifiers.
+
 ## COD reconciliation
 
 `GET /api/v1/admin/payments/cod-settlements` requires GLOBAL PAYMENT_RECONCILIATION_VIEW within the payment scope. Web also requires PAYMENT_VIEW. Show loading, the pending and confirmed rows or an empty state. Retry a throttled read once after a delay, then show manual reload. Never automatically retry a POST. Hide customer information.

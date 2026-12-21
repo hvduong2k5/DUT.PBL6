@@ -158,7 +158,7 @@ export function CartFlow() {
 
       <header className="cart-heading">
         <div><p className="eyebrow">Shopping Cart MVP</p><h1>Giỏ hàng của bạn</h1></div>
-        <p>{cart.itemCount ? `${cart.itemCount} sản phẩm sẽ được báo giá cùng một revision` : "Chưa có sản phẩm nào trong giỏ"}</p>
+        <p>{cart.itemCount ? `${cart.itemCount} sản phẩm trong giỏ` : "Chưa có sản phẩm nào trong giỏ"}</p>
       </header>
 
       <p className="sr-only" aria-live="polite">{statusMessage}</p>
@@ -168,13 +168,13 @@ export function CartFlow() {
           <span className="gh-emblem" aria-hidden="true" />
           <p className="eyebrow">Giỏ hàng trống</p>
           <h2>Chọn một thức quà Huế phù hợp</h2>
-          <p>Sản phẩm chỉ được thêm sau khi bạn xác nhận rõ SKU và số lượng tại trang chi tiết.</p>
+          <p>Sản phẩm chỉ được thêm sau khi bạn chọn quy cách và số lượng tại trang chi tiết.</p>
           <Link className="primary-button" href="/products">Khám phá sản phẩm</Link>
         </section>
       ) : (
         <div className="cart-layout">
           <section className="cart-lines" aria-label="Sản phẩm trong giỏ">
-            <div className="cart-selection-toolbar"><strong>Checkout toàn bộ giỏ · Revision {cart.revision ?? "—"}</strong><div className="cart-selection-actions"><small>{cart.items.length} dòng · {cart.itemCount} sản phẩm</small><button type="button" disabled={pendingItemId === "__clear-cart__"} onClick={clearCart}>{pendingItemId === "__clear-cart__" ? "Đang dọn…" : "Dọn giỏ hàng"}</button></div></div>
+            <div className="cart-selection-toolbar"><strong>Sản phẩm trong giỏ</strong><div className="cart-selection-actions"><small>{cart.items.length} dòng · {cart.itemCount} sản phẩm</small><button type="button" disabled={pendingItemId === "__clear-cart__"} onClick={clearCart}>{pendingItemId === "__clear-cart__" ? "Đang dọn…" : "Dọn giỏ hàng"}</button></div></div>
             {cart.items.map((item) => {
               const pending = pendingItemId === item.itemId;
               return (
@@ -185,8 +185,7 @@ export function CartFlow() {
                   <div className="cart-line-info">
                     <span>{item.availabilityUnverified ? "Sẽ kiểm tra khi thanh toán" : item.isAvailable ? "Có thể mua" : "Cần xử lý"}</span>
                     <Link href={`/products/${item.productSlug}`}><h2>{item.productName}</h2></Link>
-                    <p>{item.skuLabel}</p>
-                    <small>{item.weightGrams ? `${item.weightGrams}g · ` : ""}Mã SKU: {item.skuId}</small>
+                    {item.skuLabel !== item.skuId && <p>{item.skuLabel}</p>}
                     {item.priceChanged ? <div className="cart-line-notice" role="status">Giá đã đổi từ <s>{VND.format(item.previousUnitPriceVnd ?? 0)}</s> sang giá hiện tại.</div> : null}
                     {!item.isAvailable ? <div className="cart-line-warning" role="alert">{item.unavailableReason || "Quy cách này không còn khả dụng."} <Link href={`/products/${item.productSlug}`}>Mở trang sản phẩm</Link></div> : null}
                     {lineErrors[item.itemId] ? <div className="cart-line-warning" role="alert">{lineErrors[item.itemId]}</div> : null}
@@ -214,12 +213,11 @@ export function CartFlow() {
             <p className="eyebrow">Tóm tắt</p>
             <h2 id="cart-summary-title">Tạm tính giỏ hàng</h2>
             <dl className="cart-overview-summary"><div><dt>Toàn bộ giỏ hàng</dt><dd>{cart.items.length} dòng · {cart.itemCount} sản phẩm</dd></div><div><dt>Tạm tính hiện tại</dt><dd>{cart.pricingComplete === false ? "Chờ báo giá" : VND.format(cart.subtotalVnd)}</dd></div></dl>
-            <dl className="cart-selection-summary"><div><dt>Phạm vi Checkout</dt><dd>Toàn bộ giỏ</dd></div><div className="total"><dt>Revision gửi báo giá</dt><dd>{cart.revision ?? "—"}</dd></div></dl>
-            {cart.hasBlockingIssues ? <div className="cart-blocking-note" role="alert"><strong>Cần xử lý giỏ hàng trước khi tiếp tục</strong><p>Checkout không hỗ trợ bỏ qua từng dòng. Hãy xóa hoặc thay thế sản phẩm không khả dụng rồi báo giá lại toàn bộ giỏ.</p></div> : null}
-            <p className="cart-summary-disclaimer">Quote sẽ đọc toàn bộ dòng từ giỏ server tại revision hiện tại. Giỏ hàng chưa giữ tồn hoặc cố định giá; phí vận chuyển và tổng thanh toán do quote trả về.</p>
-            <button type="button" className="cart-checkout" disabled={!cart.items.length || cart.hasBlockingIssues} onClick={continueToCheckout}>{cart.hasBlockingIssues ? "Xử lý sản phẩm không khả dụng" : `Thanh toán toàn bộ ${cart.items.length} dòng →`}</button>
+            {cart.hasBlockingIssues ? <div className="cart-blocking-note" role="alert"><strong>Cần xử lý giỏ hàng trước khi tiếp tục</strong><p>Hãy xóa hoặc thay thế sản phẩm không còn bán trước khi thanh toán.</p></div> : null}
+            <p className="cart-summary-disclaimer">Giá và phí giao hàng sẽ được cập nhật khi bạn xác nhận địa chỉ.</p>
+            <button type="button" className="cart-checkout" disabled={!cart.items.length || cart.hasBlockingIssues} onClick={continueToCheckout}>{cart.hasBlockingIssues ? "Xử lý sản phẩm không khả dụng" : "Tiến hành thanh toán"}</button>
             {statusMessage ? <p className="cart-checkout-note" role="status">{statusMessage}</p> : null}
-            <div className="cart-boundary"><strong>Trước khi đặt hàng</strong><p>Checkout sẽ kiểm tra lại giá, khả dụng, địa chỉ và phí vận chuyển. Payment chỉ bắt đầu sau khi Order hợp lệ được tạo.</p></div>
+            <div className="cart-boundary"><strong>Trước khi đặt hàng</strong><p>Sản phẩm trong giỏ chưa được giữ chỗ. Bạn có thể kiểm tra lại toàn bộ đơn trước khi đặt.</p></div>
           </aside>
         </div>
       )}
