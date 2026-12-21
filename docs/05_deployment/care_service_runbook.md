@@ -842,9 +842,13 @@ auth cookie rotations; bounded numeric Retry-After may pass on safe errors.
 Timeout, malformed success or failed receipt validation can follow remote/local
 commit. Retain the original command/key and retry only that identical pair. Do
 not infer absence/release from an error or empty history. No automatic retry,
-cancel or new-key path is implemented. There is no create form yet: reviewed
-original-envelope retention, lost-key navigation/session behavior and real
-browser/full-service acceptance are the next release gates. No money/stock action.
+cancel or new-key path is implemented. The create form exists at Web
+`/care/returns/create` (`CustomerReturnCreate`) and is hidden (404) unless every
+Web flag `CARE_RETURNS_ENABLED`, `CARE_RETURN_OPTIONS_ENABLED`,
+`CARE_RETURN_INTAKE_HISTORY_ENABLED`, `CARE_RETURN_CREATE_ENABLED` and
+`CARE_RETURN_CREATE_FORM_ENABLED` is `true`. Reviewed original-envelope
+retention, lost-key navigation/session behavior and real browser/full-service
+acceptance remain the release gates. No money/stock action.
 
 ## Customer intake observation relay/view (CARE-RETURN-034)
 
