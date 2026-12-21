@@ -1363,3 +1363,7 @@ Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin oper
 | POST `.../{id}/restore` | 200 the same approved snapshot becomes public again | Mutation pending | 401; 403 missing `CONTENT_ARTICLE_PUBLISH#GLOBAL` | 409 not hidden; 500 |
 
 Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.
+
+### QA hậu mãi trên VPS
+
+Trang HTML riêng `/hau-mai/` không mở thêm API REST hay thay đổi quyền cửa hàng. Phiên QA riêng cho CSKH tiếp nhận và yêu cầu bổ sung, trưởng nhóm quyết định từng dòng, kho nhận và kiểm hàng, kế toán trưởng duyệt, kế toán tiếp nhận và thực hiện, kiểm soát viên cấp chứng từ mô phỏng và xác minh độc lập. Kế toán và kiểm soát viên cần mã xác thực. Không đủ căn cứ kiểm hàng thì dừng trước bước duyệt. Tải lại sau mỗi lệnh, danh sách trống khi chưa có yêu cầu, 401 yêu cầu đăng nhập, 403 sai quyền, 409 hồ sơ cũ, 422 dữ liệu không hợp lệ hoặc thao tác chưa xác nhận, 503 chưa đọc được trạng thái.

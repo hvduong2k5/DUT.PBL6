@@ -1,0 +1,286 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"dut-pbl6/inventory-service/qa-aftersales"
+	"github.com/omamx/care-service/internal/returns"
+	"github.com/omamx/order-service/qa-aftersales"
+)
+
+type app struct {
+	auth   *auth
+	db     *pgxpool.Pool
+	orders *order.Store
+	care   *returns.Service
+	stock  warehouse.Store
+}
+
+var invalid = errors.New("invalid form")
+var denied = errors.New("forbidden")
+
+type step struct {
+	Title, Role string
+	Actions     []string
+	Phase       int
+}
+
+var steps = map[string]step{
+	"create":  {"Chọn sản phẩm cần hỗ trợ", "buyer", []string{"create"}, 0},
+	"expired": {"Đã hết hạn gửi yêu cầu 48 giờ", "", nil, 0},
+	"review":  {"Đã gửi yêu cầu", "care", []string{"review", "ask"}, 1},
+	"more":    {"Cần bổ sung thông tin", "buyer", []string{"more"}, 1},
+	"decide":  {"Đang xem xét", "lead", []string{"allow", "reject", "ask"}, 1},
+	"reject":  {"Yêu cầu bị từ chối", "care", []string{"close"}, 1},
+	"closed":  {"Đã đóng yêu cầu bị từ chối", "", nil, 1},
+	"pickup":  {"Đã duyệt · Chờ tạo vận đơn trả hàng", "care", []string{"pickup"}, 2},
+	"receive": {"Chờ kho nhận hàng", "warehouse", []string{"receive"}, 2},
+	"inspect": {"Kho đã nhận · Chờ kiểm tra", "warehouse", []string{"intact", "damaged", "uncertain"}, 2},
+	"hold":    {"Tạm dừng để xác minh", "", nil, 2},
+	"approve": {"Chờ duyệt khoản hoàn", "approver", []string{"approve"}, 3},
+	"accept":  {"Đã duyệt khoản hoàn", "accounting", []string{"accept"}, 3},
+	"claim":   {"Kế toán đã tiếp nhận", "accounting", []string{"claim"}, 3},
+	"start":   {"Đã phân công kế toán", "accounting", []string{"start"}, 3},
+	"issue":   {"Đang hoàn tiền", "control", []string{"issue"}, 3},
+	"attach":  {"Chờ đính kèm chứng từ", "accounting", []string{"attach"}, 3},
+	"verify":  {"Chờ đối soát độc lập", "control", []string{"verify"}, 3},
+	"done":    {"Đã hoàn tiền", "", nil, 4},
+}
+var labels = map[string]string{"create": "Gửi yêu cầu", "review": "Tiếp nhận", "ask": "Yêu cầu bổ sung", "more": "Gửi bổ sung", "allow": "Duyệt số lượng đã chọn", "reject": "Từ chối", "close": "Đóng hồ sơ", "pickup": "Thử tạo lại vận đơn", "receive": "Xác nhận đã nhận đủ", "intact": "Nguyên vẹn", "damaged": "Hư hỏng", "uncertain": "Chưa xác định", "approve": "Duyệt khoản hoàn", "accept": "Tiếp nhận khoản hoàn", "claim": "Nhận xử lý", "start": "Bắt đầu hoàn mô phỏng", "issue": "Tạo chứng từ QA", "attach": "Đính kèm chứng từ", "verify": "Xác nhận đã hoàn mô phỏng"}
+
+type view struct {
+	Session                                   session
+	Order                                     order.Order
+	Case                                      returns.Case
+	Next, Question, Result, Key, Error, Stamp string
+	Stage                                     step
+	Total                                     int64
+	Approved                                  map[uuid.UUID]int
+	Orders                                    []order.Order
+	Statuses                                  map[string]string
+	link                                      order.Link
+	scope                                     []byte
+}
+
+func (v view) Can(action string) bool {
+	if v.Session.Role != v.Stage.Role {
+		return false
+	}
+	for _, x := range v.Stage.Actions {
+		if x == action {
+			return true
+		}
+	}
+	return false
+}
+func (a *app) load(ctx context.Context, s session, code string) (view, error) {
+	v := view{Session: s, Key: uuid.NewString(), Statuses: map[string]string{}, Approved: map[uuid.UUID]int{}}
+	if s.Role == "other" {
+		if code != "" {
+			return v, denied
+		}
+		return v, nil
+	}
+	if s.Role == "buyer" && s.Actor != a.orders.Owner {
+		return v, denied
+	}
+	rows, e := a.db.Query(ctx, "SELECT order_id,status FROM return_cases WHERE customer_id=$1", a.orders.Owner)
+	if e != nil {
+		return v, e
+	}
+	for rows.Next() {
+		var id, status string
+		if e = rows.Scan(&id, &status); e != nil {
+			rows.Close()
+			return v, e
+		}
+		v.Statuses[id] = status
+	}
+	if rows.Err() != nil {
+		return v, rows.Err()
+	}
+	for _, o := range a.orders.Orders {
+		if s.Role != "buyer" && v.Statuses[o.ID] == "" {
+			continue
+		}
+		v.Orders = append(v.Orders, o)
+		if code == o.Code || (code == "" && v.Order.ID == "") {
+			v.Order = o
+		}
+	}
+	if v.Order.ID == "" {
+		if code != "" {
+			return v, denied
+		}
+		return v, nil
+	}
+	v.Next, e = a.next(ctx, &v)
+	if e != nil {
+		return v, e
+	}
+	var ok bool
+	if v.Stage, ok = steps[v.Next]; !ok {
+		return v, invalid
+	}
+	v.Stamp = fmt.Sprintf("%s-%s-%d-%s", v.Order.Code, v.Case.ID, v.Case.Version, v.Next)
+	return v, nil
+}
+func (a *app) next(ctx context.Context, v *view) (string, error) {
+	var id uuid.UUID
+	e := a.db.QueryRow(ctx, "SELECT id FROM return_cases WHERE customer_id=$1 AND order_id=$2 ORDER BY created_at DESC LIMIT 1", a.orders.Owner, v.Order.ID).Scan(&id)
+	if errors.Is(e, pgx.ErrNoRows) {
+		if time.Since(v.Order.Delivered) > 48*time.Hour {
+			return "expired", nil
+		}
+		return "create", nil
+	}
+	if e != nil {
+		return "", e
+	}
+	c, e := a.care.GetOwned(ctx, a.orders.Owner, id)
+	if e != nil {
+		return "", e
+	}
+	if c.OrderID != v.Order.ID {
+		return "", denied
+	}
+	v.Case = c
+	for _, l := range c.Lines {
+		v.Total += l.RefundableCeiling
+	}
+	switch c.Status {
+	case "REQUESTED":
+		return "review", nil
+	case "NEEDS_INFORMATION":
+		e = a.db.QueryRow(ctx, "SELECT reason FROM return_status_history WHERE return_case_id=$1 AND to_status='NEEDS_INFORMATION' ORDER BY created_at DESC LIMIT 1", id).Scan(&v.Question)
+		return "more", e
+	case "REVIEWING":
+		return "decide", nil
+	case "REJECTED":
+		return "reject", nil
+	case "CLOSED":
+		return "closed", nil
+	case "APPROVED", "PARTIALLY_APPROVED", "IN_FULFILLMENT":
+	default:
+		return "", invalid
+	}
+	d := c.Decision
+	if d == nil || d.Currency != "VND" || d.ApprovedTotalMinor <= 0 || d.ApprovedTotalMinor > v.Total {
+		return "", invalid
+	}
+	v.Total = d.ApprovedTotalMinor
+	for _, l := range d.Lines {
+		v.Approved[l.ReturnCaseLineID] = l.ApprovedQuantity
+	}
+	v.link = order.Link{Order: c.OrderID, Case: id.String(), Decision: d.ID.String(), Amount: v.Total}
+	if d.ReturnRequired {
+		if c.ReverseShipmentID == "" {
+			return "pickup", nil
+		}
+		r, e := returns.ApprovedInspectionScope(c)
+		if e != nil {
+			return "", e
+		}
+		v.scope, e = r.Canonical()
+		if e != nil {
+			return "", e
+		}
+		st, e := a.stock.Step(ctx, v.scope, actorID("projection").String(), "", "", "")
+		if e != nil {
+			return "", e
+		}
+		v.Result = st.Result
+		if st.Next != "approve" {
+			return st.Next, nil
+		}
+		v.link.Inspection = st.Inspection
+	} else {
+		if c.Resolution != "REFUND_WITHOUT_RETURN" {
+			return "", invalid
+		}
+		v.link.Inspection = "not-required"
+	}
+	p, e := a.orders.Progress(ctx, v.link)
+	return p.Next, e
+}
+func (a *app) act(ctx context.Context, v view, f url.Values) error {
+	action := f.Get("action")
+	if !v.Can(action) {
+		return denied
+	}
+	key := f.Get("key")
+	note := strings.TrimSpace(f.Get("note"))
+	if _, e := uuid.Parse(key); e != nil || note == "" || len(note) > 1000 {
+		return invalid
+	}
+	s := v.Session
+	c := v.Case
+	req := uuid.NewString()
+	switch action {
+	case "create":
+		in := returns.CreateInput{ActorID: s.Actor, OrderID: v.Order.ID, Resolution: f.Get("resolution"), ReasonCode: f.Get("reason"), CustomerNote: note, IdempotencyKey: key, RequestID: req}
+		if in.ReasonCode != "DAMAGED" && in.ReasonCode != "WRONG_ITEM" && in.ReasonCode != "OTHER" {
+			return invalid
+		}
+		for _, l := range v.Order.Items {
+			q, e := strconv.Atoi(f.Get(l.LineID))
+			if e != nil || q < 0 || int64(q) > l.Quantity {
+				return invalid
+			}
+			if q > 0 {
+				in.Lines = append(in.Lines, returns.RequestedLine{OrderLineID: l.LineID, Quantity: q})
+			}
+		}
+		if len(in.Lines) == 0 {
+			return invalid
+		}
+		_, _, e := a.care.Create(ctx, in)
+		return e
+	case "more":
+		_, _, e := a.care.Supplement(ctx, returns.SupplementInput{ActorID: s.Actor, CaseID: c.ID, ExpectedVersion: c.Version, Message: note, IdempotencyKey: key, RequestID: req})
+		return e
+	case "review", "allow", "reject", "ask", "close":
+		in := returns.ActionInput{ActorID: s.Actor, CaseID: c.ID, ExpectedVersion: c.Version, Note: note, RequestID: req, IdempotencyKey: key, Action: map[string]string{"review": "START_REVIEW", "allow": "DECIDE", "reject": "DECIDE", "ask": "REQUEST_INFORMATION", "close": "CLOSE_REJECTED"}[action], ReasonCode: "QA_REVIEW"}
+		if in.Action == "DECIDE" {
+			in.ReturnRequired = action == "allow" && c.Resolution == "RETURN_AND_REFUND"
+			total := 0
+			for _, l := range c.Lines {
+				q := 0
+				if action == "allow" {
+					var e error
+					q, e = strconv.Atoi(f.Get(l.ID.String()))
+					if e != nil || q < 0 || q > l.RequestedQuantity {
+						return invalid
+					}
+				}
+				total += q
+				in.Lines = append(in.Lines, returns.DecisionLineInput{ReturnCaseLineID: l.ID, ApprovedQuantity: q, ApprovedAmountMinor: int64(q) * l.RefundableUnitCeiling})
+			}
+			if total == 0 && action == "allow" {
+				return invalid
+			}
+		}
+		_, _, e := a.care.Action(ctx, in)
+		return e
+	case "pickup":
+		return a.care.RecoverReversePickup(ctx, c.ID, c.Decision.ID)
+	case "receive", "intact", "damaged", "uncertain":
+		_, e := a.stock.Step(ctx, v.scope, s.Actor.String(), action, key, note)
+		return e
+	default:
+		if !finance(s.Role) {
+			return denied
+		}
+		return a.orders.Act(ctx, v.link, action, s.Actor.String(), key, note, s.At)
+	}
+}

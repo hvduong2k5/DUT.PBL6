@@ -1,0 +1,11 @@
+go 1.25.0
+
+use (
+	../../services/care-service
+	../../services/inventory-service
+	../../services/order-service
+	./order
+	./portal
+	./warehouse
+)
+
