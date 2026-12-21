@@ -9,7 +9,7 @@ import (
 )
 
 func TestRoleMatrix(t *testing.T) {
-	owners := map[string]string{"create": "buyer", "more": "buyer", "review": "care", "close": "care", "pickup": "care", "reject": "lead", "allow": "lead", "waive": "exception", "receive": "warehouse", "intact": "warehouse", "damaged": "warehouse", "uncertain": "warehouse", "approve": "approver", "accept": "accounting", "claim": "accounting", "start": "accounting", "issue": "control", "attach": "accounting", "verify": "control"}
+	owners := map[string]string{"pack": "warehouse", "dispatch": "warehouse", "confirm": "buyer", "create": "buyer", "more": "buyer", "review": "care", "close": "care", "pickup": "care", "reject": "lead", "allow": "lead", "waive": "exception", "receive": "warehouse", "intact": "warehouse", "damaged": "warehouse", "uncertain": "warehouse", "approve": "approver", "accept": "accounting", "claim": "accounting", "start": "accounting", "issue": "control", "attach": "accounting", "verify": "control"}
 	for name, stage := range steps {
 		for _, action := range stage.Actions {
 			for role := range roles {

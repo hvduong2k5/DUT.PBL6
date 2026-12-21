@@ -82,7 +82,7 @@ func Open(ctx context.Context, secret string) (*Store, error) {
 	}
 	s := &app.Service{DB: db, AEAD: aead, Payment: &persistence.Payment{Store: store, Connection: id("connection"), Receiver: *input.Payment.ReceiverProfileID}}
 	out := &Store{s: s, Owner: uuid.MustParse(input.Owner.PrincipalID), Warehouse: input.WarehouseID}
-	for i := 1; i <= 8; i++ {
+	for i := 1; i <= 18; i++ {
 		code := fmt.Sprintf("QA-%03d", i)
 		input.OrderID = id(code)
 		input.OperationID = id("checkout" + code)

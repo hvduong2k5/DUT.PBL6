@@ -36,29 +36,35 @@ type step struct {
 }
 
 var steps = map[string]step{
-	"create":  {"Chọn sản phẩm cần hỗ trợ", "buyer", []string{"create"}, 0},
-	"expired": {"Đã hết hạn gửi yêu cầu 48 giờ", "", nil, 0},
-	"review":  {"Đã gửi yêu cầu", "care", []string{"review", "ask"}, 1},
-	"more":    {"Cần bổ sung thông tin", "buyer", []string{"more"}, 1},
-	"decide":  {"Đang xem xét", "lead", []string{"allow", "reject", "ask", "waive"}, 1},
-	"reject":  {"Yêu cầu bị từ chối", "care", []string{"close"}, 1},
-	"closed":  {"Đã đóng yêu cầu bị từ chối", "", nil, 1},
-	"pickup":  {"Đã duyệt · Chờ tạo vận đơn trả hàng", "care", []string{"pickup"}, 2},
-	"receive": {"Chờ kho nhận hàng", "warehouse", []string{"receive"}, 2},
-	"inspect": {"Kho đã nhận · Chờ kiểm tra", "warehouse", []string{"intact", "damaged", "uncertain"}, 2},
-	"hold":    {"Tạm dừng để xác minh", "", nil, 2},
-	"approve": {"Chờ duyệt khoản hoàn", "approver", []string{"approve"}, 3},
-	"accept":  {"Đã duyệt khoản hoàn", "accounting", []string{"accept"}, 3},
-	"claim":   {"Kế toán đã tiếp nhận", "accounting", []string{"claim"}, 3},
-	"start":   {"Đã phân công kế toán", "accounting", []string{"start"}, 3},
-	"issue":   {"Đang hoàn tiền", "control", []string{"issue"}, 3},
-	"attach":  {"Chờ đính kèm chứng từ", "accounting", []string{"attach"}, 3},
-	"verify":  {"Chờ đối soát độc lập", "control", []string{"verify"}, 3},
-	"done":    {"Đã hoàn tiền", "", nil, 4},
+	"pack":      {"Chờ kho đóng gói hàng thay thế", "warehouse", []string{"pack"}, 3},
+	"dispatch":  {"Đã đóng gói hàng thay thế", "warehouse", []string{"dispatch"}, 3},
+	"confirm":   {"Đã gửi hàng thay thế", "buyer", []string{"confirm"}, 3},
+	"exchanged": {"Đã nhận hàng thay thế", "", nil, 4},
+	"create":    {"Chọn sản phẩm cần hỗ trợ", "buyer", []string{"create"}, 0},
+	"expired":   {"Đã hết hạn gửi yêu cầu 48 giờ", "", nil, 0},
+	"review":    {"Đã gửi yêu cầu", "care", []string{"review", "ask"}, 1},
+	"more":      {"Cần bổ sung thông tin", "buyer", []string{"more"}, 1},
+	"decide":    {"Đang xem xét", "lead", []string{"allow", "reject", "ask", "waive"}, 1},
+	"reject":    {"Yêu cầu bị từ chối", "care", []string{"close"}, 1},
+	"closed":    {"Đã đóng yêu cầu bị từ chối", "", nil, 1},
+	"pickup":    {"Đã duyệt · Chờ tạo vận đơn trả hàng", "care", []string{"pickup"}, 2},
+	"receive":   {"Chờ kho nhận hàng", "warehouse", []string{"receive"}, 2},
+	"inspect":   {"Kho đã nhận · Chờ kiểm tra", "warehouse", []string{"intact", "damaged", "uncertain"}, 2},
+	"hold":      {"Tạm dừng để xác minh", "", nil, 2},
+	"approve":   {"Chờ duyệt khoản hoàn", "approver", []string{"approve"}, 3},
+	"accept":    {"Đã duyệt khoản hoàn", "accounting", []string{"accept"}, 3},
+	"claim":     {"Kế toán đã tiếp nhận", "accounting", []string{"claim"}, 3},
+	"start":     {"Đã phân công kế toán", "accounting", []string{"start"}, 3},
+	"issue":     {"Đang hoàn tiền", "control", []string{"issue"}, 3},
+	"attach":    {"Chờ đính kèm chứng từ", "accounting", []string{"attach"}, 3},
+	"verify":    {"Chờ đối soát độc lập", "control", []string{"verify"}, 3},
+	"done":      {"Đã hoàn tiền", "", nil, 4},
 }
-var labels = map[string]string{"create": "Gửi yêu cầu", "review": "Tiếp nhận", "ask": "Yêu cầu bổ sung", "more": "Gửi bổ sung", "waive": "Duyệt hoàn không thu hồi hàng", "allow": "Duyệt số lượng đã chọn", "reject": "Từ chối", "close": "Đóng hồ sơ", "pickup": "Thử tạo lại vận đơn", "receive": "Xác nhận đã nhận đủ", "intact": "Nguyên vẹn", "damaged": "Hư hỏng", "uncertain": "Chưa xác định", "approve": "Duyệt khoản hoàn", "accept": "Tiếp nhận khoản hoàn", "claim": "Nhận xử lý", "start": "Bắt đầu hoàn mô phỏng", "issue": "Tạo chứng từ QA", "attach": "Đính kèm chứng từ", "verify": "Xác nhận đã hoàn mô phỏng"}
+var labels = map[string]string{"pack": "Đóng gói đúng SKU", "dispatch": "Gửi hàng thay thế (mô phỏng)", "confirm": "Tôi đã nhận hàng thay thế", "create": "Gửi yêu cầu", "review": "Tiếp nhận", "ask": "Yêu cầu bổ sung", "more": "Gửi bổ sung", "waive": "Duyệt hoàn không thu hồi hàng", "allow": "Duyệt số lượng đã chọn", "reject": "Từ chối", "close": "Đóng hồ sơ", "pickup": "Thử tạo lại vận đơn", "receive": "Xác nhận đã nhận đủ", "intact": "Nguyên vẹn", "damaged": "Hư hỏng", "uncertain": "Chưa xác định", "approve": "Duyệt khoản hoàn", "accept": "Tiếp nhận khoản hoàn", "claim": "Nhận xử lý", "start": "Bắt đầu hoàn mô phỏng", "issue": "Tạo chứng từ QA", "attach": "Đính kèm chứng từ", "verify": "Xác nhận đã hoàn mô phỏng"}
 
 type view struct {
+	Exchange                                  bool
+	Tracking                                  string
 	Session                                   session
 	Order                                     order.Order
 	Case                                      returns.Case
@@ -76,7 +82,7 @@ type view struct {
 
 func (v view) Can(action string) bool {
 	if action == "waive" {
-		return v.Next == "decide" && v.Session.Role == "exception"
+		return !v.Exchange && v.Next == "decide" && v.Session.Role == "exception"
 	}
 	if v.Session.Role != v.Stage.Role {
 		return false
@@ -160,6 +166,9 @@ func (a *app) next(ctx context.Context, v *view) (string, error) {
 		return "", denied
 	}
 	v.Case = c
+	if e = a.readChoice(ctx, v); e != nil {
+		return "", e
+	}
 	for _, l := range c.Lines {
 		v.Total += l.RefundableCeiling
 	}
@@ -174,6 +183,15 @@ func (a *app) next(ctx context.Context, v *view) (string, error) {
 	case "REJECTED":
 		return "reject", nil
 	case "COMPLETED":
+		if v.Exchange {
+			if c.Decision == nil || v.Tracking == "" {
+				return "", invalid
+			}
+			for _, l := range c.Decision.Lines {
+				v.Approved[l.ReturnCaseLineID] = l.ApprovedQuantity
+			}
+			return "exchanged", nil
+		}
 		if c.Decision == nil {
 			return "", invalid
 		}
@@ -225,8 +243,11 @@ func (a *app) next(ctx context.Context, v *view) (string, error) {
 			return st.Next, nil
 		}
 		v.link.Inspection = st.Inspection
+		if v.Exchange {
+			return a.exchangeStage(ctx, v)
+		}
 	} else {
-		if d.ActorID != actorID("exception") || d.ReasonCode != "QA_WAIVE" {
+		if v.Exchange || d.ReasonCode != "QA_WAIVE" {
 			return "", invalid
 		}
 		v.link.Inspection = "not-required"
@@ -249,6 +270,8 @@ func (a *app) act(ctx context.Context, v view, f url.Values) error {
 	c := v.Case
 	req := uuid.NewString()
 	switch action {
+	case "pack", "dispatch", "confirm":
+		return a.replace(ctx, v, action, key, note)
 	case "create":
 		in := returns.CreateInput{ActorID: s.Actor, OrderID: v.Order.ID, Resolution: "RETURN_AND_REFUND", ReasonCode: f.Get("reason"), CustomerNote: note, IdempotencyKey: key, RequestID: req}
 		if in.ReasonCode != "DAMAGED" && in.ReasonCode != "WRONG_ITEM" && in.ReasonCode != "OTHER" {
@@ -265,6 +288,9 @@ func (a *app) act(ctx context.Context, v view, f url.Values) error {
 		}
 		if len(in.Lines) == 0 {
 			return invalid
+		}
+		if e := a.saveChoice(ctx, v, &in, f.Get("kind")); e != nil {
+			return e
 		}
 		_, _, e := a.care.Create(ctx, in)
 		return e

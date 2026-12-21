@@ -75,9 +75,14 @@ func main() {
 	ship, e := shipping.NewClient("http://pbl6-after-shipping:8012", os.Getenv("SHIPPING_INTERNAL_TOKEN"), nil)
 	check("shipping", e)
 	a := &app{auth: auth, db: db, orders: orders, care: returns.NewService(postgres.NewReturnRepository(db), provider, ship).WithAdmission(admission), stock: stock}
+	check("exchange", a.initExchange(ctx))
 	go a.reconcile()
 	log.Print("QA portal ready")
-	srv := http.Server{Addr: ":8006", Handler: a, ReadTimeout: 6 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 45 * time.Second}
+	var handler http.Handler = a
+	if os.Getenv("AFTERSALES_QA_KEY") != "" {
+		handler = a.native()
+	}
+	srv := http.Server{Addr: ":8006", Handler: handler, ReadTimeout: 6 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 45 * time.Second}
 	check("http", srv.ListenAndServe())
 }
 func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
