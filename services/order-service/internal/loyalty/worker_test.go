@@ -63,7 +63,8 @@ func TestWorkerRecoversAfterLostReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	exec(string(ddl))
+	// PostgreSQL does not search temporary schemas for unqualified functions.
+	exec(strings.ReplaceAll(string(ddl), "FUNCTION enqueue_order_loyalty()", "FUNCTION pg_temp.enqueue_order_loyalty()"))
 	order := uuid.NewString()
 	exec(`insert into orders values('` + order + `',gen_random_uuid(),'order-core-1','COMPLETED','CONFIRMED','COMMITTED',false,false,25000,5000,now()-interval '1 hour'),
  (gen_random_uuid(),null,'order-core-1','COMPLETED','CONFIRMED','COMMITTED',false,false,25000,0,now());
