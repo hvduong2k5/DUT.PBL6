@@ -18,6 +18,28 @@ import (
 
 const testStaffIssuer = "https://identity.example/realms/omama"
 
+func TestEarnListenerIsScoped(t *testing.T) {
+	token := strings.Repeat("t", 32)
+	router := PurchaseEarnRouter(nil, token)
+	for _, c := range []struct {
+		path, token string
+		want        int
+	}{
+		{"/order-completions/123/earn", "", 401},
+		{"/order-completions/123/earn", "untrusted", 401},
+		{"/order-completions/123/earn", token, 400},
+		{"/orders/123/redemption-holds", token, 404},
+	} {
+		req := httptest.NewRequest(http.MethodPost, "/internal/v1/loyalty"+c.path, nil)
+		req.Header.Set("X-Internal-Token", c.token)
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, req)
+		if w.Code != c.want {
+			t.Fatal(c.path, w.Code)
+		}
+	}
+}
+
 func TestAdminCouponAuthorization(t *testing.T) {
 	key, viewToken := staffAuthFixture(t, "EMPLOYEE", []string{"PROMOTION_VIEW#GLOBAL"}, time.Now().Add(time.Hour))
 	auth := StaffJWTAuth{Key: &key.PublicKey, Issuer: testStaffIssuer, Audience: "omama-api"}

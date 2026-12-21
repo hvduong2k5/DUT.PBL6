@@ -28,7 +28,7 @@ func TestSendVerifiesReceiptAndUsesStableIdentity(t *testing.T) {
 		json.NewEncoder(w).Encode(Result{Entry: "entry", Source: source, Type: "PURCHASE_EARN", Policy: "policy", Basis: 20000, Points: 200})
 	}))
 	defer server.Close()
-	p := Publisher{server.URL, strings.Repeat("x", 32), "policy"}
+	p := Publisher{Origin: server.URL, Token: strings.Repeat("x", 32), Policy: "policy"}
 	for _, replay := range []bool{false, true} {
 		r, err := p.send(context.Background(), "order", cmd)
 		if err != nil || r.Points != 200 || r.Replay != replay {

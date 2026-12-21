@@ -469,6 +469,8 @@ These rows are proposals. Backend may refine them, but must record the decision 
 
 ## Loyalty and checkout
 
+After authoritative completion, Order queues purchase points. The wallet displays only recorded ledger credits. Retry delivery without issuing a second credit. Pending cases, return windows and refund barriers prevent premature delivery.
+
 Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Active registered customers receive this capability. Pending profiles do not. Direct navigation requires the same capability. The customer proxy allows only GET of the current customer's wallet.
 
 On order confirmation and details, show a single discount row when subtotal plus shipping exceeds the final amount. Never recompute the amount due from current catalog prices.

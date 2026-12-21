@@ -23,6 +23,7 @@ type Reader interface {
 
 type Publisher struct {
 	Origin, Token, Policy string
+	Transport             http.RoundTripper
 }
 
 type command struct {
@@ -86,12 +87,18 @@ func (p Publisher) send(ctx context.Context, order string, cmd command) (Result,
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Internal-Token", p.Token)
 	req.Header.Set("Idempotency-Key", "order-earn-"+order)
-	client := http.Client{Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: p.Transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return Result{}, err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		var envelope struct{ Error struct{ Code string } }
+		if json.NewDecoder(io.LimitReader(resp.Body, 16384)).Decode(&envelope) == nil && envelope.Error.Code == "NO_POINTS_EARNED" {
+			return Result{}, errNoPoints
+		}
+	}
 	if resp.StatusCode != 201 && resp.StatusCode != 200 {
 		return Result{}, fmt.Errorf("promotion returned HTTP %d", resp.StatusCode)
 	}

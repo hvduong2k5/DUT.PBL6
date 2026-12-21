@@ -5175,6 +5175,7 @@ paths:
       tags:
       - Loyalty
       operationId: getLoyaltyPoints
+      x-purchase-earn: Applied asynchronously after verified completion using net merchandise only. Pending jobs do not increase the displayed balance.
       description: Requires an active registered customer. Identity forwards only GET for the signed-in customer's wallet without a customer selector.
       summary: Tra cứu điểm tích lũy & hạng thẻ thành viên
       x-lifecycle: stable

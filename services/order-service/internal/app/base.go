@@ -20,6 +20,7 @@ import (
 	"github.com/omamx/order-service/internal/catalogprovider"
 	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/fulfillmentprovider"
+	"github.com/omamx/order-service/internal/loyalty"
 	"github.com/omamx/order-service/internal/mediaprovider"
 	"github.com/omamx/order-service/internal/persistence"
 	"github.com/omamx/order-service/internal/promotionprovider"
@@ -155,6 +156,7 @@ type Service struct {
 	PaymentReader        sepay.Reader
 	PaymentInventory     persistence.PaymentInventory
 	DB                   *pgxpool.Pool
+	Loyalty              *loyalty.Publisher
 	Redis                *redis.Client
 	C                    Config
 	Client               *http.Client
