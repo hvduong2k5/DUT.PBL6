@@ -1,7 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { verifiedAccess } from "@/lib/auth/oidc";
-import { parseIdentityProfile } from "@/lib/auth/identity";
+import { identitySession } from "@/lib/auth/identity-session";
 import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/server-credential";
 
 const grants: Record<string,string> = {
@@ -24,11 +24,13 @@ export async function afterActor():Promise<Actor|null>{
  const staff=role!=="buyer"&&role!=="other";
  const code="qa.aftersales."+grants[role];
  const required=code+"#WAREHOUSE#"+scope;
- if(!Array.isArray(claims.permission_grants)||!claims.permission_grants.includes(required))return null;
- const response=await fetch(base.replace(/\/$/,"")+"/users/me",{headers:{Authorization:"Bearer "+raw},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(6000)});
- if(!response.ok)return null;
- const p=parseIdentityProfile(await response.json());
- if(!p||p.principalId!==id||p.provisioningStatus!=="ACTIVE"||p.principalType!==(staff?"EMPLOYEE":"CUSTOMER")||!p.permissionGrants?.some(g=>g.permissionCode===code&&g.scopeType==="WAREHOUSE"&&g.scopeId===scope))return null;
+ if(claims.principal_type!==(staff?"EMPLOYEE":"CUSTOMER"))return null;
+ if(staff?(!Array.isArray(claims.permission_grants)||!claims.permission_grants.includes(required)):claims.permission_grants!==undefined)return null;
+ const session=await identitySession(raw);
+ const p=session.principal;
+ if(p.principalId!==id||p.principalType!==claims.principal_type)return null;
+ if(staff&&!p.permissionGrants?.some(g=>g.permissionCode===code&&g.scopeType==="WAREHOUSE"&&g.scopeId===scope))return null;
+ if(!staff&&session.customer?.status!=="ACTIVE")return null;
  return {id,role,staff};
  }catch{return null}
 }
