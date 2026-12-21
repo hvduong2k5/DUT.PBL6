@@ -30,6 +30,13 @@ import (
 // Synthetic encrypted roots and provider facts, never a real customer/payment.
 // Exercises the real HTTP handler, storage integrity loader and packing handoff.
 func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
+	t.Run("rejection", func(t *testing.T) { exerciseCareReturnContext(t, false) })
+	if os.Getenv("ORDER_CARE_CONSUMER_CONTRACT_TEST") == "true" {
+		t.Run("approved_manual_refund", func(t *testing.T) { exerciseCareReturnContext(t, true) })
+	}
+}
+
+func exerciseCareReturnContext(t *testing.T, approve bool) {
 	s := guestService(t)
 	ctx := context.Background()
 	s.Payment = &persistence.Payment{Store: s.GuestStore.Store}
@@ -100,7 +107,7 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 	exec(`INSERT INTO core_source_evidence(source,event_id,order_id,resource_id,source_version,evidence_hash,evidence_cipher,occurred_at) VALUES('shipping','delivery-fixture',$1,$2,3,'fixture','fixture',$3)`, input.OrderID, shipment, delivered)
 	exec(`INSERT INTO core_lifecycle_facts(order_id,delivered_at,source,event_id) VALUES($1,$2,'shipping','delivery-fixture')`, input.OrderID, delivered)
 	exec(`INSERT INTO payment_provider_connections(id,provider,merchant_identity,environment,secret_ref) VALUES($1,'SEPAY','fixture','TEST','fixture')`, connection)
-	exec(`INSERT INTO payment_receiver_profiles(id,connection_id,bank_account_uuid,config_version,config_cipher,accepting_new_payments) VALUES($1,$2,'fixture',1,'fixture',true)`, *input.Payment.ReceiverProfileID, connection)
+	exec(`INSERT INTO payment_receiver_profiles(id,connection_id,bank_account_uuid,config_version,config_cipher,accepting_new_payments) VALUES($1,$2,gen_random_uuid()::text,1,'fixture',true)`, *input.Payment.ReceiverProfileID, connection)
 	exec(`INSERT INTO receipts(id,provider,transaction_id,order_id,reference,receiver,amount,currency,payload_hash,status,provider_status,provider_paid_at,connection_id,receiver_profile_id,evidence_cipher,api_observed_at)
         VALUES($1,'SEPAY','fixture',$2,'fixture','fixture',$3,'VND','fixture','ALLOCATED','SUCCEEDED',$4,$5,$6,'fixture',$4)`, receipt, input.OrderID, input.Money.FinalAmount, record.AllocatedAt, connection, *input.Payment.ReceiverProfileID)
 	exec(`INSERT INTO allocations(receipt_id,order_id,amount) VALUES($1,$2,$3)`, receipt, input.OrderID, input.Money.FinalAmount)
@@ -178,6 +185,25 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 		t.Setenv("ORDER_CARE_CALLER_TOKEN", uuid.NewString())
 		t.Setenv("ORDER_CARE_RETURN_ADMISSIONS_ENABLED", "true")
 		t.Setenv("ORDER_CARE_RETURN_ADMISSION_TOKEN", strings.Repeat("w", 32))
+		decisions := make(chan careDecision, 1)
+		if approve {
+			t.Setenv("CARE_ORDER_CONTRACT_APPROVAL", "true")
+			router.Post("/contract-tests/approved-return", func(w http.ResponseWriter, r *http.Request) {
+				var d careDecision
+				if json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&d) != nil || d.Order != input.OrderID || d.Case == uuid.Nil || d.Currency != "VND" || d.Amount != input.Items[0].LineSubtotal {
+					w.WriteHeader(400)
+					return
+				}
+				select {
+				case decisions <- d:
+					w.WriteHeader(204)
+				default:
+					w.WriteHeader(409)
+				}
+			})
+		} else {
+			t.Setenv("CARE_ORDER_CONTRACT_APPROVAL", "false")
+		}
 		server := httptest.NewServer(router)
 		defer server.Close()
 		childCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -191,6 +217,17 @@ func TestCareReturnContextWithPostgresAndEncryptedProofs(t *testing.T) {
 		var confirmed, pending int
 		if err := s.DB.QueryRow(ctx, `SELECT count(*) FILTER(WHERE state='CONFIRMED'),count(*) FILTER(WHERE state='PENDING') FROM core_care_return_admissions WHERE order_id=$1`, input.OrderID).Scan(&confirmed, &pending); err != nil || confirmed != 1 || pending != 0 {
 			t.Fatalf("Care admission/proof handshake confirmed=%d pending=%d err=%v", confirmed, pending, err)
+		}
+		if approve {
+			select {
+			case decision := <-decisions:
+				s.Payment.Connection = connection
+				s.Payment.Receiver = *input.Payment.ReceiverProfileID
+				exerciseManualReturnRefund(t, s, receipt, decision)
+			default:
+				t.Fatal("missing approved return")
+			}
+			return
 		}
 		exerciseCareCancellationLiveContract(t, s, input.OrderID, principal)
 	}
