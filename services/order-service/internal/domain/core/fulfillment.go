@@ -3,6 +3,7 @@ package core
 import "time"
 
 type FulfillmentRecord struct {
+	CODStatementID     string    `json:"cod_statement_id,omitempty"`
 	TaskID             string    `json:"task_id"`
 	Generation         int64     `json:"generation"`
 	Seal               string    `json:"seal_code"`
@@ -15,6 +16,27 @@ type FulfillmentRecord struct {
 	LastShippingAt     time.Time `json:"last_shipping_at"`
 	CompletionDecision string    `json:"completion_decision"`
 	CompletedAt        time.Time `json:"completed_at"`
+}
+
+// SettleCOD records collection independently of the online allocation lifecycle.
+func (a Aggregate) SettleCOD(c DecisionContext, shipment, statement string, amount int64) (Aggregate, error) {
+	if err := a.guard(c); err != nil {
+		return a, err
+	}
+	d := a.Snapshot().Data()
+	if a.state != Delivered || d.Payment.Method != "COD" || a.fulfillment.CODStatementID != "" {
+		return a, ErrState
+	}
+	if a.blocks != 0 || a.reservation.State != "COMMITTED" {
+		return a, ErrBlocked
+	}
+	if shipment != a.fulfillment.ShipmentID || !validID(statement) || amount <= 0 || amount != d.Money.FinalAmount {
+		return a, ErrProof
+	}
+	a.fulfillment.CODStatementID = statement
+	a.version++
+	a.decidedAt = c.At
+	return a, nil
 }
 
 func (f FulfillmentRecord) validate(state State, placed, decided time.Time) error {

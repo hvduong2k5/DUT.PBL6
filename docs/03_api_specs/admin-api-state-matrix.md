@@ -1365,6 +1365,9 @@ Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin oper
 Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.
 ## Packing video relay
 
+An employee reading a delivered COD order sees payment confirmation only after
+reconciliation. A mismatched or duplicate carrier statement must not create a second payment.
+
 The Web relay checks its storage origins before requesting a media session.
 If configuration is missing or invalid, staff see the existing unavailable
 state (503) and can retry after configuration is restored. Only a successful

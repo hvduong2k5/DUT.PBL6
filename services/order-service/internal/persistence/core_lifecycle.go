@@ -295,7 +295,7 @@ func (s *Store) CompleteDue(ctx context.Context, authority CompletionAuthority) 
 				return e
 			}
 			active = active || pendingAdmission
-			settled := a.HasMilestone(core.FirstPaid) || a.Snapshot().Data().Payment.Method == "COD" && decision.Settlement
+			settled := a.HasMilestone(core.FirstPaid) || a.Snapshot().Data().Payment.Method == "COD" && (decision.Settlement || a.Record().Fulfillment.CODStatementID != "")
 			eligible := core.CompletionEligibility{State: a.State(), At: now, DeliveredAt: delivered, WindowEndsAt: due, CareOrderID: decision.Order, OrderID: c.id, CareDecisionID: decision.Decision, CareAllowed: true, SettlementVerified: settled, BlockingHold: held || a.Record().Blocks != 0, ActiveCase: active, UnresolvedRefund: refund, UnresolvedStock: a.Record().Reservation.State != "COMMITTED"}
 			next, e := a.Complete(core.DecisionContext{ExpectedVersion: a.Version(), At: now}, eligible)
 			if errors.Is(e, core.ErrBlocked) {

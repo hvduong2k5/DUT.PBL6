@@ -5421,6 +5421,7 @@ paths:
       tags:
       - Orders
       operationId: getOrdersOrderId
+      x-cod-settlement: A delivered COD order remains UNPAID until its exact carrier collection has been reconciled. Confirmation does not shorten the return window.
       summary: Lấy thông tin chi tiết đơn hàng
       x-lifecycle: stable
       x-backlog:

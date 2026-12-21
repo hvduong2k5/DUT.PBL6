@@ -59,3 +59,41 @@ func TestFulfillmentProofChainAndCompletion(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+func TestCODCollectionRequiresDeliveredShipmentAndExactAmount(t *testing.T) {
+	a, _ := placed(t, 1)
+	at := a.Record().DecidedAt.Add(time.Second)
+	task, shipment, statement := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	amount := a.Snapshot().Data().Money.FinalAmount
+	if _, err := a.SettleCOD(contextFor(a, at), shipment, statement, amount); !errors.Is(err, ErrState) {
+		t.Fatal("premature settlement", err)
+	}
+	for _, step := range []struct {
+		kind, resource, seal string
+		version              int64
+	}{
+		{"PACKING_ACCEPTED", task, "", 1}, {"PACKING_SEALED", task, "QA-test", 2}, {"SHIPMENT_CREATED", shipment, "", 1}, {"SHIPMENT_DISPATCHED", shipment, "", 2}, {"SHIPMENT_DELIVERED", shipment, "", 3},
+	} {
+		var err error
+		a, err = a.ApplyFulfillment(contextFor(a, at), FulfillmentProof{OrderID: a.ID(), ResourceID: step.resource, Kind: step.kind, Version: step.version, Generation: 1, At: at, Seal: step.seal})
+		if err != nil {
+			t.Fatal(step.kind, err)
+		}
+		at = at.Add(time.Second)
+	}
+	if _, err := a.SettleCOD(contextFor(a, at), shipment, statement, amount-1); !errors.Is(err, ErrProof) {
+		t.Fatal("wrong amount", err)
+	}
+	if _, err := a.SettleCOD(contextFor(a, at), uuid.NewString(), statement, amount); !errors.Is(err, ErrProof) {
+		t.Fatal("wrong shipment", err)
+	}
+	next, err := a.SettleCOD(contextFor(a, at), shipment, statement, amount)
+	if err != nil || next.Record().Fulfillment.CODStatementID != statement || next.HasMilestone(FirstPaid) || next.State() != Delivered {
+		t.Fatal("settlement", err)
+	}
+	if _, err = Restore(next.Snapshot(), next.Record()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = next.SettleCOD(contextFor(next, at), shipment, uuid.NewString(), amount); !errors.Is(err, ErrState) {
+		t.Fatal("duplicate", err)
+	}
+}

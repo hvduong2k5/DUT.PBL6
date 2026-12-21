@@ -11061,6 +11061,7 @@ paths:
       tags:
       - Orders
       operationId: getAdminOrdersOrderId
+      x-cod-settlement: CONFIRMED on a delivered COD order requires a matching collection statement. Delivery alone is insufficient.
       description: >-
         The direct Order backend principal gate admits Employee requests to this
         projection; the application still requires ORDER_VIEW and enforces its
