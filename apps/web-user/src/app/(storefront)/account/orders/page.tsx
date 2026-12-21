@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { afterActor } from "@/features/after-sales/server";
 import { AfterSales } from "@/features/after-sales/workspace";
 import { SiteHeader } from "@/components/layout/site-header";
@@ -12,6 +13,7 @@ export const metadata: Metadata = {
 };
 
 export default async function OrdersPage() {
+  await connection();
   const actor=await afterActor();
   if(actor && !actor.staff)return <><SiteHeader/><AfterSales actor={actor} list/><SiteFooter/></>;
   return <Suspense fallback={null}><OrdersFlow /></Suspense>;
