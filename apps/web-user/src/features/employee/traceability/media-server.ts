@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
+import { readAccessTokenCookie } from "@/lib/auth/access-token-cookie";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { applyTrustedAuthorization, getTrustedAccessToken } from "@/lib/auth/server-credential";
@@ -49,7 +50,7 @@ async function media(path: string, request: NextRequest, method = "GET", body?: 
   // its verifier, so also forward the raw OIDC access-token cookie when
   // present (server-side read only, never from a client header).
   if (!applyTrustedAuthorization(headers, request)) throw new Error("Missing trusted media credential");
-  const bearer = request.cookies.get("oma_access_token")?.value.trim();
+  const bearer = readAccessTokenCookie(request.cookies)?.trim();
   if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
   else if (!headers.has("authorization")) {
     const fallback = getTrustedAccessToken(request);

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clearAccessTokenCookies } from "./access-token-cookie";
 import { publicWebOrigin } from "./oidc-config";
 import { credentialHeaders } from "./server-credential";
 import { getSafeReturnUrl } from "./return-url";
@@ -34,6 +35,8 @@ export async function ownerLogout(credential?: string) {
   const response = NextResponse.json({ success: upstream.ok }, { status: upstream.ok ? 200 : 503, headers: { "Cache-Control": "no-store" } });
   const cookie = upstream.headers.get("set-cookie");
   if (cookie) response.headers.append("Set-Cookie", cookie);
-  for (const name of ["OMAMA_SESSION", "oma_access_token", "oma_refresh_token", "oma_oidc_id_token", "oma_oidc_state"]) response.cookies.set(name, "", { httpOnly: true, secure: publicWebOrigin().startsWith("https:"), sameSite: "lax", path: "/", maxAge: 0 });
+  const expired = { httpOnly: true, secure: publicWebOrigin().startsWith("https:"), sameSite: "lax" as const, path: "/", maxAge: 0 };
+  clearAccessTokenCookies(response, expired);
+  for (const name of ["OMAMA_SESSION", "oma_refresh_token", "oma_oidc_id_token", "oma_oidc_state"]) response.cookies.set(name, "", expired);
   return response;
 }

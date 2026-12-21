@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readAccessTokenCookie } from "./access-token-cookie";
 import { applyTokens, OidcError, refreshOidc, verifiedAccess } from "./oidc";
 import { usesIdentityBff, usesOidc } from "./oidc-config";
 import { getTrustedAccessToken, getTrustedSessionCookie } from "./server-credential";
@@ -23,7 +24,6 @@ import { getTrustedAccessToken, getTrustedSessionCookie } from "./server-credent
  * adr_001_oidc_customer_auth.md for the contract.
  */
 
-const ACCESS_COOKIE = "oma_access_token";
 const REFRESH_COOKIE = "oma_refresh_token";
 // Mirrors the safety margin oidcSessionResponse() applies before it decides
 // an access token is still usable.
@@ -122,7 +122,7 @@ function finalizeRefreshedResponse(original: Response, refreshed: RefreshedSessi
 }
 
 async function resolveOidcCustomerAuth(request: NextRequest): Promise<ResolvedCustomerAuth> {
-  const access = request.cookies.get(ACCESS_COOKIE)?.value;
+  const access = readAccessTokenCookie(request.cookies);
   if (access) {
     try {
       const verified = await verifiedAccess(access);

@@ -1,7 +1,8 @@
 import type { NextRequest } from "next/server";
+import { ACCESS_TOKEN_COOKIE_NAME, readAccessTokenCookie } from "./access-token-cookie";
 import { publicWebOrigin, usesIdentityBff } from "./oidc-config";
 
-export const ACCESS_TOKEN_COOKIE = "oma_access_token";
+export const ACCESS_TOKEN_COOKIE = ACCESS_TOKEN_COOKIE_NAME;
 export const SESSION_COOKIE = "OMAMA_SESSION";
 
 export function getTrustedSessionCookie(request: NextRequest): string | undefined {
@@ -17,7 +18,7 @@ export function applyTrustedSessionCookie(headers: Headers, request: NextRequest
 
 export function getTrustedAccessToken(request: NextRequest): string | undefined {
   // In owner BFF mode this value is an opaque session ID, never an access token.
-  const token = request.cookies.get(usesIdentityBff() ? "OMAMA_SESSION" : ACCESS_TOKEN_COOKIE)?.value.trim();
+  const token = (usesIdentityBff() ? request.cookies.get("OMAMA_SESSION")?.value : readAccessTokenCookie(request.cookies))?.trim();
   if (usesIdentityBff() && (!token || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(token))) return undefined;
   return token || undefined;
 }
