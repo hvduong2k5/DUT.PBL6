@@ -638,3 +638,7 @@ status, payment and existing customer/guest authorization apply as usual.
 Trang HTML riêng `/hau-mai/` dùng dữ liệu QA và phiên thử nghiệm tách khỏi tài khoản cửa hàng. Không thêm API REST. Khách chỉ đọc đơn của mình, chọn số lượng và hình thức trả hàng hoặc chỉ hoàn tiền trong 48 giờ. Hồ sơ thiếu thông tin cho phép bổ sung. Đọc lại sau khi gửi và làm mới khi chờ nhân viên. Hiển thị riêng số tiền tối đa, số tiền duyệt, từ chối, chờ kho, tạm dừng và đã hoàn sau đối soát. Danh sách rỗng khi chưa có đơn. Phiên hết hạn yêu cầu đăng nhập lại, sai chủ đơn trả 404, hồ sơ thay đổi yêu cầu tải lại, lỗi phụ thuộc không suy diễn thành công.
 
 Khách QA gửi yêu cầu trả hàng và hoàn tiền. Chỉ khi nhân viên duyệt ngoại lệ, khách mới thấy thông báo được miễn gửi trả hàng.
+
+### Nghiệm thu tích hợp trên Web dev
+
+Sau đăng nhập Keycloak, khách QA có quyền yêu cầu trong phạm vi kho thử tại /account/orders và /care/returns. Có thể chọn trả hàng hoàn tiền hoặc đổi cùng SKU theo số lượng đã mua trong hạn. Hồ sơ hiển thị bổ sung thông tin, từ chối, kiểm hàng, tạm giữ, số tiền được duyệt và kết quả xác minh, hoặc đóng gói, mã vận đơn đổi hàng và xác nhận đã nhận. Chờ xử lý thì tự cập nhật. Không có đơn thuộc phiên thì hiển thị danh sách trống. Phiên hoặc quyền không hợp lệ không cung cấp dữ liệu QA. Lỗi tải, thao tác cũ, lỗi dữ liệu hoặc mất kết nối yêu cầu tải lại. Giao diện dùng Server Actions, không thêm REST công khai.

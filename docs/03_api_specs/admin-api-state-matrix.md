@@ -1369,3 +1369,7 @@ Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409
 Trang HTML riêng `/hau-mai/` không mở thêm API REST hay thay đổi quyền cửa hàng. Phiên QA riêng cho CSKH tiếp nhận và yêu cầu bổ sung, trưởng nhóm quyết định từng dòng, kho nhận và kiểm hàng, kế toán trưởng duyệt, kế toán tiếp nhận và thực hiện, kiểm soát viên cấp chứng từ mô phỏng và xác minh độc lập. Kế toán và kiểm soát viên cần mã xác thực. Không đủ căn cứ kiểm hàng thì dừng trước bước duyệt. Tải lại sau mỗi lệnh, danh sách trống khi chưa có yêu cầu, 401 yêu cầu đăng nhập, 403 sai quyền, 409 hồ sơ cũ, 422 dữ liệu không hợp lệ hoặc thao tác chưa xác nhận, 503 chưa đọc được trạng thái.
 
 Chỉ nhân viên QA duyệt ngoại lệ có thể miễn gửi trả hàng và phải ghi rõ lý do. Quyết định thông thường yêu cầu nhận và kiểm hàng. Khi thiếu chứng cứ hoặc chưa có xác minh độc lập, không hiển thị đã hoàn tiền.
+
+### Nghiệm thu tích hợp trên Web dev
+
+/admin/care/returns chỉ dùng dữ liệu QA khi danh tính đã xác minh có quyền qa.aftersales trong đúng phạm vi kho ở cả Keycloak và IAM. Các quyền review, decide, waive, inspect, approve, execute, verify tách theo tác vụ. Kho kiểm hàng, đóng gói và gửi đúng SKU đã duyệt. Nhánh đổi hàng loại trừ miễn trả và thanh toán. Chưa xác định hoặc thiếu hàng thì chặn bước tiếp. Kế toán dùng TOTP. Màn hình chờ tự tải lại, danh sách rỗng khi chưa có yêu cầu, sai quyền và phiên hết hạn không cung cấp dữ liệu. Thao tác cũ hoặc lỗi phụ thuộc cần đọc lại kết quả. Không thêm REST công khai.
