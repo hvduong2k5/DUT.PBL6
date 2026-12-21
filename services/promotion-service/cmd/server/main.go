@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -111,6 +112,20 @@ func main() {
 		grpcOptions = append(grpcOptions, grpc.Creds(transport))
 	}
 	grpcServer := grpcapi.NewGRPCServer(voucherRepository, cfg.InternalToken, grpcOptions...)
+	var earnServer *http.Server
+	if addr := os.Getenv("PROMOTION_LOYALTY_TLS_ADDRESS"); addr != "" {
+		token := strings.TrimSpace(os.Getenv("LOYALTY_EARN_TOKEN"))
+		if certFile == "" || keyFile == "" || len(token) < 32 || token == cfg.InternalToken || token == cfg.LoyaltyOrderToken || token == cfg.LoyaltyRefundToken {
+			log.Fatal().Msg("purchase earn requires TLS and a dedicated token")
+		}
+		earnServer = &http.Server{Addr: addr, Handler: httpapi.PurchaseEarnRouter(loyaltyRepository, token), ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: time.Minute}
+		go func() {
+			if err := earnServer.ListenAndServeTLS(certFile, keyFile); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Error().Err(err).Msg("purchase earn listener failed")
+				cancel()
+			}
+		}()
+	}
 	go func() {
 		log.Info().Str("address", cfg.GRPCAddress).Msg("Promotion gRPC server listening")
 		if err := grpcapi.Serve(grpcListener, grpcServer); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
@@ -133,6 +148,11 @@ func main() {
 	}
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), cfg.ShutdownWait)
 	defer shutdownCancel()
+	if earnServer != nil {
+		if err := earnServer.Shutdown(shutdownCtx); err != nil {
+			log.Error().Err(err).Msg("purchase earn shutdown failed")
+		}
+	}
 	if err := server.Shutdown(shutdownCtx); err != nil {
 		log.Error().Err(err).Msg("HTTP server shutdown failed")
 	}

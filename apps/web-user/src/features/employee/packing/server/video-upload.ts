@@ -9,14 +9,25 @@ const maximum = 209715200;
 // Only URLs issued by the authenticated provider, on an explicitly configured
 // storage origin, may receive bytes. Neither a URL nor an object key is accepted
 // from the browser. Server relay also avoids browser CORS/private Docker DNS.
-export function storageUploadTarget(raw: string) {
+function storageOrigin(raw: string) {
   const url = new URL(raw);
-  const allowed = new URL(process.env.FULFILLMENT_STORAGE_UPLOAD_ORIGIN ?? "");
-  if (url.origin !== allowed.origin || !["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) throw new Error("Untrusted upload origin");
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== "/" || url.search || url.hash) throw new Error("Invalid storage origin");
+  return url;
+}
+
+function storageConfiguration() {
   const connect = process.env.FULFILLMENT_STORAGE_UPLOAD_CONNECT_ORIGIN;
-  const target = connect ? new URL(connect) : url;
-  if (!["http:", "https:"].includes(target.protocol) || target.username || target.password || (connect && (target.pathname !== "/" || target.search || target.hash))) throw new Error("Invalid storage connection origin");
-  return { url, target };
+  return {
+    allowed: storageOrigin(process.env.FULFILLMENT_STORAGE_UPLOAD_ORIGIN ?? ""),
+    connect: connect ? storageOrigin(connect) : undefined,
+  };
+}
+
+export function storageUploadTarget(raw: string, config = storageConfiguration()) {
+  const url = new URL(raw);
+  if (url.origin !== config.allowed.origin || url.protocol !== config.allowed.protocol || url.username || url.password || url.hash) throw new Error("Untrusted upload origin");
+  return { url, target: config.connect ?? url };
 }
 export async function uploadPackingVideo(request: NextRequest, taskPath: string) {
   const size = Number(request.headers.get("x-video-size"));
@@ -27,10 +38,18 @@ export async function uploadPackingVideo(request: NextRequest, taskPath: string)
   if (!Number.isSafeInteger(size) || size <= 0 || size > maximum || !/^[0-9a-f]{64}$/u.test(hash)
     || !["video/mp4", "video/webm"].includes(type) || key.length < 16 || key.length > 128
     || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(packageId) || !request.body) return fulfillmentFailure("INVALID_MEDIA", 400);
+  // Validate before allocating a session. A misconfigured Web deployment cannot use it.
+  let config;
+  try {
+    config = storageConfiguration();
+  } catch {
+    console.error("Packing video storage origin is missing or invalid");
+    return fulfillmentFailure("FULFILLMENT_UPSTREAM_UNAVAILABLE", 503);
+  }
   const session = await fulfillmentUpstream(request, taskPath + "/media-sessions", "POST", JSON.stringify({ package_id: packageId, media_type: type, size_bytes: size, sha256: hash }), key);
   if (!session.ok) return new NextResponse(session.body, { status: session.status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
   const media = await session.json() as { upload_url: string; file_id: string; status: string };
-  const { url, target } = storageUploadTarget(media.upload_url);
+  const { url, target } = storageUploadTarget(media.upload_url, config);
   let received = 0;
   const bounded = new Transform({ transform(chunk: Buffer, _encoding, callback) {
     received += chunk.length;

@@ -267,6 +267,10 @@ function snapshotAddressDisplay(address: OrderAddress): string {
 
 export function mapMvpOrderDetail(value: OwnedOrder): OrderDetail {
   if (!isOwnedOrder(value)) throw new ContractDataError("Owned order does not match the public contract.");
+  const subtotalVnd = parseVndAmount(value.subtotal);
+  const shippingFeeVnd = parseVndAmount(value.shipping_fee);
+  const totalVnd = parseVndAmount(value.final_amount);
+  const discountVnd = subtotalVnd + shippingFeeVnd - totalVnd;
   const snapshot = value.snapshot ?? undefined;
   const lines = (snapshot?.items ?? []).map((item, index) => {
     const unitPriceVnd = item.unit_price === undefined ? undefined : parseVndAmount(item.unit_price);
@@ -310,9 +314,8 @@ export function mapMvpOrderDetail(value: OwnedOrder): OrderDetail {
     lines,
     snapshotAvailable: Boolean(snapshot),
     pricing: {
-      subtotalVnd: parseVndAmount(value.subtotal),
-      shippingFeeVnd: parseVndAmount(value.shipping_fee),
-      totalVnd: parseVndAmount(value.final_amount),
+      subtotalVnd, shippingFeeVnd, totalVnd,
+      ...(Number.isSafeInteger(discountVnd) && discountVnd > 0 ? { discountVnd } : {}),
       currency: "VND"
     },
     ...(snapshot ? {

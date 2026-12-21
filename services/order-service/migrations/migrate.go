@@ -117,7 +117,7 @@ func Apply(ctx context.Context, db migrationDB) error {
 	if _, e = tx.Exec(ctx, "CREATE TABLE IF NOT EXISTS order_migrations(version integer PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT clock_timestamp())"); e != nil {
 		return e
 	}
-	// The ledger stores only a version. Older Care builds used 15-17 for different DDL.
+	// The ledger stores only a version. Pre-merge Care and COD builds reused versions.
 	var incompatible bool
 	if e = tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM order_migrations WHERE
@@ -128,11 +128,18 @@ func Apply(ctx context.Context, db migrationDB) error {
 		    OR (version = 16 AND to_regclass('core_care_return_holds') IS NULL)
 		    OR (version = 17 AND to_regclass('core_care_return_admissions') IS NULL)
 		    OR (version = 18 AND to_regclass('core_care_return_cancellations') IS NULL)
+		    OR (version = 19 AND to_regclass('care_refund_requests') IS NULL)
+		    OR (version = 20 AND to_regclass('core_cod_settlements') IS NULL)
+		    OR (version = 21 AND NOT EXISTS (
+		        SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('core_cod_settlements')
+		        AND attname = 'recorded_by' AND NOT attisdropped
+		    ))
+		    OR (version = 22 AND to_regclass('order_loyalty_deliveries') IS NULL)
 	)`).Scan(&incompatible); e != nil {
 		return e
 	}
 	if incompatible {
-		return fmt.Errorf("Order versions 15-18 conflict with the schema; reconcile pre-merge Care migration history before upgrade")
+		return fmt.Errorf("Order versions 15-22 conflict with the schema; reconcile pre-merge Care or COD migration history before upgrade")
 	}
 	for _, step := range plan {
 		version := step.version

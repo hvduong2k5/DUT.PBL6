@@ -143,7 +143,8 @@ func (r *AdminCouponRepository) List(ctx context.Context, limit, offset int) ([]
 func (r *AdminCouponRepository) ListActive(ctx context.Context, limit, offset int) ([]AdminCoupon, error) {
 	rows, err := r.pool.Query(ctx, `SELECT c.id::text,c.code,c.discount_type,c.discount_value,c.max_discount_amount,c.minimum_order_amount,c.max_redemptions,c.max_redemptions_per_customer,c.starts_at,c.ends_at,c.status,c.created_at,c.updated_at
 		FROM coupons c
-		WHERE c.status='ACTIVE' AND c.starts_at<=clock_timestamp() AND c.ends_at>clock_timestamp()
+		WHERE c.assigned_customer_id IS NULL
+		AND c.status='ACTIVE' AND c.starts_at<=clock_timestamp() AND c.ends_at>clock_timestamp()
 		AND (c.max_redemptions IS NULL OR
 			(SELECT count(*) FROM voucher_usage u WHERE u.coupon_id=c.id) +
 			(SELECT count(*) FROM voucher_holds h WHERE h.coupon_id=c.id AND h.state='HELD' AND h.expires_at>clock_timestamp()) < c.max_redemptions)
@@ -167,7 +168,8 @@ func (r *AdminCouponRepository) ListPublicActive(ctx context.Context, search str
 	rows, err := r.pool.Query(ctx, `SELECT c.code,COALESCE(NULLIF(p.name,''),c.code),c.discount_type,c.discount_value,
 		c.max_discount_amount,c.minimum_order_amount,c.ends_at
 		FROM coupons c LEFT JOIN promotions p ON p.id=c.promotion_id
-		WHERE c.status='ACTIVE' AND c.starts_at<=clock_timestamp() AND c.ends_at>clock_timestamp()
+		WHERE c.assigned_customer_id IS NULL
+		AND c.status='ACTIVE' AND c.starts_at<=clock_timestamp() AND c.ends_at>clock_timestamp()
 		AND (c.max_redemptions IS NULL OR
 			(SELECT count(*) FROM voucher_usage u WHERE u.coupon_id=c.id) +
 			(SELECT count(*) FROM voucher_holds h WHERE h.coupon_id=c.id AND h.state='HELD' AND h.expires_at>clock_timestamp()) < c.max_redemptions)

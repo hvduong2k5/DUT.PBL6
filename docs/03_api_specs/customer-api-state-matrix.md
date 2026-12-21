@@ -467,7 +467,18 @@ These rows are proposals. Backend may refine them, but must record the decision 
 6. Error responses preserve `code` and `requestId`; clients do not branch on translated `message`.
 
 
-Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Direct navigation remains subject to the same capability check.
+## Loyalty and checkout
+
+After authoritative completion, Order queues purchase points. The wallet displays only recorded ledger credits. Retry delivery without issuing a second credit. Pending cases, return windows and refund barriers prevent premature delivery.
+
+Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Active registered customers receive this capability. Pending profiles do not. Direct navigation requires the same capability. The customer proxy allows only GET of the current customer's wallet.
+
+On order confirmation and details, show a single discount row when subtotal plus shipping exceeds the final amount. Never recompute the amount due from current catalog prices.
+
+Customer-specific vouchers are excluded from public results. Guest and other
+customers receive the existing unknown-code outcome at quote and reservation.
+
+Delivered COD orders can show UNPAID before reconciliation and CONFIRMED after an exact match. Keep delivery status and return eligibility separate.
 
 ## F-53 guest checkout trust boundary (B-G0)
 

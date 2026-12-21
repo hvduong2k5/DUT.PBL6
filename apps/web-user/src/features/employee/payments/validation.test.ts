@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { parseAdminPaymentPath } from "./validation";
 
 describe("admin payment route validation", () => {
+  it("matches only the exact COD collection", () => {
+    expect(parseAdminPaymentPath(["cod-settlements"])).toEqual({ kind: "cod" });
+    expect(parseAdminPaymentPath(["cod-settlements", "confirm"]).kind).toBe("invalid");
+  });
+
   it("accepts only reconciliation case routes", () => {
     expect(parseAdminPaymentPath(["step-up-status"])).toEqual({ kind: "step-up-status" });
     expect(parseAdminPaymentPath(["cases"])).toEqual({ kind: "case-list" });

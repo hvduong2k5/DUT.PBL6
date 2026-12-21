@@ -5022,6 +5022,7 @@ paths:
       tags:
       - Customer capabilities
       operationId: getCustomerCapabilities
+      description: Active registered customers receive LOYALTY_VIEW for their own wallet. Pending verification does not grant wallet access.
       summary: Customer actor/capability projection. Actor context is derived server-side
         from the authenticated or guest session.
       x-lifecycle: stable
@@ -5178,6 +5179,8 @@ paths:
       tags:
       - Loyalty
       operationId: getLoyaltyPoints
+      x-purchase-earn: Applied asynchronously after verified completion using net merchandise only. Pending jobs do not increase the displayed balance.
+      description: Requires an active registered customer. Identity forwards only GET for the signed-in customer's wallet without a customer selector.
       summary: Tra cứu điểm tích lũy & hạng thẻ thành viên
       x-lifecycle: stable
       x-backlog:
@@ -5423,6 +5426,7 @@ paths:
       tags:
       - Orders
       operationId: getOrdersOrderId
+      x-cod-settlement: A delivered COD order remains UNPAID until its exact carrier collection has been reconciled. Confirmation does not shorten the return window.
       summary: Lấy thông tin chi tiết đơn hàng
       x-lifecycle: stable
       x-backlog:
@@ -7390,6 +7394,7 @@ paths:
       tags:
       - Promotions
       operationId: getPromotionsVouchers
+      description: Only public offers are listed. A customer-specific code is accepted at quote and reservation only for its assigned customer.
       summary: Danh sách voucher & mã khuyến mãi đang phát hành
       x-lifecycle: stable
       x-backlog:

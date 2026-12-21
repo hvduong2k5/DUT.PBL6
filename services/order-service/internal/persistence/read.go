@@ -79,6 +79,16 @@ func (s *Store) loadOrder(ctx context.Context, q reader, id, scope string) (core
 	expectedPayment := "PENDING"
 	if method == "COD" {
 		expectedPayment = "UNPAID"
+		if f.CODStatementID != "" {
+			var ok bool
+			if err := q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM core_cod_settlements WHERE order_id=$1 AND shipment_id=$2 AND statement_id=$3 AND amount_vnd=$4)`, id, f.ShipmentID, f.CODStatementID, final).Scan(&ok); err != nil {
+				return core.Aggregate{}, err
+			}
+			if !ok {
+				return core.Aggregate{}, ErrIntegrity
+			}
+			expectedPayment = "CONFIRMED"
+		}
 	} else if record.FirstPaid || record.Allocation.AllocationID != "" && !record.State.Terminal() {
 		expectedPayment = "CONFIRMED"
 	} else if record.State.Terminal() {

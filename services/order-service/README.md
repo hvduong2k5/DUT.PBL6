@@ -2,6 +2,77 @@
 
 
 > Container packaging: local `Dockerfile` consumes prebuilt Linux artifacts; `Dockerfile.coolify` builds independently from source. Shared test infrastructure and pinned tools are maintained in [infra](../../infra/docker/stacks/README.md).
+
+## COD reconciliation and purchase points
+
+### Staff workflow and automatic delivery
+
+Apply Order migrations in order through 000022. Keep 000019 for Care refund
+requests, then apply 000020 for COD settlements, 000021 for staff COD and
+000022 for loyalty delivery. Before upgrading, compare `order_migrations`
+with the schema. If a pre-merge database used 000019 for COD, stop and
+reconcile it under a reviewed migration plan. Do not renumber ledger rows
+or replay SQL over existing statements.
+
+In Web, open `/admin/payments` and match
+the delivered shipment, amount and statement line against carrier evidence.
+The list requires PAYMENT_VIEW in Web and GLOBAL PAYMENT_RECONCILIATION_VIEW.
+Recording a line also requires GLOBAL PAYMENT_CASE_RESOLVE and MFA within
+15 minutes. A statement confirms collection only. It never initiates a
+transfer. In sandbox only use FAKE shipments with a QA seal. After a timeout
+reuse the same key and payload. On conflict reload the order and verify its
+statement before taking further action.
+
+To enable purchase rewards on new registered customer completions:
+
+1. Configure a dedicated random `LOYALTY_EARN_TOKEN` of at least 32 characters
+   in the private secret stores of Promotion and Order. Keep it separate from
+   the gateway, redemption and refund credentials.
+2. Set `PROMOTION_LOYALTY_TLS_ADDRESS` on Promotion to an internal listener
+   such as `:18443`. It serves only the purchase earn POST using the certificate
+   and key in `PROMOTION_GRPC_TLS_CERT_FILE` and `PROMOTION_GRPC_TLS_KEY_FILE`.
+   Keep this port off the public gateway.
+3. Set `ORDER_LOYALTY_ORIGIN` to the matching private HTTPS origin and
+   `ORDER_LOYALTY_POLICY_VERSION` to the active Promotion policy. Set
+   `ORDER_PROMOTION_CA_FILE` and `ORDER_PROMOTION_SERVER_NAME` for private PKI.
+   Leave the origin unset to pause delivery. Completion decisions continue to
+   enqueue atomically while paused. This never enables auto-completion.
+4. Monitor pending rows in `order_loyalty_deliveries` by `attempts` and
+   `available_at`. The worker leases one row per tick and retries failed
+   deliveries after 30 seconds, doubling up to one hour. Investigate persistent
+   failures against the pinned policy version and completion facts. Preserve
+   entry IDs and statements during rollback. There is no historical backfill.
+
+### Optional operator commands
+
+These one-shot tools run separately from the default service images.
+
+* Apply migration 20 before recording any simulated COD statement. Keep the
+  new Order reader deployed once the first statement is committed. Older
+  readers expect every COD projection to remain UNPAID. Back up Order before
+  rollout and use a compatible reader for rollback.
+* For sandbox exercises only, compare the FAKE carrier's delivered shipment
+  and collection amount with the order first. Run
+  `go run ./cmd/qa-cod ORDER_UUID CUSTOMER_UUID SHIPMENT_UUID STATEMENT_UUID VND`
+  with the sandbox Order configuration. Reuse the same statement UUID on
+  retries. This requires a QA seal, committed stock, matching shipment and
+  total, and no active hold. It does not create a bank receipt or move funds.
+* For a completed order run `go run ./cmd/loyalty-earn ORDER_UUID` with a
+  read-only Order `DATABASE_URL`, `ORDER_LOYALTY_ORIGIN` (an HTTPS origin
+  without a path, or HTTP on 127.0.0.1 for isolated tests),
+  `PROMOTION_LOYALTY_ORDER_TOKEN` and `ORDER_LOYALTY_POLICY_VERSION`. Use
+  the same policy version on retry. Provision the dedicated Order token on
+  Promotion through its secret store. Keep the internal path private.
+* Order requires the completion milestone, payment confirmation, committed
+  stock and a clear return/refund state. Care intake expires after 48 hours.
+  Connected Order currently schedules completion seven days after delivery.
+  Both deadlines must have passed at the time of the completion decision.
+  Leave auto-completion disabled until the authoritative completion checks
+  are available. The command does not create or backdate a decision.
+* The basis is subtotal minus merchandise discounts. Promotion applies its
+  versioned rate and rounding policy. The order ID determines the replay key.
+  Confirm the receipt and wallet balance after retrying a delivery.
+
 ## Care refund requests (default off)
 
 Migration 000019 and private POST `/api/v1/internal/care/refund-requests` plus GET

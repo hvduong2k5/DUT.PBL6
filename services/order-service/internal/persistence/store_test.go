@@ -98,6 +98,22 @@ func database(t *testing.T, upgrade bool) *harness {
 	return &harness{db, store, ctx}
 }
 
+func TestOrderUpgradeRejectsCODHistoryWithoutCareRefundSchema(t *testing.T) {
+	h := database(t, false)
+	tx, err := h.db.Begin(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(h.ctx)
+	// Simulate a recorded 19 with COD tables but no Care refund table.
+	if _, err := tx.Exec(h.ctx, "ALTER TABLE care_refund_requests RENAME TO missing_care_refund_requests"); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.Apply(h.ctx, tx); err == nil || !strings.Contains(err.Error(), "pre-merge Care or COD") {
+		t.Fatalf("expected migration history mismatch, got %v", err)
+	}
+}
+
 func (h *harness) count(t *testing.T, query string, args ...any) int {
 	t.Helper()
 	var n int

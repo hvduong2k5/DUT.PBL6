@@ -5,6 +5,7 @@ import (
 	"github.com/omamx/order-service/internal/app"
 	order "github.com/omamx/order-service/internal/gen/order/v1"
 	packing "github.com/omamx/order-service/internal/gen/packing/v1"
+	"github.com/omamx/order-service/internal/loyalty"
 	"github.com/omamx/order-service/internal/transport"
 	"github.com/omamx/order-service/migrations"
 	"google.golang.org/grpc"
@@ -33,6 +34,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer s.Close()
+	if s.Loyalty, e = loyalty.FromEnv(); e != nil {
+		slog.Error("invalid loyalty delivery configuration")
+		os.Exit(1)
+	}
 	if e = migrations.Apply(ctx, s.DB); e != nil {
 		slog.Error("migration failed", "error", e)
 		os.Exit(1)

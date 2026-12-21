@@ -16,6 +16,9 @@ import (
 
 func (s *Service) Registry() *prometheus.Registry { return s.register }
 func (s *Service) Start(ctx context.Context) {
+	if s.Loyalty != nil {
+		s.startPaymentLoop(ctx, time.Second, "purchase reward delivery", func(ctx context.Context) error { return s.Loyalty.DeliverOne(ctx, s.DB) })
+	}
 	if s.CareHolds != nil {
 		s.stop.Add(1)
 		go s.consumeCareReturnHolds(ctx)

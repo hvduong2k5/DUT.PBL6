@@ -90,7 +90,7 @@ func NewRouter(cfg RouterConfig) http.Handler {
 				caps = []string{"PROFILE_MANAGE"}
 			}
 			if profile.Status == "ACTIVE" {
-				caps = []string{"CATALOG_VIEW", "CART_MANAGE", "CHECKOUT_CREATE", "PROFILE_MANAGE", "ADDRESS_MANAGE", "ORDER_HISTORY_VIEW", "SUPPORT_CREATE"}
+				caps = []string{"CATALOG_VIEW", "CART_MANAGE", "CHECKOUT_CREATE", "PROFILE_MANAGE", "ADDRESS_MANAGE", "ORDER_HISTORY_VIEW", "SUPPORT_CREATE", "LOYALTY_VIEW"}
 			}
 			writeJSON(w, 200, map[string]any{"actor": "REGISTERED", "version": 1, "capabilities": caps})
 		})

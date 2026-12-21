@@ -11103,6 +11103,7 @@ paths:
       tags:
       - Orders
       operationId: getAdminOrdersOrderId
+      x-cod-settlement: CONFIRMED on a delivered COD order requires a matching collection statement. Delivery alone is insufficient.
       description: >-
         The direct Order backend principal gate admits Employee requests to this
         projection; the application still requires ORDER_VIEW and enforces its
@@ -13145,6 +13146,152 @@ paths:
               evidenceFileIds:
               - FILE-PACK-01
               idempotencyKey: c5039ef6-acf7-4fd1-9889-51b9084ee7ea
+  /api/v1/admin/payments/cod-settlements:
+    get:
+      operationId: listAdminCodSettlements
+      summary: Đối soát đơn COD đã giao
+      tags: [Payments]
+      x-lifecycle: stable
+      x-backlog: [EPIC_08]
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      description: Requires GLOBAL PAYMENT_RECONCILIATION_VIEW and payment receiver access. The Web additionally requires PAYMENT_VIEW. Pending first, at most 100 entries per page.
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      parameters:
+      - name: page
+        in: query
+        schema: { type: integer, minimum: 1, maximum: 10000, default: 1 }
+      responses:
+        '200':
+          description: COD orders without customer data
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, has_more]
+                properties:
+                  has_more: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [order_id, order_code, shipment_id, amount_vnd, version, delivered_at, state]
+                      properties:
+                        order_id: { type: string, format: uuid }
+                        order_code: { type: string }
+                        shipment_id: { type: string, format: uuid }
+                        amount_vnd: { type: integer, minimum: 1 }
+                        version: { type: integer, minimum: 1 }
+                        delivered_at: { type: string, format: date-time }
+                        state: { type: string, enum: [PENDING, BLOCKED, CONFIRMED] }
+                        reference: { type: string }
+                        recorded_at: { type: string, format: date-time }
+              example: { items: [], has_more: false }
+        '400':
+          description: Invalid page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: Employee session required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: Missing permission or scope
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503':
+          description: Payment service unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    post:
+      operationId: reconcileAdminCodStatement
+      summary: Xác nhận khoản thu hộ khớp chứng từ
+      tags: [Payments]
+      x-lifecycle: stable
+      x-backlog: [EPIC_08]
+      security:
+      - bearerAuth: []
+      - adminSession: []
+      description: Requires the same read access plus GLOBAL PAYMENT_CASE_RESOLVE and MFA within 15 minutes. Match the shipment, amount and order version. The statement reference must identify one collection line. Sandbox accepts only FAKE QA shipments. Does not initiate a transfer.
+      x-ui-states: [loading, success, error, unauthorized, forbidden, conflict]
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order_id, shipment_id, amount_vnd, expected_version, reference]
+              properties:
+                order_id: { type: string, format: uuid }
+                shipment_id: { type: string, format: uuid }
+                expected_version: { type: integer, minimum: 1 }
+                amount_vnd: { type: integer, minimum: 1 }
+                reference: { type: string, pattern: '^[A-Z0-9][A-Z0-9._/-]{3,63}$' }
+      responses:
+        '200':
+          description: Recorded or replayed matching statement
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state, replay]
+                properties:
+                  state: { type: string, enum: [CONFIRMED] }
+                  replay: { type: boolean }
+              example: { state: CONFIRMED, replay: false }
+        '400':
+          description: Invalid input or key
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '401':
+          description: Employee session required
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: Missing permission, scope or recent MFA
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '404':
+          description: Unknown order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '409':
+          description: COD_SETTLEMENT_CONFLICT for stale, blocked or duplicate commands
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '413':
+          description: Request too large
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422':
+          description: COD_AMOUNT_MISMATCH for a different collection amount
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': {$ref: '#/components/responses/TooManyRequests'}
+        '503':
+          description: Payment service unavailable
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
   /api/v1/admin/payments/cases:
     get:
       tags:

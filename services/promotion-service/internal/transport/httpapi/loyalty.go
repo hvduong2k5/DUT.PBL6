@@ -69,6 +69,16 @@ type loyaltyPolicyResponse struct {
 	PointsExpireDays    *int64 `json:"points_expire_days,omitempty"`
 }
 
+// PurchaseEarnRouter deliberately exposes no wallet or redemption operations.
+func PurchaseEarnRouter(repository *postgres.LoyaltyRepository, token string) chi.Router {
+	router := chi.NewRouter()
+	if len(token) >= 32 {
+		handler := &LoyaltyHandler{repository: repository}
+		router.With(requireInternalGateway(token)).Post("/internal/v1/loyalty/order-completions/{orderID}/earn", handler.RecordPurchaseEarn)
+	}
+	return router
+}
+
 func RegisterLoyaltyRoutes(router chi.Router, repository *postgres.LoyaltyRepository, internalToken, orderToken, refundToken, customerProfileURL string) {
 	handler := &LoyaltyHandler{repository: repository, customerProfile: newCustomerProfileResolver(customerProfileURL)}
 	auth := requireInternalGateway(internalToken)

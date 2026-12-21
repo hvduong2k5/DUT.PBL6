@@ -1,0 +1,22 @@
+.card,.dialog { background: white; color: #33291e; border: 1px solid #e7dfd3; padding: 20px; border-radius: 14px; min-width: 0; }
+.card header,.card footer { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+.card h2 { font-size:18px; margin:0; }
+.card p { font-size:14px; margin:6px 0; color:#675d50; }
+.card small { display:block; color:#675d50; margin-top:4px; }
+.card button,.card a { font-weight:600; cursor:pointer; }
+.card button:not(:global(.admin-primary-button)),.card a { border:1px solid #decbae; border-radius:8px; padding:8px 12px; color:#67411d; background:#fffaf1; }
+.card button:disabled { opacity:.55; cursor:default; }
+.scroll { overflow:auto; margin:12px 0; }
+.scroll table { width:100%; border-collapse:collapse; text-align:left; font-size:14px; }
+.scroll td,.scroll th { padding:12px; white-space:nowrap; border-bottom:1px solid #eee9e1; }
+.scroll th { background:#faf7f0; }
+.CONFIRMED,.card .success { color:#17633e; }
+.PENDING { color:#885213; }
+.BLOCKED,.card p[role=alert] { color:#9e2b24; }
+.dialog { margin:auto; width:min(440px,94vw); box-shadow:0 20px 80px #30190130; }
+.dialog::backdrop { background:#23180e70; }
+.dialog form,.dialog label { display:grid; gap:14px; }
+.dialog label { gap:6px; font-size:14px; }
+.dialog label.check { display:flex; align-items:start; }
+.dialog input:not([type=checkbox]) { border:1px solid #bcad9a; padding:10px; border-radius:8px; width:100%; }
+.dialog p { overflow-wrap:anywhere; }

@@ -16,6 +16,21 @@ function identityResponses() { return [Response.json({ data: { authenticated: tr
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
 describe("Fulfillment cookie BFF", () => {
+  it.each(["", "https://storage.test/path", "file:///"])("rejects invalid storage configuration %s before creating a session", async origin => {
+    setup();
+    vi.stubEnv("FULFILLMENT_STORAGE_UPLOAD_ORIGIN", origin);
+    const [session, profile] = identityResponses();
+    const fetcher = vi.fn().mockResolvedValueOnce(session).mockResolvedValueOnce(profile);
+    vi.stubGlobal("fetch", fetcher);
+    const response = await handleFulfillment(new NextRequest(base + "/api/admin/fulfillment/tasks/" + task + "/video", {
+      method: "POST", body: "x", headers: {
+        Origin: base, Cookie: "OMAMA_SESSION=trusted", "Content-Type": "video/mp4",
+        "X-Video-Size": "1", "X-Video-Sha256": "a".repeat(64), "X-Package-Id": task, "Idempotency-Key": task,
+      },
+    }), ["tasks", task, "video"]);
+    expect(response.status).toBe(503);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it("allowlists exact routes and methods, excludes arbitrary/internal and proof paths", () => {
     expect(allowedFulfillmentRoute(`tasks/${task}/start`, "POST")).toBe(true);
     for (const path of ["../internal/permit", "tasks/evil", `tasks/${task}/reopen`, `tasks/${task}/media-sessions`, `tasks/${task}/seal/extra`]) expect(allowedFulfillmentRoute(path, "POST")).toBe(false);

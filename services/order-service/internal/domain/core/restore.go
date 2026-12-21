@@ -41,6 +41,9 @@ func Restore(snapshot Snapshot, r StateRecord) (Aggregate, error) {
 	} else if r.Allocation != (AllocationEvidence{}) || !r.AllocatedAt.IsZero() {
 		return Aggregate{}, ErrState
 	}
+	if id := r.Fulfillment.CODStatementID; id != "" && (!validID(id) || s.Payment.Method != "COD" || (r.State != Delivered && r.State != Completed)) {
+		return Aggregate{}, ErrProof
+	}
 	switch r.State {
 	case PendingPayment:
 		if s.Payment.Method != "VIETQR" || allocated || r.FirstPaid || r.Reservation.State != "RESERVED" {

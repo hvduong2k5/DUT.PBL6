@@ -75,6 +75,32 @@ class CustomerApiProxyTest {
     }
 
     @Test
+    void allowsOnlyTheCurrentCustomersReadOnlyWallet() throws Exception {
+        active();
+        String route = "/api/v1/customer-api/loyalty/points";
+        for (String method : new String[]{"POST", "PUT", "PATCH", "DELETE"}) {
+            assertThat(controller.forward(jwt, new MockHttpServletRequest(method, route))
+                    .getStatusCode().value()).isEqualTo(404);
+        }
+        var forged = new MockHttpServletRequest("GET", route);
+        forged.setQueryString("customerId=other");
+        assertThat(controller.forward(jwt, forged).getStatusCode().value()).isEqualTo(404);
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/loyalty/points", exchange -> {
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "gatewayUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            assertThat(controller.forward(jwt, new MockHttpServletRequest("GET", route))
+                    .getStatusCode().value()).isEqualTo(200);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void refusesUnmappedOrAnonymousPrincipals() throws Exception {
         var request = new MockHttpServletRequest("GET", "/api/v1/customer-api/cart");
         assertThat(controller.forward(null, request).getStatusCode().value()).isEqualTo(401);

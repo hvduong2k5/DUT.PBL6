@@ -1405,7 +1405,23 @@ Contract: `docs/03_api_specs/admin-draft-planned.openapi.yaml`. Every admin oper
 
 Only 2xx, 404 and 422 outcomes are stored for idempotent replay; 400/401/403/409/429/5xx release the key so a corrected retry can succeed.
 
-### QA hậu mãi trên VPS
+## COD reconciliation
+
+`GET /api/v1/admin/payments/cod-settlements` requires GLOBAL PAYMENT_RECONCILIATION_VIEW within the payment scope. Web also requires PAYMENT_VIEW. Show loading, the pending and confirmed rows or an empty state. Retry a throttled read once after a delay, then show manual reload. Never automatically retry a POST. Hide customer information.
+
+`POST /api/v1/admin/payments/cod-settlements` additionally requires GLOBAL PAYMENT_CASE_RESOLVE and recent MFA. Show the OTP action for stale sessions. Disable blocked rows and repeat submits. Keep the same key on uncertain retries. Refresh after success or 409. Show a mismatch for 422 and preserve input on transient failures. Require login on 401 and deny unprivileged sessions on 403.
+
+An employee reading a delivered COD order sees payment confirmation only after
+reconciliation. A mismatched or duplicate carrier statement must not create a second payment.
+
+## Packing video relay
+
+The Web relay checks its storage origins before requesting a media session.
+If configuration is missing or invalid, staff see the existing unavailable
+state (503) and can retry after configuration is restored. Only a successful
+scan permits sealing.
+
+## QA hậu mãi trên VPS
 
 Trang HTML riêng `/hau-mai/` không mở thêm API REST hay thay đổi quyền cửa hàng. Phiên QA riêng cho CSKH tiếp nhận và yêu cầu bổ sung, trưởng nhóm quyết định từng dòng, kho nhận và kiểm hàng, kế toán trưởng duyệt, kế toán tiếp nhận và thực hiện, kiểm soát viên cấp chứng từ mô phỏng và xác minh độc lập. Kế toán và kiểm soát viên cần mã xác thực. Không đủ căn cứ kiểm hàng thì dừng trước bước duyệt. Tải lại sau mỗi lệnh, danh sách trống khi chưa có yêu cầu, 401 yêu cầu đăng nhập, 403 sai quyền, 409 hồ sơ cũ, 422 dữ liệu không hợp lệ hoặc thao tác chưa xác nhận, 503 chưa đọc được trạng thái.
 

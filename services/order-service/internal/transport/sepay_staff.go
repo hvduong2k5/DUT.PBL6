@@ -37,6 +37,7 @@ func paymentStaff(s *app.Service, w http.ResponseWriter, r *http.Request) (persi
 	return actor, true
 }
 func sepayStaffRoutes(s *app.Service, r chi.Router) {
+	codRoutes(s, r)
 	r.Post("/internal/payments/refunds", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		if !s.Internal(r.Header.Get("X-Internal-Token")) {
