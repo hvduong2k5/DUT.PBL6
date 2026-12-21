@@ -103,8 +103,8 @@ func TestPromotionPostgresIntegration(t *testing.T) {
 		t.Fatalf("private quote: %d %v", discount, err)
 	}
 	private := LockRequest{IdempotencyKey: "integration-private-lock-0001", VoucherCode: "PRIVATE5", OrderID: "private-order", CustomerID: "different", Subtotal: 25000, Currency: "VND", TTL: 10 * time.Minute, ContractVersion: "order-3.2"}
-	if _, err := vouchers.LockVoucher(ctx, private, now); !errors.Is(err, domain.ErrVoucherNotFound) {
-		t.Fatalf("private lock for another customer: %v", err)
+	if denied, err := vouchers.LockVoucher(ctx, private, now); err != nil || denied.CommandResult != "REJECTED" || denied.ReasonCode != voucherReasonCode(domain.ErrVoucherNotFound) || denied.ID != "" {
+		t.Fatalf("private lock for another customer: %+v %v", denied, err)
 	}
 	request := LockRequest{IdempotencyKey: "integration-voucher-lock-0001", VoucherCode: "integration10", OrderID: "integration-order-1", CustomerID: "integration-customer-1", Subtotal: 5000, Currency: "VND", TTL: 10 * time.Minute, ContractVersion: "order-3.2"}
 	hold, err := vouchers.LockVoucher(ctx, request, now)
