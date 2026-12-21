@@ -74,6 +74,15 @@ ticket list and media routes are unavailable while off. Explicit local mock mode
 stays legacy and remains forbidden in production. No fallback after a Care error
 (especially an uncertain write); do not create a duplicate Ticket in legacy.
 
+From an authenticated order detail, the support link preselects the order and topic.
+The editable order hint accepts a single nonzero UUID and survives sign-in. Only Order
+can confirm ownership. A missing or foreign order returns 404 without revealing its
+owner. Keep the draft for correction. On OIDC deployments with Care tickets and no
+native intake form, the after-sales link requests advice only. A ticket never
+creates a return or authorizes a refund. With all five intake flags enabled, the
+link prefills the native form. Preparation and submission still require separate
+customer actions. Legacy deployments retain their existing after-sales path.
+
 With Care tickets enabled, a guest sees store contacts and sign-in with a return path to the requested page. The create form waits for an authorized ticket list. A 403 keeps the form unavailable.
 
 | State | Behavior |
