@@ -1,0 +1,128 @@
+openapi: 3.1.0
+info:
+  title: Internal Web to after-sales QA adapter
+  version: 1.0.0
+  license:
+    name: Proprietary
+    url: urn:license:proprietary
+  description: |
+    Private transport for Next server components and form actions on a dedicated QA network.
+    The browser never receives a service key. Identity and signed Keycloak grants are
+    verified by Web on every request. The receiver binds the principal to a single
+    configured test identity. No public REST operations are defined here.
+servers:
+  - url: http://pbl6-after-core:8006
+security:
+  - WebService: []
+paths:
+  /native:
+    parameters:
+      - name: X-QA-Principal
+        in: header
+        required: true
+        schema: {type: string, format: uuid}
+      - name: order
+        in: query
+        schema: {type: string}
+        description: QA order code. Omit for the first accessible order.
+    get:
+      operationId: readAfterSalesQA
+      summary: Read the private queue and selected workflow
+      responses:
+        '200':
+          description: Empty queue or current case, including the allowed actions and revision
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [orders, lines, actions, next, stamp, key, exchange, total]
+                properties:
+                  orders:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: {type: string}
+                        expires: {type: string}
+                        requested: {type: boolean}
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, format: uuid}
+                        name: {type: string}
+                        sku: {type: string}
+                        qty: {type: integer}
+                        price: {type: integer}
+                        requested: {type: integer}
+                        approved: {type: integer}
+                  actions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string}
+                        label: {type: string}
+                  code: {type: string}
+                  caseCode: {type: string}
+                  next: {type: string}
+                  phase: {type: integer}
+                  title: {type: string}
+                  handler: {type: string}
+                  role: {type: string}
+                  note: {type: string}
+                  question: {type: string}
+                  messages: {type: array, items: {type: string}}
+                  decision: {type: string}
+                  result: {type: string}
+                  tracking: {type: string}
+                  stamp: {type: string}
+                  key: {type: string, format: uuid}
+                  exchange: {type: boolean}
+                  total: {type: integer, description: VND, minimum: 0}
+                  otp: {type: boolean}
+        '403': {description: Unknown QA principal}
+        '404': {description: Invalid service credential or inaccessible order}
+        '503': {description: Dependency unavailable}
+    post:
+      operationId: advanceAfterSalesQA
+      summary: Submit one private form action
+      description: |
+        Only the allowed actions from the current view may be submitted.
+        The key field is a unique command ID and stage is the revision returned as stamp.
+        Product or case line UUID fields carry integer quantities. Amounts, SKU and
+        tracking references are always computed on the server.
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [stage, action, key, note]
+              properties:
+                stage: {type: string}
+                key: {type: string, format: uuid}
+                action:
+                  type: string
+                  enum: [create, review, ask, more, allow, reject, close, waive, pickup, receive, intact, damaged, uncertain, approve, accept, claim, start, issue, attach, verify, pack, dispatch, confirm]
+                kind: {type: string, enum: [exchange, refund]}
+                reason: {type: string, enum: [DAMAGED, WRONG_ITEM, OTHER]}
+                note: {type: string, minLength: 1}
+                otp: {type: string, writeOnly: true}
+              additionalProperties: {type: integer, minimum: 0}
+      responses:
+        '204': {description: Command committed. Read the new view.}
+        '400': {description: Invalid form}
+        '401': {description: Financial verification required}
+        '403': {description: Principal or action not authorized}
+        '404': {description: Invalid service credential or inaccessible order}
+        '409': {description: Stale revision}
+        '422': {description: Action not confirmed. Reload before retrying.}
+        '503': {description: Dependency unavailable}
+components:
+  securitySchemes:
+    WebService:
+      type: apiKey
+      in: header
+      name: X-QA-Secret
