@@ -3,12 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clearPendingCheckout } from "@/lib/checkout/pending-checkout";
 import { PublicApiError } from "@/lib/api-contract";
 import { orderDetailHref, PENDING_PAYMENT_ORDERS_HREF } from "@/lib/orders/pending-payment";
 import type { PaymentInstructionsView, PaymentStatusView } from "@/lib/payment/types";
 import { paymentService } from "@/services/payment-service";
+import { paymentRetryDelay } from "@/lib/payment/polling";
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
@@ -37,49 +38,82 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
   const [clockOffset, setClockOffset] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [reloadKey, setReloadKey] = useState(0);
+  const [nextRead, setNextRead] = useState<{ delay: number } | null>(null);
+  const failures = useRef(0);
+  const generation = useRef(0);
+  const activeInstructions = useRef<PaymentInstructionsView | null>(null);
 
   const load = useCallback(async (initial = false) => {
+    const current = ++generation.current;
+    setNextRead(null);
     if (initial) setLoading(true);
-    setPageError("");
     try {
       const nextStatus = await paymentService.getStatus(orderId, scenario);
+      if (current !== generation.current) return;
+      failures.current = 0;
+      setPageError("");
       clearPendingCheckout({ orderId: nextStatus.orderId });
       setStatus(nextStatus);
       const receivedAt = Date.now();
       setNow(receivedAt);
       setClockOffset(Date.parse(nextStatus.serverTime) - receivedAt);
-      if (nextStatus.canPay) {
+      const previous = activeInstructions.current;
+      const reusable = previous && previous.orderId === nextStatus.orderId
+        && previous.intentId === nextStatus.intentId && previous.version === nextStatus.version
+        && previous.amountVnd === nextStatus.expectedAmountVnd && previous.expiresAt === nextStatus.expiresAt;
+      if (!nextStatus.canPay || !reusable) {
+        activeInstructions.current = null;
+        setInstructions(null);
+      }
+      if (nextStatus.canPay && !reusable) {
         setInstructionsError("");
         try {
           const nextInstructions = await paymentService.getInstructions(orderId, scenario);
+          if (current !== generation.current) return;
           if (nextInstructions.intentId !== nextStatus.intentId || nextInstructions.orderId !== nextStatus.orderId) {
             throw new Error("Payment instructions do not belong to the current intent.");
           }
+          activeInstructions.current = nextInstructions;
           setInstructions(nextInstructions);
         } catch (cause) {
+          if (current !== generation.current) return;
           setInstructions(null);
           setInstructionsError(cause instanceof PublicApiError ? cause.message : "Chưa thể đọc VietQR instructions hiện tại.");
         }
-      } else {
-        setInstructions(null);
+      } else if (!nextStatus.canPay) {
         setInstructionsError("");
       }
+      if (nextStatus.nextPollAfterSeconds > 0) {
+        setNextRead({ delay: Math.min(60, Math.max(1, nextStatus.nextPollAfterSeconds)) * 1000 });
+      }
     } catch (cause) {
-      setPageError(cause instanceof PublicApiError ? cause.message : "Không thể tải trạng thái Payment.");
-      if (initial) setStatus(null);
+      if (current !== generation.current) return;
+      setStatus(null);
+      activeInstructions.current = null;
+      setInstructions(null);
+      const delay = paymentRetryDelay(cause, failures.current++);
+      if (delay !== null) setNextRead({ delay });
+      setPageError(delay !== null
+        ? "Kết nối tạm gián đoạn. Hệ thống sẽ tự kiểm tra lại. Vui lòng không chuyển tiền lần nữa."
+        : "Chưa xác minh được thanh toán. Hãy kiểm tra lại trạng thái đơn trước khi chuyển tiền.");
     } finally {
-      if (initial) setLoading(false);
+      if (initial && current === generation.current) setLoading(false);
     }
   }, [orderId, scenario]);
 
-  useEffect(() => { void Promise.resolve().then(() => load(true)); }, [load, reloadKey]);
+  useEffect(() => {
+    failures.current = 0;
+    const requests = generation;
+    const start = requests.current;
+    void Promise.resolve().then(() => { if (requests.current === start) void load(true); });
+    return () => { requests.current++; };
+  }, [load, reloadKey]);
 
   useEffect(() => {
-    if (!status || status.nextPollAfterSeconds <= 0) return;
-    const delay = Math.min(60, Math.max(1, status.nextPollAfterSeconds)) * 1000;
-    const timer = globalThis.setTimeout(() => void load(false), delay);
+    if (!nextRead) return;
+    const timer = globalThis.setTimeout(() => void load(false), nextRead.delay);
     return () => globalThis.clearTimeout(timer);
-  }, [load, status]);
+  }, [load, nextRead]);
 
   useEffect(() => {
     if (!status?.canPay) return;
@@ -112,7 +146,11 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
   }
 
   if (!status) {
-    return <main className="payment-page"><PaymentSteps /><section className="payment-state error" role="alert"><span>!</span><p className="eyebrow">Không thể mở Payment</p><h1>Chưa có trạng thái thanh toán khả dụng</h1><p>{pageError || "Payment không tồn tại, không thuộc tài khoản hoặc phương thức chưa được hỗ trợ."}</p><div><button className="primary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Thử lại</button><Link className="secondary-link" href={`/orders/${encodeURIComponent(orderId)}`}>Xem Order</Link></div></section></main>;
+    return <main className="payment-page"><PaymentSteps /><section className="payment-state error" role="alert">
+      <span>!</span><h1>Chưa cập nhật được trạng thái thanh toán</h1>
+      <p>{pageError}</p>
+      <div><button className="primary-button" type="button" onClick={() => setReloadKey((value) => value + 1)}>Thử lại</button><Link className="secondary-link" href={orderDetailHref(orderId)}>Xem chi tiết đơn</Link></div>
+    </section></main>;
   }
 
   const statusSymbol = status.displayState === "PAID" || status.displayState === "REFUNDED"
@@ -157,7 +195,6 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
 
     {status.hasOpenReconciliation || status.supportReason ? <section className="payment-cod-card"><span aria-hidden="true">!</span><div><p className="eyebrow">Cần hỗ trợ/đối soát</p><h2>{status.supportReason ?? "Có reconciliation đang mở"}</h2><p>Không thanh toán lại hoặc tự suy diễn trạng thái. Hãy cung cấp support reference cho nhân viên hỗ trợ.</p><dl><div><dt>Support reference</dt><dd>{status.supportReference ?? "Chưa được cấp"}</dd></div><div><dt>Verification due</dt><dd>{status.verificationDueAt ? new Date(status.verificationDueAt).toLocaleString("vi-VN") : "Không có"}</dd></div></dl></div></section> : null}
 
-    {pageError ? <div className="payment-action-error" role="alert">{pageError}</div> : null}
     {copyMessage ? <div className="payment-toast" role="status">{copyMessage}</div> : null}
     <section className="payment-actions">{status.canPay
       ? <><div><button className="primary-button" type="button" disabled={checking} onClick={() => void checkStatus()}>{checking ? <><span className="spinner" />Đang kiểm tra…</> : "Kiểm tra trạng thái thanh toán"}</button><Link className="secondary-link" href={orderDetailHref(orderId)}>Xem chi tiết đơn</Link></div><p><strong>Polling:</strong> {status.nextPollAfterSeconds > 0 ? `Backend đề nghị kiểm tra lại sau ${status.nextPollAfterSeconds} giây.` : "Backend yêu cầu dừng tự động polling."}</p><p>Chưa muốn thanh toán lúc này? Đơn vẫn nằm trong <Link href={PENDING_PAYMENT_ORDERS_HREF}>Đơn hàng của tôi</Link> để bạn thanh toán hoặc hủy sau.</p></>
