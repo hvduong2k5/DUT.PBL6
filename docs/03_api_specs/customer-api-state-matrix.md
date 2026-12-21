@@ -467,7 +467,7 @@ These rows are proposals. Backend may refine them, but must record the decision 
 6. Error responses preserve `code` and `requestId`; clients do not branch on translated `message`.
 
 
-Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Direct navigation remains subject to the same capability check.
+Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Active registered customers receive this capability. Pending profiles do not. Direct navigation requires the same capability. The customer proxy allows only GET of the current customer's wallet.
 
 Customer-specific vouchers are excluded from public results. Guest and other
 customers receive the existing unknown-code outcome at quote and reservation.

@@ -5018,6 +5018,7 @@ paths:
       tags:
       - Customer capabilities
       operationId: getCustomerCapabilities
+      description: Active registered customers receive LOYALTY_VIEW for their own wallet. Pending verification does not grant wallet access.
       summary: Customer actor/capability projection. Actor context is derived server-side
         from the authenticated or guest session.
       x-lifecycle: stable
@@ -5174,6 +5175,7 @@ paths:
       tags:
       - Loyalty
       operationId: getLoyaltyPoints
+      description: Requires an active registered customer. Identity forwards only GET for the signed-in customer's wallet without a customer selector.
       summary: Tra cứu điểm tích lũy & hạng thẻ thành viên
       x-lifecycle: stable
       x-backlog:
