@@ -69,7 +69,7 @@ type LockRequest struct {
 }
 
 func (r *VoucherRepository) CalculateDiscount(ctx context.Context, code, customerID string, subtotal, shippingFee int64, currency string, now time.Time) (domain.Coupon, int64, error) {
-	coupon, err := r.findCoupon(ctx, nil, code, false)
+	coupon, err := r.findCoupon(ctx, nil, code, customerID, false)
 	if err != nil {
 		return domain.Coupon{}, 0, err
 	}
@@ -160,7 +160,7 @@ func (r *VoucherRepository) LockVoucher(ctx context.Context, request LockRequest
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return Hold{}, err
 	}
-	coupon, err := r.findCoupon(ctx, tx, request.VoucherCode, true)
+	coupon, err := r.findCoupon(ctx, tx, request.VoucherCode, request.CustomerID, true)
 	if err != nil {
 		if isVoucherEligibilityError(err) {
 			return recordLockRejection(ctx, tx, request, err)
@@ -282,17 +282,18 @@ func scanHold(row holdRow) (Hold, error) {
 
 func (r *VoucherRepository) findCoupon(ctx context.Context, queryer interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
-}, code string, lock bool) (domain.Coupon, error) {
+}, code, customerID string, lock bool) (domain.Coupon, error) {
 	if queryer == nil {
 		queryer = r.pool
 	}
 	sql := `SELECT id::text,code,discount_type,discount_value,max_discount_amount,minimum_order_amount,max_redemptions,max_redemptions_per_customer,starts_at,ends_at,status FROM coupons WHERE code=$1`
+	sql += " AND (assigned_customer_id IS NULL OR assigned_customer_id=$2)"
 	if lock {
 		sql += ` FOR UPDATE`
 	}
 	var coupon domain.Coupon
 	var discountType string
-	err := queryer.QueryRow(ctx, sql, domain.NormalizeCode(code)).Scan(&coupon.ID, &coupon.Code, &discountType,
+	err := queryer.QueryRow(ctx, sql, domain.NormalizeCode(code), customerID).Scan(&coupon.ID, &coupon.Code, &discountType,
 		&coupon.DiscountValue, &coupon.MaxDiscountAmount, &coupon.MinimumOrderAmount,
 		&coupon.MaxRedemptions, &coupon.MaxRedemptionsPerCustomer, &coupon.StartsAt, &coupon.EndsAt, &coupon.Status)
 	if errors.Is(err, pgx.ErrNoRows) {

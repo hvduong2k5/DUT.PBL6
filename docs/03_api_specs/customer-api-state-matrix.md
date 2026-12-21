@@ -469,6 +469,9 @@ These rows are proposals. Backend may refine them, but must record the decision 
 
 Web and Mobile show the loyalty wallet entry only when the capability projection includes `LOYALTY_VIEW`. Direct navigation remains subject to the same capability check.
 
+Customer-specific vouchers are excluded from public results. Guest and other
+customers receive the existing unknown-code outcome at quote and reservation.
+
 ## F-53 guest checkout trust boundary (B-G0)
 
 All guest feature flags default OFF. OIDC access-token renewal keeps the Customer identity and forwards the renewed credential through the configured commerce topology. Refresh-only cookies still count as Customer session material; failed renewal never falls back to a guest. Customer login presence takes precedence over any guest cookie, including invalid/expired login sessions. Guest fixed capabilities cover cart, checkout and exact own-order reads only; account/profile/history, employee and payment writes retain customer/employee authorization. Payment grants cover exact-order payment reads only and never use guest-session validation. No fallback after either validator rejects a token.

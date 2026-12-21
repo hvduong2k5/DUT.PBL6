@@ -7386,6 +7386,7 @@ paths:
       tags:
       - Promotions
       operationId: getPromotionsVouchers
+      description: Only public offers are listed. A customer-specific code is accepted at quote and reservation only for its assigned customer.
       summary: Danh sách voucher & mã khuyến mãi đang phát hành
       x-lifecycle: stable
       x-backlog:

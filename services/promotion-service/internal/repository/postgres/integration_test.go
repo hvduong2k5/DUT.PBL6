@@ -84,6 +84,28 @@ func TestPromotionPostgresIntegration(t *testing.T) {
 	}
 
 	vouchers := NewVoucherRepository(pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO coupons (code,discount_type,discount_value,starts_at,ends_at,status,assigned_customer_id)
+		VALUES ('PRIVATE5','FIXED_AMOUNT',5000,now()-interval '1 minute',now()+interval '1 hour','ACTIVE','buyer')`); err != nil {
+		t.Fatal(err)
+	}
+	if offers, err := admin.ListPublicActive(ctx, "PRIVATE5", 10, 0); err != nil || len(offers) != 0 {
+		t.Fatalf("private coupon in search: %v %v", offers, err)
+	}
+	if offers, err := admin.ListActive(ctx, 10, 0); err != nil || len(offers) != 1 || offers[0].ID != coupon.ID {
+		t.Fatalf("unexpected public list: %v %v", offers, err)
+	}
+	for _, other := range []string{"", "different"} {
+		if _, _, err := vouchers.CalculateDiscount(ctx, "PRIVATE5", other, 25000, 27000, "VND", now); !errors.Is(err, domain.ErrVoucherNotFound) {
+			t.Fatalf("private quote for another customer: %v", err)
+		}
+	}
+	if _, discount, err := vouchers.CalculateDiscount(ctx, "PRIVATE5", "buyer", 25000, 27000, "VND", now); err != nil || discount != 5000 {
+		t.Fatalf("private quote: %d %v", discount, err)
+	}
+	private := LockRequest{IdempotencyKey: "integration-private-lock-0001", VoucherCode: "PRIVATE5", OrderID: "private-order", CustomerID: "different", Subtotal: 25000, Currency: "VND", TTL: 10 * time.Minute, ContractVersion: "order-3.2"}
+	if _, err := vouchers.LockVoucher(ctx, private, now); !errors.Is(err, domain.ErrVoucherNotFound) {
+		t.Fatalf("private lock for another customer: %v", err)
+	}
 	request := LockRequest{IdempotencyKey: "integration-voucher-lock-0001", VoucherCode: "integration10", OrderID: "integration-order-1", CustomerID: "integration-customer-1", Subtotal: 5000, Currency: "VND", TTL: 10 * time.Minute, ContractVersion: "order-3.2"}
 	hold, err := vouchers.LockVoucher(ctx, request, now)
 	if err != nil {
