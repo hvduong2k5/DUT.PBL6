@@ -794,6 +794,48 @@ paths:
         '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '415': {description: Exactly one JSON Content-Type required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/completion:
+    servers: [{url: 'https://inventory.internal'}]
+    parameters:
+      - {name: requestID, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: proposalID, in: path, required: true, schema: {type: string, format: uuid}}
+    post:
+      operationId: completeInventoryReturnDisposal
+      summary: Record that an approved disposal was physically performed
+      tags: [Inventory]
+      security: [{bearerAuth: []}]
+      description: >-
+        Same private gate, strict ingress and frozen actor/key replay policy as the
+        other disposal commands. Exact WAREHOUSE-scoped RETURN_GOODS_DISPOSITION_PROPOSE
+        is required because only the original proposer may attest execution; a
+        different actor gets 403. The proposal must be approved, unexecuted and the
+        latest one, and expected_revision must equal its revision; otherwise 409
+        STATE_CONFLICT. occurred_at may not precede the approval or lie in the future.
+        The whole approved plan is completed once. The immutable peer-safe result
+        (quantities only, no actors, reasons or record reference) commits in the same
+        transaction; delivery to peers is a separate default-off worker. This records an
+        attestation; it does not change stock, batches, QC state or money. Original
+        replay is 200, new completion 201.
+      parameters:
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ReturnDisposalCompletionCommandV1'}
+            example: {expected_revision: 1, record_reference: WAREHOUSE-RECORD-7, reason: Destruction performed as approved, occurred_at: '2026-12-21T03:00:00Z'}
+      responses:
+        '200': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '201': {$ref: '#/components/responses/ReturnDisposalCommandRecorded'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '405': {description: POST only, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Body exceeds 16 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: Unsupported media type, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/decision:
     servers: [{url: 'https://inventory.internal'}]
     parameters:
@@ -813,7 +855,7 @@ paths:
         which must match proposalID. Unknown/mismatched proposal 404; own proposal
         403; stale/already decided 409 STATE_CONFLICT. Separate original replay is
         200, new decision 201. Approval does not attest destruction. Completion API
-        remains unavailable until atomic source result/outbox is implemented.
+        is a separate operation on this proposal.
         No automatic privileged role grants or Identity/Web relay.
       parameters:
         - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^(?!.*,)[!-~]+$'}}
@@ -21402,6 +21444,15 @@ components:
         expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
         approved: {type: boolean}
         reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+    ReturnDisposalCompletionCommandV1:
+      type: object
+      additionalProperties: false
+      required: [expected_revision, record_reference, reason, occurred_at]
+      properties:
+        expected_revision: {type: integer, minimum: 1, maximum: 2147483647}
+        record_reference: {type: string, minLength: 1, maxLength: 200, description: Private warehouse record identifier; never published to peers.}
+        reason: {type: string, minLength: 1, maxLength: 1000, description: Trimmed private text; additionally bounded to 1000 UTF-8 bytes and no NUL.}
+        occurred_at: {type: string, format: date-time}
     ReturnDisposalCommandReceiptV1:
       type: object
       additionalProperties: false
@@ -21414,7 +21465,7 @@ components:
         inspection_id: {type: string, format: uuid}
         proposal_id: {type: string, format: uuid}
         revision: {type: integer, minimum: 1, maximum: 2147483647}
-        action: {type: string, enum: [PROPOSE, APPROVE, REJECT]}
+        action: {type: string, enum: [PROPOSE, APPROVE, REJECT, COMPLETE]}
         recorded_at: {type: string, format: date-time}
     ReturnDisposalContextV1:
       type: object

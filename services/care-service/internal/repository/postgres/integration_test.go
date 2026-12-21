@@ -219,6 +219,39 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 2, correlatedOutboxCount)
 
+	// Release returns the ticket to the queue: only the assignee may do it, once, with full audit.
+	release := domain.ReleaseTicketRecord{TicketID: ticketID, StaffID: staffID, ExpectedVersion: claimedTicket.Version, Reason: "Handing back to the queue",
+		RequestID: "request-release", ReleasedAt: now.Add(2 * time.Minute), IdempotencyKey: "integration-release-ticket", RequestHash: strings.Repeat("d", 64), IdempotencyExpiry: now.Add(24 * time.Hour)}
+	other := release
+	other.StaffID, other.IdempotencyKey = uuid.New(), "integration-release-other"
+	_, _, err = repository.ReleaseForStaff(operationCtx, other)
+	require.ErrorIs(t, err, domain.ErrConflict)
+	released, applied, err := repository.ReleaseForStaff(operationCtx, release)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, domain.TicketStatusTriaged, released.Status)
+	require.Equal(t, uuid.Nil, released.AssignedStaffID)
+	replayed, applied, err := repository.ReleaseForStaff(operationCtx, release)
+	require.NoError(t, err)
+	require.False(t, applied)
+	require.Equal(t, released.Version, replayed.Version)
+	_, _, err = repository.ReleaseForStaff(operationCtx, domain.ReleaseTicketRecord{TicketID: ticketID, StaffID: staffID, ExpectedVersion: released.Version, Reason: "Again",
+		RequestID: "request-release-2", ReleasedAt: now.Add(3 * time.Minute), IdempotencyKey: "integration-release-again", RequestHash: strings.Repeat("e", 64), IdempotencyExpiry: now.Add(24 * time.Hour)})
+	require.ErrorIs(t, err, domain.ErrConflict, "an unassigned ticket cannot be released")
+	var releaseAudits, releaseEvents, activeAssignments int
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE action='TICKET_RELEASED' AND resource_id=$1`, ticketID.String()).Scan(&releaseAudits))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type='vn.omama.care.ticket.released.v1'`).Scan(&releaseEvents))
+	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM ticket_assignments WHERE ticket_id=$1 AND ended_at IS NULL`, ticketID).Scan(&activeAssignments))
+	require.Equal(t, 1, releaseAudits)
+	require.Equal(t, 1, releaseEvents)
+	require.Zero(t, activeAssignments)
+	claimedTicket, applied, err = repository.ClaimForStaff(operationCtx, domain.ClaimTicketRecord{TicketID: ticketID, StaffID: staffID, AssignmentID: uuid.New(),
+		ExpectedVersion: released.Version, Reason: "Taking it back", RequestID: "request-reclaim", ClaimedAt: now.Add(4 * time.Minute),
+		IdempotencyKey: "integration-reclaim-ticket", RequestHash: strings.Repeat("f", 64), IdempotencyExpiry: now.Add(24 * time.Hour)})
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, domain.TicketStatusAssigned, claimedTicket.Status)
+
 	// Exercise real HTTP handlers against the migrated repository, not a permissive fake.
 	handler := httpapi.NewRouter(httpapi.RouterConfig{
 		InternalToken: "isolated-http-test", Pool: pool,

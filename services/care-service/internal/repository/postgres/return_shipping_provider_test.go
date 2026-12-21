@@ -109,7 +109,7 @@ func TestReturnShippingProviderLostAcknowledgement(t *testing.T) {
 	require.Equal(t, result, afterRead, "provider status reads must not advance the Care case")
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
 	assertRowCount(t, ctx, pool, "returned_goods_tracking", 1)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 	assertRowCount(t, ctx, pool, "return_status_history", 4)
 	// Inspect the real provider's persisted response using its authenticated GET.
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(origin, "/")+"/api/v1/internal/return-shipments/"+providerShipment.ID, nil)

@@ -33,6 +33,20 @@ records explicitly, deactivate their material and provision a replacement with
 verified Inventory mapping. Never truncate codes, assume L-to-KG or mutate old events.
 Success/loading/empty/auth/retry states otherwise remain unchanged.
 
+## CARE-RETURN-058-B2: native Inventory physical-completion command
+
+POST `/api/v1/admin/inventory/return-inspections/{requestID}/disposal-proposals/{proposalID}/completion`
+on the same private, default-off listener. Requires exact WAREHOUSE-scoped
+RETURN_GOODS_DISPOSITION_PROPOSE (no new permission) and the original proposer.
+Success: 201 new, 200 frozen original replay, `action` COMPLETE. 403 for any other
+actor or missing grant; 404 unknown proposal; 409 STATE_CONFLICT for stale
+expected_revision, an unapproved, rejected, superseded or already completed plan, or
+an occurred_at before the approval or in the future; 409 IDEMPOTENCY_CONFLICT for a
+changed command on a reused key; 400/413/415/401/503 as for other disposal writes.
+The immutable peer-safe result commits with the completion (quantities only; no actors,
+reasons or record reference). It records an attestation, never stock, QC or money
+changes. Delivery to peers is a separate default-off worker.
+
 ## CARE-RETURN-058-B1: native Inventory disposal planning and independent decision
 
 Private Inventory paths under `/api/v1/admin/inventory/return-inspections/{requestID}`:
@@ -51,7 +65,7 @@ assignments, PermissionSync and refreshed sessions; role names are not authority
 | Authentication | 401 absent/invalid bearer or signature/issuer/audience/lifetime, shared safe Error and WWW-Authenticate. Native service secrets are not staff sessions. |
 | Authorization | EMPLOYEE plus RETURN_GOODS_DISPOSITION_VIEW GLOBAL or exact WAREHOUSE for reads. Writes additionally require exact WAREHOUSE PROPOSE or APPROVE respectively; GLOBAL writes denied. Wrong warehouse or self-decision 403. Unrelated valid BRANCH/CHANNEL grants do not invalidate JWT. |
 | Invalid request | 400 closed JSON/required original key/canonical UUID/integer/revision/reason failures; 413 >16 KiB; 415 non-single JSON content type. Reject query, GET body, escaped/noncanonical paths and unsupported methods without redirects. Caller actor/warehouse fields are not accepted. |
-| Not found/off | 404 gate off, unknown registration/proposal or malformed route. No completion endpoint exists. |
+| Not found/off | 404 gate off, unknown registration/proposal or malformed route. |
 | Conflict | 409 IDEMPOTENCY_CONFLICT for reused actor/key with changed command/target; STATE_CONFLICT for stale expected_revision, unresolved/already decided plan or quantities beyond remaining custody. Original proposal replay stays unchanged after later decisions. |
 | Dependency/audit error | 503 safe shared Error, no private SQL/reasons/tokens. Failed write audit rolls back command and stage; failed read/replay audit prevents disclosure. |
 
@@ -307,6 +321,32 @@ identical replay/status refresh only. Successful 202 means accepted, not created
 200 CONFIRMED means reference attached, not collection/inspection/refund/restock.
 No automatic browser retry, persistent command storage or new IAM grant. Lost-page/
 key takeover and actual DOM/navigation/browser-cookie acceptance remain open gates.
+
+CARE-REFUND-001 relay and Web: Identity relays the read at `/api/v1/admin/care-returns-api/cases/{caseID}/refund` (IDENTITY_CARE_STAFF_REFUND_READ_ENABLED, default off, 404 when off) and the Web BFF serves `/api/admin/care-returns/cases/{caseID}/refund` (ADMIN_CARE_REFUND_READ_ENABLED, default off). Same guards as the disposal relay: RETURN_CASE_VIEW, no query/body/Idempotency-Key (400), employee re-check, 502 CARE_INVALID_RESPONSE for any payload outside the closed status, amount, attempts, safe failure code and history projection (never bank or beneficiary data). The panel only observes; it has no refund action.
+
+CARE-TICKET-RELEASE relay: Identity allows `POST care-api/tickets/{id}/release` with TICKET_CLAIM#GLOBAL like claim, and the Web ticket actions offer "Trả về hàng đợi" only to the assignee of an ASSIGNED ticket holding TICKET_CLAIM. A 409 reloads the ticket.
+
+CARE-RETURN-059 relay and Web: Identity relays the read at `/api/v1/admin/care-returns-api/cases/{caseID}/disposal` (IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED, default off, 404 when off) and the Web BFF serves `/api/admin/care-returns/cases/{caseID}/disposal` (ADMIN_CARE_DISPOSAL_READ_ENABLED, default off). Both reject queries, bodies and Idempotency-Key with 400, re-check the employee after the upstream call, and return 502 CARE_INVALID_RESPONSE for any payload that is not the closed quantities-and-times projection. The Web panel shows a warehouse attestation only, never stock, refund or safety conclusions.
+
+CARE-RETURN-058-C native disposal read: GET
+`/api/v1/admin/returns/cases/{caseID}/disposal` requires EMPLOYEE and VIEW#GLOBAL and is
+registered only when CARE_RETURN_DISPOSITION_EVENTS_ENABLED=true (otherwise 404). Success:
+200 no-store list of Inventory disposal attestations (quantities and times only); a known case
+with none: 200 empty list, which is not proof nothing was disposed; unknown case: 404; absent or
+invalid auth: 401; wrong identity or permission: 403; query or body: 400; throttled: 429;
+persistence failure: safe 500. Observing a disposal never changes case, stock or refund state.
+
+CARE-REFUND-001 native refund read (no Identity/Web relay yet): GET
+`/api/v1/admin/returns/cases/{caseID}/refund` requires EMPLOYEE and VIEW#GLOBAL and is
+registered only when CARE_REFUND_REQUESTS_ENABLED=true (otherwise 404). Success: 200
+no-store obligation status and history without bank/beneficiary/customer data; no
+obligation or unknown case: 404; absent/invalid auth: 401; wrong identity/permission:
+403; query or body: 400; throttled: 429; persistence failure: safe 500. SUCCEEDED means
+Order verified the transfer. Order-side FINANCE endpoints
+`GET /api/v1/admin/payments/care-refund-requests` and
+`POST /api/v1/admin/payments/care-refund-requests/{requestID}/approvals` return 401/403
+on missing or insufficient payment permissions (`payment.refund.read` / `payment.refund.approve`),
+404 for an unknown request and 409 when a live approval exists or the receipt budget is exceeded.
 
 CARE-RETURN-029 native pickup operations (no Identity/Web relay yet): GET
 `/api/v1/admin/returns/cases/{caseID}/pickup-recovery` requires EMPLOYEE and
@@ -1052,6 +1092,7 @@ Loading/empty/error/auth states đi qua [Web BFF draft](traceability-web-bff-dra
 
 - Identity relay: `/api/v1/admin/care-api/tickets` and ticket detail/actions; disabled by default. Native Care wire DTOs are mapped by `/api/admin/support/tickets` on Web. The existing management/mock DTO routes are not the live provider boundary.
 - Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; valid unrelated traceability.* grants confer no ticket access. Queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
+- CARE-TICKET-RELEASE native only (no Identity/Web relay yet): `POST /admin/support/tickets/{ticketId}/release`, permission CLAIM, body expected_version+reason, Idempotency-Key required. 200 ticket now TRIAGED and unassigned (idempotent replay returns the stored result); 400 invalid body/key; 403 missing permission; 404 unknown ticket; 409 stale version, not ASSIGNED, or caller is not the assignee; 429 throttled. Reassignment to another staff member or queue stays unavailable until target authorization is ratified.
 - Reads: messages, private notes and order reference require CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW separately, enforced in Care as well as Web. No unverified order/payment/shipping state is invented.
 - Show the ticket inbox only with TICKET_QUEUE_VIEW. Claim is available for unassigned NEW/TRIAGED tickets. Only the current assignee can reply in ASSIGNED, IN_PROGRESS or either waiting state. Hide writes after CLOSED. Internal notes require separate permission and must never be sent as replies when switching actions.
 - After a successful write followed by a failed read, offer a read-only refresh. Discard late detail responses when a different ticket is open.

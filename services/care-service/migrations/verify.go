@@ -85,6 +85,12 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 		{"return_examination_observations", "return_examination_observation_no_truncate", "immutable_return_examination_observation", embeddedGuardBody("000012_return_examination_inbox.up.sql", "immutable_return_examination_observation"), 34},
 		{"return_examination_rejections", "return_examination_rejection_guard", "immutable_return_examination_observation", embeddedGuardBody("000012_return_examination_inbox.up.sql", "immutable_return_examination_observation"), 27},
 		{"return_examination_rejections", "return_examination_rejection_no_truncate", "immutable_return_examination_observation", embeddedGuardBody("000012_return_examination_inbox.up.sql", "immutable_return_examination_observation"), 34},
+		{"return_disposal_inbox", "return_disposal_inbox_guard", "protect_return_disposal_inbox", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "protect_return_disposal_inbox"), 27},
+		{"return_disposal_inbox", "return_disposal_inbox_no_truncate", "protect_return_disposal_inbox", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "protect_return_disposal_inbox"), 34},
+		{"return_disposal_observations", "return_disposal_observation_guard", "immutable_return_disposal_observation", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "immutable_return_disposal_observation"), 27},
+		{"return_disposal_observations", "return_disposal_observation_no_truncate", "immutable_return_disposal_observation", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "immutable_return_disposal_observation"), 34},
+		{"return_disposal_rejections", "return_disposal_rejection_guard", "immutable_return_disposal_observation", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "immutable_return_disposal_observation"), 27},
+		{"return_disposal_rejections", "return_disposal_rejection_no_truncate", "immutable_return_disposal_observation", embeddedGuardBody("000014_return_disposal_inbox.up.sql", "immutable_return_disposal_observation"), 34},
 		{"return_hold_revisions", "return_hold_revision_immutable", "immutable_return_hold_revision", "BEGIN RAISE EXCEPTION 'Return hold revisions are immutable'; END", 27},
 		{"return_create_intents", "return_create_intent_immutable", "immutable_return_create_intent", "BEGIN RAISE EXCEPTION 'Return create intents are retained and immutable'; END", 27},
 		{"return_create_intents", "return_create_intent_no_truncate", "immutable_return_create_intent", "BEGIN RAISE EXCEPTION 'Return create intents are retained and immutable'; END", 34},
@@ -147,13 +153,16 @@ func embeddedGuardBody(file, name string) string {
 	return strings.TrimSpace(value)
 }
 
-// Presence inventory for migrations 000001-000012, including the runner ledger.
+// Presence inventory for migrations 000001-000014, including the runner ledger.
 // This is not a full DDL fingerprint: types, indexes, FK/check bodies and grants
 // still require reviewed migration/deployment controls.
 var requiredColumns = map[string]string{
 	"return_examination_inbox":        "event_id payload_hash payload status attempts next_attempt_at failure_code received_at processed_at",
 	"return_examination_rejections":   "topic partition_id offset_id content_hash failure_code received_at",
 	"return_examination_observations": "inspection_id case_id decision_id request_id receipt_id event_id payload recorded_at projected_at",
+	"return_disposal_inbox":          "event_id payload_hash payload status attempts next_attempt_at failure_code received_at processed_at",
+	"return_disposal_rejections":     "topic partition_id offset_id content_hash failure_code received_at",
+	"return_disposal_observations":   "proposal_id inspection_id case_id decision_id event_id revision payload occurred_at projected_at",
 	"return_pickup_jobs":              "case_id decision_id status version attempts next_attempt_at lease_id lease_until failure_code confirmed_at created_at updated_at",
 	"care_schema_migrations":          "version name checksum_sha256 applied_at",
 	"idempotency_records":             "id actor_id operation idempotency_key request_hash resource_id response_status response_body created_at expires_at",
@@ -177,7 +186,7 @@ var requiredColumns = map[string]string{
 	"return_decision_lines":           "id return_case_id return_decision_id return_case_line_id outcome approved_quantity approved_amount_minor reason_code",
 	"return_status_history":           "id return_case_id from_status to_status actor_id reason created_at",
 	"returned_goods_tracking":         "id return_case_id return_decision_id status reverse_shipment_id inspection_id disposition version created_at updated_at received_at inspected_at",
-	"refund_obligations":              "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at",
+	"refund_obligations":              "id return_case_id return_decision_id order_id original_payment_reference method status approved_amount_minor authoritative_ceiling_minor currency executor_reference failure_code version created_at updated_at requested_at completed_at attempts next_attempt_at lease_id lease_until",
 	"refund_status_history":           "id refund_obligation_id from_status to_status event_id actor_id reason created_at",
 	"return_supplements":              "id return_case_id submitted_by message file_ids created_at",
 	"return_hold_revisions":           "case_id revision order_id active occurred_at",

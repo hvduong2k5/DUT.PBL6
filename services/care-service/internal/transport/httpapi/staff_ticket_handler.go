@@ -139,6 +139,30 @@ func (h *StaffTicketHandler) Claim(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketForActor(ticket, actor)})
 }
 
+func (h *StaffTicketHandler) Release(w http.ResponseWriter, r *http.Request) {
+	actor, _ := AuthenticatedActor(r.Context())
+	ticketID, err := uuid.Parse(chi.URLParam(r, "ticketID"))
+	if err != nil {
+		writeError(w, r, http.StatusBadRequest, "INVALID_TICKET_ID", "The ticket ID is invalid", nil)
+		return
+	}
+	var request claimTicketRequest
+	if err := decodeJSON(w, r, &request); err != nil {
+		writeError(w, r, http.StatusBadRequest, "INVALID_JSON", "The request body is invalid", nil)
+		return
+	}
+	ticket, _, err := h.service.Release(r.Context(), tickets.ClaimInput{
+		ActorID: actor.ID, TicketID: ticketID, ExpectedVersion: request.ExpectedVersion,
+		Reason: request.Reason, RequestID: RequestID(r.Context()),
+		IdempotencyKey: r.Header.Get("Idempotency-Key"),
+	})
+	if err != nil {
+		writeDomainError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": staffTicketForActor(ticket, actor)})
+}
+
 type addInternalNoteRequest struct {
 	Content string `json:"content"`
 }

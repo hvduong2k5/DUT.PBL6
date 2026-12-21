@@ -89,7 +89,7 @@ func TestPickupReviewedRetryIsAtomicIdempotentAndTerminal(t *testing.T) {
 	_, err = repo.RetryReturnPickup(ctx, prior.CaseID, actor, prior.Revision, "Shipping configuration repaired", key)
 	require.ErrorIs(t, err, domain.ErrConflict)
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 }
 
 func TestPickupRetryConcurrentCommandsAndConfirmation(t *testing.T) {

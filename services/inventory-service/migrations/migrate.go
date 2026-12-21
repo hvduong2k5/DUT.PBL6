@@ -255,6 +255,12 @@ SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_a
 	if _, err := tx.ExecContext(ctx, `SELECT audit_id,request_id,warehouse_id,actor_id,action,trace_id,occurred_at FROM inventory_return_disposal_access LIMIT 0`); err != nil {
 		return fmt.Errorf("Inventory return disposal access schema incomplete: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `SELECT event_id,topic,status,attempts,next_attempt_at,last_attempt_at,published_at,error_code FROM inventory_return_disposal_deliveries LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal delivery schema incomplete: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `SELECT event_id,completion_id,inspection_id,payload,created_at FROM inventory_return_disposal_results LIMIT 0`); err != nil {
+		return fmt.Errorf("Inventory return disposal result schema incomplete: %w", err)
+	}
 	data, err := scripts.ReadFile("000014_return_disposal_journal.up.sql")
 	if err != nil {
 		return err
@@ -290,6 +296,16 @@ SELECT audit_id,command_id,trace_id,occurred_at FROM inventory_return_disposal_a
 		if err := check("inventory_return_disposal_"+item.table, item.trigger, item.function, 7, false); err != nil {
 			return err
 		}
+	}
+	if err := check("inventory_return_disposal_results", "disposal_immutable", "immutable", 27, false); err != nil {
+		return err
+	}
+	if err := check("inventory_return_disposal_results", "disposal_no_truncate", "immutable", 34, false); err != nil {
+		return err
+	}
+	var resultGuard bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM pg_trigger WHERE tgrelid=to_regclass('inventory_return_disposal_completions') AND tgname='disposal_result_required' AND tgenabled IN ('O','A') AND tgfoid=to_regprocedure('inventory_return_disposal_result_required()') AND tgdeferrable AND tginitdeferred)`).Scan(&resultGuard); err != nil || !resultGuard {
+		return fmt.Errorf("Inventory return disposal result guard missing or disabled")
 	}
 	return check("inventory_return_disposal_commands", "disposal_command_complete", "command_complete", 5, true)
 }

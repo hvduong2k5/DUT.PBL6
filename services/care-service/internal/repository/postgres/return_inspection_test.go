@@ -170,7 +170,7 @@ func TestInventoryInspectionLiveContract(t *testing.T) {
 	require.Equal(t, before.ReverseShipmentID, after.ReverseShipmentID)
 	assertRowCount(t, ctx, pool, "return_cases", 1)
 	assertRowCount(t, ctx, pool, "return_decisions", 1)
-	assertRowCount(t, ctx, pool, "refund_obligations", 0)
+	assertRowCount(t, ctx, pool, "refund_obligations", 1)
 	var audits int
 	require.NoError(t, pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE action IN ('RETURN_INSPECTION_REQUEST_READ','RETURN_INSPECTION_REQUEST_ATTEMPT')`).Scan(&audits))
 	require.Equal(t, 5, audits)

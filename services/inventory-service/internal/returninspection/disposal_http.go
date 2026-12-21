@@ -22,6 +22,7 @@ type DisposalRepository interface {
 	DisposalRead(context.Context, string, string, string, string) (DisposalContext, error)
 	ProposeDisposal(context.Context, string, string, string, string, string, DisposalProposalCommand) (DisposalCommandReceipt, bool, error)
 	DecideDisposal(context.Context, string, string, string, string, string, string, DisposalDecisionCommand) (DisposalCommandReceipt, bool, error)
+	CompleteDisposal(context.Context, string, string, string, string, string, string, DisposalCompletionCommand) (DisposalCommandReceipt, bool, error)
 }
 
 func DisposalSettings(flag, warehouse, address string) (bool, error) {
@@ -88,7 +89,8 @@ func DisposalHandler(store DisposalRepository, o GoodsOptions) http.Handler {
 		read := len(parts) == 2 && parts[1] == "disposal"
 		propose := len(parts) == 2 && parts[1] == "disposal-proposals"
 		decide := len(parts) == 4 && parts[1] == "disposal-proposals" && UUID(parts[2]) && parts[3] == "decision"
-		if !strings.HasPrefix(r.URL.Path, GoodsPath) || len(parts) < 1 || !UUID(parts[0]) || (!read && !propose && !decide) || r.URL.EscapedPath() != r.URL.Path {
+		complete := len(parts) == 4 && parts[1] == "disposal-proposals" && UUID(parts[2]) && parts[3] == "completion"
+		if !strings.HasPrefix(r.URL.Path, GoodsPath) || len(parts) < 1 || !UUID(parts[0]) || (!read && !propose && !decide && !complete) || r.URL.EscapedPath() != r.URL.Path {
 			failure(w, 404, "NOT_FOUND")
 			return
 		}
@@ -161,6 +163,13 @@ func DisposalHandler(store DisposalRepository, o GoodsOptions) http.Handler {
 				return
 			}
 			out, created, err = store.ProposeDisposal(r.Context(), parts[0], o.WarehouseID, actor, key, trace, c)
+		} else if complete {
+			c, e := decodeDisposalCompletion(raw)
+			if e != nil {
+				failure(w, 400, "INVALID_ARGUMENT")
+				return
+			}
+			out, created, err = store.CompleteDisposal(r.Context(), parts[0], o.WarehouseID, actor, key, trace, parts[2], c)
 		} else {
 			c, e := decodeDisposalDecision(raw)
 			if e != nil {

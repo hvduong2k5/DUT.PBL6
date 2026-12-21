@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/care/v1/return_decision_recorded.event.json",
+  "title": "Care Return decision recorded",
+  "description": "Immutable fact that staff decided a Return case. Topic care.return-decisions.v1, key order_id, default off (CARE_RETURN_DECISION_EVENTS_ENABLED). At-least-once: consumers dedupe by event id or decision_id. No staff identity, free-text reason or contact detail. Not a refund, stock or notification command.",
+  "type": "object",
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": {"const": "1.0"},
+    "id": {"type": "string", "format": "uuid"},
+    "source": {"const": "https://omama.vn/services/care-service"},
+    "type": {"const": "vn.omama.care.return.decision-recorded.v1"},
+    "subject": {"type": "string", "pattern": "^RETURN_CASE:[0-9a-f-]{36}$"},
+    "time": {"type": "string", "format": "date-time"},
+    "datacontenttype": {"const": "application/json"},
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["contract_version", "case_id", "decision_id", "decision_version", "order_id", "customer_id", "outcome", "reason_code", "return_required", "approved_total_minor", "currency", "lines", "decided_at"],
+      "properties": {
+        "contract_version": {"const": "care-return-decision.v1"},
+        "case_id": {"type": "string", "format": "uuid"},
+        "decision_id": {"type": "string", "format": "uuid"},
+        "decision_version": {"type": "integer", "minimum": 1, "maximum": 2147483647},
+        "order_id": {"type": "string"},
+        "customer_id": {"type": "string", "format": "uuid"},
+        "outcome": {"enum": ["APPROVED", "PARTIALLY_APPROVED", "REJECTED"]},
+        "reason_code": {"type": "string", "maxLength": 100},
+        "return_required": {"type": "boolean"},
+        "approved_total_minor": {"type": "integer", "minimum": 0},
+        "currency": {"type": "string", "pattern": "^[A-Z]{3}$"},
+        "decided_at": {"type": "string", "format": "date-time"},
+        "lines": {
+          "type": "array", "maxItems": 50,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["case_line_id", "approved_quantity", "approved_amount_minor"],
+            "properties": {
+              "case_line_id": {"type": "string", "format": "uuid"},
+              "approved_quantity": {"type": "integer", "minimum": 0},
+              "approved_amount_minor": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    }
+  }
+}

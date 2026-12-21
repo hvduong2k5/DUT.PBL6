@@ -2,11 +2,19 @@
 
 
 > Container packaging: local `Dockerfile` consumes prebuilt Linux artifacts; `Dockerfile.coolify` builds independently from source. Shared test infrastructure and pinned tools are maintained in [infra](../../infra/docker/stacks/README.md).
+
 ## COD reconciliation and purchase points
 
 ### Staff workflow and automatic delivery
 
-Deploy Order through migration 21. In Web, open `/admin/payments` and match
+Apply Order migrations in order through 000022. Keep 000019 for Care refund
+requests, then apply 000020 for COD settlements, 000021 for staff COD and
+000022 for loyalty delivery. Before upgrading, compare `order_migrations`
+with the schema. If a pre-merge database used 000019 for COD, stop and
+reconcile it under a reviewed migration plan. Do not renumber ledger rows
+or replay SQL over existing statements.
+
+In Web, open `/admin/payments` and match
 the delivered shipment, amount and statement line against carrier evidence.
 The list requires PAYMENT_VIEW in Web and GLOBAL PAYMENT_RECONCILIATION_VIEW.
 Recording a line also requires GLOBAL PAYMENT_CASE_RESOLVE and MFA within
@@ -39,7 +47,7 @@ To enable purchase rewards on new registered customer completions:
 
 These one-shot tools run separately from the default service images.
 
-* Apply migration 19 before recording any simulated COD statement. Keep the
+* Apply migration 20 before recording any simulated COD statement. Keep the
   new Order reader deployed once the first statement is committed. Older
   readers expect every COD projection to remain UNPAID. Back up Order before
   rollout and use a compatible reader for rollback.
@@ -64,6 +72,22 @@ These one-shot tools run separately from the default service images.
 * The basis is subtotal minus merchandise discounts. Promotion applies its
   versioned rate and rounding policy. The order ID determines the replay key.
   Confirm the receipt and wallet balance after retrying a delivery.
+
+## Care refund requests (default off)
+
+Migration 000019 and private POST `/api/v1/internal/care/refund-requests` plus GET
+`/api/v1/internal/care/refund-requests/{requestID}` let Care ask for a refund of an
+approved return decision. Enable with `ORDER_CARE_REFUND_REQUESTS_ENABLED=true` and a
+distinct >=32-character `ORDER_CARE_REFUND_TOKEN` (reuse of another Care token returns 503).
+POST requires `Idempotency-Key` equal to `request_id`; the same id replays, a changed body or a
+second request for one decision returns 409. A request moves no money and reserves no budget; it
+must fit the order's single receipt after held refunds and live approvals.
+
+FINANCE lists requests at `GET /api/v1/admin/payments/care-refund-requests` and creates the
+approval with `POST .../care-refund-requests/{requestID}/approvals` (beneficiary and reason only;
+receipt and amount come from the request). State is derived: `REQUESTED`, `APPROVAL_CREATED`,
+`IN_PROGRESS`, `FULFILLED` (verified sent) or `CANCELLED`. A withdrawn approval reopens the request.
+Care never executes or confirms a refund. See `docs/02_architecture/services/ms06_care_refund_design.md`.
 
 ## Gated Care return admission foundation
 

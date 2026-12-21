@@ -107,6 +107,34 @@ func (s *StaffService) Claim(ctx context.Context, input ClaimInput) (domain.Supp
 	})
 }
 
+// Release returns the actor's own ASSIGNED ticket to the queue. Reassignment to another
+// staff member or queue still needs a ratified target-authorization contract.
+func (s *StaffService) Release(ctx context.Context, input ClaimInput) (domain.SupportTicket, bool, error) {
+	input.Reason = strings.TrimSpace(input.Reason)
+	input.RequestID = strings.TrimSpace(input.RequestID)
+	if input.ActorID == uuid.Nil {
+		return domain.SupportTicket{}, false, domain.ErrForbidden
+	}
+	if input.TicketID == uuid.Nil {
+		return domain.SupportTicket{}, false, fmt.Errorf("%w: ticket ID is required", domain.ErrInvalidArgument)
+	}
+	if input.ExpectedVersion < 1 {
+		return domain.SupportTicket{}, false, fmt.Errorf("%w: expected_version must be positive", domain.ErrInvalidArgument)
+	}
+	if len(input.Reason) < 1 || len(input.Reason) > 500 {
+		return domain.SupportTicket{}, false, fmt.Errorf("%w: reason must contain 1-500 characters", domain.ErrInvalidArgument)
+	}
+	if err := validateKey(input.IdempotencyKey); err != nil {
+		return domain.SupportTicket{}, false, err
+	}
+	now := s.now().UTC()
+	return s.repository.ReleaseForStaff(ctx, domain.ReleaseTicketRecord{
+		TicketID: input.TicketID, StaffID: input.ActorID, ExpectedVersion: input.ExpectedVersion, Reason: input.Reason,
+		RequestID: input.RequestID, ReleasedAt: now, IdempotencyKey: input.IdempotencyKey,
+		RequestHash: claimRequestDigest(input) + "release", IdempotencyExpiry: now.Add(24 * time.Hour),
+	})
+}
+
 func claimRequestDigest(input ClaimInput) string {
 	return requestDigest(struct {
 		ActorID         uuid.UUID `json:"actor_id"`

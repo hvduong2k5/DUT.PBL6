@@ -21,6 +21,7 @@ import (
 	careInspection "github.com/omamx/care-service/internal/inspection"
 	"github.com/omamx/care-service/internal/media"
 	postgresrepo "github.com/omamx/care-service/internal/repository/postgres"
+	careRefunds "github.com/omamx/care-service/internal/refunds"
 	careReturns "github.com/omamx/care-service/internal/returns"
 	careShipping "github.com/omamx/care-service/internal/shipping"
 	"github.com/omamx/care-service/internal/tickets"
@@ -184,7 +185,7 @@ func main() {
 			log.Fatal().Err(err).Msg("invalid Shipping return-shipment client configuration")
 		}
 	}
-	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool), orderContextProvider, shippingClient)
+	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool).WithDecisionEvents(cfg.ReturnDecisionEventsEnabled), orderContextProvider, shippingClient)
 	if cfg.ReturnInspectionRequestsEnabled || cfg.ReturnCustodyReadEnabled {
 		client, err := careInspection.NewClient(cfg.InventoryInspectionOrigin, cfg.InventoryInspectionToken, cfg.InventoryInspectionAllowHTTP, nil)
 		if err != nil {
@@ -213,6 +214,14 @@ func main() {
 	outbox := worker.NewOutbox(pool, producer, cfg.OutboxPollInterval, cfg.OutboxBatchSize)
 	outbox.SetLagCallback(httpapi.OutboxLag.Set)
 	outbox.Start(rootCtx)
+	var dispositionDone chan struct{}
+	if cfg.ReturnDispositionEventsEnabled {
+		dispositionDone = make(chan struct{})
+		go func() {
+			defer close(dispositionDone)
+			worker.RunReturnDispositions(rootCtx, cfg.KafkaBrokers, postgresrepo.NewReturnRepository(pool))
+		}()
+	}
 	var examinationDone chan struct{}
 	if cfg.ReturnExaminationEventsEnabled {
 		examinationDone = make(chan struct{})
@@ -233,6 +242,18 @@ func main() {
 	businessMetrics := worker.NewBusinessMetrics(pool, cfg.BusinessMetricsInterval)
 	businessMetrics.Start(rootCtx)
 	var intakeHandler *httpapi.IntakeCancellationHandler
+	var refundDone chan struct{}
+	if cfg.RefundRequestsEnabled {
+		refundClient, err := careRefunds.NewClient(cfg.OrderServiceBaseURL, cfg.OrderRefundToken, nil)
+		if err != nil {
+			log.Fatal().Err(err).Msg("invalid Order refund client configuration")
+		}
+		refundDone = make(chan struct{})
+		go func() {
+			defer close(refundDone)
+			worker.RunRefundRequests(rootCtx, postgresrepo.NewReturnRepository(pool), refundClient)
+		}()
+	}
 	var pickupDone chan struct{}
 	if cfg.ReturnPickupRecoveryEnabled {
 		pickupDone = make(chan struct{})
@@ -249,6 +270,14 @@ func main() {
 		go func() { defer close(intakeDone); worker.RunIntakeReleases(rootCtx, repo, intakeReleaseClient) }()
 	}
 
+	var disposalHandler *httpapi.ReturnDisposalHandler
+	if cfg.ReturnDispositionEventsEnabled {
+		disposalHandler = &httpapi.ReturnDisposalHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
+	var refundHandler *httpapi.ReturnRefundHandler
+	if cfg.RefundRequestsEnabled {
+		refundHandler = &httpapi.ReturnRefundHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	var pickupHandler *httpapi.ReturnPickupHandler
 	if cfg.ReturnPickupOperationsEnabled {
 		pickupHandler = &httpapi.ReturnPickupHandler{Repository: postgresrepo.NewReturnRepository(pool)}
@@ -262,6 +291,8 @@ func main() {
 		CustomerIntakeHistoryReader:     postgresrepo.NewReturnRepository(pool),
 		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
 		ReturnPickupHandler:             pickupHandler,
+		ReturnRefundHandler:             refundHandler,
+		ReturnDisposalHandler:           disposalHandler,
 		IntakeCancellationHandler:       intakeHandler,
 		ReturnCancellationEnabled:       cancellationEnabled,
 		ReturnCancellationToken:         cancellationToken,
@@ -307,6 +338,15 @@ func main() {
 	cancelRoot()
 	if examinationDone != nil {
 		<-examinationDone
+	}
+	if dispositionDone != nil {
+		<-dispositionDone
+	}
+	if refundDone != nil {
+		select {
+		case <-refundDone:
+		case <-time.After(5 * time.Second):
+		}
 	}
 	if pickupDone != nil {
 		select {

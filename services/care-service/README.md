@@ -643,3 +643,12 @@ Remove-Item Env:CARE_TEST_DATABASE_URL
 The integration suite applies ordered schema migrations, verifies transactional
 Ticket/Return, idempotency, evidence, SLA, hold/outbox and guarded rollback behavior. Normal
 `go test ./...` runs skip these database tests unless `CARE_TEST_DATABASE_URL` is set.
+
+## Refund requests
+
+Default off. `CARE_REFUND_REQUESTS_ENABLED=true` starts a worker that asks Order to refund
+`APPROVED` obligations and follows Order's state (`REQUESTED`, `PROCESSING`, `SUCCEEDED`,
+`FAILED`). It needs `CARE_ORDER_SERVICE_BASE_URL` and a separate `CARE_ORDER_REFUND_TOKEN`
+of at least 32 bytes, and also enables the staff read
+`GET /api/v1/admin/returns/cases/{caseID}/refund`. Care keeps no bank data. See
+`docs/02_architecture/services/ms06_care_refund_design.md` and the Care runbook.
