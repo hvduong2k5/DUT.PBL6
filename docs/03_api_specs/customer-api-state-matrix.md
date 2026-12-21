@@ -499,7 +499,7 @@ The simulator validates province/ward pairs against the canonical administrative
 | Operation | Success/loading | Failure/auth |
 | --- | --- | --- |
 | Web `POST /api/payments/orders/{orderId}/guest-access` | 204 / disable duplicate action; token never exposed | 400 input, 401 missing/invalid credential, 403 flag/principal, 404 ownership, 409 replay, 503 dependency |
-| `GET /api/v1/orders/{order_id}/payment` | 200 / display current state and bounded polling | 401 grant, 403 principal, 404 owner, 503 dependency |
+| `GET /api/v1/orders/{order_id}/payment` | 200 / unpaid actor cancellation shows CANCELLED, timeout shows EXPIRED. Open reconciliation takes precedence over both. Stop polling at zero and hide QR and countdown when payment is unavailable. | 401 grant, 403 principal, 404 owner, 503 dependency |
 | `GET /api/v1/orders/{order_id}/payment-instructions` | 200 / display QR only while payable | 401 grant, 403 principal, 404 owner, 409 expired, 503 dependency |
 
 SePay verification remains HMAC-SHA256 over timestamp + raw payload (five-minute window), durable deduplicated observation, canonical API row verification and exactly-once allocation/finalization. An observation alone cannot settle. Late money stays in reconciliation and cannot auto-fulfil. `PROOF-VQR-01` requires the separately approved live transfer and duplicate replay; local TEST statements do not satisfy that live proof.

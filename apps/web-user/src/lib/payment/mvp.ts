@@ -38,7 +38,7 @@ const DISPLAY_COPY: Record<PaymentDisplayState, { label: string; message: string
   PAID: { label: "Thanh toán đã xác nhận", message: "Backend đã xác nhận thanh toán cho Order.", tone: "success" },
   RECONCILIATION_REQUIRED: { label: "Cần đối soát", message: "Khoản tiền cần được nhân viên đối soát; frontend không tự kết luận đã thanh toán.", tone: "review" },
   EXPIRED: { label: "Hướng dẫn đã hết hạn", message: "Không tiếp tục chuyển tiền theo VietQR đã hết hạn.", tone: "error" },
-  CANCELLED: { label: "Thanh toán đã hủy", message: "Payment intent đã bị hủy và không còn nhận thanh toán.", tone: "error" },
+  CANCELLED: { label: "Đơn hàng đã hủy", message: "Vui lòng không chuyển tiền theo mã VietQR của đơn này.", tone: "error" },
   PARTIALLY_REFUNDED: { label: "Đã hoàn một phần", message: "Một phần khoản tiền đã được hoàn theo dữ liệu tài chính canonical.", tone: "review" },
   REFUNDED: { label: "Đã hoàn tiền", message: "Khoản tiền đã được hoàn theo dữ liệu tài chính canonical.", tone: "success" }
 };

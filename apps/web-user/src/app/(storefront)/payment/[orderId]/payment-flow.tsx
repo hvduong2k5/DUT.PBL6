@@ -45,7 +45,9 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
       const nextStatus = await paymentService.getStatus(orderId, scenario);
       clearPendingCheckout({ orderId: nextStatus.orderId });
       setStatus(nextStatus);
-      setClockOffset(Date.parse(nextStatus.serverTime) - Date.now());
+      const receivedAt = Date.now();
+      setNow(receivedAt);
+      setClockOffset(Date.parse(nextStatus.serverTime) - receivedAt);
       if (nextStatus.canPay) {
         setInstructionsError("");
         try {
@@ -80,9 +82,10 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
   }, [load, status]);
 
   useEffect(() => {
+    if (!status?.canPay) return;
     const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
     return () => globalThis.clearInterval(timer);
-  }, []);
+  }, [status?.canPay]);
 
   const countdown = useMemo(() => status
     ? formatCountdown(status.expiresAt, now + clockOffset)
@@ -125,10 +128,10 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
     <section className={`payment-status-banner ${status.tone}`}>
       <div className="payment-status-symbol" aria-hidden="true">{statusSymbol}</div>
       <div><span className="eyebrow">Order {status.orderId}</span><h1>{status.displayLabel}</h1><p>{status.displayMessage}</p></div>
-      <div className="payment-countdown"><small>{countdown.expired ? "Thời hạn Payment đã kết thúc" : "Thời gian đến expiry canonical"}</small><strong>{countdown.text}</strong><span>phút : giây</span></div>
+      {status.canPay ? <div className="payment-countdown"><small>{countdown.expired ? "Đã hết thời gian thanh toán" : "Thời gian thanh toán còn lại"}</small><strong>{countdown.text}</strong><span>phút : giây</span></div> : null}
     </section>
 
-    {instructions ? <div className="payment-grid">
+    {status.canPay && instructions ? <div className="payment-grid">
       <section className="payment-qr-card" aria-labelledby="qr-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="qr-title">VietQR hiện hành</h2></div><b>{instructions.provider}</b></div><div className="payment-qr-stage"><Image src={instructions.qrUrl} alt={`Mã VietQR cho Order ${instructions.orderId}`} width={300} height={300} unoptimized /><p>Chỉ quét QR khi trạng thái vẫn cho phép thanh toán và chưa qua thời hạn.</p></div></section>
       <section className="payment-instruction-card" aria-labelledby="instruction-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="instruction-title">Thông tin chuyển khoản</h2></div><b>VERSION {instructions.version}</b></div><dl className="payment-instructions">
         <div className="important"><dt>Số tiền chính xác</dt><dd><strong>{VND.format(instructions.amountVnd)}</strong><button type="button" onClick={() => copyValue(String(instructions.amountVnd), "số tiền")}>Chép số tiền</button></dd></div>
