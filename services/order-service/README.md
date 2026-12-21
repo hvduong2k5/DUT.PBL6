@@ -4,9 +4,40 @@
 > Container packaging: local `Dockerfile` consumes prebuilt Linux artifacts; `Dockerfile.coolify` builds independently from source. Shared test infrastructure and pinned tools are maintained in [infra](../../infra/docker/stacks/README.md).
 ## COD reconciliation and purchase points
 
-The tools below run as trusted operator jobs from this module. Both are
-one-shot commands. No browser or public write endpoint accepts a settlement
-or a points amount. The default service images exclude the two commands.
+### Staff workflow and automatic delivery
+
+Deploy Order through migration 21. In Web, open `/admin/payments` and match
+the delivered shipment, amount and statement line against carrier evidence.
+The list requires PAYMENT_VIEW in Web and GLOBAL PAYMENT_RECONCILIATION_VIEW.
+Recording a line also requires GLOBAL PAYMENT_CASE_RESOLVE and MFA within
+15 minutes. A statement confirms collection only. It never initiates a
+transfer. In sandbox only use FAKE shipments with a QA seal. After a timeout
+reuse the same key and payload. On conflict reload the order and verify its
+statement before taking further action.
+
+To enable purchase rewards on new registered customer completions:
+
+1. Configure a dedicated random `LOYALTY_EARN_TOKEN` of at least 32 characters
+   in the private secret stores of Promotion and Order. Keep it separate from
+   the gateway, redemption and refund credentials.
+2. Set `PROMOTION_LOYALTY_TLS_ADDRESS` on Promotion to an internal listener
+   such as `:18443`. It serves only the purchase earn POST using the certificate
+   and key in `PROMOTION_GRPC_TLS_CERT_FILE` and `PROMOTION_GRPC_TLS_KEY_FILE`.
+   Keep this port off the public gateway.
+3. Set `ORDER_LOYALTY_ORIGIN` to the matching private HTTPS origin and
+   `ORDER_LOYALTY_POLICY_VERSION` to the active Promotion policy. Set
+   `ORDER_PROMOTION_CA_FILE` and `ORDER_PROMOTION_SERVER_NAME` for private PKI.
+   Leave the origin unset to pause delivery. Completion decisions continue to
+   enqueue atomically while paused. This never enables auto-completion.
+4. Monitor pending rows in `order_loyalty_deliveries` by `attempts` and
+   `available_at`. The worker leases one row per tick and retries failed
+   deliveries after 30 seconds, doubling up to one hour. Investigate persistent
+   failures against the pinned policy version and completion facts. Preserve
+   entry IDs and statements during rollback. There is no historical backfill.
+
+### Optional operator commands
+
+These one-shot tools run separately from the default service images.
 
 * Apply migration 19 before recording any simulated COD statement. Keep the
   new Order reader deployed once the first statement is committed. Older
