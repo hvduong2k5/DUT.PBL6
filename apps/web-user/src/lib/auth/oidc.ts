@@ -1,12 +1,12 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { NextRequest, NextResponse } from "next/server";
+import { clearAccessTokenCookies, readAccessTokenCookie, setAccessTokenCookies } from "./access-token-cookie";
 import { oidcConfig } from "./oidc-config";
 import { getSafeReturnUrl, isStaffReturnUrl } from "./return-url";
 
 const FLOW_COOKIE = "oma_oidc_flow";
 const SESSION_COOKIE = "oma_oidc_session";
-const ACCESS_COOKIE = "oma_access_token";
 const REFRESH_COOKIE = "oma_refresh_token";
 const REGISTRATION_STATE_PREFIX = "omama-register.";
 type Flow = { state: string; nonce: string; verifier: string; returnUrl: string; at: number };
@@ -116,14 +116,15 @@ async function exchange(values: Record<string, string>): Promise<Tokens> {
 function cookieOptions() { return { httpOnly: true, sameSite: "lax" as const, secure: oidcConfig().secure, path: "/" }; }
 
 export function applyTokens(response: NextResponse, tokens: Tokens, session: Session) {
-  response.cookies.set(ACCESS_COOKIE, tokens.access_token, { ...cookieOptions(), maxAge: Math.floor(tokens.expires_in) });
+  setAccessTokenCookies(response, tokens.access_token, { ...cookieOptions(), maxAge: Math.floor(tokens.expires_in) });
   response.cookies.set(REFRESH_COOKIE, tokens.refresh_token, { ...cookieOptions(), maxAge: Math.min(tokens.refresh_expires_in ?? 28800, 28800) });
   response.cookies.set(SESSION_COOKIE, seal(session, SESSION_COOKIE), { ...cookieOptions(), maxAge: 28800 });
   response.headers.set("Cache-Control", "no-store");
 }
 
 export function clearOidc(response: NextResponse) {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, SESSION_COOKIE, FLOW_COOKIE]) response.cookies.set(name, "", { ...cookieOptions(), maxAge: 0 });
+  clearAccessTokenCookies(response, cookieOptions());
+  for (const name of [REFRESH_COOKIE, SESSION_COOKIE, FLOW_COOKIE]) response.cookies.set(name, "", { ...cookieOptions(), maxAge: 0 });
   response.headers.set("Cache-Control", "no-store");
 }
 
@@ -204,7 +205,7 @@ export async function refreshOidc(request: NextRequest): Promise<{ tokens: Token
 }
 
 export async function oidcSessionResponse(request: NextRequest, load: (token: string) => Promise<unknown>, forceRefresh = false) {
-  const access = request.cookies.get(ACCESS_COOKIE)?.value;
+  const access = readAccessTokenCookie(request.cookies);
   if (!forceRefresh && access) {
     try {
       const claims = await verifiedAccess(access);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { usesOidc, usesIdentityBff } from "@/lib/auth/oidc-config";
 import { hasTrustedOrigin as trustedOwnerOrigin } from "@/lib/auth/request-origin";
+import { clearAccessTokenCookies, readAccessTokenCookie, setAccessTokenCookies } from "@/lib/auth/access-token-cookie";
 import { getTrustedAccessToken } from "@/lib/auth/server-credential";
 import { ownerLogout, ownerRequest } from "@/lib/auth/owner-bff";
 import { clearOidc, oidcLogout, oidcSessionResponse, trustedOidcOrigin } from "@/lib/auth/oidc";
@@ -22,7 +23,6 @@ const EXTENSION_ROUTES = new Set(["recovery-requests", "recovery-requests/verify
 const LEGACY_UNSUPPORTED = new Set(["registration-verifications/confirm"]);
 const RESEND_ROUTE = /^registration-verifications\/[^/]+\/resend$/u;
 const SCENARIO_PATTERN = /^[a-z0-9-]+$/u;
-const ACCESS_COOKIE = "oma_access_token";
 const REFRESH_COOKIE = "oma_refresh_token";
 
 function hasTrustedOrigin(request: NextRequest): boolean {
@@ -79,13 +79,13 @@ function sessionResponse(user: CustomerCoreUser, status = 200): NextResponse {
 
 function setTokenCookies(response: NextResponse, tokens: CustomerCoreTokens, remember = false) {
   const shared = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/" };
-  response.cookies.set(ACCESS_COOKIE, tokens.access_token, { ...shared, maxAge: Math.max(60, tokens.expires_in) });
+  setAccessTokenCookies(response, tokens.access_token, { ...shared, maxAge: Math.max(60, tokens.expires_in) });
   response.cookies.set(REFRESH_COOKIE, tokens.refresh_token, { ...shared, ...(remember ? { maxAge: 30 * 24 * 60 * 60 } : {}) });
 }
 
 function clearTokenCookies(response: NextResponse) {
   const shared = { httpOnly: true, sameSite: "lax" as const, secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 };
-  response.cookies.set(ACCESS_COOKIE, "", shared);
+  clearAccessTokenCookies(response, shared);
   response.cookies.set(REFRESH_COOKIE, "", shared);
 }
 
@@ -188,7 +188,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     }
 
     if (path === "me") {
-      const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
+      const accessToken = readAccessTokenCookie(request.cookies);
       if (accessToken) {
         const result = await upstream(request, "me", "GET", undefined, accessToken);
         if (result.response.ok) return sessionResponse(result.payload as CustomerCoreUser);
@@ -222,7 +222,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       return response;
     }
 
-    const accessToken = request.cookies.get(ACCESS_COOKIE)?.value;
+    const accessToken = readAccessTokenCookie(request.cookies);
     const result = await upstream(request, "logout", "POST", undefined, accessToken);
     const response = result.response.ok ? NextResponse.json(result.payload ?? { success: true }) : relayError(result.payload, result.response.status);
     clearTokenCookies(response);

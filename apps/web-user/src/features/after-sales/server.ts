@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { verifiedAccess } from "@/lib/auth/oidc";
 import { identitySession } from "@/lib/auth/identity-session";
-import { ACCESS_TOKEN_COOKIE } from "@/lib/auth/server-credential";
+import { readAccessTokenCookie } from "@/lib/auth/access-token-cookie";
 
 const grants: Record<string,string> = {
  buyer:"request", other:"other", care:"review", lead:"decide", exception:"waive",
@@ -14,7 +14,7 @@ export async function afterActor():Promise<Actor|null>{
  if(!ids||!scope||!base||!process.env.AFTERSALES_QA_KEY)return null;
  const jar=await cookies();
  if(jar.get("pbl_after_demo")?.value!=="1")return null;
- const raw=jar.get(ACCESS_TOKEN_COOKIE)?.value;
+ const raw=readAccessTokenCookie(jar);
  if(!raw)return null;
  try{
  const claims=await verifiedAccess(raw);
