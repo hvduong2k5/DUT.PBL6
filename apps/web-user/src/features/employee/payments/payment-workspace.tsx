@@ -16,7 +16,6 @@ export function PaymentWorkspace() {
   const { session, hasPermission } = useEmployeeSession();
   const myId = session.employee.employeeId;
   const canResolve = hasPermission("PAYMENT_CASE_RESOLVE");
-  const cod = hasPermission("PAYMENT_RECONCILIATION_VIEW") ? <CodReconciliation canResolve={canResolve} /> : null;
   const canDecide = hasPermission("PAYMENT_CASE_DECIDE");
   const canApproveRefund = hasPermission("PAYMENT_REFUND_APPROVE");
   const canExecuteRefund = hasPermission("PAYMENT_REFUND_EXECUTE");
@@ -31,6 +30,7 @@ export function PaymentWorkspace() {
   const [menuId, setMenuId] = useState(""); const [selected, setSelected] = useState<PaymentCaseSummary | null>(null); const [detail, setDetail] = useState<PaymentCaseDetail | null>(null); const [detailLoading, setDetailLoading] = useState(false); const [detailError, setDetailError] = useState("");
   const [decisions, setDecisions] = useState<PaymentCaseDecision[]>([]);
   const [stepUp, setStepUp] = useState<{ acr: string | null; stepUpFresh: boolean } | null>(null);
+  const cod = hasPermission("PAYMENT_RECONCILIATION_VIEW") ? <CodReconciliation canResolve={canResolve} fresh={!!stepUp?.stepUpFresh} /> : null;
   const loadRefunds = useCallback(async () => { if (canReadRefunds) { const list = await adminPaymentService.refunds().catch(() => ({ items: [] as PaymentRefundSummary[] })); setRefundData(list.items); } if (canApproveRefund || canReadRefunds) { const list = await adminPaymentService.approvals().catch(() => ({ items: [] as RefundApprovalItem[] })); setApprovalData(list.items); } }, [canReadRefunds, canApproveRefund]);
   const load = useCallback(async () => { setLoading(true); setLoadError(""); try { setData(await adminPaymentService.cases()); await loadRefunds(); } catch (cause) { setLoadError(cause instanceof AdminPaymentApiError ? cause.message : "Không thể tải hồ sơ đối soát thanh toán."); } finally { setLoading(false); } }, [loadRefunds]);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);

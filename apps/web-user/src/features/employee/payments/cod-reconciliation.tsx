@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { adminPaymentService, codService, type CodRow } from "./service";
+import { codService, type CodRow } from "./service";
 import { AdminPaymentApiError } from "./types";
 import styles from "./cod.module.css";
 
@@ -14,11 +14,12 @@ function errorText(error: unknown) {
     if (error.status === 409) return "Đơn đã thay đổi hoặc mã chứng từ đã được dùng. Hãy kiểm tra danh sách.";
     if (error.status === 422) return "Số tiền thu hộ chưa khớp với đơn hàng.";
     if (error.status === 400) return "Kiểm tra lại dữ liệu chứng từ.";
+    if (error.status === 429) return "Có quá nhiều yêu cầu. Vui lòng chờ một lát rồi thử lại.";
   }
   return "Chưa xác minh được kết quả. Thử lại với cùng chứng từ.";
 }
 
-export function CodReconciliation({ canResolve }: { canResolve: boolean }) {
+export function CodReconciliation({ canResolve, fresh }: { canResolve: boolean; fresh: boolean }) {
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [rows, setRows] = useState<CodRow[]>([]);
@@ -27,34 +28,33 @@ export function CodReconciliation({ canResolve }: { canResolve: boolean }) {
   const [selected, setSelected] = useState<CodRow | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [fresh, setFresh] = useState(false);
+  const [conflict, setConflict] = useState(false);
   const refresh = () => setRevision(value => value + 1);
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     async function load() {
       setLoading(true);
       setError("");
       try {
-        const [data, step] = await Promise.all([codService.list(page), adminPaymentService.stepUpStatus().catch(() => null)]);
-        if (active) {
+        const data = await codService.list(page, controller.signal);
+        if (!controller.signal.aborted) {
           setRows(data.items);
           setMore(data.has_more);
-          setFresh(!!step?.stepUpFresh);
         }
       } catch (cause) {
-        if (active) setError(errorText(cause));
+        if (!controller.signal.aborted) setError(errorText(cause));
       } finally {
-        if (active) setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
     void load();
-    return () => { active = false; };
+    return () => controller.abort();
   }, [page, revision]);
   return <section className={styles.card} aria-labelledby="cod-heading">
     <header><div><h2 id="cod-heading">Đối soát thu hộ COD</h2><p>Đối chiếu từng vận đơn đã giao với chứng từ chuyển trả của hãng vận chuyển.</p></div>
       <button type="button" disabled={loading} onClick={refresh}>Tải lại</button>
     </header>
-    {message && <p role="status" className={styles.success}>{message}</p>}
+    {message && <p role={conflict ? "alert" : "status"} className={conflict ? undefined : styles.success}>{message}</p>}
     {loading ? <p role="status">Đang tải đơn COD…</p> : error ? <p role="alert">{error}</p> : !rows.length ? <p>Chưa có đơn COD đã giao.</p> :
       <div className={styles.scroll}><table>
         <thead><tr><th>Đơn hàng</th><th>Ngày giao</th><th>Thu hộ</th><th>Trạng thái</th><th>Chứng từ</th></tr></thead>
@@ -70,13 +70,13 @@ export function CodReconciliation({ canResolve }: { canResolve: boolean }) {
       </table></div>}
     {(more || page > 1) && <footer><button disabled={loading || page === 1} onClick={() => setPage(page - 1)}>Trước</button>
       Trang {page}<button disabled={loading || !more} onClick={() => setPage(page + 1)}>Sau</button></footer>}
-    {selected && <Statement row={selected} close={() => setSelected(null)} finish={notice => {
-      setSelected(null); setMessage(notice); refresh();
+    {selected && <Statement row={selected} close={() => setSelected(null)} finish={(notice, isConflict) => {
+      setSelected(null); setMessage(notice); setConflict(!!isConflict); refresh();
     }} />}
   </section>;
 }
 
-function Statement({ row, close, finish }: { row: CodRow; close: () => void; finish: (text: string) => void }) {
+function Statement({ row, close, finish }: { row: CodRow; close: () => void; finish: (text: string, conflict?: boolean) => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const retry = useRef<{ signature: string; key: string } | null>(null);
   const [reference, setReference] = useState("");
@@ -102,7 +102,7 @@ function Statement({ row, close, finish }: { row: CodRow; close: () => void; fin
         if (result.state !== "CONFIRMED") throw new Error();
         finish("Đã đối soát " + money.format(row.amount_vnd) + " cho đơn " + row.order_code + ".");
       } catch (cause) {
-        if (cause instanceof AdminPaymentApiError && cause.status === 409) { finish(errorText(cause)); return; }
+        if (cause instanceof AdminPaymentApiError && cause.status === 409) { finish(errorText(cause), true); return; }
         setExpired(cause instanceof AdminPaymentApiError && cause.status === 403);
         setError(errorText(cause)); setBusy(false);
       }

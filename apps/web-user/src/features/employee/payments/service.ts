@@ -61,8 +61,16 @@ export interface CodRow {
   reference?: string;
 }
 export const codService = {
-  list(page: number) {
-    return request<{ items: CodRow[]; has_more: boolean }>("/cod-settlements?page=" + page);
+  async list(page: number, signal: AbortSignal) {
+    const read = () => request<{ items: CodRow[]; has_more: boolean }>("/cod-settlements?page=" + page, { signal });
+    try {
+      return await read();
+    } catch (cause) {
+      if (!(cause instanceof AdminPaymentApiError) || cause.status !== 429 || signal.aborted) throw cause;
+      await new Promise(resolve => setTimeout(resolve, 5000));
+      signal.throwIfAborted();
+      return read();
+    }
   },
   settle(row: CodRow, reference: string, amount: number, key: string) {
     return request<{ state: "CONFIRMED"; replay: boolean }>("/cod-settlements", {
