@@ -2233,7 +2233,7 @@ service only after all dependent routes have been retired.
 
 ### Same-SKU exchange through warehouse examination
 
-1. Back up Care and rehearse migration 15 on an isolated copy. Use a V15-aware
+1. Back up Care and rehearse migrations 15 and 16 on an isolated copy. Use a V16-aware
    runtime before enabling intake. An older runtime may refuse the ledger.
    Once a case exists, the down migration deliberately refuses to discard it.
 2. Enable Inventory inspection requests, goods receipts, examinations, custody
@@ -2261,8 +2261,27 @@ curl -fsS -X POST "http://$KIP:8001/services/identity-care-returns-bff/routes" -
 6. Approve a physical return with zero refund, register the inspection,
    receive and examine it. Verify one quarantined observation, no refund
    work and unchanged sellable stock. Unknown or missing units require
-   review. `INSPECTED` leaves the Order hold active. Replacement allocation,
-   dispatch and customer confirmation remain outside this rollout.
+   review. `INSPECTED` leaves the Order hold active. The returned item stays quarantined.
+
+### Optional QA handover
+
+- Apply Identity V45. It adds only the permission catalogue entry. Assign
+  `RETURN_REPLACEMENT_ISSUE` to a temporary QA employee for the receiving
+  warehouse and synchronize the exact warehouse grant to Keycloak. No global
+  grant, receipt permission or administrator role substitutes for that grant.
+- For a pre-approved internal demo, provision one `qa_replacement_units` row
+  in Care using the exact case, decision, warehouse from the examination,
+  and original SKU. Only single-line, single-unit allocations are supported.
+  Do not provision from customer input or copy sellable Inventory balances.
+  Neither the migration nor Web seeds any inventory automatically.
+- Enable `CARE_QA_REPLACEMENTS_ENABLED` in Care and Web. Use the warehouse
+  returns page to pack one dedicated unit and record internal handover. No
+  external shipment is booked. Confirm from the owner's case detail.
+- Check one PACK, DISPATCH and CONFIRM event. Only confirmation writes the
+  completed case revision and inactive Order hold. Never retry with a fresh
+  command key after an uncertain response. Disable temporary QA assignments
+  and revoke sessions after acceptance. Keep the allocated unit and ledger
+  for audit. The down migration refuses to delete provisioned units.
 
 Staff tokens carry every permission as `permission_grants` and exceed 4 KB, so the Web access-token
 cookie is split across `oma_access_token`, `oma_access_token.1`, ... Migrations that add permissions
