@@ -346,6 +346,8 @@ func TestStaffReleaseBuildsReleaseRecordAndValidates(t *testing.T) {
 	require.Equal(t, actorID, repository.releaseRecord.StaffID)
 	require.Equal(t, "Back to queue", repository.releaseRecord.Reason)
 	require.Equal(t, now, repository.releaseRecord.ReleasedAt)
+	require.Regexp(t, "^[0-9a-f]{64}$", repository.releaseRecord.RequestHash)
+	require.NotEqual(t, claimRequestDigest(ClaimInput{ActorID: actorID, TicketID: ticketID, ExpectedVersion: 3, Reason: "Back to queue"}), repository.releaseRecord.RequestHash)
 	for _, bad := range []ClaimInput{{TicketID: ticketID, ExpectedVersion: 1, Reason: "x", IdempotencyKey: "release-key-0001"},
 		{ActorID: actorID, ExpectedVersion: 1, Reason: "x", IdempotencyKey: "release-key-0001"},
 		{ActorID: actorID, TicketID: ticketID, Reason: "x", IdempotencyKey: "release-key-0001"},
