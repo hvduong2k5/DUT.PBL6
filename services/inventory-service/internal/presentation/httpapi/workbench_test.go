@@ -47,6 +47,33 @@ func TestWorkbenchUsesPermissionScopeIntersection(t *testing.T) {
 		}
 		return token
 	}
+	t.Run("management view intersects batch grants and omits activity", func(t *testing.T) {
+		for _, tc := range []struct {
+			grants []string
+			status int
+		}{
+			{[]string{"INVENTORY_VIEW#GLOBAL", "INVENTORY_MANAGEMENT_VIEW#GLOBAL", "BATCH_VIEW#WAREHOUSE#" + a}, 200},
+			{[]string{"INVENTORY_VIEW#GLOBAL", "WAREHOUSE_WORKBENCH_VIEW#GLOBAL"}, 403},
+			{[]string{"INVENTORY_VIEW#GLOBAL", "INVENTORY_MANAGEMENT_VIEW#WAREHOUSE#" + b, "BATCH_VIEW#WAREHOUSE#" + a}, 403},
+		} {
+			r := httptest.NewRequest("GET", WorkbenchPath+"?view=management", nil)
+			r.Header.Set("Authorization", "Bearer "+sign(tc.grants))
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, r)
+			if w.Code != tc.status {
+				t.Fatalf("got %d, want %d", w.Code, tc.status)
+			}
+			if tc.status == 200 {
+				var data struct {
+					SKUs            []workbenchSKU
+					RecentMovements []any
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &data); err != nil || len(data.SKUs) != 1 || data.SKUs[0].ID != "SKU-A" || len(data.RecentMovements) != 0 {
+					t.Fatal("unexpected scope or movement disclosure")
+				}
+			}
+		}
+	})
 	for _, tc := range []struct {
 		name          string
 		grants        []string
