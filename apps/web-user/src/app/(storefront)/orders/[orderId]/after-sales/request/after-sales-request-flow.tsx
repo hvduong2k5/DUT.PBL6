@@ -6,7 +6,7 @@ import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useState } fro
 import type { ReturnEligibility, ReturnReason } from "@/lib/returns/types";
 import { ReturnApiError } from "@/lib/returns/types";
 import { MediaUploadError } from "@/lib/media/types";
-import { fetchMediaViewUrl, uploadMediaFile } from "@/lib/media/upload";
+import { uploadMediaFile } from "@/lib/media/upload";
 import { returnService } from "@/services/return-service";
 
 interface EvidenceFile {
@@ -92,19 +92,19 @@ export function AfterSalesRequestFlow({ orderId }: { orderId: string }) {
     if (!bankCode.trim() || !/^\d{6,30}$/u.test(accountNumber.trim()) || accountHolder.trim().length < 2) { setSubmitError("Hãy nhập đầy đủ thông tin tài khoản nhận hoàn tiền."); return; }
     setSubmitting(true);
     try {
-      const evidenceMediaUrls: string[] = [];
+      const evidenceMediaFileIds: string[] = [];
       for (const [index, item] of evidenceFiles.entries()) {
         const uploaded = await uploadMediaFile(item.file, "REFUND_EVIDENCE", {
           onProgress: (ratio) => setEvidenceFiles((current) => current.map((entry, entryIndex) => entryIndex === index ? { ...entry, progress: ratio } : entry)),
         });
-        evidenceMediaUrls.push(await fetchMediaViewUrl(uploaded.fileId));
+        evidenceMediaFileIds.push(uploaded.fileId);
       }
       const result = await returnService.create({
         orderId,
         lines: [{ lineId: chosenLine.lineId, quantity: selected[chosenLine.lineId] }],
         reasonCode: reason,
         details: details.trim(),
-        evidenceMediaUrls,
+        evidenceMediaFileIds,
         refundBankCode: bankCode.trim(),
         refundAccountNumber: accountNumber.trim(),
         refundAccountHolder: accountHolder.trim(),
