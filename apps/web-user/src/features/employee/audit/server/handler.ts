@@ -224,11 +224,6 @@ function timestamp(value: unknown): string | undefined {
   return parsed && Number.isFinite(Date.parse(parsed)) ? parsed : undefined;
 }
 
-function nullableTimestamp(value: unknown): string | null | undefined {
-  if (value === null) return null;
-  return timestamp(value);
-}
-
 function nullableHash(value: unknown): string | null | undefined {
   if (value === null) return null;
   const parsed = text(value, 64);
