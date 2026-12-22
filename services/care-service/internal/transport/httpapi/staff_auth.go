@@ -132,7 +132,17 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 	if err := validateCarePermissionGrants(claims.PermissionGrants, permissions); err != nil {
 		return Actor{}, errStaffUnauthenticated
 	}
-	return Actor{ID: userID, PrincipalType: "EMPLOYEE", Permissions: permissions}, nil
+	var warehouse uuid.UUID
+	for _, grant := range claims.PermissionGrants {
+		if raw, ok := strings.CutPrefix(grant, "RETURN_REPLACEMENT_ISSUE#WAREHOUSE#"); ok {
+			id, e := uuid.Parse(raw)
+			if e != nil || id == uuid.Nil || id.String() != raw || warehouse != uuid.Nil {
+				return Actor{}, errStaffForbidden
+			}
+			warehouse = id
+		}
+	}
+	return Actor{ID: userID, PrincipalType: "EMPLOYEE", Permissions: permissions, ReplacementWarehouse: warehouse}, nil
 }
 
 func validCareStaffClaims(claims staffClaims, issuer, audience string, now time.Time) bool {

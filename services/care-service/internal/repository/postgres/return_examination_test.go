@@ -275,5 +275,45 @@ func TestWarehouseExchange(t *testing.T) {
 		var count int
 		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM return_examination_observations WHERE case_id=$1", value.ID).Scan(&count))
 		require.Equal(t, 1, count)
+		wh := uuid.MustParse(event.Data.WarehouseID)
+		staff, key := uuid.New(), uuid.New()
+		act := func(a, w, k uuid.UUID, cmd string) error {
+			return repo.Replacement(ctx, value.ID, a, w, k, cmd, uuid.NewString())
+		}
+		require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrNotFound)
+		_, err = pool.Exec(ctx, "INSERT INTO qa_replacement_units(case_id,decision_id,warehouse_id,sku) VALUES($1,$2,$3,$4)", value.ID, value.Decision.ID, wh, value.Lines[0].SKU)
+		require.NoError(t, err)
+		require.ErrorIs(t, act(staff, uuid.New(), key, "PACK"), domain.ErrNotFound)
+		require.ErrorIs(t, act(staff, wh, key, "DISPATCH"), domain.ErrConflict)
+		if incomplete {
+			require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrConflict)
+			continue
+		}
+		items, err := repo.ReplacementQueue(ctx, wh)
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		_, err = pool.Exec(ctx, "UPDATE qa_replacement_units SET available=0 WHERE case_id=$1", value.ID)
+		require.NoError(t, err)
+		require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrConflict)
+		_, err = pool.Exec(ctx, "UPDATE qa_replacement_units SET available=1 WHERE case_id=$1", value.ID)
+		require.NoError(t, err)
+		require.NoError(t, act(staff, wh, key, "PACK"))
+		require.NoError(t, act(staff, wh, key, "PACK"))
+		require.ErrorIs(t, act(staff, wh, uuid.New(), "PACK"), domain.ErrConflict)
+		require.ErrorIs(t, act(staff, wh, key, "DISPATCH"), domain.ErrConflict)
+		require.ErrorIs(t, act(input.ActorID, uuid.Nil, uuid.New(), "CONFIRM"), domain.ErrConflict)
+		require.NoError(t, act(staff, wh, uuid.New(), "DISPATCH"))
+		require.ErrorIs(t, act(uuid.New(), uuid.Nil, uuid.New(), "CONFIRM"), domain.ErrNotFound)
+		confirm := uuid.New()
+		require.NoError(t, act(input.ActorID, uuid.Nil, confirm, "CONFIRM"))
+		require.NoError(t, act(input.ActorID, uuid.Nil, confirm, "CONFIRM"))
+		owned, err = repo.GetOwned(ctx, input.ActorID, value.ID)
+		require.NoError(t, err)
+		require.Equal(t, "QA_RECEIVED", owned.ExchangeStatus)
+		hold, err := repo.HoldRevision(ctx, value.ID, owned.Version)
+		require.NoError(t, err)
+		require.False(t, hold.Active)
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM qa_replacement_events WHERE case_id=$1", value.ID).Scan(&count))
+		require.Equal(t, 3, count)
 	}
 }

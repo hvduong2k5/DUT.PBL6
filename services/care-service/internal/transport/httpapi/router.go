@@ -23,6 +23,7 @@ type RouterConfig struct {
 	ReturnIntakeOptionsEnabled      bool
 	ReturnPickupHandler             *ReturnPickupHandler
 	ReturnRefundHandler             *ReturnRefundHandler
+	ReplacementHandler              *ReplacementHandler
 	ReturnDisposalHandler           *ReturnDisposalHandler
 	IntakeCancellationHandler       *IntakeCancellationHandler
 	ReturnCancellationEnabled       bool
@@ -110,12 +111,19 @@ func NewRouter(cfg RouterConfig) http.Handler {
 			if cfg.ReturnIntakeOptionsEnabled {
 				customer.Get("/returns/orders/{orderID}/intake-options", cfg.ReturnHandler.IntakeOptions)
 			}
+			if cfg.ReplacementHandler != nil {
+				customer.Post("/returns/{caseID}/replacement-confirmation", cfg.ReplacementHandler.Confirm)
+			}
 			customer.Get("/returns", cfg.ReturnHandler.ListOwned)
 			customer.Get("/returns/{caseID}", cfg.ReturnHandler.GetOwned)
 			customer.Post("/returns/{caseID}/supplements", cfg.ReturnHandler.Supplement)
 		})
 		api.Group(func(staff chi.Router) {
 			staff.Use(GatewayOrStaffJWTAuth(cfg.InternalToken, cfg.StaffAuthenticator), rateLimiter.Middleware)
+			if cfg.ReplacementHandler != nil {
+				staff.Get("/admin/returns/replacements", cfg.ReplacementHandler.Queue)
+				staff.Post("/admin/returns/cases/{caseID}/replacement", cfg.ReplacementHandler.Issue)
+			}
 			if cfg.ReturnPickupHandler != nil {
 				staff.Get("/admin/returns/cases/{caseID}/pickup-recovery", cfg.ReturnPickupHandler.Get)
 				staff.Post("/admin/returns/cases/{caseID}/pickup-recovery/retry", cfg.ReturnPickupHandler.Retry)

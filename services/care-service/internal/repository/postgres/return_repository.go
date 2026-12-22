@@ -604,20 +604,36 @@ func getReturnCase(ctx context.Context, db returnQuerier, caseID uuid.UUID, owne
 	}
 	value.Decision = decision
 	if value.Resolution == careReturns.ExchangeSameSKU && decision != nil && decision.ReturnRequired {
-		value.ExchangeStatus = "PICKUP_PENDING"
-		if shipmentID != "" {
-			value.ExchangeStatus = "AWAITING_INSPECTION"
-			var raw []byte
-			err = db.QueryRow(ctx, `SELECT payload FROM return_examination_observations WHERE case_id=$1 AND decision_id=$2`, caseID, decision.ID).Scan(&raw)
-			if err == nil {
-				event, _, decodeErr := inspection.DecodeExamination(raw)
-				scope, scopeErr := careReturns.ApprovedInspectionScope(value)
-				value.ExchangeStatus = "REVIEW_REQUIRED"
-				if decodeErr == nil && scopeErr == nil && event.FullyExamined(scope) {
-					value.ExchangeStatus = "INSPECTED"
+		if value.Status == domain.ReturnCaseCompleted {
+			value.ExchangeStatus = "QA_RECEIVED"
+		} else {
+			value.ExchangeStatus = "PICKUP_PENDING"
+			if shipmentID != "" {
+				value.ExchangeStatus = "AWAITING_INSPECTION"
+				var raw []byte
+				err = db.QueryRow(ctx, `SELECT payload FROM return_examination_observations WHERE case_id=$1 AND decision_id=$2`, caseID, decision.ID).Scan(&raw)
+				if err == nil {
+					event, _, decodeErr := inspection.DecodeExamination(raw)
+					scope, scopeErr := careReturns.ApprovedInspectionScope(value)
+					value.ExchangeStatus = "REVIEW_REQUIRED"
+					if decodeErr == nil && scopeErr == nil && event.FullyExamined(scope) {
+						value.ExchangeStatus = "INSPECTED"
+						var packed, dispatched bool
+						if err := db.QueryRow(ctx, `SELECT
+ EXISTS(SELECT FROM qa_replacement_events WHERE case_id=$1 AND action='PACK'),
+ EXISTS(SELECT FROM qa_replacement_events WHERE case_id=$1 AND action='DISPATCH')`, caseID).Scan(&packed, &dispatched); err != nil {
+							return careReturns.Case{}, err
+						}
+						if packed {
+							value.ExchangeStatus = "QA_PACKED"
+						}
+						if packed && dispatched {
+							value.ExchangeStatus = "QA_DISPATCHED"
+						}
+					}
+				} else if !errors.Is(err, pgx.ErrNoRows) {
+					return careReturns.Case{}, fmt.Errorf("read exchange inspection: %w", err)
 				}
-			} else if !errors.Is(err, pgx.ErrNoRows) {
-				return careReturns.Case{}, fmt.Errorf("read exchange inspection: %w", err)
 			}
 		}
 	}

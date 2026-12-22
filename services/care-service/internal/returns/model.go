@@ -94,6 +94,13 @@ type CustomerRefund struct {
 	Currency string `json:"currency"`
 }
 
+type Replacement struct {
+	CaseID uuid.UUID `json:"case_id"`
+	Code   string    `json:"case_number"`
+	SKU    string    `json:"sku"`
+	Next   string    `json:"next"`
+}
+
 type Case struct {
 	ExchangeStatus    string                  `json:"-"`
 	CustomerRefund    *CustomerRefund         `json:"-"`

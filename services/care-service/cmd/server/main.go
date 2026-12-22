@@ -274,6 +274,10 @@ func main() {
 	if cfg.ReturnDispositionEventsEnabled {
 		disposalHandler = &httpapi.ReturnDisposalHandler{Repository: postgresrepo.NewReturnRepository(pool)}
 	}
+	var replacementHandler *httpapi.ReplacementHandler
+	if cfg.ExchangeIntake && os.Getenv("CARE_QA_REPLACEMENTS_ENABLED") == "true" {
+		replacementHandler = &httpapi.ReplacementHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	var refundHandler *httpapi.ReturnRefundHandler
 	if cfg.RefundRequestsEnabled {
 		refundHandler = &httpapi.ReturnRefundHandler{Repository: postgresrepo.NewReturnRepository(pool)}
@@ -292,6 +296,7 @@ func main() {
 		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
 		ReturnPickupHandler:             pickupHandler,
 		ReturnRefundHandler:             refundHandler,
+		ReplacementHandler:              replacementHandler,
 		ReturnDisposalHandler:           disposalHandler,
 		IntakeCancellationHandler:       intakeHandler,
 		ReturnCancellationEnabled:       cancellationEnabled,
