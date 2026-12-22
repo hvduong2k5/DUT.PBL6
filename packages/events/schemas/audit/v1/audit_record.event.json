@@ -26,6 +26,9 @@
         "before_state": { "type": "object" },
         "after_state": { "type": "object" },
         "change_reason": { "type": "string" },
+        "outcome": { "type": "string", "enum": ["SUCCESS", "DENIED", "FAILED"], "description": "Kết quả của hành động được kiểm toán" },
+        "sequence": { "type": "integer", "minimum": 0, "description": "Số thứ tự cục bộ của bản ghi kiểm toán trong chuỗi Hash Chain của entity" },
+        "requestId": { "type": "string", "description": "Mã tương quan của request phát sinh bản ghi kiểm toán" },
         "prev_entity_hash": { "type": "string", "description": "Mã băm SHA-256 của bản ghi trước trong chuỗi Hash Chain" },
         "current_entity_hash": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$", "description": "SHA-256(prev_hash + actor + payload + timestamp)" }
       }

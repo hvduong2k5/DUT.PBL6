@@ -43,7 +43,7 @@ func (s *Store) SLA(ctx context.Context) error {
 			if e != nil || result.RowsAffected() == 0 {
 				return e
 			}
-			return audit(ctx, tx, t.OrderID, "service:fulfillment-service", "SLA_BREACHED", "deadline passed", map[string]any{}, map[string]any{"task_id": t.ID, "deadline_revision": t.DeadlineRevision, "workflow": t.State}, now)
+			return audit(ctx, tx, t.OrderID, "service:fulfillment-service", "SLA_BREACHED", "deadline passed", map[string]any{}, map[string]any{"task_id": t.ID, "deadline_revision": t.DeadlineRevision, "workflow": t.State}, "FAILED", now)
 		})
 		if e != nil {
 			return e

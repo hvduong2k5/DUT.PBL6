@@ -152,7 +152,7 @@ func newTask(in d.AdmissionInput, now time.Time) d.Task {
 	t.Project(now)
 	return t
 }
-func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string, before, after any, now time.Time) error {
+func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string, before, after any, outcome string, now time.Time) error {
 	var sequence int64
 	var previous string
 	e := tx.QueryRow(ctx, `SELECT sequence,current_hash FROM fulfillment.audit_entries WHERE entity_id=$1 ORDER BY sequence DESC LIMIT 1`, entity).Scan(&sequence, &previous)
@@ -172,7 +172,7 @@ func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string,
 	if strings.HasPrefix(actor, "service:") {
 		role = "SERVICE"
 	}
-	event := d.NewEvent("vn.omama.audit.record.v1", entity, now, map[string]any{"actor_id": actor, "actor_role": role, "ip_address": "", "action": action, "entity_type": "FULFILLMENT_ORDER", "entity_id": entity, "before_state": before, "after_state": after, "change_reason": reason, "prev_entity_hash": previous, "current_entity_hash": hash})
+	event := d.NewEvent("vn.omama.audit.record.v1", entity, now, map[string]any{"actor_id": actor, "actor_role": role, "ip_address": "", "action": action, "outcome": outcome, "entity_type": "FULFILLMENT_ORDER", "entity_id": entity, "before_state": before, "after_state": after, "change_reason": reason, "sequence": sequence + 1, "requestId": d.RequestID(ctx), "prev_entity_hash": previous, "current_entity_hash": hash})
 	event.ID = id
 	event.Subject = "entity:fulfillment:" + entity
 	event.Trace = "00-" + hexID() + "-" + hexID()[:16] + "-01"
