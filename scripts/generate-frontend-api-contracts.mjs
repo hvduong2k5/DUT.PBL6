@@ -197,7 +197,7 @@ const requestExamples = {
   "PUT /api/v1/profile/addresses/{address_id}": { recipient_name: "Nguyen Van An", phone_number: "0905123456", street_address: "130 Le Loi", ward: "Phuong Thuan Hoa", province: "Thanh pho Hue", is_default: true },
   "POST /api/v1/promotions/validate": { voucher_code: "OMAMA_FREESHIP_30K", subtotal_amount: 250000 },
   "POST /api/v1/reviews": { order_id: "ORD-20261015-0042", sku_code: "MX-GION-500G", rating: 5, comment: "San pham tot", media_urls: [] },
-  "POST /api/v1/returns": { order_id: "ORD-20261015-0042", lines: [{ line_id: "LINE-01", quantity: 1 }], reason_code: "DAMAGED_IN_TRANSIT", details: "Bao bi bi rach", evidence_media_urls: ["https://cdn.example.com/evidence.jpg"], refund_bank_code: "MBBANK", refund_account_number: "0905123456", refund_account_holder: "NGUYEN VAN AN", idempotency_key: "6f5902ac-2377-4d4f-8b32-17cb34f29450" },
+  "POST /api/v1/returns": { order_id: "ORD-20261015-0042", lines: [{ line_id: "LINE-01", quantity: 1 }], reason_code: "DAMAGED_IN_TRANSIT", details: "Bao bi bi rach", evidence_media_file_ids: ["550e8400-e29b-41d4-a716-446655440000"], refund_bank_code: "MBBANK", refund_account_number: "0905123456", refund_account_holder: "NGUYEN VAN AN", idempotency_key: "6f5902ac-2377-4d4f-8b32-17cb34f29450" },
   "POST /api/v1/orders/guest-access/challenges": { orderNumber: "ORD-20261015-0042", contact: "0905123456" },
   "POST /api/v1/orders/guest-access/challenges/{challengeId}/verify": { otp: "123456" },
   "POST /api/v1/orders/guest-access/grants": { orderId: "ORD-20261015-0042", contact: "0905123456" },
