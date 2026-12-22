@@ -125,6 +125,8 @@ public class CustomerCareApiProxyController {
                 if (payload == null || !payload.isObject()) return error(400, "INVALID_ARGUMENT");
                 if (path.equals("media/upload-sessions") && !payload.path("purpose").asText().equals(returns ? "RETURN_EVIDENCE" : "TICKET_ATTACHMENT")) return error(400, "INVALID_MEDIA_PURPOSE");
                 if (returns && path.endsWith("/complete") && payload.size() != 0) return error(400, "INVALID_ARGUMENT");
+                if (returns && path.endsWith("/replacement-confirmation") && (payload.size() != 1
+                        || !"CONFIRM".equals(payload.path("action").asText()))) return error(400, "INVALID_ARGUMENT");
                 if (returns && path.endsWith("/supplements")) {
                     var fields = payload.fieldNames();
                     while (fields.hasNext()) if (!Set.of("message", "fileIds", "expected_revision").contains(fields.next())) return error(400, "INVALID_ARGUMENT");
@@ -186,7 +188,7 @@ public class CustomerCareApiProxyController {
 
     static boolean allowedReturnRoute(String method, String path) {
         return method.equals("GET") && (path.matches("returns(?:/" + ID + ")?") || path.matches("returns/orders/" + ID + "/(?:intake-options|intakes)") || path.matches("media/" + ID + "/access"))
-                || method.equals("POST") && (path.matches("returns/" + ID + "/supplements")
+                || method.equals("POST") && (path.matches("returns/" + ID + "/(?:supplements|replacement-confirmation)")
                 || path.equals("returns/intakes") || path.equals("media/upload-sessions") || path.matches("media/upload-sessions/" + ID + "/complete"));
     }
 
