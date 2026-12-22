@@ -1476,3 +1476,7 @@ RETURN_REPLACEMENT_ISSUE chỉ cấp tại kho kiểm nhận. GET /api/admin/ret
 ### Hoàn tất hồ sơ sau khi nhận hàng trả
 
 Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoàn tất khi Care trả COMPLETED. Sau khi Order xác minh khoản hoàn SUCCEEDED, Care đối chiếu quyết định, số tiền, mã tham chiếu và sự kiện kiểm nhận đã cho phép hoàn. Khi khớp, Care ghi lịch sử, tăng phiên bản hồ sơ và gửi sự kiện gỡ chặn riêng hồ sơ này cho Order. Trong thời gian đồng bộ, có thể thấy Đã hoàn tiền cùng trạng thái đang xử lý. Tải lại để kiểm tra. Không gửi lại lệnh hoàn tiền.
+
+### Giới hạn lượt đọc tại Kong
+
+Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
