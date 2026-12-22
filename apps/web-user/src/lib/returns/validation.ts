@@ -33,7 +33,7 @@ export function validateCreateReturnCase(value: unknown): { data?: CreateReturnC
   if (!value || typeof value !== "object" || Array.isArray(value)) return { errors: [{ field: "body", message: "Hồ sơ hậu mãi không hợp lệ." }] };
   const source = value as Record<string, unknown>;
   const errors: Array<{ field: string; message: string }> = [];
-  const allowed = new Set(["orderId", "lines", "reasonCode", "details", "evidenceMediaUrls", "refundBankCode", "refundAccountNumber", "refundAccountHolder", "idempotencyKey"]);
+  const allowed = new Set(["orderId", "lines", "reasonCode", "details", "evidenceMediaFileIds", "refundBankCode", "refundAccountNumber", "refundAccountHolder", "idempotencyKey"]);
   if (Object.keys(source).some((key) => !allowed.has(key))) errors.push({ field: "body", message: "Hồ sơ chứa trường không được hỗ trợ." });
   const orderId = cleanText(source.orderId);
   if (!ID_PATTERN.test(orderId)) errors.push({ field: "orderId", message: "Order không hợp lệ." });
@@ -55,18 +55,15 @@ export function validateCreateReturnCase(value: unknown): { data?: CreateReturnC
   if (!REASONS.has(reasonCode)) errors.push({ field: "reasonCode", message: "Hãy chọn lý do hợp lệ." });
   if (details.length < 10 || details.length > 1000) errors.push({ field: "details", message: "Mô tả cần 10–1000 ký tự." });
 
-  const evidenceMediaUrls = Array.isArray(source.evidenceMediaUrls) ? source.evidenceMediaUrls.flatMap((item, index) => {
+  const evidenceMediaFileIds = Array.isArray(source.evidenceMediaFileIds) ? source.evidenceMediaFileIds.flatMap((item, index) => {
     const value = cleanText(item);
-    try {
-      const url = new URL(value);
-      if (!["http:", "https:"].includes(url.protocol)) throw new Error("protocol");
-      return [url.toString()];
-    } catch {
-      errors.push({ field: `evidenceMediaUrls.${index}`, message: "URL bằng chứng không hợp lệ." });
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value)) {
+      errors.push({ field: `evidenceMediaFileIds.${index}`, message: "Định danh tệp bằng chứng không hợp lệ." });
       return [];
     }
+    return [value.toLowerCase()];
   }) : [];
-  if (evidenceMediaUrls.length < 1 || evidenceMediaUrls.length > 5) errors.push({ field: "evidenceMediaUrls", message: "Cần từ 1 đến 5 URL bằng chứng." });
+  if (evidenceMediaFileIds.length < 1 || evidenceMediaFileIds.length > 5 || new Set(evidenceMediaFileIds).size !== evidenceMediaFileIds.length) errors.push({ field: "evidenceMediaFileIds", message: "Cần từ 1 đến 5 tệp bằng chứng khác nhau." });
   const refundBankCode = cleanText(source.refundBankCode).toUpperCase();
   const refundAccountNumber = cleanText(source.refundAccountNumber);
   const refundAccountHolder = cleanText(source.refundAccountHolder).toUpperCase();
@@ -76,7 +73,7 @@ export function validateCreateReturnCase(value: unknown): { data?: CreateReturnC
   const idempotencyKey = cleanText(source.idempotencyKey);
   if (!CREATE_KEY_PATTERN.test(idempotencyKey)) errors.push({ field: "idempotencyKey", message: "Khóa chống gửi lặp không hợp lệ." });
   if (errors.length) return { errors };
-  return { data: { orderId, lines, reasonCode, details, evidenceMediaUrls, refundBankCode, refundAccountNumber, refundAccountHolder, idempotencyKey }, errors: [] };
+  return { data: { orderId, lines, reasonCode, details, evidenceMediaFileIds, refundBankCode, refundAccountNumber, refundAccountHolder, idempotencyKey }, errors: [] };
 }
 
 export function validateSupplement(value: unknown) {

@@ -38,7 +38,7 @@ export interface CreateReturnCaseInput {
   lines: Array<{ lineId: string; quantity: number }>;
   reasonCode: ReturnReason;
   details: string;
-  evidenceMediaUrls: string[];
+  evidenceMediaFileIds: string[];
   refundBankCode: string;
   refundAccountNumber: string;
   refundAccountHolder: string;

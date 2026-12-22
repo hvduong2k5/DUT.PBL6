@@ -673,6 +673,10 @@ Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi ti
 
 Chủ đơn thấy QA_PACKED sau đóng gói, QA_DISPATCHED sau bàn giao và nút xác nhận. Chỉ khi chủ đơn xác nhận thành công mới hiển thị QA_RECEIVED và hoàn tất. Khách khác nhận 404. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.
 
+### Hoàn tất hồ sơ sau khi nhận hàng trả
+
+Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoàn tất khi Care trả COMPLETED. Sau khi Order xác minh khoản hoàn SUCCEEDED, Care đối chiếu quyết định, số tiền, mã tham chiếu và sự kiện kiểm nhận đã cho phép hoàn. Khi khớp, Care ghi lịch sử, tăng phiên bản hồ sơ và gửi sự kiện gỡ chặn riêng hồ sơ này cho Order. Trong thời gian đồng bộ, có thể thấy Đã hoàn tiền cùng trạng thái đang xử lý. Tải lại để kiểm tra. Không gửi lại lệnh hoàn tiền.
+
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 lượt/phút/IP. Các yêu cầu tra cứu quyền khách hàng vẫn dùng hạn mức chung. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.

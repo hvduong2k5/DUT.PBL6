@@ -27,7 +27,7 @@ class ReturnRequestPage extends StatefulWidget {
 
 class _ReturnRequestPageState extends State<ReturnRequestPage> {
   final _details = TextEditingController(),
-      _urls = TextEditingController(),
+      _fileIds = TextEditingController(),
       _bank = TextEditingController(),
       _account = TextEditingController(),
       _holder = TextEditingController();
@@ -35,7 +35,7 @@ class _ReturnRequestPageState extends State<ReturnRequestPage> {
   int _quantity = 1;
   @override
   void dispose() {
-    for (final controller in [_details, _urls, _bank, _account, _holder]) {
+    for (final controller in [_details, _fileIds, _bank, _account, _holder]) {
       controller.dispose();
     }
     super.dispose();
@@ -192,12 +192,12 @@ class _ReturnRequestPageState extends State<ReturnRequestPage> {
                     title: '3 · Bằng chứng',
                     children: [
                       const Text(
-                        'Nhập 1–5 liên kết HTTPS của ảnh hoặc video đã được tải lên, mỗi dòng một liên kết.',
+                        'Nhập 1–5 mã tệp bằng chứng (file ID dạng UUID) của ảnh hoặc video đã được tải lên, mỗi dòng một mã.',
                       ),
                       const SizedBox(height: 12),
                       AppTextField(
-                        controller: _urls,
-                        label: 'URL bằng chứng',
+                        controller: _fileIds,
+                        label: 'Mã tệp bằng chứng',
                         maxLines: 4,
                         enabled: !state.pending,
                       ),
@@ -265,7 +265,7 @@ class _ReturnRequestPageState extends State<ReturnRequestPage> {
                           quantity: _quantity,
                           reason: _reason ?? '',
                           details: _details.text.trim(),
-                          evidenceUrls: _urls.text
+                          evidenceFileIds: _fileIds.text
                               .split(RegExp(r'\r?\n'))
                               .map((s) => s.trim())
                               .where((s) => s.isNotEmpty)

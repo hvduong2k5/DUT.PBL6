@@ -2239,7 +2239,7 @@ Exit criteria:
 ### `CARE-001` - Normalize public contracts
 
 - [x] Create a Care OpenAPI source of truth rather than implementing directly from the legacy monolithic section.
-- [ ] Replace `evidence_media_urls` with `evidence_file_ids` when Return endpoints are added; the new Media/Ticket contract already establishes the `file_id` direction.
+- [x] Replace `evidence_media_urls` with `evidence_file_ids` when Return endpoints are added; the new Media/Ticket contract already establishes the `file_id` direction. Native Care intake stores `evidence_file_ids` and mints access URLs on read; web BFF/form and mobile now send file IDs (issue #200).
 - [ ] Replace review `media_urls` with `media_file_ids`.
 - [x] Add media upload-session and access endpoints.
 - [x] Add `Idempotency-Key` to implemented retryable create/action operations.

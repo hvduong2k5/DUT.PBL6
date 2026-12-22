@@ -76,8 +76,11 @@ func TestCompleteRefundWorkMovesStatusWithHistoryAndFencesStaleLeases(t *testing
 	require.NotNil(t, completed)
 	require.Equal(t, []string{">APPROVED", "APPROVED>REQUESTED", "REQUESTED>SUCCEEDED"}, refundHistory(t, ctx, pool, value.Decision.ID))
 
+	// A waiver has no inspection and stays outside the physical return reconciler.
+	require.NoError(t, repo.CompleteInspectedRefunds(ctx))
 	owned, err := repo.GetOwned(ctx, value.CustomerID, value.ID)
 	require.NoError(t, err)
+	require.Equal(t, value.Status, owned.Status)
 	require.Equal(t, &careReturns.CustomerRefund{Status: "SUCCEEDED", Amount: 45000, Currency: "VND"}, owned.CustomerRefund)
 	other, err := repo.GetOwned(ctx, uuid.New(), value.ID)
 	require.Error(t, err)

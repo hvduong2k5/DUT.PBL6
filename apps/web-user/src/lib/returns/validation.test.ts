@@ -6,7 +6,7 @@ const validCreate = {
   lines: [{ lineId: "line-order-gift", quantity: 1 }],
   reasonCode: "DAMAGED_IN_TRANSIT",
   details: "Góc hộp bị móp khi nhận hàng.",
-  evidenceMediaUrls: ["https://cdn.example.vn/returns/evidence-01.jpg"],
+  evidenceMediaFileIds: ["550e8400-e29b-41d4-a716-446655440000"],
   refundBankCode: "MBBANK",
   refundAccountNumber: "0905123456",
   refundAccountHolder: "NGUYEN VAN AN",
@@ -32,10 +32,10 @@ describe("Return body validation", () => {
     expect(validateCreateReturnCase(validCreate).data?.lines[0]).toEqual({ lineId: "line-order-gift", quantity: 1 });
   });
 
-  it("rejects multiple lines and invalid evidence URLs", () => {
-    const result = validateCreateReturnCase({ ...validCreate, lines: [...validCreate.lines, { lineId: "line-other-gift", quantity: 1 }], evidenceMediaUrls: ["not-a-url"] });
+  it("rejects multiple lines and invalid evidence file IDs", () => {
+    const result = validateCreateReturnCase({ ...validCreate, lines: [...validCreate.lines, { lineId: "line-other-gift", quantity: 1 }], evidenceMediaFileIds: ["not-a-uuid"] });
     expect(result.errors.some((error) => error.field === "lines")).toBe(true);
-    expect(result.errors.some((error) => error.field.startsWith("evidenceMediaUrls."))).toBe(true);
+    expect(result.errors.some((error) => error.field.startsWith("evidenceMediaFileIds."))).toBe(true);
   });
 
   it("validates supplement idempotency and length", () => {

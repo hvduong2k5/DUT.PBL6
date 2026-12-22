@@ -33,7 +33,7 @@ class RestReturnsRepository implements ReturnsRepository {
         ],
         'reason_code': draft.reason,
         'details': draft.details,
-        'evidence_media_urls': draft.evidenceUrls,
+        'evidence_file_ids': draft.evidenceFileIds,
         'refund_bank_code': draft.bank,
         'refund_account_number': draft.account,
         'refund_account_holder': draft.holder,

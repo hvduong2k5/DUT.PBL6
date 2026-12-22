@@ -39,14 +39,14 @@ class ReturnDraft {
     required this.quantity,
     required this.reason,
     required this.details,
-    required this.evidenceUrls,
+    required this.evidenceFileIds,
     required this.bank,
     required this.account,
     required this.holder,
   });
   final String orderId, lineId, reason, details, bank, account, holder;
   final int quantity;
-  final List<String> evidenceUrls;
+  final List<String> evidenceFileIds;
 }
 
 class ReturnCase {

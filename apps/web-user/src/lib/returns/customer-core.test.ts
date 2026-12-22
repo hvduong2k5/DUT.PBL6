@@ -36,12 +36,12 @@ describe("Customer API return adapter", () => {
       lines: [{ lineId: "MX-GION-500G", quantity: 1 }],
       reasonCode: "QUALITY_ISSUE",
       details: "Bao bì sản phẩm bị rách.",
-      evidenceMediaUrls: ["https://cdn.example.vn/evidence.jpg"],
+      evidenceMediaFileIds: ["550e8400-e29b-41d4-a716-446655440000"],
       refundBankCode: "MBBANK",
       refundAccountNumber: "0905123456",
       refundAccountHolder: "NGUYEN VAN AN",
       idempotencyKey: "return-case-550e8400-e29b-41d4-a716-446655440000"
-    })).toMatchObject({ order_id: order.order_id, sku_code: "MX-GION-500G", quantity: 1, evidence_media_urls: ["https://cdn.example.vn/evidence.jpg"] });
+    })).toMatchObject({ order_id: order.order_id, sku_code: "MX-GION-500G", quantity: 1, evidence_media_file_ids: ["550e8400-e29b-41d4-a716-446655440000"] });
   });
 
   it("maps created and detail projections without inventing unavailable data", () => {

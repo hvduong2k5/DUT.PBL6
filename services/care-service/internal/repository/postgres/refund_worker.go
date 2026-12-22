@@ -5,7 +5,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/omamx/care-service/internal/domain"
+	"github.com/omamx/care-service/internal/idgen"
 )
 
 // RefundWork is one leased obligation: APPROVED waits to be requested from
@@ -105,6 +107,65 @@ func (r *ReturnRepository) RetryRefundWork(ctx context.Context, w RefundWork, pe
 	}
 	if fail {
 		if err := insertRefundHistory(ctx, tx, w.ID, w.Status, "FAILED", "", nil, "Refund request failed: "+code, time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
+}
+
+// CompleteInspectedRefunds reconciles terminal refunds, including ones recorded
+// before this worker started. Only an examination that released the obligation
+// can satisfy the physical return. Never submit payment work from this path.
+func (r *ReturnRepository) CompleteInspectedRefunds(ctx context.Context) error {
+	tx, err := r.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	rows, err := tx.Query(ctx, `SELECT c.id,c.version,f.id
+ FROM return_cases c
+ JOIN return_decisions d ON d.return_case_id=c.id AND d.return_required
+ JOIN refund_obligations f ON f.return_case_id=c.id AND f.return_decision_id=d.id AND f.order_id=c.order_id
+ JOIN return_examination_observations e ON e.case_id=c.id AND e.decision_id=d.id
+ WHERE c.requested_resolution='RETURN_AND_REFUND' AND c.status='IN_FULFILLMENT'
+ AND d.outcome IN ('APPROVED','PARTIALLY_APPROVED') AND d.approved_total_minor=f.approved_amount_minor
+ AND f.status='SUCCEEDED' AND f.approved_amount_minor>0 AND f.completed_at IS NOT NULL
+ AND NULLIF(btrim(f.executor_reference),'') IS NOT NULL
+ AND EXISTS (SELECT 1 FROM refund_status_history h WHERE h.refund_obligation_id=f.id
+     AND h.from_status='PENDING_APPROVAL' AND h.to_status='APPROVED' AND h.event_id=e.event_id::text)
+ ORDER BY f.completed_at,c.id LIMIT 10 FOR UPDATE OF c SKIP LOCKED`)
+	if err != nil {
+		return err
+	}
+	type inspected struct {
+		CaseID     uuid.UUID
+		Version    int
+		Obligation uuid.UUID
+	}
+	cases, err := pgx.CollectRows(rows, pgx.RowToStructByPos[inspected])
+	if err != nil {
+		return err
+	}
+	const reason = "Order verified refund after Inventory examination"
+	for _, item := range cases {
+		tag, err := tx.Exec(ctx, `UPDATE return_cases SET status='COMPLETED', version=version+1, updated_at=clock_timestamp()
+ WHERE id=$1 AND version=$2 AND status='IN_FULFILLMENT'`, item.CaseID, item.Version)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return domain.ErrConflict
+		}
+		if _, err = tx.Exec(ctx, `INSERT INTO return_status_history(id,return_case_id,from_status,to_status,actor_id,reason,created_at)
+ VALUES($1,$2,'IN_FULFILLMENT','COMPLETED',$3,$4,clock_timestamp())`, idgen.New(), item.CaseID, uuid.Nil, reason); err != nil {
+			return err
+		}
+		if err = writeReturnAudit(ctx, tx, uuid.Nil, "RETURN_REFUND_COMPLETED", item.CaseID, reason,
+			map[string]any{"status": "IN_FULFILLMENT", "version": item.Version},
+			map[string]any{"status": "COMPLETED", "version": item.Version + 1, "obligation_id": item.Obligation}, ""); err != nil {
+			return err
+		}
+		if err = recordReturnHold(ctx, tx, item.CaseID); err != nil {
 			return err
 		}
 	}

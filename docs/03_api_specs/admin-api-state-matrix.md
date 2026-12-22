@@ -1008,6 +1008,8 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 
 Inventory receipts require `INVENTORY_RECEIPT_CREATE` globally or for the SKU warehouse. The API checks the expected revision and replays the stored result for matching idempotent retries.
 
+The packing workbench and navigation require an active employee with FULFILLMENT_TASK_READ granted globally or for a warehouse. The selected task must match the read and action scopes for assignment, work, video, seal and history controls. Missing grants show an access message and prevent queue loading. Role names alone do not grant access.
+
 Fulfillment staff routes validate the `omama-api` audience by default. Missing or invalid credentials return 401. Valid credentials without an eligible staff identity or the required grant return 403.
 
 ### Marketing manual execution (draft)
@@ -1447,6 +1449,10 @@ Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW v�
 ## Bàn giao sản phẩm thay thế QA
 
 RETURN_REPLACEMENT_ISSUE chỉ cấp tại kho kiểm nhận. GET /api/admin/return-replacements trả danh sách tối đa 50 suất QA, rỗng khi không có hàng. POST cùng đường dẫn nhận case_id và action, chuyển qua Identity với case_id trên đường dẫn. Chỉ đóng gói một đơn vị đã cấp đúng SKU rồi bàn giao nội bộ. Không cấp quyền từ vai trò nhận hay kiểm hàng. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.
+
+### Hoàn tất hồ sơ sau khi nhận hàng trả
+
+Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoàn tất khi Care trả COMPLETED. Sau khi Order xác minh khoản hoàn SUCCEEDED, Care đối chiếu quyết định, số tiền, mã tham chiếu và sự kiện kiểm nhận đã cho phép hoàn. Khi khớp, Care ghi lịch sử, tăng phiên bản hồ sơ và gửi sự kiện gỡ chặn riêng hồ sơ này cho Order. Trong thời gian đồng bộ, có thể thấy Đã hoàn tiền cùng trạng thái đang xử lý. Tải lại để kiểm tra. Không gửi lại lệnh hoàn tiền.
 
 ### Giới hạn lượt đọc tại Kong
 
