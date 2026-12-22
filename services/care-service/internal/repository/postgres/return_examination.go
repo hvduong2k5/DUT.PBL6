@@ -129,8 +129,10 @@ VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8) ON CONFLICT DO NOTHING`, event.Data.Inspe
 				if tag.RowsAffected() != 1 {
 					code = "OBSERVATION_ID_CONFLICT"
 				} else {
-					if e = releaseRefundObligation(ctx, tx, caseID, value.Decision.ID, event.ID); e != nil {
-						return false, e
+					if value.Resolution != careReturns.ExchangeSameSKU && event.FullyExamined(scope) {
+						if e = releaseRefundObligation(ctx, tx, caseID, value.Decision.ID, event.ID); e != nil {
+							return false, e
+						}
 					}
 					if e = writeReturnAudit(ctx, tx, uuid.Nil, "RETURN_EXAMINATION_OBSERVED", caseID, "Inventory factual observation; pending disposition", nil, map[string]any{"event_id": event.ID, "inspection_id": event.Data.InspectionID, "decision_id": event.Data.DecisionID, "status": "RECORDED_PENDING_DISPOSITION", "disposition": "QUARANTINE"}, event.CorrelationID); e != nil {
 						return false, e

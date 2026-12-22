@@ -3,6 +3,7 @@ import { ReturnWarehouseReturns } from "@/features/employee/return-examination/w
 
 export default function ReturnGoodsPage() {
   const receiving = process.env.ADMIN_RETURN_GOODS_ENABLED === "true", examinations = process.env.ADMIN_RETURN_EXAMINATIONS_ENABLED === "true";
-  if (!receiving && !examinations) notFound();
-  return <ReturnWarehouseReturns receiving={receiving} examinations={examinations} />;
+  const replacements = process.env.CARE_QA_REPLACEMENTS_ENABLED === "true";
+  if (!receiving && !examinations && !replacements) notFound();
+  return <ReturnWarehouseReturns replacements={replacements} receiving={receiving} examinations={examinations} />;
 }

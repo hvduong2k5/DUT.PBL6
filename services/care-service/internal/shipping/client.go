@@ -25,6 +25,7 @@ const (
 )
 
 type Client struct {
+	carrier string
 	baseURL string
 	token   string
 	http    *http.Client
@@ -100,6 +101,13 @@ func (e *Error) Error() string {
 }
 
 func NewClient(baseURL, token string, httpClient *http.Client) (*Client, error) {
+	return NewClientWithCarrier(baseURL, token, returnCarrierCode, httpClient)
+}
+
+func NewClientWithCarrier(baseURL, token, carrier string, httpClient *http.Client) (*Client, error) {
+	if carrier != returnCarrierCode && carrier != "INTERNAL" {
+		return nil, errors.New("unsupported return carrier")
+	}
 	parsed, err := url.Parse(strings.TrimSpace(baseURL))
 	if err != nil || parsed == nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
 		return nil, errors.New("shipping base URL must be an absolute HTTP(S) URL without credentials, query, or fragment")
@@ -117,7 +125,7 @@ func NewClient(baseURL, token string, httpClient *http.Client) (*Client, error) 
 	if bounded.Timeout <= 0 || bounded.Timeout > 5*time.Second {
 		bounded.Timeout = 5 * time.Second
 	}
-	return &Client{baseURL: strings.TrimRight(parsed.String(), "/"), token: strings.TrimSpace(token), http: &bounded}, nil
+	return &Client{carrier: carrier, baseURL: strings.TrimRight(parsed.String(), "/"), token: strings.TrimSpace(token), http: &bounded}, nil
 }
 
 // CreateForApprovedDecision requires an approved decision requiring a physical
@@ -148,7 +156,7 @@ func (c *Client) CreateForApprovedDecision(ctx context.Context, decision Approve
 		ReasonCode    string  `json:"reason_code"`
 	}{
 		ReturnCaseID: decision.CaseID, OrderID: decision.OrderID, PackageID: decision.PackageID,
-		CarrierCode: returnCarrierCode, ServiceCode: returnServiceCode,
+		CarrierCode: c.carrier, ServiceCode: returnServiceCode,
 		PickupAddress: decision.PickupAddress, Destination: decision.Destination,
 		Parcel: decision.Parcel, ReasonCode: decision.ReasonCode,
 	}
@@ -190,7 +198,7 @@ func (c *Client) CreateForApprovedDecision(ctx context.Context, decision Approve
 	if err := json.Unmarshal(body, &created); err != nil {
 		return ReturnShipment{}, fmt.Errorf("decode Shipping return shipment response: %w", err)
 	}
-	if created.ID == "" || created.ReturnCaseID != decision.CaseID || created.OrderID != decision.OrderID || created.PackageID != decision.PackageID || created.Status != "CREATED" || created.CODAmountVND != 0 || created.FeePayer != "SHOP" {
+	if (c.carrier != returnCarrierCode || created.CarrierCode != "") && created.CarrierCode != c.carrier || created.ID == "" || created.ReturnCaseID != decision.CaseID || created.OrderID != decision.OrderID || created.PackageID != decision.PackageID || created.Status != "CREATED" || created.CODAmountVND != 0 || created.FeePayer != "SHOP" {
 		return ReturnShipment{}, errors.New("Shipping response did not match the approved Care return request")
 	}
 	return created, nil

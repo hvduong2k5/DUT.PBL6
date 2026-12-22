@@ -33,6 +33,30 @@ func TestCareReturnContextUsesPrincipalAndMerchandiseOnlyCeilings(t *testing.T) 
 	if out.Lines[0].RefundableUnitCeilingMinor*out.Lines[0].PurchasedQuantity != snapshot.Money.Subtotal {
 		t.Fatal("shipping leaked into merchandise ceiling")
 	}
+	t.Run("single unit voucher excludes shipping and discount", func(t *testing.T) {
+		s, r := snapshot, record
+		s.SchemaVersion = "1.1"
+		s.Items = append([]core.SnapshotItem(nil), snapshot.Items...)
+		s.Items[0].Quantity = 1
+		s.Money.Subtotal = s.Items[0].UnitPrice
+		s.Voucher = &core.VoucherTerms{Kind: "FIXED_AMOUNT", Amount: 5000}
+		s.Money.MerchandiseDiscount = 5000
+		s.Money.FinalAmount = s.Money.Subtotal + s.Money.ShippingFee - 5000
+		r.Allocation.Amount = s.Money.FinalAmount
+		out, err := buildCareReturnContext(s, r, "ORD", now, destination, parcel)
+		if err != nil || out.Lines[0].RefundableUnitCeilingMinor != 80000 {
+			t.Fatal("incorrect discounted merchandise ceiling", err)
+		}
+		s.Voucher.Amount++
+		if careDiscountEligible(s) {
+			t.Fatal("inconsistent discount")
+		}
+		s.Voucher.Amount--
+		s.Items[0].Quantity++
+		if careDiscountEligible(s) {
+			t.Fatal("unallocated discount")
+		}
+	})
 	for _, name := range []string{"discount", "shipping discount", "COD", "not delivered", "unpaid", "blocked", "expired", "future delivery", "missing destination", "numeric address", "wrong package", "missing dimensions"} {
 		t.Run(name, func(t *testing.T) {
 			s, r, p, d := snapshot, record, proto.Clone(parcel).(*shipping.CreateShipmentRequest), destination

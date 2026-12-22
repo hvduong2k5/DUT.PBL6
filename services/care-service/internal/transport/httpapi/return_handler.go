@@ -301,11 +301,22 @@ func customerReturnDTO(value careReturns.Case) map[string]any {
 	for _, line := range value.Lines {
 		lines = append(lines, map[string]any{"case_line_id": line.ID, "order_line_id": line.OrderLineID, "product_name": line.ProductName, "requested_quantity": line.RequestedQuantity})
 	}
-	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "created_at": value.CreatedAt, "updated_at": value.UpdatedAt}
+	dto := map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "created_at": value.CreatedAt, "updated_at": value.UpdatedAt}
+	if value.ExchangeStatus != "" {
+		dto["exchange_status"] = value.ExchangeStatus
+	}
+	if value.CustomerRefund != nil {
+		dto["refund"] = value.CustomerRefund
+	}
+	return dto
 }
 
 func adminReturnDTO(value careReturns.Case) map[string]any {
-	return map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "order_number": value.OrderNumber, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": value.Lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "reverse_shipment_id": value.ReverseShipmentID, "updated_at": value.UpdatedAt}
+	dto := map[string]any{"case_id": value.ID, "case_number": value.Code, "order_id": value.OrderID, "order_number": value.OrderNumber, "status": value.Status, "requested_resolution": value.Resolution, "reason_code": value.ReasonCode, "customer_note": value.CustomerNote, "revision": value.Version, "lines": value.Lines, "evidence_file_ids": value.EvidenceFileIDs, "supplements": value.Supplements, "decision": customerDecisionDTO(value.Decision), "reverse_shipment_id": value.ReverseShipmentID, "updated_at": value.UpdatedAt}
+	if value.ExchangeStatus != "" {
+		dto["exchange_status"] = value.ExchangeStatus
+	}
+	return dto
 }
 
 func customerDecisionDTO(value *careReturns.Decision) any {

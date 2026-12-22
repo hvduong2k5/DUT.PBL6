@@ -58,6 +58,7 @@ public class AdminCareApiProxyController {
     @Value("${app.care-api.url:}") private String upstreamUrl;
     @Value("${app.care-api.allow-insecure-http:false}") private boolean allowInsecureHttp;
     private static final String PREFIX = "/api/v1/admin/care-api";
+    @Value("${app.return-goods-api.warehouse-id:}") private String replacementWarehouse;
     private static final String RETURNS_PREFIX = "/api/v1/admin/care-returns-api";
     private static final String ID = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
     private final ObjectMapper json = new ObjectMapper();
@@ -70,7 +71,7 @@ public class AdminCareApiProxyController {
         return forwardScoped(jwt, request, false);
     }
 
-    @PreAuthorize("hasAnyAuthority('RETURN_CASE_VIEW','RETURN_CASE_REVIEW','RETURN_CASE_DECIDE')")
+    @PreAuthorize("hasAnyAuthority('RETURN_CASE_VIEW','RETURN_CASE_REVIEW','RETURN_CASE_DECIDE','RETURN_REPLACEMENT_ISSUE')")
     @RequestMapping(value = RETURNS_PREFIX + "/**", method = {RequestMethod.GET, RequestMethod.POST})
     public ResponseEntity<byte[]> forwardReturns(@AuthenticationPrincipal Jwt jwt, HttpServletRequest request) throws IOException {
         return forwardScoped(jwt, request, true);
@@ -106,7 +107,13 @@ public class AdminCareApiProxyController {
         if (pickup && !staffPickupRecoveryEnabled) return error(404, "NOT_FOUND");
         if (intake && !staffIntakeCancellationsEnabled) return error(404, "NOT_FOUND");
         if (!(returns ? allowedReturnRoute(method, path) : allowedRoute(method, path))) return error(404, "NOT_FOUND");
-        if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
+        boolean replacement = returns && (path.equals("replacements") || path.endsWith("/replacement"));
+        if (replacement) {
+            Object raw = jwt.getClaims().get("permission_grants");
+            if (replacementWarehouse == null || !replacementWarehouse.matches(ID) || !(raw instanceof List<?> grants)
+                    || !grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse)) return error(403, "FORBIDDEN");
+            if (request.getQueryString() != null) return error(400, "INVALID_QUERY");
+        } else if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         if ((examination || disposal || refund) && (request.getInputStream().readNBytes(1).length > 0
                 || request.getQueryString() != null || !Collections.list(request.getHeaders("Idempotency-Key")).isEmpty())) return error(400, "INVALID_ARGUMENT");
         if (returns && path.contains("/evidence/") && !hasGrant(jwt, "RETURN_EVIDENCE_VIEW")) return error(403, "FORBIDDEN");
@@ -140,10 +147,10 @@ public class AdminCareApiProxyController {
             try {
                 JsonNode parsed = returns ? json.reader().with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
                         .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(body) : json.readTree(body);
-                if (parsed == null || !parsed.isObject() || returns && !(inspection ? validInspectionCommand(parsed) : intake || pickup ? validIntakeCommand(parsed, pickup || path.endsWith("/retry")) : validReturnAction(parsed))) return error(400, "INVALID_ARGUMENT");
+                if (parsed == null || !parsed.isObject() || returns && !(replacement ? parsed.size() == 1 && Set.of("PACK","DISPATCH").contains(parsed.path("action").asText()) : inspection ? validInspectionCommand(parsed) : intake || pickup ? validIntakeCommand(parsed, pickup || path.endsWith("/retry")) : validReturnAction(parsed))) return error(400, "INVALID_ARGUMENT");
                 if (inspection) inspectionDecision = parsed.path("decision_id").asText();
                 if (pickup && parsed.path("expected_revision").intValue() == Integer.MAX_VALUE) return error(400, "INVALID_ARGUMENT");
-                if (returns && !intake && !pickup && !inspection && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
+                if (returns && !replacement && !intake && !pickup && !inspection && !permittedReturnAction(jwt, parsed)) return error(403, "FORBIDDEN");
             }
             catch (IOException | NullPointerException ex) { return error(400, "INVALID_ARGUMENT"); }
         }
@@ -236,6 +243,8 @@ public class AdminCareApiProxyController {
     }
 
     private static boolean allowedReturnRoute(String method, String path) {
+        if (path.equals("replacements")) return method.equals("GET");
+        if (path.matches("cases/" + ID + "/replacement")) return method.equals("POST");
         if (path.matches("cases/" + ID + "/examination")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/disposal")) return method.equals("GET");
         if (path.matches("cases/" + ID + "/refund")) return method.equals("GET");

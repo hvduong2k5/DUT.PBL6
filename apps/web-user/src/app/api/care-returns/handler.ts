@@ -10,7 +10,7 @@ const id = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-)
 const getPath = new RegExp(`^(?:returns(?:/${id})?|media/${id}/access)$`, "u");
 const optionsPath = new RegExp(`^returns/orders/${id}/intake-options$`, "u");
 const historyPath = new RegExp(`^returns/orders/${id}/intakes$`, "u");
-const postPath = new RegExp(`^(?:returns/${id}/supplements|media/upload-sessions(?:/${id}/complete)?)$`, "u");
+const postPath = new RegExp(`^(?:returns/${id}/(?:supplements|replacement-confirmation)|media/upload-sessions(?:/${id}/complete)?)$`, "u");
 const statuses = new Set(["REQUESTED", "NEEDS_INFORMATION", "REVIEWING", "APPROVED", "PARTIALLY_APPROVED", "REJECTED", "IN_FULFILLMENT", "COMPLETED", "CLOSED"]);
 function failure(status: number, code: string) {
   return NextResponse.json({ code, message: "Không thể xử lý hồ sơ trả hàng. Kiểm tra đăng nhập hoặc thử lại.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
@@ -69,6 +69,7 @@ export async function handleCareReturns(request: NextRequest, path: string[]) {
         try { input = await boundedJson(request.body, 65536); } catch (error) { return failure(error instanceof RangeError ? 413 : 400, "INVALID_ARGUMENT"); }
         if (joined === "media/upload-sessions" && input.purpose !== "RETURN_EVIDENCE") return failure(400, "INVALID_MEDIA_PURPOSE");
         if (joined.endsWith("/complete") && Object.keys(input).length) return failure(400, "INVALID_ARGUMENT");
+        if (joined.endsWith("/replacement-confirmation") && (Object.keys(input).length !== 1 || input.action !== "CONFIRM")) return failure(400, "INVALID_ARGUMENT");
         if (joined.endsWith("/supplements") && Object.keys(input).some(name => !["message", "fileIds", "expected_revision"].includes(name))) return failure(400, "INVALID_ARGUMENT");
         headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
         body = JSON.stringify(input);

@@ -2228,7 +2228,60 @@ curl -X POST "http://$KIP:8001/services/identity-care-returns-bff/routes" -H 'Co
 
 Add `identity-care-returns-customer` (`~/api/v1/care-returns-api(/|$)`, same options) only when the
 customer-side flags are enabled. Check: an unauthenticated call to the staff path must return `401`
-(not `400`). Rollback: `DELETE /routes/<name>` then `DELETE /services/identity-care-returns-bff`.
+(not `400`). Remove only the affected route when rolling back. Delete the shared Kong
+service only after all dependent routes have been retired.
+
+### Same-SKU exchange through warehouse examination
+
+1. Back up Care and rehearse migrations 15 and 16 on an isolated copy. Use a V16-aware
+   runtime before enabling intake. An older runtime may refuse the ledger.
+   Once a case exists, the down migration deliberately refuses to discard it.
+2. Enable Inventory inspection requests, goods receipts, examinations, custody
+   and event delivery. Configure the same receiving warehouse in Identity
+   and Inventory. Keep Inventory on the private network. Verify the OIDC
+   issuer, audience, signing key, scoped employee grants and service tokens.
+3. For a company pickup, enable Shipping internal delivery, set
+   `CARE_RETURN_CARRIER=INTERNAL` and configure the Shipping endpoint and
+   matching service token. The internal record has zero COD. It does not
+   book a courier. Keep the outbound GHN environment independent.
+4. Enable Care admissions, pickup recovery, inspection requests, Kafka examination
+   events and reads. Verify delivery on `inventory.return-examinations.v1`.
+   Enable the matching staff relays in Identity and Web. The route below
+   shares Identity's zero-retry service. Check for an existing route first.
+
+```sh
+curl -fsS -X POST "http://$KIP:8001/services/identity-care-returns-bff/routes" -H 'Content-Type: application/json' \
+  -d '{"name":"identity-return-goods-staff","paths":["~/api/v1/admin/return-goods-api/requests/[a-f0-9-]{36}/(goods-receipt|examination)$"],"methods":["GET","POST"],"strip_path":false,"regex_priority":15}'
+```
+
+5. Check for 401 without a session and 200 with a scoped warehouse employee
+   on a registered request. Set `CARE_SAME_SKU_EXCHANGE_ENABLED=true` on
+   Care first, then Web. Disable the Web option first to pause new intake.
+   Keep examination consumers and reads available for existing cases.
+6. Approve a physical return with zero refund, register the inspection,
+   receive and examine it. Verify one quarantined observation, no refund
+   work and unchanged sellable stock. Unknown or missing units require
+   review. `INSPECTED` leaves the Order hold active. The returned item stays quarantined.
+
+### Optional QA handover
+
+- Apply Identity V45. It adds only the permission catalogue entry. Assign
+  `RETURN_REPLACEMENT_ISSUE` to a temporary QA employee for the receiving
+  warehouse and synchronize the exact warehouse grant to Keycloak. No global
+  grant, receipt permission or administrator role substitutes for that grant.
+- For a pre-approved internal demo, provision one `qa_replacement_units` row
+  in Care using the exact case, decision, warehouse from the examination,
+  and original SKU. Only single-line, single-unit allocations are supported.
+  Do not provision from customer input or copy sellable Inventory balances.
+  Neither the migration nor Web seeds any inventory automatically.
+- Enable `CARE_QA_REPLACEMENTS_ENABLED` in Care and Web. Use the warehouse
+  returns page to pack one dedicated unit and record internal handover. No
+  external shipment is booked. Confirm from the owner's case detail.
+- Check one PACK, DISPATCH and CONFIRM event. Only confirmation writes the
+  completed case revision and inactive Order hold. Never retry with a fresh
+  command key after an uncertain response. Disable temporary QA assignments
+  and revoke sessions after acceptance. Keep the allocated unit and ledger
+  for audit. The down migration refuses to delete provisioned units.
 
 Staff tokens carry every permission as `permission_grants` and exceed 4 KB, so the Web access-token
 cookie is split across `oma_access_token`, `oma_access_token.1`, ... Migrations that add permissions

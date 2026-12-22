@@ -46,6 +46,48 @@ tags:
     name: "Content"
     description: "Published editorial content for the customer web application."
 paths:
+  /returns/{caseID}/replacement-confirmation:
+    servers: [{url: 'https://identity.internal/api/v1/care-returns-api'}, {url: 'https://web.internal/api/care-returns'}]
+    post:
+      operationId: relayConfirmQAReplacement
+      summary: Confirm dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careIdentitySession: []}, {careWebOidcSession: []}]
+      description: >-
+        Only the customer owning the dispatched case may confirm receipt. Foreign cases return 404. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      parameters:
+        - {in: path, name: caseID, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [CONFIRM]}
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [case_id, action]
+                  properties:
+                    case_id: {type: string, format: uuid}
+                    action: {type: string, enum: [CONFIRM]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
   /api/auth/me:
     $ref: ./traceability-web-bff-draft.openapi.yaml#/paths/~1api~1auth~1me
   /api/orders/{order_id}/traceability:
@@ -382,6 +424,9 @@ paths:
         Independently default off: Identity requires IDENTITY_CARE_API_ENABLED,
         IDENTITY_CARE_RETURNS_ENABLED and IDENTITY_CARE_RETURN_OPTIONS_ENABLED;
         Web requires CARE_RETURNS_ENABLED and CARE_RETURN_OPTIONS_ENABLED;
+        Single-item VietQR purchases with a verified merchandise voucher may
+        qualify using the net merchandise amount, excluding shipping. Multiple
+        units or lines with an unallocated discount remain ineligible.
         Care requires CARE_RETURN_INTAKE_OPTIONS_ENABLED. Existing OIDC or
         identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in DB,
         derives X-User-ID and uses its private internal token. No caller actor,
@@ -792,7 +837,10 @@ paths:
               required: [order_id, requested_resolution, reason_code, lines]
               properties:
                 order_id: {type: string, minLength: 1, maxLength: 100}
-                requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+                requested_resolution:
+                  type: string
+                  enum: [RETURN_AND_REFUND, EXCHANGE_SAME_SKU]
+                  description: Exchange requires enabled warehouse integration and physical return. Replacement SKU is fixed by the original order line. No monetary refund.
                 reason_code: {type: string, minLength: 1, maxLength: 50}
                 customer_note: {type: string, maxLength: 2000}
                 evidence_file_ids: {type: array, maxItems: 6, uniqueItems: true, items: {type: string, format: uuid}}

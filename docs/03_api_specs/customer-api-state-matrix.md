@@ -659,3 +659,16 @@ Khách QA gửi yêu cầu trả hàng và hoàn tiền. Chỉ khi nhân viên d
 ### Nghiệm thu tích hợp trên Web dev
 
 Sau đăng nhập Keycloak, khách QA có hồ sơ ACTIVE và đúng chủ đơn, không mang quyền kho, được gửi yêu cầu tại /account/orders và /care/returns. Có thể chọn trả hàng hoàn tiền hoặc đổi cùng SKU theo số lượng đã mua trong hạn. Hồ sơ hiển thị bổ sung thông tin, từ chối, kiểm hàng, tạm giữ, số tiền được duyệt và kết quả xác minh, hoặc đóng gói, mã vận đơn đổi hàng và xác nhận đã nhận. Chờ xử lý thì tự cập nhật. Không có đơn thuộc phiên thì hiển thị danh sách trống. Phiên hoặc quyền không hợp lệ không cung cấp dữ liệu QA. Lỗi tải, thao tác cũ, lỗi dữ liệu hoặc mất kết nối yêu cầu tải lại. Giao diện dùng Server Actions, không thêm REST công khai.
+
+
+## Hoàn tiền từ hồ sơ Care
+
+Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi tiết, hiển thị rỗng khi không có hồ sơ. Tách trạng thái xét duyệt và hoàn tiền, chỉ báo đã hoàn khi SUCCEEDED. Lỗi tải cho phép thử lại, 401 đăng nhập, 403 thiếu quyền, 404 ẩn hồ sơ ngoài quyền sở hữu.
+
+## Đổi hàng cùng SKU qua kho
+
+Đơn VietQR có đúng một sản phẩm và một đơn vị được tính theo tiền hàng sau voucher, không gồm phí vận chuyển. Khi mở đổi cùng SKU, khách chọn trên dòng hàng gốc và xác nhận lại trước khi gửi. Đơn đổi cần thu hồi. Hiển thị chờ lấy hàng, chờ kho kiểm, cần đối chiếu hoặc đã kiểm đủ. Chưa xác nhận xuất kho thì không báo đã gửi hàng. Khi chưa bật, chỉ hiển thị trả hàng hoàn tiền.
+
+## Bàn giao sản phẩm thay thế QA
+
+Chủ đơn thấy QA_PACKED sau đóng gói, QA_DISPATCHED sau bàn giao và nút xác nhận. Chỉ khi chủ đơn xác nhận thành công mới hiển thị QA_RECEIVED và hoàn tất. Khách khác nhận 404. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.

@@ -6,6 +6,8 @@ export interface StaffReturnLine {
   refundable_ceiling_minor: number; refundable_unit_ceiling_minor: number; currency: string;
 }
 export interface StaffReturnCase {
+  requested_resolution?: string;
+  exchange_status?: string;
   case_id: string; case_number: string; order_id: string; order_number: string; status: string; revision: number;
   customer_note: string; reason_code: string; lines: StaffReturnLine[]; evidence_file_ids: string[] | null;
   supplements: Array<{messageId: string; message: string; fileIds: string[]; occurredAt: string}>;
@@ -43,7 +45,9 @@ export function buildAction(detail: StaffReturnCase, action: ReturnAction["actio
   if (!parseAction(body)) throw new Error("Kiểm tra lý do, số lượng và số tiền nguyên không âm; nội dung tối đa 2.000 byte.");
   if (action === "DECIDE") {
     const total = lines.reduce((sum, line) => sum + line.approved_amount_minor, 0);
-    if (!Number.isSafeInteger(total) || approved && total < 1) throw new Error("Hồ sơ được duyệt phải có tổng tiền dương và trong phạm vi số nguyên an toàn.");
+    const exchange = detail.requested_resolution === "EXCHANGE_SAME_SKU";
+    if (exchange && (total !== 0 || (approved && !required))) throw new Error("Đổi hàng yêu cầu thu hồi hàng cũ và không kèm hoàn tiền.");
+    if (!Number.isSafeInteger(total) || !exchange && approved && total < 1) throw new Error("Hồ sơ được duyệt phải có tổng tiền dương và trong phạm vi số nguyên an toàn.");
     if (lines.length !== detail.lines.length) throw new Error("Quyết định phải bao gồm mọi dòng hàng.");
     for (const line of lines) {
       const source = detail.lines.find(item => item.case_line_id === line.return_case_line_id);

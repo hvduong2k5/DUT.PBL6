@@ -75,6 +75,19 @@ func TestJWTStaffAuthenticatorDoesNotAuthorizeNonGlobalOrCustomerGrants(t *testi
 	require.NoError(t, err)
 	require.Empty(t, actor.Permissions)
 
+	warehouse := uuid.New()
+	for grant, want := range map[string]uuid.UUID{
+		"RETURN_REPLACEMENT_ISSUE#GLOBAL":                          uuid.Nil,
+		"RETURN_GOODS_RECEIVE#WAREHOUSE#" + warehouse.String():     uuid.Nil,
+		"RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + warehouse.String(): warehouse,
+	} {
+		claims["permission_grants"] = []string{grant}
+		token = signedCareTestToken(t, privateKey, keyID, claims)
+		scoped, e := authenticator.Authenticate(context.Background(), "Bearer "+token)
+		require.NoError(t, e)
+		require.Equal(t, want, scoped.ReplacementWarehouse)
+		require.Empty(t, scoped.Permissions)
+	}
 	claims["principal_type"] = "CUSTOMER"
 	claims["permission_grants"] = []string{"TICKET_QUEUE_VIEW#GLOBAL"}
 	token = signedCareTestToken(t, privateKey, keyID, claims)

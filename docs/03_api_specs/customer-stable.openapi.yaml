@@ -97,6 +97,54 @@ x-guest-cart-policy:
   quota-code: GUEST_PENDING_ORDER_LIMIT
   admission: A locked persisted guest session serializes order admission including in-flight operations. Replays return the existing result at quota.
 paths:
+  /api/v1/care-returns-api/returns:
+    get:
+      operationId: listOwnedCareReturns
+      summary: Danh sách hồ sơ và tiến độ hoàn tiền của khách đang đăng nhập
+      x-lifecycle: stable
+      x-backlog: [EPIC_14]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1}}
+        - {in: query, name: pageSize, schema: {type: integer, minimum: 1, maximum: 100}}
+        - {in: query, name: status, schema: {type: string}}
+      responses:
+        '200':
+          description: Owner-scoped list, empty items and total zero if none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, page, pageSize]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/OwnedCareReturn'}}
+                  total: {type: integer}
+                  page: {type: integer}
+                  pageSize: {type: integer}
+        '401': {description: Login required}
+        '403': {description: Customer access required}
+        '503': {description: Care unavailable}
+  /api/v1/care-returns-api/returns/{caseId}:
+    get:
+      operationId: readOwnedCareReturn
+      summary: Chi tiết hồ sơ và trạng thái hoàn tiền đã xác minh
+      x-lifecycle: stable
+      x-backlog: [EPIC_14]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: caseId, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Customer projection without payment evidence or bank details
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/OwnedCareReturn'}
+        '401': {description: Login required}
+        '403': {description: Customer access required}
+        '404': {description: Unknown or not owned}
+        '503': {description: Care unavailable}
   /api/v1/care-api/tickets:
     get:
       operationId: identityCustomerCaregettickets
@@ -9699,6 +9747,30 @@ components:
         type: string
         format: uuid
   schemas:
+    OwnedCareReturn:
+      type: object
+      required: [case_id, case_number, order_id, status, revision, lines]
+      properties:
+        requested_resolution: {type: string}
+        exchange_status:
+          type: string
+          description: Only for approved same-SKU exchanges. INSPECTED confirms full warehouse examination and does not confirm stock or dispatch.
+          enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED, QA_PACKED, QA_DISPATCHED, QA_RECEIVED]
+        case_id: {type: string, format: uuid}
+        case_number: {type: string}
+        order_id: {type: string, format: uuid}
+        status: {type: string}
+        revision: {type: integer}
+        lines: {type: array, items: {type: object}}
+        refund:
+          type: object
+          description: Omitted until a refund obligation exists. Only SUCCEEDED confirms payment.
+          additionalProperties: false
+          required: [status, amount_minor, currency]
+          properties:
+            status: {type: string, enum: [NOT_REQUIRED, PENDING_APPROVAL, APPROVED, REQUESTED, PROCESSING, SUCCEEDED, FAILED]}
+            amount_minor: {type: integer, minimum: 0}
+            currency: {type: string, const: VND}
     MvpOrderQuote:
       type: object
       additionalProperties: false

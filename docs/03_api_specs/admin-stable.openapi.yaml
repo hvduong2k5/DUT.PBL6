@@ -102,6 +102,70 @@ x-promotion-backend-authorization:
   rollout: Deploy seed, sync affected employees through IAM and refresh signed grants; a database seed cannot rewrite existing JWTs.
   ui-facade: Separate from the historical UI-format operations in this contract.
 paths:
+  /api/v1/admin/payments/care-refund-requests:
+    get:
+      operationId: listFinanceCareRefundRequests
+      summary: List Care refunds within the Finance connection and receiver
+      description: Requires GLOBAL PAYMENT_REFUND_VIEW and PAYMENT_SENSITIVE_VIEW. Web also checks PAYMENT_VIEW.
+      x-lifecycle: stable
+      x-backlog: [EPIC_14]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        '200':
+          description: Latest requests with derived settlement status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/FinanceCareRefund'}}
+        '401': {description: Login required}
+        '403': {description: Missing read permission or scope}
+  /api/v1/admin/payments/care-refund-requests/{requestID}/approvals:
+    post:
+      operationId: approveFinanceCareRefund
+      summary: Approve a Care request using its immutable amount and receipt
+      description: Requires GLOBAL PAYMENT_REFUND_APPROVE and fresh MFA. Only one active approval per request. After uncertain responses reload the queue before any retry.
+      x-lifecycle: stable
+      x-backlog: [EPIC_14]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: requestID, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [beneficiary_account, beneficiary_bank, beneficiary_holder, reason]
+              properties:
+                beneficiary_account: {type: string, minLength: 4}
+                beneficiary_bank: {type: string, minLength: 1}
+                beneficiary_holder: {type: string, minLength: 1}
+                reason: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        '201':
+          description: Approval recorded. Separate acceptance, execution and verification still required.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approval_id, receipt_id, amount, state]
+                properties:
+                  approval_id: {type: string, format: uuid}
+                  receipt_id: {type: string, format: uuid}
+                  amount: {type: integer}
+                  state: {type: string}
+        '400': {description: Invalid beneficiary or reason}
+        '401': {description: Login required}
+        '403': {description: "Missing scope, permission or recent MFA"}
+        '409': {description: Approval already exists or budget changed}
   /api/v1/admin/care-returns-api/cases/{caseID}/custody:
     servers: [{url: 'https://identity.internal'}]
     parameters:
@@ -21420,6 +21484,18 @@ components:
         type: string
         format: uuid
   schemas:
+    FinanceCareRefund:
+      type: object
+      required: [request_id, order_id, receipt_id, amount_minor, currency, state]
+      properties:
+        request_id: {type: string, format: uuid}
+        order_id: {type: string, format: uuid}
+        receipt_id: {type: string, format: uuid}
+        amount_minor: {type: integer, minimum: 1}
+        currency: {type: string, const: VND}
+        state: {type: string, enum: [REQUESTED, APPROVAL_CREATED, IN_PROGRESS, FULFILLED, CANCELLED]}
+        approval_id: {type: [string, 'null'], format: uuid}
+        refund_id: {type: [string, 'null'], format: uuid}
     ReturnDisposalLineV1:
       type: object
       additionalProperties: false

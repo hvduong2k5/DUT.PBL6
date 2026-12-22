@@ -85,7 +85,10 @@ func TestIntegrationMigrationRunnerIsIdempotent(t *testing.T) {
 		require.NoError(t, result.err)
 		totalApplied += len(result.applied)
 	}
-	require.Equal(t, 14, totalApplied)
+	expected, err := load()
+	require.NoError(t, err)
+	require.GreaterOrEqual(t, len(expected), 16)
+	require.Equal(t, len(expected), totalApplied)
 
 	applied, err := Apply(ctx, pool)
 	require.NoError(t, err)
@@ -94,7 +97,7 @@ func TestIntegrationMigrationRunnerIsIdempotent(t *testing.T) {
 	var migrationCount int
 	err = pool.QueryRow(ctx, `SELECT COUNT(*) FROM care_schema_migrations`).Scan(&migrationCount)
 	require.NoError(t, err)
-	require.Equal(t, 14, migrationCount)
+	require.Equal(t, len(expected), migrationCount)
 
 	var alertColumns int
 	err = pool.QueryRow(ctx, `

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ReplacementDesk } from "./replacements";
 import Link from "next/link";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { ReturnGoodsWorkbench, GoodsSnapshot } from "../return-goods/workbench";
@@ -12,11 +13,12 @@ export function ReturnExaminationLink() {
   const { hasPermission } = useEmployeeSession();
   return hasPermission("RETURN_GOODS_INSPECTION_VIEW") ? <Link href="/admin/work/warehouse/returns#examination">Kiểm nhận hàng hoàn — chờ xử lý</Link> : null;
 }
-export function ReturnWarehouseReturns({ receiving, examinations }: { receiving: boolean; examinations: boolean }) {
+export function ReturnWarehouseReturns({ receiving, examinations, replacements }: { receiving: boolean; examinations: boolean; replacements?: boolean }) {
   const { hasPermission } = useEmployeeSession();
   const receive = receiving && hasPermission("RETURN_GOODS_VIEW"), inspect = examinations && hasPermission("RETURN_GOODS_INSPECTION_VIEW");
-  if (!receive && !inspect) return <p role="alert">Cần quyền nhận hàng hoặc kiểm nhận đúng kho cho tính năng đã bật.</p>;
-  return <>{receive && <ReturnGoodsWorkbench />}{inspect && <ReturnExaminationWorkbench />}</>;
+  const issue = replacements && hasPermission("RETURN_REPLACEMENT_ISSUE");
+  if (!receive && !inspect && !issue) return <p role="alert">Cần quyền nhận hàng hoặc kiểm nhận đúng kho cho tính năng đã bật.</p>;
+  return <>{issue && <ReplacementDesk />}{receive && <ReturnGoodsWorkbench />}{inspect && <ReturnExaminationWorkbench />}</>;
 }
 export function ExaminationSnapshot({ context, examination }: { context: ExaminationContext; examination?: Examination }) {
   return <><GoodsSnapshot context={{ ...context, contract_version: "inventory-return-goods-context.v1", receipt: context.goods_receipt }} receipt={context.goods_receipt} />

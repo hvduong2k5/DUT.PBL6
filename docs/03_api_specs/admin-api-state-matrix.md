@@ -1434,3 +1434,16 @@ Chỉ nhân viên QA duyệt ngoại lệ có thể miễn gửi trả hàng và
 ### Nghiệm thu tích hợp trên Web dev
 
 /admin/care/returns chỉ dùng dữ liệu QA khi danh tính đã xác minh có quyền qa.aftersales trong đúng phạm vi kho ở cả Keycloak và IAM. Các quyền review, decide, waive, inspect, approve, execute, verify tách theo tác vụ. Kho kiểm hàng, đóng gói và gửi đúng SKU đã duyệt. Nhánh đổi hàng loại trừ miễn trả và thanh toán. Chưa xác định hoặc thiếu hàng thì chặn bước tiếp. Kế toán dùng TOTP. Màn hình chờ tự tải lại, danh sách rỗng khi chưa có yêu cầu, sai quyền và phiên hết hạn không cung cấp dữ liệu. Thao tác cũ hoặc lỗi phụ thuộc cần đọc lại kết quả. Không thêm REST công khai.
+
+
+## Hoàn tiền từ hồ sơ Care
+
+Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW với phạm vi GLOBAL. Tải hàng đợi, phân biệt rỗng và lỗi, 401 đăng nhập, 403 kiểm tra quyền hoặc OTP. Duyệt cần PAYMENT_REFUND_APPROVE và MFA còn hạn. Số tiền và biên lai do Order xác định. Khi 409 hoặc mất phản hồi, tải lại trước khi thao tác. Tách người duyệt, thực hiện và xác minh.
+
+## Đổi hàng cùng SKU qua kho
+
+Đổi cùng SKU bắt buộc thu hồi và mọi dòng có số tiền bằng 0. Không cho miễn thu hồi hoặc hoàn tiền đồng thời. Sau duyệt, chờ xác nhận vận đơn và đăng ký kiểm hàng. Kho nhận vào khu cách ly và kiểm theo dòng. Thiếu số lượng hoặc chưa phân loại thì phải đối chiếu. Kiểm đủ chưa đồng nghĩa đã xuất hàng thay thế. Với hồ sơ hoàn tiền cần thu hồi, giữ PENDING_APPROVAL nếu số hàng nhận chưa đủ hoặc còn đơn vị chưa phân loại.
+
+## Bàn giao sản phẩm thay thế QA
+
+RETURN_REPLACEMENT_ISSUE chỉ cấp tại kho kiểm nhận. GET /api/admin/return-replacements trả danh sách tối đa 50 suất QA, rỗng khi không có hàng. POST cùng đường dẫn nhận case_id và action, chuyển qua Identity với case_id trên đường dẫn. Chỉ đóng gói một đơn vị đã cấp đúng SKU rồi bàn giao nội bộ. Không cấp quyền từ vai trò nhận hay kiểm hàng. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.

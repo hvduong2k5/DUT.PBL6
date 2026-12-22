@@ -9,15 +9,16 @@ import { ReturnOptionsSnapshot } from "./options";
 interface EvidenceRow { job: ReturnEvidenceJob; name: string; id?: string; error?: string }
 const bytes = (value: string) => new TextEncoder().encode(value).length;
 
-export function CustomerReturnCreate({ initialOrderId = "" }: { initialOrderId?: string } = {}) {
+export function CustomerReturnCreate({ initialOrderId = "", allowExchange = false }: { initialOrderId?: string; allowExchange?: boolean } = {}) {
   const [session] = useState(() => new ReturnCreateSession({ fetch: (...args) => fetch(...args), guard: browserIntakeGuard(), uuid: () => crypto.randomUUID(), now: () => Date.now() }));
   const state = useSyncExternalStore(session.subscribe, session.getSnapshot, session.getServerSnapshot);
+  const [exchange, setExchange] = useState(false);
   const [order, setOrder] = useState(initialOrderId); const [reason, setReason] = useState(""); const [note, setNote] = useState("");
   const [quantities, setQuantities] = useState<Record<string, string>>({}); const [fresh, setFresh] = useState(false);
   const [files, setFiles] = useState<EvidenceRow[]>([]); const [uploading, setUploading] = useState(false); const [error, setError] = useState("");
   const [now, setNow] = useState(0); const upload = useRef<AbortController | null>(null); const uploadEpoch = useRef(0);
   const abortUpload = useCallback(() => { uploadEpoch.current++; upload.current?.abort(); upload.current = null; }, []);
-  const clear = useCallback(() => { abortUpload(); setUploading(false); setFiles([]); setQuantities({}); setReason(""); setNote(""); setFresh(false); setError(""); setOrder(""); }, [abortUpload]);
+  const clear = useCallback(() => { abortUpload(); setExchange(false); setUploading(false); setFiles([]); setQuantities({}); setReason(""); setNote(""); setFresh(false); setError(""); setOrder(""); }, [abortUpload]);
   useEffect(() => {
     session.mount();
     const hide = () => { if (document.visibilityState === "hidden") { session.conceal(); clear(); } };
@@ -74,7 +75,13 @@ export function CustomerReturnCreate({ initialOrderId = "" }: { initialOrderId?:
     </form>}
     {state.phase === "ready" && state.options && <>
       <ReturnOptionsSnapshot options={state.options} />
-      <form onSubmit={event => { event.preventDefault(); if (!canSubmit || upload.current) return; setError(""); void session.submit({ reason, note, fresh, lines: selected.map(line => ({ order_line_id: line.order_line_id, quantity: Number(quantities[line.order_line_id]) })), evidence: files.map(file => file.id!) }); }}>
+      <form onSubmit={event => { event.preventDefault(); if (!canSubmit || upload.current) return; setError(""); void session.submit({ resolution: allowExchange && exchange ? "EXCHANGE_SAME_SKU" : "RETURN_AND_REFUND", reason, note, fresh, lines: selected.map(line => ({ order_line_id: line.order_line_id, quantity: Number(quantities[line.order_line_id]) })), evidence: files.map(file => file.id!) }); }}>
+        {allowExchange && <fieldset disabled={uploading}>
+          <legend>Bạn muốn xử lý thế nào?</legend>
+          <label><input type="radio" name="resolution" checked={!exchange} onChange={() => { setExchange(false); setFresh(false); }} />Trả hàng và hoàn tiền</label>
+          <label><input type="radio" name="resolution" checked={exchange} onChange={() => { setExchange(true); setFresh(false); }} />Đổi đúng sản phẩm và quy cách đã mua</label>
+          {exchange && <p>Kho cần nhận và kiểm tra hàng cũ trước khi chuẩn bị hàng thay thế. Yêu cầu đổi không kèm hoàn tiền.</p>}
+        </fieldset>}
         <h2>Chọn sản phẩm và số lượng</h2>
         {state.options.lines.map(line => <label key={line.order_line_id}>{line.product_name || line.sku || "Sản phẩm"} — số lượng muốn trả<input type="number" min={0} max={Math.min(line.order_reported_available_quantity, 2147483647)} step={1} disabled={uploading} value={quantities[line.order_line_id] ?? "0"} onChange={event => setQuantities(current => ({ ...current, [line.order_line_id]: event.target.value }))} /></label>)}
         <p>Chọn 1–50 dòng. Số lượng chỉ là tham khảo, Order sẽ kiểm tra lại khi gửi.</p>

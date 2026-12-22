@@ -146,3 +146,23 @@ func (e ExaminationEvent) Within(scope Request) bool {
 	}
 	return true
 }
+
+// FullyExamined is stricter than a valid warehouse observation. A short receipt
+// or an unclassified unit must not release a full refund or a replacement.
+func (e ExaminationEvent) FullyExamined(scope Request) bool {
+	if !e.Within(scope) {
+		return false
+	}
+	expected := make(map[string]int32, len(scope.Lines))
+	for _, l := range scope.Lines {
+		expected[l.CaseLineID] = l.Quantity
+	}
+	for _, l := range e.Data.Lines {
+		q, ok := expected[l.CaseLineID]
+		if !ok || l.Undetermined != 0 || l.Total() != int64(q) {
+			return false
+		}
+		delete(expected, l.CaseLineID)
+	}
+	return len(expected) == 0
+}

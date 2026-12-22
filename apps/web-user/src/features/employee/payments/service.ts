@@ -20,7 +20,15 @@ export interface CreateApprovalInput { receiptId: string; amount: number; benefi
 export interface RefundActionInput { expectedVersion: number; reason: string; idempotencyKey: string; careDecisionReference?: string }
 export interface IssueCertificateInput { refundId: string; attemptId: string; decision: string; definitive: boolean; sha256: string; amount: number; beneficiaryAccount: string; bank: string; holder: string; bankIdentity: string; bankReference: string; occurredAt: string }
 
+export interface CareRefund {
+  requestId: string; orderId: string; amount: number; state: string; approvalId: string | null; refundId: string | null;
+}
+
 export const adminPaymentService = {
+  careRefunds() { return request<{ items: CareRefund[] }>("/care-refund-requests"); },
+  approveCare(id: string, input: Omit<CreateApprovalInput, "receiptId" | "amount">) {
+    return request<RefundApprovalItem>("/care-refund-requests/" + encodeURIComponent(id) + "/approvals", { method: "POST", body: JSON.stringify(input) });
+  },
   stepUpStatus() { return request<{ acr: string | null; stepUpFresh: boolean }>("/step-up-status"); },
   cases() { return request<PaymentCaseList>("/cases"); },
   case(caseId: string) { return request<PaymentCaseDetail>(`/cases/${encodeURIComponent(caseId)}`); },

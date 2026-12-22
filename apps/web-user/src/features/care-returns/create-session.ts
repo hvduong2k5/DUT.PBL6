@@ -108,7 +108,7 @@ export class ReturnCreateSession {
     } catch (error) { if (this.alive && epoch === this.epoch) this.emit({ phase: "idle", message: error instanceof ChangedCustomer ? "Phiên khách hàng đã đổi. Không gửi yêu cầu; hãy xác minh lại." : error instanceof CreateInputError ? error.message : "Không thể xác minh phiên/lịch sử/Order. Không tạo yêu cầu; hãy tra cứu lại hoặc liên hệ hỗ trợ." }); }
     finally { if (epoch === this.epoch) { this.busy = false; this.pending = null; } }
   }
-  async submit(input?: { reason: string; note: string; lines: CustomerIntakeCommand["lines"]; evidence: string[]; fresh: boolean }) {
+  async submit(input?: { resolution?: CustomerIntakeCommand["requested_resolution"]; reason: string; note: string; lines: CustomerIntakeCommand["lines"]; evidence: string[]; fresh: boolean }) {
     if (this.busy || !this.alive || this.snapshot.phase === "blocked" || this.snapshot.phase === "committed" || this.snapshot.retryAllowed === false || (this.snapshot.retryAt ?? 0) > this.deps.now()) return;
     const baseline = this.snapshot;
     const epoch = ++this.epoch; const controller = new AbortController(); this.pending = controller; this.busy = true;
@@ -119,7 +119,7 @@ export class ReturnCreateSession {
         if (!options || !input?.fresh || !this.owner || Math.min(Date.parse(options.captured_at) + 180000, Date.parse(options.eligibility_expires_at)) <= this.deps.now()) throw new CreateInputError("Xác nhận yêu cầu mới và tra cứu Order còn mới trước khi gửi.");
         const available = new Map(options.lines.map(line => [line.order_line_id, line.order_reported_available_quantity]));
         if (input.lines.some(line => !available.has(line.order_line_id) || line.quantity > available.get(line.order_line_id)!)) throw new CreateInputError("Số lượng phải thuộc các dòng Order vừa tra cứu.");
-        const body = JSON.stringify({ order_id: options.order_id, requested_resolution: "RETURN_AND_REFUND", reason_code: input.reason.trim(), customer_note: input.note.trim(), lines: input.lines, evidence_file_ids: input.evidence });
+        const body = JSON.stringify({ order_id: options.order_id, requested_resolution: input.resolution ?? "RETURN_AND_REFUND", reason_code: input.reason.trim(), customer_note: input.note.trim(), lines: input.lines, evidence_file_ids: input.evidence });
         try { parseCustomerIntakeCommand(body); if (new TextEncoder().encode(body).length > 65536) throw new Error(); } catch { throw new CreateInputError("Kiểm tra lý do, ghi chú, số lượng và tối đa 6 ảnh hợp lệ trước khi gửi."); }
         this.emit({ phase: "sending", message: "Đang khóa bản gốc và xác minh phiên trước khi gửi…" });
         let owner: string;

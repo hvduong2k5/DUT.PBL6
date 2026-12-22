@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { parseAdminPaymentPath } from "./validation";
 
 describe("admin payment route validation", () => {
+  it("allows only the Care queue and request-specific approval route", () => {
+    const key = "55555555-1111-4222-8333-000000000001";
+    const path = "care-refund-requests";
+    expect(parseAdminPaymentPath([path])).toEqual({ kind: "care-queue" });
+    expect(parseAdminPaymentPath([path, key, "approvals"])).toEqual({ kind: "care-approve", requestId: key });
+    for (const args of [[path, key], [path, "bad", "approvals"], [path, key, "verify"], [path, key, "approvals", "extra"]]) {
+      expect(parseAdminPaymentPath(args).kind).toBe("invalid");
+    }
+  });
+
   it("matches only the exact COD collection", () => {
     expect(parseAdminPaymentPath(["cod-settlements"])).toEqual({ kind: "cod" });
     expect(parseAdminPaymentPath(["cod-settlements", "confirm"]).kind).toBe("invalid");

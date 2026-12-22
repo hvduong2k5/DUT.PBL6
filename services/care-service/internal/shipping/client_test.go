@@ -65,57 +65,80 @@ func TestCreateForApprovedDecisionRejectsBeforeCallingShipping(t *testing.T) {
 }
 
 func TestCreateForApprovedDecisionSendsAuthenticatedIdempotentRequest(t *testing.T) {
-	decision := validDecision(domain.ReturnCaseApproved)
-	var requestBody map[string]any
-	var firstKey string
-	calls := 0
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		if r.Method != http.MethodPost || r.URL.Path != createReturnShipmentPath {
-			t.Errorf("request = %s %s; want POST %s", r.Method, r.URL.Path, createReturnShipmentPath)
-		}
-		if got := r.Header.Get("Authorization"); got != "Bearer internal-secret" {
-			t.Errorf("Authorization = %q; want bearer internal token", got)
-		}
-		if got := r.Header.Get("Content-Type"); got != "application/json" {
-			t.Errorf("Content-Type = %q; want application/json", got)
-		}
-		key := r.Header.Get("Idempotency-Key")
-		if !strings.HasPrefix(key, "care-return:") {
-			t.Errorf("Idempotency-Key = %q; want care-return prefix", key)
-		}
-		if calls == 1 {
-			firstKey = key
-		} else if key != firstKey {
-			t.Errorf("retry Idempotency-Key = %q; want stable key %q", key, firstKey)
-		}
-		if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
-			t.Errorf("decode request body: %v", err)
-		}
+	for _, carrier := range []string{returnCarrierCode, "INTERNAL"} {
+		t.Run(carrier, func(t *testing.T) {
+			decision := validDecision(domain.ReturnCaseApproved)
+			var requestBody map[string]any
+			var firstKey string
+			calls := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				if r.Method != http.MethodPost || r.URL.Path != createReturnShipmentPath {
+					t.Errorf("request = %s %s; want POST %s", r.Method, r.URL.Path, createReturnShipmentPath)
+				}
+				if got := r.Header.Get("Authorization"); got != "Bearer internal-secret" {
+					t.Errorf("Authorization = %q; want bearer internal token", got)
+				}
+				if got := r.Header.Get("Content-Type"); got != "application/json" {
+					t.Errorf("Content-Type = %q; want application/json", got)
+				}
+				key := r.Header.Get("Idempotency-Key")
+				if !strings.HasPrefix(key, "care-return:") {
+					t.Errorf("Idempotency-Key = %q; want care-return prefix", key)
+				}
+				if calls == 1 {
+					firstKey = key
+				} else if key != firstKey {
+					t.Errorf("retry Idempotency-Key = %q; want stable key %q", key, firstKey)
+				}
+				if err := json.NewDecoder(r.Body).Decode(&requestBody); err != nil {
+					t.Errorf("decode request body: %v", err)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusCreated)
+				_, _ = w.Write([]byte(`{"return_shipment_id":"ret-123","shipment_number":"RS-123","return_case_id":"case-123","order_id":"order-123","package_id":"package-123","carrier_code":"` + carrier + `","service_code":"STANDARD","status":"CREATED","cod_amount_vnd":0,"fee_payer":"SHOP","provider_estimated_fee_vnd":0,"reason_code":"DAMAGED","revision":1}`))
+			}))
+			defer server.Close()
+			client, err := NewClientWithCarrier(server.URL, "internal-secret", carrier, server.Client())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for range 2 { // a retry of the same immutable decision must reuse its key.
+				shipment, err := client.CreateForApprovedDecision(context.Background(), decision)
+				if err != nil {
+					t.Fatalf("CreateForApprovedDecision() error = %v", err)
+				}
+				if shipment.ID != "ret-123" || shipment.CODAmountVND != 0 || shipment.FeePayer != "SHOP" {
+					t.Fatalf("unexpected return shipment response: %+v", shipment)
+				}
+			}
+			if requestBody["return_case_id"] != decision.CaseID || requestBody["order_id"] != decision.OrderID || requestBody["package_id"] != decision.PackageID {
+				t.Fatalf("request body missing decision linkage: %#v", requestBody)
+			}
+			if requestBody["carrier_code"] != carrier || requestBody["service_code"] != returnServiceCode {
+				t.Fatalf("request did not select configured carrier: %#v", requestBody)
+			}
+		})
+	}
+}
+
+func TestInternalPickupRejectsFakeResponseAndUnsupportedProvider(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"return_shipment_id":"ret-123","shipment_number":"RS-123","return_case_id":"case-123","order_id":"order-123","package_id":"package-123","carrier_code":"FAKE","service_code":"STANDARD","status":"CREATED","cod_amount_vnd":0,"fee_payer":"SHOP","provider_estimated_fee_vnd":0,"reason_code":"DAMAGED","revision":1}`))
+		_, _ = w.Write([]byte(`{"return_shipment_id":"ret-123","return_case_id":"case-123","order_id":"order-123","package_id":"package-123","carrier_code":"FAKE","service_code":"STANDARD","status":"CREATED","cod_amount_vnd":0,"fee_payer":"SHOP"}`))
 	}))
 	defer server.Close()
-	client, err := NewClient(server.URL, "internal-secret", server.Client())
+	if _, err := NewClientWithCarrier(server.URL, "fixture", "GHN", server.Client()); err == nil {
+		t.Fatal("unsupported return provider accepted")
+	}
+	client, err := NewClientWithCarrier(server.URL, "fixture", "INTERNAL", server.Client())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	for range 2 { // a retry of the same immutable decision must reuse its key.
-		shipment, err := client.CreateForApprovedDecision(context.Background(), decision)
-		if err != nil {
-			t.Fatalf("CreateForApprovedDecision() error = %v", err)
-		}
-		if shipment.ID != "ret-123" || shipment.CODAmountVND != 0 || shipment.FeePayer != "SHOP" {
-			t.Fatalf("unexpected return shipment response: %+v", shipment)
-		}
-	}
-	if requestBody["return_case_id"] != decision.CaseID || requestBody["order_id"] != decision.OrderID || requestBody["package_id"] != decision.PackageID {
-		t.Fatalf("request body missing decision linkage: %#v", requestBody)
-	}
-	if requestBody["carrier_code"] != returnCarrierCode || requestBody["service_code"] != returnServiceCode {
-		t.Fatalf("request did not select MVP fake carrier: %#v", requestBody)
+	if _, err := client.CreateForApprovedDecision(context.Background(), validDecision(domain.ReturnCaseApproved)); err == nil {
+		t.Fatal("mismatched carrier accepted")
 	}
 }
 

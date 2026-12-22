@@ -16,14 +16,22 @@ import (
 	"github.com/omamx/care-service/internal/shipping"
 )
 
+const ExchangeSameSKU = "EXCHANGE_SAME_SKU"
+
+func (s *Service) WithExchangeIntake(enabled bool) *Service {
+	s.exchangeIntake = enabled
+	return s
+}
+
 type Service struct {
-	inspections InspectionProvider
-	custody     CustodyProvider
-	admissions  AdmissionProvider
-	repository  Repository
-	orders      OrderContextProvider
-	shipping    *shipping.Client
-	now         func() time.Time
+	exchangeIntake bool
+	inspections    InspectionProvider
+	custody        CustodyProvider
+	admissions     AdmissionProvider
+	repository     Repository
+	orders         OrderContextProvider
+	shipping       *shipping.Client
+	now            func() time.Time
 }
 
 func NewService(repository Repository, orders OrderContextProvider, shippingClient *shipping.Client) *Service {
@@ -54,7 +62,10 @@ func (s *Service) create(ctx context.Context, input CreateInput, admittedOnly bo
 	if input.ActorID == uuid.Nil || input.OrderID == "" || len(input.OrderID) > 100 {
 		return Case{}, false, fmt.Errorf("%w: customer and order are required", domain.ErrInvalidArgument)
 	}
-	if input.Resolution != "RETURN_AND_REFUND" && input.Resolution != "REFUND_WITHOUT_RETURN" {
+	if input.Resolution == ExchangeSameSKU && !s.exchangeIntake {
+		return Case{}, false, fmt.Errorf("%w: exchange intake unavailable", domain.ErrDependencyUnavailable)
+	}
+	if input.Resolution != "RETURN_AND_REFUND" && input.Resolution != ExchangeSameSKU && input.Resolution != "REFUND_WITHOUT_RETURN" {
 		return Case{}, false, fmt.Errorf("%w: unsupported return resolution", domain.ErrInvalidArgument)
 	}
 	if input.Resolution == "REFUND_WITHOUT_RETURN" {
@@ -139,6 +150,9 @@ func (s *Service) create(ctx context.Context, input CreateInput, admittedOnly bo
 		seen[item.OrderLineID] = struct{}{}
 		if line.RefundableUnitCeilingMinor > math.MaxInt64/int64(item.Quantity) {
 			return Case{}, false, fmt.Errorf("%w: Order refund ceiling overflows for requested quantity", domain.ErrDependencyUnavailable)
+		}
+		if input.Resolution == ExchangeSameSKU && strings.TrimSpace(line.SKU) == "" {
+			return Case{}, false, fmt.Errorf("%w: missing original SKU", domain.ErrDependencyUnavailable)
 		}
 		requested = append(requested, CaseLine{
 			ID: idgen.New(), OrderLineID: line.OrderLineID, ProductID: line.ProductID,
@@ -401,7 +415,11 @@ func buildDecision(input ActionInput, current Case, now time.Time) (*Decision, e
 		if allQuantitiesApproved {
 			outcome = domain.ReturnCaseApproved
 		}
-		if total < 1 {
+		if current.Resolution == ExchangeSameSKU {
+			if !input.ReturnRequired || total != 0 {
+				return nil, fmt.Errorf("%w: exchanges require physical return and no refund", domain.ErrInvalidArgument)
+			}
+		} else if total < 1 {
 			return nil, fmt.Errorf("%w: an approved return must have a positive refund amount", domain.ErrInvalidArgument)
 		}
 	}

@@ -24,7 +24,7 @@ final class CustomerReturnIntake {
             var root = parse(bytes);
             if (!fields(root, Set.of("order_id", "requested_resolution", "reason_code", "customer_note", "lines", "evidence_file_ids"))
                     || !id(root.path("order_id")) || !root.path("requested_resolution").isTextual()
-                    || !root.path("requested_resolution").textValue().equals("RETURN_AND_REFUND")
+                    || !Set.of("RETURN_AND_REFUND", "EXCHANGE_SAME_SKU").contains(root.path("requested_resolution").textValue())
                     || !text(root.path("reason_code"), 50, true) || !text(root.path("customer_note"), 2000, false)
                     || !root.path("lines").isArray() || root.path("lines").isEmpty() || root.path("lines").size() > 50
                     || !root.path("evidence_file_ids").isArray() || root.path("evidence_file_ids").size() > 6) return null;

@@ -94,3 +94,24 @@ func TestInternalCarrierCannotConsumeWebhooksOrFakeLabels(t *testing.T) {
 		}
 	}
 }
+
+func TestFleetPickupRequiresBothAddressesAndReusesShipmentReference(t *testing.T) {
+	c, err := NewInternal(0, 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := internalRequest()
+	req := ReturnCreateRequest{ReturnShipmentID: base.ShipmentID, IdempotencyKey: base.IdempotencyKey, ReturnCaseID: "case", OrderID: base.OrderID, PackageID: base.PackageID, PickupAddress: base.Recipient, Destination: base.Recipient, ServiceCode: "STANDARD", Parcel: base.Parcel}
+	first, err := c.CreateReturnShipment(context.Background(), req)
+	if err != nil || first.TrackingCode != "RET-"+base.ShipmentID || first.EstimatedFeeVND != 0 {
+		t.Fatal("unexpected internal registration", err)
+	}
+	replay, err := c.CreateReturnShipment(context.Background(), req)
+	if err != nil || replay != first {
+		t.Fatal("pickup retry changed", err)
+	}
+	req.PickupAddress.Phone = ""
+	if _, err = c.CreateReturnShipment(context.Background(), req); err == nil {
+		t.Fatal("missing pickup phone accepted")
+	}
+}

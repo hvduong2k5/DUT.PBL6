@@ -251,6 +251,12 @@ services:
         methods: [GET, POST, OPTIONS]
         strip_path: false
         regex_priority: 15
+      - name: identity-return-goods-staff
+        paths:
+          - '~/api/v1/admin/return-goods-api/requests/[a-f0-9-]{36}/(goods-receipt|examination)$'
+        methods: [GET, POST]
+        strip_path: false
+        regex_priority: 15
   - name: identity-service
     url: http://identity-service:8016
     connect_timeout: 3000

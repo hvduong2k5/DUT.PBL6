@@ -20,8 +20,8 @@ import (
 	"github.com/omamx/care-service/internal/infrastructure/telemetry"
 	careInspection "github.com/omamx/care-service/internal/inspection"
 	"github.com/omamx/care-service/internal/media"
-	postgresrepo "github.com/omamx/care-service/internal/repository/postgres"
 	careRefunds "github.com/omamx/care-service/internal/refunds"
+	postgresrepo "github.com/omamx/care-service/internal/repository/postgres"
 	careReturns "github.com/omamx/care-service/internal/returns"
 	careShipping "github.com/omamx/care-service/internal/shipping"
 	"github.com/omamx/care-service/internal/tickets"
@@ -180,12 +180,12 @@ func main() {
 	}
 	var shippingClient *careShipping.Client
 	if cfg.ShippingServiceBaseURL != "" {
-		shippingClient, err = careShipping.NewClient(cfg.ShippingServiceBaseURL, cfg.ShippingInternalToken, nil)
+		shippingClient, err = careShipping.NewClientWithCarrier(cfg.ShippingServiceBaseURL, cfg.ShippingInternalToken, cfg.ReturnCarrier, nil)
 		if err != nil {
 			log.Fatal().Err(err).Msg("invalid Shipping return-shipment client configuration")
 		}
 	}
-	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool).WithDecisionEvents(cfg.ReturnDecisionEventsEnabled), orderContextProvider, shippingClient)
+	returnService := careReturns.NewService(postgresrepo.NewReturnRepository(pool).WithDecisionEvents(cfg.ReturnDecisionEventsEnabled), orderContextProvider, shippingClient).WithExchangeIntake(cfg.ExchangeIntake)
 	if cfg.ReturnInspectionRequestsEnabled || cfg.ReturnCustodyReadEnabled {
 		client, err := careInspection.NewClient(cfg.InventoryInspectionOrigin, cfg.InventoryInspectionToken, cfg.InventoryInspectionAllowHTTP, nil)
 		if err != nil {
@@ -274,6 +274,10 @@ func main() {
 	if cfg.ReturnDispositionEventsEnabled {
 		disposalHandler = &httpapi.ReturnDisposalHandler{Repository: postgresrepo.NewReturnRepository(pool)}
 	}
+	var replacementHandler *httpapi.ReplacementHandler
+	if cfg.ExchangeIntake && os.Getenv("CARE_QA_REPLACEMENTS_ENABLED") == "true" {
+		replacementHandler = &httpapi.ReplacementHandler{Repository: postgresrepo.NewReturnRepository(pool)}
+	}
 	var refundHandler *httpapi.ReturnRefundHandler
 	if cfg.RefundRequestsEnabled {
 		refundHandler = &httpapi.ReturnRefundHandler{Repository: postgresrepo.NewReturnRepository(pool)}
@@ -292,6 +296,7 @@ func main() {
 		ReturnIntakeOptionsEnabled:      cfg.ReturnIntakeOptionsEnabled,
 		ReturnPickupHandler:             pickupHandler,
 		ReturnRefundHandler:             refundHandler,
+		ReplacementHandler:              replacementHandler,
 		ReturnDisposalHandler:           disposalHandler,
 		IntakeCancellationHandler:       intakeHandler,
 		ReturnCancellationEnabled:       cancellationEnabled,

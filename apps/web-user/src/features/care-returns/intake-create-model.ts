@@ -1,7 +1,7 @@
 import { orderIdPattern, parseOptionsJson } from "./options-model";
 
 export interface CustomerIntakeCommand {
-  order_id: string; requested_resolution: "RETURN_AND_REFUND"; reason_code: string; customer_note: string;
+  order_id: string; requested_resolution: "RETURN_AND_REFUND" | "EXCHANGE_SAME_SKU"; reason_code: string; customer_note: string;
   lines: Array<{ order_line_id: string; quantity: number }>; evidence_file_ids: string[];
 }
 export interface CustomerIntakeReceipt {
@@ -32,7 +32,7 @@ export function parseCustomerIntakeCommand(raw: string): CustomerIntakeCommand {
     }
   }
   if (!fields(value, ["order_id", "requested_resolution", "reason_code", "customer_note", "lines", "evidence_file_ids"])
-    || typeof value.order_id !== "string" || !orderIdPattern.test(value.order_id) || value.requested_resolution !== "RETURN_AND_REFUND"
+    || typeof value.order_id !== "string" || !orderIdPattern.test(value.order_id) || (value.requested_resolution !== "RETURN_AND_REFUND" && value.requested_resolution !== "EXCHANGE_SAME_SKU")
     || !text(value.reason_code, 50, true) || !text(value.customer_note, 2000, false)
     || !Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > 50
     || !Array.isArray(value.evidence_file_ids) || value.evidence_file_ids.length > 6) throw new Error("Invalid intake command");

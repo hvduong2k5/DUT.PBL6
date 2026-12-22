@@ -13,9 +13,10 @@ import (
 type actorContextKey struct{}
 
 type Actor struct {
-	ID            uuid.UUID
-	PrincipalType string
-	Permissions   map[string]struct{}
+	ReplacementWarehouse uuid.UUID
+	ID                   uuid.UUID
+	PrincipalType        string
+	Permissions          map[string]struct{}
 }
 
 func AuthenticatedActor(ctx context.Context) (Actor, bool) {

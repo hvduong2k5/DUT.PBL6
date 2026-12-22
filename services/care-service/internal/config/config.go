@@ -12,6 +12,8 @@ import (
 )
 
 type Config struct {
+	ExchangeIntake                  bool
+	ReturnCarrier                   string
 	ReturnExaminationReadEnabled    bool
 	ReturnExaminationEventsEnabled  bool
 	ReturnCustodyReadEnabled        bool
@@ -23,27 +25,27 @@ type Config struct {
 	HTTPPort                        string
 	LogLevel                        string
 
-	InternalToken                 string
-	OrderServiceBaseURL           string
-	OrderInternalToken            string
-	ReturnAdmissionsEnabled       bool
-	ReturnIntakeOptionsEnabled    bool
-	CustomerIntakeHistoryEnabled  bool
-	CustomerReturnCreateEnabled   bool
-	ReturnPickupRecoveryEnabled   bool
-	ReturnPickupOperationsEnabled bool
-	OrderAdmissionToken           string
-	RefundRequestsEnabled         bool
+	InternalToken                  string
+	OrderServiceBaseURL            string
+	OrderInternalToken             string
+	ReturnAdmissionsEnabled        bool
+	ReturnIntakeOptionsEnabled     bool
+	CustomerIntakeHistoryEnabled   bool
+	CustomerReturnCreateEnabled    bool
+	ReturnPickupRecoveryEnabled    bool
+	ReturnPickupOperationsEnabled  bool
+	OrderAdmissionToken            string
+	RefundRequestsEnabled          bool
 	ReturnDispositionEventsEnabled bool
 	ReturnDecisionEventsEnabled    bool
-	OrderRefundToken              string
-	ShippingServiceBaseURL        string
-	ShippingInternalToken         string
-	OIDCIssuer                    string
-	OIDCAudience                  string
-	OIDCJWKSURL                   string
-	RateLimitPerSecond            int
-	RateLimitBurst                int
+	OrderRefundToken               string
+	ShippingServiceBaseURL         string
+	ShippingInternalToken          string
+	OIDCIssuer                     string
+	OIDCAudience                   string
+	OIDCJWKSURL                    string
+	RateLimitPerSecond             int
+	RateLimitBurst                 int
 
 	DatabaseURL   string
 	DBMaxConns    int32
@@ -84,6 +86,8 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
+		ExchangeIntake:                  os.Getenv("CARE_SAME_SKU_EXCHANGE_ENABLED") == "true",
+		ReturnCarrier:                   getString("CARE_RETURN_CARRIER", "FAKE"),
 		ReturnExaminationReadEnabled:    os.Getenv("CARE_RETURN_EXAMINATION_READ_ENABLED") == "true",
 		ReturnExaminationEventsEnabled:  os.Getenv("CARE_RETURN_EXAMINATION_EVENTS_ENABLED") == "true",
 		ReturnCustodyReadEnabled:        os.Getenv("CARE_RETURN_CUSTODY_READ_ENABLED") == "true",
@@ -95,27 +99,27 @@ func Load() (Config, error) {
 		HTTPPort:                        getString("HTTP_PORT", "8006"),
 		LogLevel:                        getString("LOG_LEVEL", "info"),
 
-		InternalToken:                 os.Getenv("CARE_INTERNAL_TOKEN"),
-		OrderServiceBaseURL:           strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
-		OrderInternalToken:            strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
-		ReturnAdmissionsEnabled:       os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
-		ReturnIntakeOptionsEnabled:    os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED") == "true",
-		CustomerIntakeHistoryEnabled:  os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED") == "true",
-		CustomerReturnCreateEnabled:   os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED") == "true",
-		ReturnPickupRecoveryEnabled:   os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
-		ReturnPickupOperationsEnabled: os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
-		OrderAdmissionToken:           strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
-		RefundRequestsEnabled:         os.Getenv("CARE_REFUND_REQUESTS_ENABLED") == "true",
+		InternalToken:                  os.Getenv("CARE_INTERNAL_TOKEN"),
+		OrderServiceBaseURL:            strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_ORDER_SERVICE_BASE_URL")), "/"),
+		OrderInternalToken:             strings.TrimSpace(os.Getenv("CARE_ORDER_INTERNAL_TOKEN")),
+		ReturnAdmissionsEnabled:        os.Getenv("CARE_RETURN_ADMISSIONS_ENABLED") == "true",
+		ReturnIntakeOptionsEnabled:     os.Getenv("CARE_RETURN_INTAKE_OPTIONS_ENABLED") == "true",
+		CustomerIntakeHistoryEnabled:   os.Getenv("CARE_CUSTOMER_INTAKE_HISTORY_ENABLED") == "true",
+		CustomerReturnCreateEnabled:    os.Getenv("CARE_CUSTOMER_RETURN_CREATE_ENABLED") == "true",
+		ReturnPickupRecoveryEnabled:    os.Getenv("CARE_RETURN_PICKUP_RECOVERY_ENABLED") == "true",
+		ReturnPickupOperationsEnabled:  os.Getenv("CARE_RETURN_PICKUP_OPERATIONS_ENABLED") == "true",
+		OrderAdmissionToken:            strings.TrimSpace(os.Getenv("CARE_ORDER_ADMISSION_TOKEN")),
+		RefundRequestsEnabled:          os.Getenv("CARE_REFUND_REQUESTS_ENABLED") == "true",
 		ReturnDispositionEventsEnabled: os.Getenv("CARE_RETURN_DISPOSITION_EVENTS_ENABLED") == "true",
 		ReturnDecisionEventsEnabled:    os.Getenv("CARE_RETURN_DECISION_EVENTS_ENABLED") == "true",
-		OrderRefundToken:              strings.TrimSpace(os.Getenv("CARE_ORDER_REFUND_TOKEN")),
-		ShippingServiceBaseURL:        strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
-		ShippingInternalToken:         strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
-		OIDCIssuer:                    strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
-		OIDCAudience:                  getString("CARE_OIDC_AUDIENCE", "omama-api"),
-		OIDCJWKSURL:                   strings.TrimSpace(os.Getenv("CARE_OIDC_JWKS_URL")),
-		RateLimitPerSecond:            getInt("RATE_LIMIT_PER_SECOND", 20),
-		RateLimitBurst:                getInt("RATE_LIMIT_BURST", 40),
+		OrderRefundToken:               strings.TrimSpace(os.Getenv("CARE_ORDER_REFUND_TOKEN")),
+		ShippingServiceBaseURL:         strings.TrimRight(strings.TrimSpace(os.Getenv("CARE_SHIPPING_SERVICE_BASE_URL")), "/"),
+		ShippingInternalToken:          strings.TrimSpace(os.Getenv("CARE_SHIPPING_INTERNAL_TOKEN")),
+		OIDCIssuer:                     strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
+		OIDCAudience:                   getString("CARE_OIDC_AUDIENCE", "omama-api"),
+		OIDCJWKSURL:                    strings.TrimSpace(os.Getenv("CARE_OIDC_JWKS_URL")),
+		RateLimitPerSecond:             getInt("RATE_LIMIT_PER_SECOND", 20),
+		RateLimitBurst:                 getInt("RATE_LIMIT_BURST", 40),
 
 		DatabaseURL:   getString("DATABASE_URL", "postgres://care_user:care_password@localhost:5438/care_db?sslmode=disable"),
 		DBMaxConns:    int32(getInt("DB_MAX_CONNS", 20)),
@@ -193,6 +197,9 @@ func (c Config) Validate() error {
 	var validationErrors []error
 	if v := os.Getenv("CARE_RETURN_EXAMINATION_READ_ENABLED"); v != "" && v != "true" && v != "false" {
 		validationErrors = append(validationErrors, errors.New("CARE_RETURN_EXAMINATION_READ_ENABLED must be true or false"))
+	}
+	if c.ExchangeIntake && (!c.ReturnAdmissionsEnabled || !c.ReturnInspectionRequestsEnabled || !c.ReturnExaminationEventsEnabled || !c.ReturnPickupRecoveryEnabled || c.ShippingServiceBaseURL == "") {
+		validationErrors = append(validationErrors, errors.New("exchange intake requires admissions, shipping, pickup recovery, inspections and examination events"))
 	}
 	if c.ReturnExaminationReadEnabled && c.OIDCIssuer == "" {
 		validationErrors = append(validationErrors, errors.New("examination reads require employee OIDC"))

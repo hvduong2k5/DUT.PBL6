@@ -87,7 +87,23 @@ type CaseLine struct {
 	Currency              string    `json:"currency"`
 }
 
+// CustomerRefund is limited to the public fields of the latest decision.
+type CustomerRefund struct {
+	Status   string `json:"status"`
+	Amount   int64  `json:"amount_minor"`
+	Currency string `json:"currency"`
+}
+
+type Replacement struct {
+	CaseID uuid.UUID `json:"case_id"`
+	Code   string    `json:"case_number"`
+	SKU    string    `json:"sku"`
+	Next   string    `json:"next"`
+}
+
 type Case struct {
+	ExchangeStatus    string                  `json:"-"`
+	CustomerRefund    *CustomerRefund         `json:"-"`
 	ID                uuid.UUID               `json:"case_id"`
 	Code              string                  `json:"case_number"`
 	CustomerID        uuid.UUID               `json:"customer_id,omitempty"`

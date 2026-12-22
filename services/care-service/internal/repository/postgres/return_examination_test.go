@@ -221,3 +221,99 @@ func TestReturnExaminationMissingScopeExhaustsWithoutDeletingEvidence(t *testing
 	require.NoError(t, err)
 	require.False(t, worked)
 }
+
+func TestWarehouseExchange(t *testing.T) {
+	for _, incomplete := range []bool{false, true} {
+		ctx, pool := returnTestPool(t)
+		order, input := returnFixture()
+		input.Resolution = careReturns.ExchangeSameSKU
+		repo := NewReturnRepository(pool)
+		service := careReturns.NewService(repo, order, nil)
+		_, _, err := service.Create(ctx, input)
+		require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+		service.WithExchangeIntake(true)
+		value, action := approveReturn(t, ctx, service, input, true)
+		_, _, err = service.Action(ctx, action)
+		require.ErrorIs(t, err, domain.ErrInvalidArgument)
+		action.Lines[0].ApprovedAmountMinor = 0
+		action.ReturnRequired = false
+		_, _, err = service.Action(ctx, action)
+		require.ErrorIs(t, err, domain.ErrInvalidArgument)
+		action.ReturnRequired = true
+		_, _, err = service.Action(ctx, action)
+		require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+		value, err = repo.Get(ctx, value.ID)
+		require.NoError(t, err)
+		require.Equal(t, "PICKUP_PENDING", value.ExchangeStatus)
+		value, err = repo.AttachReverseShipment(ctx, value.ID, value.Decision.ID, uuid.NewString(), value.UpdatedAt)
+		require.NoError(t, err)
+		owned, err := repo.GetOwned(ctx, input.ActorID, value.ID)
+		require.NoError(t, err)
+		require.Equal(t, "AWAITING_INSPECTION", owned.ExchangeStatus)
+		event := examinationForCase(t, value)
+		want := "INSPECTED"
+		if incomplete {
+			event.Data.Lines[0].Intact = 0
+			event.Data.Lines[0].Undetermined = 1
+			want = "REVIEW_REQUIRED"
+		}
+		raw, err := json.Marshal(event)
+		require.NoError(t, err)
+		for i := 0; i < 2; i++ {
+			require.NoError(t, repo.ReceiveExamination(ctx, inspection.ExaminationTopic, 0, int64(i), []byte(event.Data.CaseID), raw))
+			_, err = repo.ProjectOneExamination(ctx)
+			require.NoError(t, err)
+		}
+		owned, err = repo.GetOwned(ctx, input.ActorID, value.ID)
+		require.NoError(t, err)
+		require.Nil(t, owned.CustomerRefund)
+		require.Equal(t, want, owned.ExchangeStatus)
+		require.Equal(t, "NOT_REQUIRED", readObligation(t, ctx, pool, value.Decision.ID).Status)
+		jobs, err := repo.ClaimRefundWork(ctx, 10)
+		require.NoError(t, err)
+		require.Empty(t, jobs)
+		var count int
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM return_examination_observations WHERE case_id=$1", value.ID).Scan(&count))
+		require.Equal(t, 1, count)
+		wh := uuid.MustParse(event.Data.WarehouseID)
+		staff, key := uuid.New(), uuid.New()
+		act := func(a, w, k uuid.UUID, cmd string) error {
+			return repo.Replacement(ctx, value.ID, a, w, k, cmd, uuid.NewString())
+		}
+		require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrNotFound)
+		_, err = pool.Exec(ctx, "INSERT INTO qa_replacement_units(case_id,decision_id,warehouse_id,sku) VALUES($1,$2,$3,$4)", value.ID, value.Decision.ID, wh, value.Lines[0].SKU)
+		require.NoError(t, err)
+		require.ErrorIs(t, act(staff, uuid.New(), key, "PACK"), domain.ErrNotFound)
+		require.ErrorIs(t, act(staff, wh, key, "DISPATCH"), domain.ErrConflict)
+		if incomplete {
+			require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrConflict)
+			continue
+		}
+		items, err := repo.ReplacementQueue(ctx, wh)
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		_, err = pool.Exec(ctx, "UPDATE qa_replacement_units SET available=0 WHERE case_id=$1", value.ID)
+		require.NoError(t, err)
+		require.ErrorIs(t, act(staff, wh, key, "PACK"), domain.ErrConflict)
+		_, err = pool.Exec(ctx, "UPDATE qa_replacement_units SET available=1 WHERE case_id=$1", value.ID)
+		require.NoError(t, err)
+		require.NoError(t, act(staff, wh, key, "PACK"))
+		require.NoError(t, act(staff, wh, key, "PACK"))
+		require.ErrorIs(t, act(staff, wh, uuid.New(), "PACK"), domain.ErrConflict)
+		require.ErrorIs(t, act(staff, wh, key, "DISPATCH"), domain.ErrConflict)
+		require.ErrorIs(t, act(input.ActorID, uuid.Nil, uuid.New(), "CONFIRM"), domain.ErrConflict)
+		require.NoError(t, act(staff, wh, uuid.New(), "DISPATCH"))
+		require.ErrorIs(t, act(uuid.New(), uuid.Nil, uuid.New(), "CONFIRM"), domain.ErrNotFound)
+		confirm := uuid.New()
+		require.NoError(t, act(input.ActorID, uuid.Nil, confirm, "CONFIRM"))
+		require.NoError(t, act(input.ActorID, uuid.Nil, confirm, "CONFIRM"))
+		owned, err = repo.GetOwned(ctx, input.ActorID, value.ID)
+		require.NoError(t, err)
+		require.Equal(t, "QA_RECEIVED", owned.ExchangeStatus)
+		hold, err := repo.HoldRevision(ctx, value.ID, owned.Version)
+		require.NoError(t, err)
+		require.False(t, hold.Active)
+		require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM qa_replacement_events WHERE case_id=$1", value.ID).Scan(&count))
+		require.Equal(t, 3, count)
+	}
+}
