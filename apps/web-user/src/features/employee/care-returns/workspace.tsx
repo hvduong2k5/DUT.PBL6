@@ -2,6 +2,7 @@
 
 import { exchangeProgress } from "@/features/care-returns/model";
 import { useEffect, useRef, useState } from "react";
+import { displayReference } from "../display-reference";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { statusLabels } from "@/features/care-returns/model";
 import { buildAction, prepareAction, returnStatuses, type DecisionDraftLine, type PendingAction, type ReturnAction, type StaffReturnCase } from "./model";
@@ -51,7 +52,7 @@ export function StaffReturnWorkspace() {
     {loading && <p role="status">Đang tải hồ sơ…</p>}
     {error && <p role="alert">{error}</p>}
     {!loading && queue && !queue.items.length && <p>Không có hồ sơ phù hợp.</p>}
-    {!loading && queue && !!queue.items.length && <div className={styles.scroll}><table><thead><tr><th>Hồ sơ</th><th>Đơn hàng</th><th>Trạng thái</th><th>Phiên bản</th></tr></thead><tbody>{queue.items.map(item => <tr key={item.case_id}><td><button disabled={locked} aria-pressed={selected === item.case_id} onClick={() => setSelected(item.case_id)}>{item.case_number}</button></td><td>{item.order_number || item.order_id}</td><td>{statusLabels[item.status] ?? item.status}</td><td>{item.revision}</td></tr>)}</tbody></table></div>}
+    {!loading && queue && !!queue.items.length && <div className={styles.scroll}><table><thead><tr><th>Hồ sơ</th><th>Đơn hàng</th><th>Trạng thái</th><th>Phiên bản</th></tr></thead><tbody>{queue.items.map(item => <tr key={item.case_id}><td><button disabled={locked} aria-pressed={selected === item.case_id} onClick={() => setSelected(item.case_id)}>{item.case_number}</button></td><td>{item.order_number || displayReference(item.order_id)}</td><td>{statusLabels[item.status] ?? item.status}</td><td>{item.revision}</td></tr>)}</tbody></table></div>}
     <div className={styles.toolbar}><button disabled={page <= 1 || loading || locked} onClick={() => setPage(value => value - 1)}>Trang trước</button><button disabled={!queue || page * 20 >= queue.total || loading || locked} onClick={() => setPage(value => value + 1)}>Trang sau</button></div>
     {selected ? <CaseDetail key={selected} caseId={selected} onLock={setLocked} onChanged={() => setVersion(value => value + 1)} /> : <p>Chọn một hồ sơ để xem chi tiết và thao tác.</p>}
   </main>;
@@ -127,7 +128,7 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
   }
   return <section className={styles.detail}>
     <h2>{detail.case_number} · {statusLabels[detail.status] ?? detail.status}</h2>
-    <p>Đơn {detail.order_number || detail.order_id} · Phiên bản {detail.revision}</p>
+    <p>Đơn {detail.order_number || detail.order_id}</p>
     <ReturnShipment key={`${detail.case_id}:${detail.revision}:${detail.reverse_shipment_id}`} caseId={detail.case_id} shipmentId={detail.reverse_shipment_id} />
     {exchange && <p><strong>Đổi hàng cùng SKU</strong> · {exchangeProgress(detail)}</p>}
     <p>Lý do khách: {detail.reason_code} — {detail.customer_note || "Không có ghi chú."}</p>

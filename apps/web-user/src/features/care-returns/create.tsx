@@ -101,6 +101,6 @@ export function CustomerReturnCreate({ initialOrderId = "", allowExchange = fals
       {state.retryAt && state.retryAt > now && <p>Chờ tối thiểu đến {new Date(state.retryAt).toISOString()}; hệ thống không tự retry.</p>}
       {state.retryAllowed !== false ? <button type="button" disabled={!!state.retryAt && state.retryAt > now} onClick={() => void session.submit()}>Thử lại đúng bản gốc</button> : <p>Phản hồi yêu cầu xem xét thủ công; hãy liên hệ hỗ trợ, không tự sửa yêu cầu đã khóa.</p>}
     </>}
-    {state.phase === "committed" && state.receipt && <section aria-label="Biên nhận Care cục bộ"><h2>Đã có hồ sơ tại Care</h2><dl><dt>Mã hồ sơ</dt><dd>{state.receipt.case_id}</dd><dt>Đơn hàng</dt><dd>{state.receipt.order_id}</dd><dt>Thời điểm lưu</dt><dd>{state.receipt.created_at}</dd></dl><Link href={`/care/returns/${state.receipt.case_id}`}>Xem hồ sơ vừa tạo</Link></section>}
+    {state.phase === "committed" && state.receipt && <section aria-label="Biên nhận yêu cầu trả hàng"><h2>Đã tạo hồ sơ trả hàng</h2><dl><dt>Thời điểm gửi</dt><dd>{state.receipt.created_at}</dd></dl><Link href={`/care/returns/${state.receipt.case_id}`}>Xem hồ sơ vừa tạo</Link></section>}
   </main>;
 }

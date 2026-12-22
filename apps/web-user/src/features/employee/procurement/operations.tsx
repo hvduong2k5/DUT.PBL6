@@ -45,6 +45,7 @@ function RelatedCollection({ path, onSelect }: { path: string; onSelect: (row: R
 
 export function ResourceOperations({ kind, row: initial, onChanged }: { kind: ResourceKind; row: RecordData; onChanged?: () => void }) {
   const { hasPermission, session } = useEmployeeSession();
+  const [reference, setReference] = useState("");
   const [current, setCurrent] = useState(initial), [form, setForm] = useState<FormSpec>();
   const [related, setRelated] = useState<string>(), [selected, setSelected] = useState<{ kind: "contract" | "offer" | "revision"; row: RecordData }>();
   const [message, setMessage] = useState(""), [reading, setReading] = useState(false), [fresh, setFresh] = useState(true);
@@ -66,12 +67,13 @@ export function ResourceOperations({ kind, row: initial, onChanged }: { kind: Re
     finally { busy.current = false; if (alive.current) setReading(false); }
   }
   async function success(result: RecordData) {
-    setMessage(`Đã ghi nhận${result.id ? `: ${rowText(result.id)}` : ""}. Đang đọc lại trạng thái hiện tại…`);
+    setReference(result.id ? rowText(result.id) : "");
+    setMessage("Đã ghi nhận yêu cầu. Đang cập nhật trạng thái…");
     onChanged?.();
     const refreshed = await refresh();
-    if (alive.current) setMessage((old) => `Đã ghi nhận yêu cầu${result.id ? ` (${rowText(result.id)})` : ""}. ${refreshed ? "Đã tải trạng thái hiện tại." : `${old} Dùng nút tải lại; không gửi lại yêu cầu mới.`}`);
+    if (alive.current) setMessage(refreshed ? "Đã ghi nhận yêu cầu." : "Đã ghi nhận yêu cầu nhưng chưa tải được trạng thái mới. Hãy tải lại trang để kiểm tra trước khi gửi tiếp.");
   }
-  function open(action: string, data = current) { setForm(formSpec(action, data)); setMessage(""); }
+  function open(action: string, data = current) { setForm(formSpec(action, data)); setMessage(""); setReference(""); }
   async function selectRelated(data: RecordData) {
     if (related?.endsWith("/contracts")) {
       request.current?.abort(); const controller = new AbortController(); request.current = controller;
@@ -93,6 +95,7 @@ export function ResourceOperations({ kind, row: initial, onChanged }: { kind: Re
     {kind === "purchase-orders" && current.status === "PENDING_APPROVAL" && current.created_by === actor && <p>Người tạo PO không được tự duyệt hoặc tự từ chối PO.</p>}
     {kind === "goods-receipts" && <section><h3>Chênh lệch nhận hàng</h3>{!records(current.variances).length ? <p>Không có chênh lệch.</p> : records(current.variances).map((variance) => <article className="proc-card" key={rowText(variance.id)}><RecordDetails row={variance} />{fresh && hasPermission("PROCUREMENT_VARIANCE_RESOLVE") && variance.status === "OPEN" && <button type="button" onClick={() => open("variance-resolve", { ...variance, receipt_id: current.id, version: current.version })}>Xử lý chênh lệch</button>}</article>)}<p>Kiểm nhận không tự giải phóng QUARANTINE ở Inventory hoặc tạo nghiệp vụ hoàn tiền.</p></section>}
     {message && <p role="status">{message}</p>}
+    {reference && <details className="staff-references"><summary>Mã tra cứu kết quả</summary>{reference}</details>}
     {related && <RelatedCollection key={related} path={related} onSelect={(value) => void selectRelated(value)} />}
     {selected?.kind === "contract" && <ResourceOperations key={`contract-${rowText(selected.row.id)}`} kind="contracts" row={selected.row} onChanged={() => { setRelated(undefined); setSelected(undefined); setMessage("Đã ghi nhận thao tác hợp đồng. Mở lại danh sách hợp đồng để xem trạng thái mới nhất."); }} />}
     {selected?.kind === "offer" && <section className="proc-card"><h3>Phiên bản bảng giá</h3><RecordDetails row={selected.row} />{fresh && hasPermission("PROCUREMENT_MANAGE") && <button type="button" onClick={() => open("offer-status", selected.row)}>Bật / tắt bảng giá</button>}</section>}
@@ -104,15 +107,17 @@ export function ResourceOperations({ kind, row: initial, onChanged }: { kind: Re
 export function CreateOperations({ onChanged }: { onChanged: () => void }) {
   const { hasPermission } = useEmployeeSession();
   const [form, setForm] = useState<FormSpec>(), [message, setMessage] = useState("");
+  const [reference, setReference] = useState("");
   const [targetAction, setTargetAction] = useState<"offer-create" | "contract-create">(), [supplierID, setSupplierID] = useState("");
   const create = [...(hasPermission("PROCUREMENT_MANAGE") ? ["supplier-create", "material-create", "po-create"] : []), ...(hasPermission("PROCUREMENT_RECEIVE") ? ["receipt-create"] : [])];
-  return <section className="proc-card" aria-label="Tạo mới nghiệp vụ"><h2>Tạo mới</h2><div className="proc-actions">{create.map((action) => <button type="button" key={action} onClick={() => { setMessage(""); setTargetAction(undefined); setForm(formSpec(action)); }}>{formSpec(action).title}</button>)}
-    {hasPermission("PROCUREMENT_MANAGE") && <><button type="button" onClick={() => { setForm(undefined); setMessage(""); setTargetAction("offer-create"); }}>Tạo bảng giá theo ID nhà cung cấp</button><button type="button" onClick={() => { setForm(undefined); setMessage(""); setTargetAction("contract-create"); }}>Tạo hợp đồng theo ID nhà cung cấp</button></>}
+  return <section className="proc-card" aria-label="Tạo mới nghiệp vụ"><h2>Tạo mới</h2><div className="proc-actions">{create.map((action) => <button type="button" key={action} onClick={() => { setMessage(""); setReference(""); setTargetAction(undefined); setForm(formSpec(action)); }}>{formSpec(action).title}</button>)}
+    {hasPermission("PROCUREMENT_MANAGE") && <><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("offer-create"); }}>Tạo bảng giá theo ID nhà cung cấp</button><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("contract-create"); }}>Tạo hợp đồng theo ID nhà cung cấp</button></>}
     </div>
     {!create.length && <p>Chưa có quyền tạo dữ liệu.</p>}
     {message && <p role="status">{message}</p>}
+    {reference && <details className="staff-references"><summary>Mã tra cứu kết quả</summary>{reference}</details>}
     {targetAction && <form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("ID nhà cung cấp phải là UUID hợp lệ."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>ID nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Mở form</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form>}
-    {form && <BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setForm(undefined); setMessage(`Đã ghi nhận${result.id ? `, ID: ${rowText(result.id)}` : ""}. Tra cứu bản hiện tại trước khi thao tác bước tiếp theo.`); onChanged(); }} />}
+    {form && <BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setReference(result.id ? rowText(result.id) : ""); setForm(undefined); setMessage("Đã ghi nhận yêu cầu. Kiểm tra trạng thái trước khi tiếp tục."); onChanged(); }} />}
   </section>;
 }
 
