@@ -264,6 +264,40 @@ export async function handleAdminPayments(request: NextRequest, path: string[]) 
   try {
     const currentSession = await session(request);
     if (!currentSession.permissions.includes("PAYMENT_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền xem Payment.", 403);
+    if (route.kind === "care-queue" || route.kind === "care-approve") {
+      const canRead = currentSession.permissions.includes("PAYMENT_REFUND_VIEW") && currentSession.permissions.includes("PAYMENT_SENSITIVE_VIEW");
+      if (!canRead) return responseError("PERMISSION_FORBIDDEN", "Bạn chưa có quyền xem hoàn tiền.", 403);
+      const base = "admin/payments/care-refund-requests";
+      const headers = { "Cache-Control": "private, no-store" };
+      if (route.kind === "care-queue") {
+        if (request.method !== "GET") return responseError("METHOD_NOT_ALLOWED", "Chỉ hỗ trợ GET.", 405);
+        const data = await upstream(request, base + "?limit=100");
+        if (!Array.isArray(data.items)) return responseError("INVALID_RESPONSE", "Không đọc được hàng đợi hoàn tiền.", 502);
+        const items = data.items.map(item => {
+          if (!record(item) || !string(item.request_id) || !string(item.order_id) || item.currency !== "VND"
+            || !Number.isSafeInteger(item.amount_minor) || number(item.amount_minor) < 1 || !string(item.state)) throw new Error("Invalid refund");
+          return { requestId: string(item.request_id), orderId: string(item.order_id), amount: number(item.amount_minor),
+            state: string(item.state), approvalId: nullableString(item.approval_id), refundId: nullableString(item.refund_id) };
+        });
+        return NextResponse.json({ items }, { headers });
+      }
+      if (request.method !== "POST") return responseError("METHOD_NOT_ALLOWED", "Chỉ hỗ trợ POST.", 405);
+      if (!hasTrustedOrigin(request) || !currentSession.permissions.includes("PAYMENT_REFUND_APPROVE")) {
+        return responseError("PERMISSION_FORBIDDEN", "Bạn chưa có quyền duyệt hoàn tiền.", 403);
+      }
+      const input: unknown = await request.json().catch(() => null);
+      const fields = ["beneficiaryAccount", "beneficiaryBank", "beneficiaryHolder", "reason"];
+      if (!record(input) || Object.keys(input).some(key => !fields.includes(key)) ||
+        fields.some(key => !string(input[key]).trim()) || string(input.beneficiaryAccount).trim().length < 4 ||
+        string(input.reason).length > 1000) return responseError("INVALID_REQUEST", "Kiểm tra người nhận và lý do phê duyệt.", 400);
+      const approval = await upstream(request, base + "/" + route.requestId + "/approvals", {
+        method: "POST", body: {
+          beneficiary_account: string(input.beneficiaryAccount).trim(), beneficiary_bank: string(input.beneficiaryBank).trim(),
+          beneficiary_holder: string(input.beneficiaryHolder).trim(), reason: string(input.reason).trim()
+        }
+      });
+      return NextResponse.json(mapApproval(approval), { status: 201, headers });
+    }
     if (route.kind === "cod") {
       if (!currentSession.permissions.includes("PAYMENT_RECONCILIATION_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Bạn chưa có quyền xem đối soát.", 403);
       const target = "admin/payments/cod-settlements";

@@ -1430,3 +1430,8 @@ Chỉ nhân viên QA duyệt ngoại lệ có thể miễn gửi trả hàng và
 ### Nghiệm thu tích hợp trên Web dev
 
 /admin/care/returns chỉ dùng dữ liệu QA khi danh tính đã xác minh có quyền qa.aftersales trong đúng phạm vi kho ở cả Keycloak và IAM. Các quyền review, decide, waive, inspect, approve, execute, verify tách theo tác vụ. Kho kiểm hàng, đóng gói và gửi đúng SKU đã duyệt. Nhánh đổi hàng loại trừ miễn trả và thanh toán. Chưa xác định hoặc thiếu hàng thì chặn bước tiếp. Kế toán dùng TOTP. Màn hình chờ tự tải lại, danh sách rỗng khi chưa có yêu cầu, sai quyền và phiên hết hạn không cung cấp dữ liệu. Thao tác cũ hoặc lỗi phụ thuộc cần đọc lại kết quả. Không thêm REST công khai.
+
+
+## Hoàn tiền từ hồ sơ Care
+
+Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW với phạm vi GLOBAL. Tải hàng đợi, phân biệt rỗng và lỗi, 401 đăng nhập, 403 kiểm tra quyền hoặc OTP. Duyệt cần PAYMENT_REFUND_APPROVE và MFA còn hạn. Số tiền và biên lai do Order xác định. Khi 409 hoặc mất phản hồi, tải lại trước khi thao tác. Tách người duyệt, thực hiện và xác minh.

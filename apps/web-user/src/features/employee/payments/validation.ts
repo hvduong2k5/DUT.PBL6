@@ -1,4 +1,11 @@
 export function parseAdminPaymentPath(path: string[]) {
+  if (path[0] === "care-refund-requests") {
+    if (path.length === 1) return { kind: "care-queue" as const };
+    if (path.length === 3 && path[2] === "approvals" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(path[1])) {
+      return { kind: "care-approve" as const, requestId: path[1] };
+    }
+    return { kind: "invalid" as const };
+  }
   if (path.length === 1 && path[0] === "cod-settlements") return { kind: "cod" as const };
   if (path.length === 1 && path[0] === "step-up-status") return { kind: "step-up-status" as const };
   if (path.length === 1 && path[0] === "cases") return { kind: "case-list" as const };
