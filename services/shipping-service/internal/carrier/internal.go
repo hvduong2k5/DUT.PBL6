@@ -87,3 +87,28 @@ func (*Internal) GenerateLabelURL(context.Context, LabelRequest) (LabelResult, e
 func (*Internal) ParseWebhook([]byte) (WebhookUpdate, error) {
 	return WebhookUpdate{}, fmt.Errorf("%w: internal deliveries require authenticated employee actions", ErrInvalidWebhook)
 }
+
+// CreateReturnShipment registers a pickup for the company fleet. Only the
+// warehouse receipt proves physical handover. No external booking or COD.
+func (c *Internal) CreateReturnShipment(ctx context.Context, req ReturnCreateRequest) (CreateResult, error) {
+	if err := ctx.Err(); err != nil {
+		return CreateResult{}, err
+	}
+	id, err := uuid.Parse(req.ReturnShipmentID)
+	if err != nil || id == uuid.Nil || strings.TrimSpace(req.ReturnCaseID) == "" || strings.TrimSpace(req.OrderID) == "" || strings.TrimSpace(req.PackageID) == "" || strings.TrimSpace(req.IdempotencyKey) == "" {
+		return CreateResult{}, fmt.Errorf("invalid internal pickup identity")
+	}
+	if err := req.PickupAddress.Validate(); err != nil {
+		return CreateResult{}, err
+	}
+	if err := req.Destination.Validate(); err != nil {
+		return CreateResult{}, err
+	}
+	if err := req.Parcel.Validate(); err != nil {
+		return CreateResult{}, err
+	}
+	if err := internalService(req.ServiceCode); err != nil {
+		return CreateResult{}, err
+	}
+	return CreateResult{CarrierOrderID: "INTERNAL-RETURN-" + id.String(), TrackingCode: "RET-" + id.String(), EstimatedFeeVND: c.feeVND}, nil
+}
