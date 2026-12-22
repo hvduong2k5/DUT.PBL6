@@ -17,7 +17,11 @@ public API gateway or Kong.
 | `postgrest/postgrest.env.example` | PostgREST environment for the read API. |
 | `keycloak/audit-role-mapper.md` | Keycloak `pg_role=audit_reader` mapper steps. |
 | `tests/audit-sql-tests.sql` | SQL-level regression tests. |
-| `RUNBOOK.md` | Operations: lag, DLQ, replay, JWKS rotation, retention. |
+| `tests/make-test-jwt.mjs` | CI-only HS256 test JWT for the PostgREST E2E. |
+| `demo/seed-demo.sql` | 12 demo events with intact hash chains (re-runnable). |
+| `demo/README.md` | Demo usage and curl examples. |
+| `docs/auditor-guide.md` | One-page guide for the `/admin/audit` workspace. |
+| `RUNBOOK.md` | Operations: lag, DLQ, replay, JWKS rotation, retention, web rollout. |
 
 ## Images and deployment
 
