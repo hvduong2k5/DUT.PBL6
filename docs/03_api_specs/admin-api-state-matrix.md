@@ -394,6 +394,10 @@ advancing shipment revision or emitting a handover event. Reassignment invalidat
 old acceptance. Handover, assignment and acceptance serialize on the shipment row.
 Exact handover retries remain idempotent; GHN/FAKE handover behavior is unchanged.
 
+### Inventory management access feedback
+
+- After the existing management page gate, a missing INVENTORY_VIEW grant (or BATCH_VIEW in scoped mode) shows the missing business capability and sign-in guidance before requesting balances. No retry loop or automatic permission grant. Upstream scope checks and error states remain authoritative.
+
 ### Company dispatcher Web UI (opt-in)
 
 - `/admin/shipping/dispatch` requires SHIPMENT_ASSIGN for navigation and uses BFF GET/POST `/api/admin/shipping/company/shipments/{shipmentId}/assignment` plus GET `.../assignment/history`. Same SHIPPING_COMPANY_BFF_ENABLED flag, OIDC bearer or identity-bff session relay; no mock 4030 fallback. Existing management page is preserved and links to this screen when enabled.

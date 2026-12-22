@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { SearchIcon } from "@/components/layout/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
@@ -15,7 +16,25 @@ function RiskStatus({ item }: { item: Pick<InventorySkuSummary, "riskState" | "r
 function BatchStatus({ state, label }: { state: BatchExpiryState; label: string }) { return <span className={`admin-status batch-expiry-${state.toLowerCase()}`}>{label}</span>; }
 function Modal({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }) { return <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label={title}><header><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div><button type="button" onClick={onClose} aria-label="Đóng popup">×</button></header>{children}</section></div>; }
 
-export function InventoryWorkspace() {
+export function InventoryWorkspace({ scoped = false }: { scoped?: boolean }) {
+  const { hasPermission } = useEmployeeSession();
+  const missing = [
+    !hasPermission("INVENTORY_VIEW") && "xem số dư tồn kho",
+    scoped && !hasPermission("BATCH_VIEW") && "xem lô hàng",
+  ].filter(Boolean);
+  if (!missing.length) return <InventoryBalances />;
+  return (
+    <main className="admin-state" role="alert">
+      <span>!</span>
+      <h1>Chưa có quyền xem tồn kho</h1>
+      <p>Hãy liên hệ quản trị viên để được cấp quyền {missing.join(" và ")} tại kho phụ trách.
+        Sau khi quyền được cập nhật, hãy đăng nhập lại.</p>
+      <Link className="admin-primary-button" href="/admin">Về bảng điều khiển</Link>
+    </main>
+  );
+}
+
+function InventoryBalances() {
   const { hasPermission } = useEmployeeSession();
   const canViewBatch = hasPermission("BATCH_VIEW");
   const [data, setData] = useState<InventorySkuList | null>(null);
