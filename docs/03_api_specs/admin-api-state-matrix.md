@@ -18,7 +18,9 @@
   Internal dispatch and driver links require company delivery to be enabled. Shipping checks
   global assignment or execution grants independently of menu visibility. OIDC uses the Identity
   shipping relay when no direct company shipping origin is configured. Check write origins against
-  the configured public Web origin behind the reverse proxy.
+  the configured public Web origin behind the reverse proxy. Driver work and dispatch require
+  the corresponding GLOBAL grant in both the menu and page gate. A warehouse-only grant
+  does not expose company delivery actions.
 
 Catalog SKU activation (contract 4.0.0, 2026-12-14). Explicit `ON_SALE` requires an ACTIVE D2C_WEB
 price whose effective interval contains the current database time. Reject missing, future, expired,
