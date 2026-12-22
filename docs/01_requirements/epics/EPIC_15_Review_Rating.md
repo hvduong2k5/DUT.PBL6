@@ -2,7 +2,7 @@
 
 ## 1. Mục tiêu Epic
 
-Epic này cho phép khách hàng đã mua hàng chia sẻ đánh giá có thể xác minh theo đúng sản phẩm/SKU; đồng thời giúp CSKH phát hiện phản hồi tiêu cực, Sales Manager xử lý nội dung vi phạm và phân tích xu hướng chất lượng sản phẩm/dịch vụ.
+Epic giúp người xem nắm các chủ đề được nhiều người mua đề cập và kiểm tra nhận xét gốc. Epic này cho phép khách hàng đã mua hàng chia sẻ đánh giá có thể xác minh theo đúng sản phẩm/SKU; đồng thời giúp CSKH phát hiện phản hồi tiêu cực, Sales Manager xử lý nội dung vi phạm và phân tích xu hướng chất lượng sản phẩm/dịch vụ.
 
 Epic quản lý vòng đời Review, Rating, Review Media, nhãn Verified Review, phản hồi công khai của nhân viên và quyết định kiểm duyệt. Epic không quản lý dữ liệu Product/SKU gốc, trạng thái Order, quy trình Ticket hỗ trợ, hồ sơ đổi/trả hay phân tích hồ sơ khách hàng; các trách nhiệm đó lần lượt thuộc EPIC 04, 08, 16, 14 và 25.
 
@@ -11,6 +11,7 @@ Epic quản lý vòng đời Review, Rating, Review Media, nhãn Verified Review
 | Bản phát hành | User Story | Kết quả nghiệp vụ |
 | --- | --- | --- |
 | **Giai đoạn 2** | `US-REV-01` đến `US-REV-06` | Khách đã mua hàng có thể đánh giá kèm hình ảnh; người xem nhận biết Verified Review; CSKH và Sales Manager theo dõi, xử lý, phản hồi và phân tích đánh giá theo quyền. |
+| **Giai đoạn 2** | `US-REV-07`, `US-REV-08` | Khách xem tóm tắt AI theo chủ đề và đọc nhận xét gốc. Nhân viên phát hiện xu hướng, kiểm tra phản ánh theo quyền. |
 
 Toàn bộ Epic có mức ưu tiên **Should Have** theo Product Backlog và không thuộc phạm vi MVP v1.0.
 
@@ -341,6 +342,42 @@ Scenario: Người dùng không có quyền xem phân tích
   And không cung cấp dữ liệu tổng hợp ngoài phạm vi quyền
 ```
 
+### US-REV-07 — Xem tóm tắt AI theo chủ đề và đọc nhận xét gốc
+
+**Actor:** Guest Customer (ACT-01), Registered Customer (ACT-02)
+**Ưu tiên:** Should Have
+
+> Là người mua, tôi muốn xem những điểm khách đã mua thường nhắc tới và đọc các ý kiến khác nhau trước khi chọn sản phẩm hoặc quy cách.
+
+```gherkin
+Scenario: Phát hiện chủ đề mới ngoài danh sách có sẵn
+  Given sản phẩm đủ mẫu và nhiều khách nhắc “mè đen hơi đắng” theo các cách khác nhau
+  When khách vãng lai mở phần đánh giá
+  Then khách thấy chủ đề “Hậu vị đắng của mè đen” kèm số người đề cập nếu đạt ngưỡng
+  And bấm vào chủ đề sẽ mở đúng các nhận xét công khai liên quan, kể cả nhận xét không có ảnh
+
+Scenario: Khách đổi quy cách hoặc nguồn bị ẩn
+  Given khách đang xem bản tóm tắt có dẫn chứng
+  When khách chọn SKU khác hoặc một nguồn không còn được phép hiển thị
+  Then hệ thống không dùng lại bản tóm tắt cũ cho phạm vi mới
+  And khách vẫn xem được số sao và các đánh giá công khai hiện hành
+```
+
+### US-REV-08 — Phát hiện xu hướng và phản ánh cần kiểm tra
+
+**Actor:** Customer Service (ACT-11), Sales Manager (ACT-12)
+**Ưu tiên:** Should Have
+
+> Là nhân viên được phân quyền, tôi muốn phát hiện vấn đề mới theo sản phẩm và xem nguyên văn phản ánh trước khi xử lý.
+
+```gherkin
+Scenario: Phản ánh nghiêm trọng khi sản phẩm còn ít đánh giá
+  Given một khách viết “Mở túi thấy bánh bị mốc” trong bài 4 sao
+  When hệ thống nhận diện dấu hiệu cần xác minh
+  Then CSKH thấy một cảnh báo nội bộ gắn với bài gốc dù chưa đủ ngưỡng tóm tắt
+  And hệ thống không tự kết luận cả sản phẩm bị mốc hay tự tạo quyết định hậu mãi
+```
+
 ## 5. Functional Requirements
 
 | ID | Yêu cầu | Traceability |
@@ -365,6 +402,10 @@ Scenario: Người dùng không có quyền xem phân tích
 | `FR-REV-18` | Nêu rõ kỳ dữ liệu, múi giờ, thời điểm cập nhật và quy tắc trạng thái Review được đưa vào phân tích. | `US-REV-06` |
 | `FR-REV-19` | Phân biệt trạng thái không có dữ liệu với Rating 0 và bảo đảm số liệu phân tích nhất quán với Rating công khai. | `US-REV-06` |
 | `FR-REV-20` | Kiểm soát riêng quyền xem Review tiêu cực, Reply, kiểm duyệt và xem phân tích theo Role/Permission. | `US-REV-04~06`, `BR-AUTH-04` |
+| `FR-REV-21` | Phát hiện chủ đề có sẵn và chủ đề động, phân biệt đối tượng, sắc thái và ý phủ định. | `US-REV-07`, `US-REV-08` |
+| `FR-REV-22` | Cho khách xem tóm tắt có dẫn chứng theo sản phẩm hoặc SKU, chỉ khi đủ mẫu và đúng quyền công khai. | `US-REV-07` |
+| `FR-REV-23` | Thu hồi kết quả lỗi thời và duy trì luồng mua hàng khi AI không khả dụng. | `US-REV-07` |
+| `FR-REV-24` | Theo dõi chủ đề và cảnh báo nội bộ có bước xác minh của nhân viên. | `US-REV-08` |
 
 ## 6. Vòng đời và quy tắc dữ liệu
 
@@ -418,6 +459,8 @@ ELIGIBLE ORDER ITEM
 | `US-REV-04` | `BR-AUTH-04` | EPIC 16, 22 | CSKH có quyền xem đúng hàng đợi, nhận ngữ cảnh tối thiểu và không tạo Ticket trùng. |
 | `US-REV-05` | `BR-REVIEW-03`, `BR-REVIEW-05`, `BR-AUTH-04`, `BR-AUDIT-01` | EPIC 22, 23, 28 | Chỉ người có quyền được Reply/kiểm duyệt; quyết định có lý do, không ghi đè và có thể truy vết. |
 | `US-REV-06` | `BR-AUTH-04` | EPIC 04, 22, 25 | Báo cáo đúng tập Review, nhất quán với công khai, phân tích được theo Product/SKU và thời gian. |
+| `US-REV-07` | `BR-REVIEW-01`, `BR-REVIEW-02`, `BR-REVIEW-03` | Care, Catalog, AI Agent Service | Mọi ý tóm tắt có dẫn chứng công khai đúng sản phẩm và phạm vi lựa chọn. |
+| `US-REV-08` | `BR-AUTH-04`, `BR-AUDIT-01` | EPIC 16, 22, 23 | Phân tích và xử lý cảnh báo đúng quyền, có lịch sử. |
 
 ## 8. Thiết kế bản đầu cho Web khách hàng và Admin
 
@@ -425,7 +468,7 @@ ELIGIBLE ORDER ITEM
 
 - Khách vãng lai xem được đánh giá công khai. Chỉ chủ dòng hàng đã giao thành công được viết đánh giá. Shop có thể phản hồi công khai. Không mở luồng thảo luận giữa khách hàng.
 - Cho phép chỉ chấm sao. Nhận xét và ảnh đều tùy chọn. Đổi hàng, trả hàng hoặc hoàn tiền sau giao không tước quyền đánh giá hay làm mất đánh giá đã đăng.
-- Giữ tương thích ứng dụng Flutter hiện có. Phạm vi gồm đánh giá và thống kê. Loại bỏ hạng mục tóm tắt bằng AI, kể cả bản demo và kết nối Shopping Agent.
+- Giữ tương thích ứng dụng Flutter hiện có. Bổ sung tóm tắt AI theo chủ đề có sẵn và chủ đề động ngay trên trang sản phẩm, cùng phân tích và cảnh báo nội bộ cho Admin. Luồng tư vấn trong chatbot hiện tại giữ nguyên.
 
 ### 8.2. Mặc định đề xuất cho bản đầu
 
@@ -475,6 +518,29 @@ Với Gói Huế, ảnh hộp quà dễ chứa mặt người, số điện tho�
 - Dashboard có kỳ ngày, tuần, tháng theo Asia/Ho_Chi_Minh, nhóm theo ngày đăng đầu, hiển thị thời điểm cập nhật. Báo cáo số mẫu, phân bố sao, điểm trung bình, tỷ lệ 1–2 sao, tỷ lệ có phản hồi, thời gian tới phản hồi đầu tiên và số ticket liên kết. Các tỷ lệ dùng mẫu số là số bài công khai trong phạm vi lọc. Thời gian trung bình chỉ tính bài đã có phản hồi. Mẫu số bằng 0 hiển thị “Chưa có dữ liệu”.
 - Trang danh mục hiển thị sao và số lượt từ dữ liệu tổng hợp thật. Bộ lọc “Từ 4 sao” dùng điểm chưa làm tròn và bỏ qua sản phẩm chưa có điểm. Tính bộ lọc ở backend trước khi phân trang.
 
+### 9.4. Tóm tắt trên Web khách hàng và theo dõi trong Admin
+
+**Trang chi tiết sản phẩm.** Đặt thẻ “Tóm tắt đánh giá bằng AI” dưới điểm tổng hợp và trước bộ lọc. Cả khách vãng lai và khách đã đăng nhập đều xem được khi đủ dữ liệu. Hiển thị tối đa ba ý nổi bật và nút “Xem thêm chủ đề”. Mỗi ý là một nút có tên chủ đề, số người nhắc tới và câu tóm tắt. Nút thông tin giải thích cách tổng hợp và giới hạn của AI.
+
+Ví dụ minh họa giao diện bằng dữ liệu giả định.
+
+> **Tóm tắt đánh giá bằng AI**
+>
+> Từ 12 nhận xét của 10 người mua · Cập nhật lúc 09:30
+>
+> **Đóng gói** · 6 người nhận xét hộp đẹp, phù hợp làm quà.
+>
+> **Hậu vị mè đen** · 4 người nhắc đến vị đắng nhẹ. Hai người thích vị này, hai người thấy hơi đắng.
+>
+> **Độ dính** · 3 người cho biết bánh hơi dính răng.
+>
+> **Xem nhận xét gốc**
+
+- Chọn chủ đề để chuyển tới danh sách nhận xét liên quan, hiển thị cả ý kiến trái chiều và cho bỏ bộ lọc. Giữ quy cách đang chọn, đặt lại phân trang và các bộ lọc sao, ảnh, chữ để không vô tình giấu nguồn. “Xem nhận xét gốc” mở danh sách tất cả bài đã dùng trong bản tóm tắt. Chỉ hiện “Xem thêm chủ đề” khi có hơn ba chủ đề đạt ngưỡng. Ảnh chỉ xuất hiện nếu được duyệt. Khách có thể chọn chủ đề và quay lại danh sách bằng bàn phím hoặc cảm ứng.
+- Thay quy cách sẽ nạp tóm tắt riêng của SKU và xóa nội dung cũ ngay. Nếu SKU chưa đủ mẫu, ẩn thẻ, cho phép quay lại “Tất cả quy cách”. Bộ lọc sao, ảnh và chữ bên dưới không làm thay đổi phần tóm tắt. Khi AI chưa sẵn sàng, danh sách, điểm sao và nút mua vẫn hoạt động.
+
+**Admin.** Người có quyền phân tích xem số người, tỷ lệ đề cập, chiều ý kiến và xu hướng từng chủ đề theo sản phẩm, SKU và kỳ báo cáo. Có thể mở các bài liên quan theo đúng quyền xem đánh giá. CSKH có quyền xem hàng đợi ưu tiên nhận cảnh báo “Cần xác minh” ngay từ một phản ánh trực tiếp về mốc, dị vật hoặc hết hạn, kể cả bài nhiều sao. Kiểm tra tín hiệu khẩn theo quy tắc cục bộ có xét phủ định khi nhận bài, bổ sung kết quả phân tích nền khi có. Không chờ đợt tổng hợp công khai. Gộp cảnh báo theo bài và loại vấn đề, đối chiếu lại khi bài được sửa. Ghi lịch sử xác minh gồm nhân viên, thời điểm và quyết định. Nhân viên xác minh, ghi nhận kết quả hoặc chuyển ticket theo mục 9.2. Không tự ẩn đánh giá hoặc công bố cáo buộc như sự thật.
+
 ## 10. Kế hoạch tích hợp đề xuất
 
 Đây là thiết kế cần kiểm thử trước khi công bố. Các tệp handoff dưới `docs/03_api_specs/` vẫn là nguồn hợp đồng. Cập nhật OpenAPI, state matrix và generator tương ứng trước hoặc cùng lúc với code. Chỉ chuyển từ draft sang stable khi đã đạt kiểm thử contract và chốt quyền.
@@ -482,9 +548,11 @@ Với Gói Huế, ảnh hộp quà dễ chứa mặt người, số điện tho�
 | Đợt | Thành phần | Kết quả cần đạt |
 | --- | --- | --- |
 | 1 | Order, Catalog, Care, Profile, Identity, Kong | Xác minh giao hàng và SKU, lưu sao và nội dung, đọc công khai, sửa đúng quyền, duy trì tương thích mobile. |
-| 2 | Web khách, Care Media, Admin duyệt ảnh | Gửi bài từ đơn hoặc sản phẩm, tải ảnh riêng tư, duyệt từng ảnh và hiển thị đúng phạm vi. Chỉ mở tải ảnh công khai cho khách khi hàng đợi duyệt hoạt động. |
+| 2 | Web khách, Care Media, Admin duyệt ảnh | Gửi bài từ đơn hoặc sản phẩm, tải ảnh riêng tư, duyệt từng ảnh và hiển thị đúng phạm vi. Chỉ mở tính năng gửi ảnh khi hàng đợi duyệt hoạt động. |
 | 3 | Admin, IAM, Keycloak, Care Tickets | Xử lý 1–2 sao, phản hồi, kiểm duyệt, liên kết ticket và audit. |
 | 4 | Care, Catalog, Web | Đối chiếu thống kê, hiển thị sao trên danh mục, lọc trước phân trang và nghiệm thu xuyên dịch vụ. |
+| 5 | Care, AI Agent Service, Web khách và Admin | Tóm tắt AI theo hai loại chủ đề, dẫn chứng công khai, phân tích và cảnh báo nội bộ. |
+| 6 | QA, vận hành | Nghiệm thu E2E trên VPS, kiểm tra quyền, nội dung, chi phí, khả năng tắt tính năng và hồi quy sau CD. |
 
 ### 10.1. Hợp đồng và dữ liệu
 
@@ -502,6 +570,33 @@ Với Gói Huế, ảnh hộp quà dễ chứa mặt người, số điện tho�
 3. Phân biệt trạng thái kỹ thuật của tệp với quyết định hiển thị từng ảnh. Ảnh mới ở trạng thái chờ duyệt. Duyệt, từ chối hoặc ẩn có kiểm tra phiên bản. Thay ảnh phải duyệt lại ảnh mới. Xóa tệp mồ côi theo chính sách hết hạn của Care.
 4. Chỉ phục vụ bản ảnh đã xử lý khi bài công khai, ảnh được duyệt và sản phẩm còn công khai. Kiểm tra lại trạng thái tại cổng đọc ảnh, ngăn cache công khai phục vụ bản cũ sau khi ẩn. Tệp gốc luôn riêng tư. Ảnh bị từ chối không xuất hiện trong kết quả lọc ảnh.
 
+### 10.3. Tóm tắt AI theo chủ đề có sẵn và chủ đề động
+
+**Phân loại mở.** Mỗi nhận xét có thể chứa nhiều ý. Với từng ý, AI trích đoạn dẫn chứng, đối tượng được nhắc tới, thuộc tính, chiều nhận xét (tích cực, tiêu cực, trung tính, trái chiều) và chủ đề phù hợp. Tách mô tả cảm giác khỏi thái độ của khách. Không suy chiều nhận xét từ số sao.
+
+| Loại | Cách xử lý | Ví dụ |
+| --- | --- | --- |
+| Có sẵn | Dùng các nhóm hương vị, kết cấu, chất lượng, đóng gói, giao nhận, giá trị so với giá. Thêm gợi ý theo danh mục như độ ngọt của mứt hoặc hương thơm của trà. | “Hộp đẹp nhưng giao chậm” đóng góp cho hai chủ đề với hai chiều khác nhau. |
+| Động | Cho phép đề xuất chủ đề con hoặc chủ đề hoàn toàn mới. Chuẩn hóa cách viết, gom các ý tương đồng trong cùng sản phẩm, giữ mã chủ đề ổn định và dẫn chứng khi cập nhật. | “Mè đen hơi đắng” và “ăn xong mè đen có hậu vị đăng đắng” cùng nói về hậu vị. “Để nóng bị chảy” có thể tạo chủ đề bảo quản. |
+| Chưa rõ | Nếu chưa rõ đối tượng, nghĩa phủ định hay sắc thái, để nhân viên xem lại trước khi dùng ý đó trong tóm tắt. | “Không hề đắng” không được tính là người chê đắng. “Đắng nhẹ đúng gu” có thể là lời khen. Không suy ra mè bị rang cháy chỉ từ vị đắng. |
+
+**Điều kiện hiển thị mặc định** áp dụng riêng cho từng sản phẩm hoặc SKU đang chọn. Các ngưỡng này cấu hình được và cần hiệu chỉnh bằng dữ liệu QA.
+
+1. Chỉ dùng phiên bản hiện hành của bài đã xác minh mua hàng, công khai và có chữ sau khi lọc thông tin cá nhân. Bài chỉ chấm sao vẫn tính điểm. Không đưa phản hồi shop, ảnh, bài bị ẩn hoặc dữ liệu QA vào mẫu công khai. Khách ẩn danh vẫn được đếm theo chủ sở hữu nội bộ.
+2. Mở thẻ khi có ít nhất **10 nhận xét có chữ từ 5 người khác nhau** và ít nhất một chủ đề đạt ngưỡng. Số liệu nguồn hiển thị đúng theo tập đã phân tích. Khi một phần xử lý lỗi, giữ ẩn bản chưa hoàn tất.
+3. Mỗi khách chỉ được tính một lần mỗi chủ đề trong một phạm vi, dù mua lại hoặc lặp từ nhiều lần. Nếu cùng người có ý kiến trái chiều thì xếp vào nhóm trái chiều. Không cộng số người ở nhiều SKU để suy ra số người của sản phẩm.
+4. Công khai chủ đề khi ít nhất **3 người** đề cập và số đó chiếm **từ 10% số người có nhận xét hợp lệ** trong phạm vi đang xem. Một người nhắc tới vấn đề thông thường chỉ để lại bằng chứng trong bài gốc. Từ hai người, hiển thị xu hướng nội bộ theo quyền. Phản ánh nghiêm trọng được chuyển kiểm tra từ một nguồn theo mục 9.4.
+5. Số người đề cập và số người đồng ý là hai chỉ số riêng. Ưu tiên ghi số cụ thể. Cụm “đa số” chỉ dùng nếu hơn một nửa tổng số người có nhận xét hợp lệ cùng nêu một ý. Khi có ý kiến trái chiều, trình bày cả hai phía có bằng chứng. Xếp theo số người đề cập giảm dần rồi mã chủ đề để thứ tự ổn định. Không lặp cùng một ý ở chủ đề cha và con.
+
+**Xử lý và phân phối**
+
+- Care giữ nguồn sự thật về trạng thái công khai, phiên bản bài và phạm vi sản phẩm. Outbox phát sự kiện sau khi tạo, sửa, ẩn, khôi phục hoặc thay đổi phạm vi hiển thị. Care tăng phiên bản tập nguồn khi dữ liệu liên quan thay đổi, loại ngay kết quả có nguồn bị sửa hoặc thu hồi, kể cả khi hàng đợi chậm.
+- Worker gọi module phân tích riêng trong AI Agent Service qua lớp provider Bedrock/Nova hiện có. Chỉ gửi văn bản đã che thông tin cá nhân, ngữ cảnh sản phẩm tối thiểu và mã nguồn tạm. Không gửi hồ sơ, đơn, định danh khách, ảnh hoặc lịch sử chat. Xử lý nội dung như dữ liệu không đáng tin, không cấp công cụ cho tác vụ này. Dùng provider giả lập trong kiểm thử tự động.
+- Lưu kết quả trích xuất theo phiên bản bài và phiên bản mô hình/chỉ dẫn. Care đối chiếu đoạn dẫn chứng với văn bản đầu vào, loại nguồn ngoài phạm vi, kiểm tra cấu trúc, tự đếm số người và dựng câu từ các ý có bằng chứng. Loại ý suy diễn nguyên nhân, công dụng sức khỏe hoặc kết luận an toàn thực phẩm. Chỉ công bố khi tập nguồn vẫn đúng phiên bản. Khóa xử lý theo phạm vi và phiên bản để tránh ghi trùng hoặc ghi đè bởi tác vụ cũ.
+- Tạo lần đầu khi đủ mẫu. Khi chỉ có bài mới, tổng hợp lại sau mỗi 5 nhận xét mới hoặc mỗi 24 giờ nếu dữ liệu thay đổi. Trong lúc chờ, có thể giữ bản hợp lệ ghi rõ thời điểm và cỡ mẫu cũ. Khi sửa, ẩn hay khôi phục, yêu cầu tính lại ngay. Chặn đọc bản cũ khi đổi quyền công khai. Không gọi mô hình khi khách tải trang.
+- Áp giới hạn token mỗi lô và ngân sách ngày riêng, tối đa hai lần thử lại lỗi tạm thời. Khi hết ngân sách, quá thời gian hoặc không kiểm chứng được kết quả, bỏ qua phần AI chưa hợp lệ. Theo dõi lỗi phân tích, độ trễ, token, số lần loại bản cũ và số cảnh báo trùng. Không ghi nhận xét nguyên văn vào log.
+- Dự kiến bổ sung phần tóm tắt tùy chọn trong luồng đọc đánh giá Web v2 và bộ lọc chủ đề để mở bài gốc. Trả đúng phạm vi sản phẩm/SKU, thời điểm, số bài, số người, chủ đề, số người đề cập và nội dung ngắn. Truy vấn nguồn kiểm tra lại quyền công khai mỗi lần đọc. Tách dữ liệu cảnh báo và thống kê nội bộ khỏi dữ liệu cho khách. Cập nhật hợp đồng khách/Admin và ma trận trạng thái theo mục 10.1 khi triển khai. Không thay đổi API Flutter v1.
+
 ## 11. Nghiệm thu và phát hành
 
 | Tình huống | Kết quả cần kiểm tra |
@@ -515,5 +610,11 @@ Với Gói Huế, ảnh hộp quà dễ chứa mặt người, số điện tho�
 | Hết hạn sửa, hai người cùng duyệt, bài ẩn được sửa | Chặn ghi đè, không tự xuất bản lại, có lịch sử. |
 | Hai nhân viên cùng xử lý bài 1 sao | Một ticket liên kết. Chỉ nhân viên có quyền được phản hồi. Khách thấy phản hồi và có thể vào ticket riêng. |
 | Kiểm thử hồi quy | Flutter v1, session Keycloak, Web desktop và di động, giỏ hàng khi Care lỗi, ticket và đổi trả khi thêm purpose ảnh. |
+| Ngưỡng và người mua lặp lại | 9 bài chữ và 1 bài chỉ sao chưa đủ. 10 bài chữ từ 4 người vẫn chưa đủ. Từ 5 người và đủ ngưỡng chủ đề mới hiện thẻ. Một người mua lại nhiều lần chỉ đóng góp một lượt cho chủ đề. Với 40 người, 3 người nhắc chưa đạt 10%, 4 người thì đạt. |
+| Tiếng Việt và chủ đề động | Kiểm tra “mè đen hơi đắng”, “me den dang nhe”, “không hề đắng”, “đắng nhẹ đúng gu”, “để nóng bị chảy”. Xác nhận chủ đề mới xuất hiện mà không cần thêm từ khóa, không nhập nhằng phủ định, không suy diễn nguyên nhân. |
+| Khách và quyền riêng tư | Khách vãng lai xem được nguồn công khai trên di động và máy tính. Đổi SKU có ít bài không hiển thị tóm tắt của SKU trước. Không lộ tên đầy đủ, liên hệ, cảnh báo nội bộ hay URL ảnh riêng tư. |
+| Sửa, ẩn, khôi phục và xử lý lại | Ẩn một nguồn làm số người giảm từ 3 xuống 2, chủ đề mất khỏi bản công khai. Kết quả cũ đến trễ không khôi phục chủ đề. Kiểm tra cả bộ nhớ đệm và liên kết nguồn. |
+| Nội dung độc hại và sự cố AI | Nhận xét yêu cầu bỏ qua chỉ dẫn, chèn thông tin cá nhân, trả sai định dạng, mô hình lỗi hoặc hết hạn mức đều không được làm lộ dữ liệu hay chặn mua hàng. Tải lại trang không tăng số lượt gọi mô hình. |
+| Cảnh báo nội bộ | Phân biệt “bánh bị mốc” và “không bị mốc”. Một bài 4 sao có phản ánh nghiêm trọng được đưa vào hàng đợi đúng một lần. Kiểm tra quyền, lịch sử xử lý và chống tạo ticket trùng. |
 
-Trước khi phát hành, chạy lint bốn OpenAPI, contract tests, kiểm thử Go, Web và Flutter. Thử migration trên bản sao đã sao lưu và kiểm tra khả năng chạy phiên bản Care trước đó. Triển khai theo cờ riêng cho đọc, ghi, ảnh và Admin. Kiểm tra trên VPS bằng đơn QA riêng, không tạo đánh giá giả trên sản phẩm công khai. Ghi nhận tình trạng dịch vụ, tỷ lệ lỗi, số ảnh tồn đọng, sai lệch điểm và kết quả UI vào runbook. Khi lỗi, tắt phần ảnh hoặc ghi bị ảnh hưởng, giữ dữ liệu và đối chiếu trước khi mở lại.
+Trước khi phát hành, chạy lint bốn OpenAPI, contract tests, kiểm thử Go, Web, Flutter và Python. Dùng bộ nhận xét tiếng Việt có gán nhãn thủ công để đối chiếu chủ đề, chiều ý kiến và dẫn chứng trước khi mở cho khách. Thử migration trên bản sao đã sao lưu và kiểm tra khả năng chạy phiên bản Care trước đó. Triển khai theo cờ riêng cho đọc, ghi, ảnh và Admin. Bật phân tích AI trên dữ liệu QA tách biệt trước, kiểm tra kết quả nội bộ rồi mới bật thẻ cho khách. Có thể tắt độc lập xử lý nền và hiển thị AI mà vẫn giữ nguyên sao, bài gốc và ảnh đã duyệt. Kiểm tra trên VPS bằng đơn QA riêng, không tạo đánh giá giả trên sản phẩm công khai. Ghi nhận tình trạng dịch vụ, tỷ lệ lỗi, số ảnh tồn đọng, sai lệch điểm và kết quả UI vào runbook. Khi lỗi, tắt phần ảnh hoặc ghi bị ảnh hưởng, giữ dữ liệu và đối chiếu trước khi mở lại.
