@@ -39,6 +39,20 @@ describe("Inventory workbench transport", () => {
     vi.resetAllMocks();
   });
 
+  it("routes OIDC management reads directly through the authenticated gateway route", async () => {
+    vi.stubEnv("WEB_AUTH_MODE", "oidc");
+    vi.stubEnv("WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED", "true");
+    vi.mocked(requireEmployeeSession).mockResolvedValue({
+      permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"],
+      scopes: [{ resource: "INVENTORY", level: "ASSIGNED_ONLY" }],
+    } as Awaited<ReturnType<typeof requireEmployeeSession>>);
+    const fetcher = vi.fn(async (_url: string) => Response.json({ skus: [], recentMovements: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    const req = new NextRequest("https://store.test/api/admin/inventory/skus");
+    expect((await handleAdminInventory(req, ["skus"])).status).toBe(200);
+    expect(fetcher.mock.calls[0][0]).toBe("https://legacy.test/api/v1/admin/inventory/workbench?view=management");
+  });
+
   it("reads management balances from Identity, never forwarding a different SKU or movement history", async () => {
     vi.stubEnv("WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED", "true");
     const req = new NextRequest("https://store.test/api/admin/inventory/skus");

@@ -4,7 +4,8 @@
 
 - Keep disabled roles visible as inactive. Only request effective permissions for enabled roles.
   A failure for an enabled role remains an error for the affected projection.
-- With `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED` and Identity sessions, SKU list and detail use
+- With `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED`, SKU list and detail use the Identity alias
+  for Identity sessions and the bearer-authenticated gateway path for OIDC. Both read
   the scoped management view of the workbench. Only balances and eligible dated batches in the
   intersection of the three grants are available. Empty scope results render an empty list,
   missing grants return 403, a SKU outside the result returns 404, and upstream failures never
@@ -15,7 +16,9 @@
   Duplicate upstream pages or a failed read show an error instead of an incomplete total.
 - Show the supply report with inventory management, batch and supply report permissions.
   Internal dispatch and driver links require company delivery to be enabled. Shipping checks
-  global assignment or execution grants independently of menu visibility.
+  global assignment or execution grants independently of menu visibility. OIDC uses the Identity
+  shipping relay when no direct company shipping origin is configured. Check write origins against
+  the configured public Web origin behind the reverse proxy.
 
 Catalog SKU activation (contract 4.0.0, 2026-12-14). Explicit `ON_SALE` requires an ACTIVE D2C_WEB
 price whose effective interval contains the current database time. Reject missing, future, expired,

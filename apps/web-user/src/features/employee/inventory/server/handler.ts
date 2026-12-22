@@ -5,7 +5,7 @@ import { type AdminPermission, type AdminSession } from "@/features/employee/aut
 import type { BatchExpiryState, InventoryBalance, InventoryBatch, InventoryMovement, InventoryMovementType, InventoryOperationResult, InventoryRiskState, InventorySkuDetail, InventorySkuList, InventorySkuSummary, WarehouseWorkbenchBatch, WarehouseWorkbenchContext, WarehouseWorkbenchSku } from "@/features/employee/inventory/types";
 import { parseAdminInventoryPath, validateInventoryAdjustment, validateInventoryIssue, validateInventoryReceipt } from "@/features/employee/inventory/validation";
 
-import { publicWebOrigin, usesIdentityBff } from "@/lib/auth/oidc-config";
+import { publicWebOrigin, usesIdentityBff, usesOidc } from "@/lib/auth/oidc-config";
 
 interface UpstreamError { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 class UpstreamHttpError extends Error { constructor(readonly status: number, readonly body: UpstreamError = {}) { super(body.message || `Admin inventory upstream returned ${status}`); } }
@@ -95,7 +95,7 @@ export async function handleAdminInventory(request: NextRequest, path: string[])
     if (route.kind === "sku-list" || route.kind === "sku-detail") {
       const managementError = permissionError(current, "INVENTORY_MANAGEMENT_VIEW", "Nhân viên không có quyền truy cập trang quản lý tồn kho.");
       if (managementError) return managementError;
-      if (process.env.WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED === "true" && usesIdentityBff()) {
+      if (process.env.WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED === "true" && (usesIdentityBff() || usesOidc())) {
         if (!current.permissions.includes("BATCH_VIEW") || !hasScope(current)) {
           return responseError("PERMISSION_FORBIDDEN", "Cần quyền xem lô hàng trong phạm vi kho.", 403);
         }

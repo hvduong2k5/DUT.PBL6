@@ -8,6 +8,19 @@ function request(method="GET",body?:string,origin="http://localhost:3000"){
 describe("company Shipping BFF",()=>{
   beforeEach(()=>{vi.stubEnv("WEB_AUTH_MODE","oidc");vi.stubEnv("SHIPPING_COMPANY_BFF_ENABLED","true");vi.stubEnv("SHIPPING_COMPANY_UPSTREAM_URL","http://127.0.0.1:8012");});
   afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+  it("uses the Identity relay with OIDC when no direct shipping provider is configured",async()=>{
+    vi.stubEnv("SHIPPING_COMPANY_UPSTREAM_URL",undefined);
+    vi.stubEnv("IDENTITY_UPSTREAM_URL","https://identity.test/api/v1");
+    vi.stubEnv("WEB_PUBLIC_URL","https://store.test");
+    const fetcher=vi.fn().mockImplementation(async()=>Response.json({items:[],total:0,offset:0,limit:50}));
+    vi.stubGlobal("fetch",fetcher);
+    expect((await handleCompanyShipping(request(),["shipments"])).status).toBe(200);
+    expect(fetcher.mock.calls[0][0]).toBe("https://identity.test/api/v1/admin/shipping-api/workbench/shipments");
+    expect(fetcher.mock.calls[0][1].headers.get("Cookie")).toBeNull();
+    expect((await handleCompanyShipping(request("POST",'{"expected_version":1}'),["shipments",id,"accept"])).status).toBe(403);
+    expect((await handleCompanyShipping(request("POST",'{"expected_version":1}',"https://store.test"),["shipments",id,"accept"])).status).not.toBe(403);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it("supports dispatcher assignment/history projections without forwarding private extra fields",async()=>{
     const assignment={shipment_id:id,driver_id:id,assigned_by:id,version:1,reason:"Dispatch",assigned_at:"2026-11-20T10:00:00Z"};
     const fetcher=vi.fn().mockImplementation(async()=>Response.json({...assignment,secret:"do-not-expose"}));vi.stubGlobal("fetch",fetcher);
