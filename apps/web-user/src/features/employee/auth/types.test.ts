@@ -5,6 +5,20 @@ import type { IdentityProfile } from "@/lib/auth/identity";
 const employee = { employeeId: "EMP-001", displayName: "Lê Thị Đoan Trang", email: "trang@oma.vn", jobTitle: "Sales Manager", department: "Kinh doanh B2B" };
 
 describe("admin session projection", () => {
+  it("exposes the packing menu only with a scoped fulfillment read grant", () => {
+    const permissionCode = "FULFILLMENT_TASK_READ";
+    const profile: IdentityProfile = {
+      principalId: "77777777-7777-4777-8777-777777777777", principalType: "EMPLOYEE",
+      provisioningStatus: "ACTIVE", email: "packing@example.test", displayName: "Packing",
+      roles: [{ roleCode: "PACKING", scopeType: "WAREHOUSE", scopeId: "WH-1" }],
+      permissions: [permissionCode],
+      permissionGrants: [{ permissionCode, scopeType: "WAREHOUSE", scopeId: "WH-1" }],
+    };
+    expect(toEmployeeSession(profile)?.permissions).toContain(permissionCode);
+    expect(toEmployeeSession({ ...profile, permissionGrants: [] })?.permissions).not.toContain(permissionCode);
+    expect(toEmployeeSession({ ...profile, provisioningStatus: "SUSPENDED" })?.permissions).not.toContain(permissionCode);
+  });
+
   it("projects explicit warehouse custody permissions without deriving them from Care or role names", () => {
     const profile: IdentityProfile = { principalId: "77777777-7777-4777-8777-777777777777", principalType: "EMPLOYEE", email: "warehouse@example.test", displayName: "Receiving employee", provisioningStatus: "ACTIVE", roles: [{ roleCode: "ADMIN", roleName: "Admin", scopeType: "GLOBAL" }], permissions: ["RETURN_CASE_VIEW", "RETURN_CASE_REVIEW"] };
     expect(toEmployeeSession(profile)?.permissions).not.toContain("RETURN_GOODS_VIEW");

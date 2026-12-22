@@ -70,12 +70,20 @@ describe("Fulfillment cookie BFF", () => {
   });
 });
 describe("Packing upload and access boundaries", () => {
-  it("matches the service ADMIN mapping without expanding Customer/STORE access", () => {
-    const profile = staff as IdentityProfile;
+  it("requires active staff and matching permission grants independently of the role name", () => {
+    const read = { permissionCode: "FULFILLMENT_TASK_READ", scopeType: "WAREHOUSE", scopeId: "WH-1" };
+    const profile: IdentityProfile = { ...staff, roles: [], permissions: [read.permissionCode], permissionGrants: [read] };
     expect(canUseFulfillment(profile)).toBe(true);
+    expect(canUseFulfillment(staff)).toBe(false);
     expect(canUseFulfillment({ ...profile, principalType: "CUSTOMER" })).toBe(false);
     expect(canUseFulfillment({ ...profile, provisioningStatus: "SUSPENDED" })).toBe(false);
-    expect(canUseFulfillment({ ...profile, roles: [{ roleCode: "ADMIN", scopeType: "STORE", scopeId: "WH-1" }] })).toBe(false);
+    expect(canUseFulfillment({ ...profile, permissionGrants: [] })).toBe(false);
+    expect(canUseFulfillment({ ...profile, permissions: [] })).toBe(false);
+    expect(canUseFulfillment({ ...profile, permissionGrants: [{ ...read, scopeType: "STORE" }] })).toBe(false);
+    expect(canUseFulfillment({ ...profile, permissionGrants: [{ ...read, scopeId: null }] })).toBe(false);
+    expect(canUseFulfillment(profile, "FULFILLMENT_TASK_READ", "WH-2")).toBe(false);
+    expect(canUseFulfillment(profile, "FULFILLMENT_TASK_SEAL", "WH-1")).toBe(false);
+    expect(canUseFulfillment({ ...profile, permissionGrants: [{ ...read, scopeType: "GLOBAL", scopeId: null }] }, "FULFILLMENT_TASK_READ", "WH-2")).toBe(true);
   });
   it("pins upload origins, preserves the signed host and rejects URL credentials", () => {
     vi.stubEnv("FULFILLMENT_STORAGE_UPLOAD_ORIGIN", "http://storage:9000");

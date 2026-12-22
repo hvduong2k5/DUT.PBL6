@@ -1,10 +1,15 @@
 import type { IdentityProfile } from "@/lib/auth/identity";
 
-// Mirrors the integrated Fulfillment ADMIN mapping; the service checks scope again.
-export function canUseFulfillment(profile: IdentityProfile): boolean {
+// UI visibility only. Fulfillment verifies each request against the signed grants.
+export type PackingPermission = "FULFILLMENT_TASK_READ" | "FULFILLMENT_TASK_ASSIGN_SELF" | "FULFILLMENT_TASK_WORK"
+  | "FULFILLMENT_TASK_SEAL" | "FULFILLMENT_TASK_READ_HISTORY" | "FULFILLMENT_MEDIA_UPLOAD" | "FULFILLMENT_MEDIA_READ_METADATA";
+
+export function canUseFulfillment(profile: IdentityProfile, permission: PackingPermission = "FULFILLMENT_TASK_READ", warehouseId?: string): boolean {
   return profile.principalType === "EMPLOYEE" && profile.provisioningStatus === "ACTIVE"
-    && profile.roles.some((role) => role.roleCode === "ADMIN"
-      && (role.scopeType === "GLOBAL" || (role.scopeType === "WAREHOUSE" && Boolean(role.scopeId))));
+    && profile.permissions.includes(permission)
+    && Boolean(profile.permissionGrants?.some(grant => grant.permissionCode === permission
+      && ((grant.scopeType === "GLOBAL" && !grant.scopeId)
+        || (grant.scopeType === "WAREHOUSE" && grant.scopeId?.trim() && (!warehouseId || grant.scopeId === warehouseId)))));
 }
 
 export interface FulfillmentSummary {
