@@ -1179,7 +1179,7 @@ components:
           type: string
           format: uuid
           pattern: '^(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$'
-        requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+        requested_resolution: {type: string, enum: [RETURN_AND_REFUND, EXCHANGE_SAME_SKU]}
         reason_code: {type: string, minLength: 1, maxLength: 50, description: 'Nonblank, no NUL, at most 50 UTF-8 bytes; no new reason taxonomy'}
         customer_note: {type: string, maxLength: 2000, description: Explicit empty string allowed; no NUL and at most 2000 UTF-8 bytes}
         lines:

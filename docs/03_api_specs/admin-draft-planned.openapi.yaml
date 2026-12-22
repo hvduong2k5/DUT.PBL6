@@ -3517,7 +3517,8 @@ paths:
         UI /admin/care/returns binds decisions to revision and every case line, checks
         Order ceilings, defaults all lines to zero, requires explicit confirmation and
         never executes a refund. Full rejection sets return_required=false without a
-        waiver; positive approval requires positive total. Uncertain failures lock the
+        waiver. An approved refund requires a positive total. EXCHANGE_SAME_SKU
+        requires physical return and a zero amount on every line. Uncertain failures lock the
         draft and retain the exact retry key/body in memory; stay on the page to retry.
         Validation/conflict failures require a detail reload before a new action.
         A decision can commit before Shipping fails; never infer rollback from 503.
@@ -4555,6 +4556,7 @@ components:
         status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
         revision: {type: integer, minimum: 1}
         requested_resolution: {type: string}
+        exchange_status: {type: string, enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED]}
         reason_code: {type: string}
         customer_note: {type: string}
         reverse_shipment_id: {type: string}

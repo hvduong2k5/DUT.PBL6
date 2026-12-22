@@ -382,6 +382,9 @@ paths:
         Independently default off: Identity requires IDENTITY_CARE_API_ENABLED,
         IDENTITY_CARE_RETURNS_ENABLED and IDENTITY_CARE_RETURN_OPTIONS_ENABLED;
         Web requires CARE_RETURNS_ENABLED and CARE_RETURN_OPTIONS_ENABLED;
+        Single-item VietQR purchases with a verified merchandise voucher may
+        qualify using the net merchandise amount, excluding shipping. Multiple
+        units or lines with an unallocated discount remain ineligible.
         Care requires CARE_RETURN_INTAKE_OPTIONS_ENABLED. Existing OIDC or
         identity-bff login is unchanged. Identity rechecks ACTIVE CUSTOMER in DB,
         derives X-User-ID and uses its private internal token. No caller actor,
@@ -792,7 +795,10 @@ paths:
               required: [order_id, requested_resolution, reason_code, lines]
               properties:
                 order_id: {type: string, minLength: 1, maxLength: 100}
-                requested_resolution: {type: string, enum: [RETURN_AND_REFUND]}
+                requested_resolution:
+                  type: string
+                  enum: [RETURN_AND_REFUND, EXCHANGE_SAME_SKU]
+                  description: Exchange requires enabled warehouse integration and physical return. Replacement SKU is fixed by the original order line. No monetary refund.
                 reason_code: {type: string, minLength: 1, maxLength: 50}
                 customer_note: {type: string, maxLength: 2000}
                 evidence_file_ids: {type: array, maxItems: 6, uniqueItems: true, items: {type: string, format: uuid}}

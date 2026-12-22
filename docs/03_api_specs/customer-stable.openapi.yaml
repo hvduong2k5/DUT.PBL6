@@ -9751,6 +9751,11 @@ components:
       type: object
       required: [case_id, case_number, order_id, status, revision, lines]
       properties:
+        requested_resolution: {type: string}
+        exchange_status:
+          type: string
+          description: Only for approved same-SKU exchanges. INSPECTED confirms full warehouse examination and does not confirm stock or dispatch.
+          enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED]
         case_id: {type: string, format: uuid}
         case_number: {type: string}
         order_id: {type: string, format: uuid}

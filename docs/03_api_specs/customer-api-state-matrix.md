@@ -660,3 +660,7 @@ Sau đăng nhập Keycloak, khách QA có hồ sơ ACTIVE và đúng chủ đơn
 ## Hoàn tiền từ hồ sơ Care
 
 Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi tiết, hiển thị rỗng khi không có hồ sơ. Tách trạng thái xét duyệt và hoàn tiền, chỉ báo đã hoàn khi SUCCEEDED. Lỗi tải cho phép thử lại, 401 đăng nhập, 403 thiếu quyền, 404 ẩn hồ sơ ngoài quyền sở hữu.
+
+## Đổi hàng cùng SKU qua kho
+
+Đơn VietQR có đúng một sản phẩm và một đơn vị được tính theo tiền hàng sau voucher, không gồm phí vận chuyển. Khi mở đổi cùng SKU, khách chọn trên dòng hàng gốc và xác nhận lại trước khi gửi. Đơn đổi cần thu hồi. Hiển thị chờ lấy hàng, chờ kho kiểm, cần đối chiếu hoặc đã kiểm đủ. Chưa xác nhận xuất kho thì không báo đã gửi hàng. Khi chưa bật, chỉ hiển thị trả hàng hoàn tiền.

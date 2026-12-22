@@ -1435,3 +1435,7 @@ Chỉ nhân viên QA duyệt ngoại lệ có thể miễn gửi trả hàng và
 ## Hoàn tiền từ hồ sơ Care
 
 Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW với phạm vi GLOBAL. Tải hàng đợi, phân biệt rỗng và lỗi, 401 đăng nhập, 403 kiểm tra quyền hoặc OTP. Duyệt cần PAYMENT_REFUND_APPROVE và MFA còn hạn. Số tiền và biên lai do Order xác định. Khi 409 hoặc mất phản hồi, tải lại trước khi thao tác. Tách người duyệt, thực hiện và xác minh.
+
+## Đổi hàng cùng SKU qua kho
+
+Đổi cùng SKU bắt buộc thu hồi và mọi dòng có số tiền bằng 0. Không cho miễn thu hồi hoặc hoàn tiền đồng thời. Sau duyệt, chờ xác nhận vận đơn và đăng ký kiểm hàng. Kho nhận vào khu cách ly và kiểm theo dòng. Thiếu số lượng hoặc chưa phân loại thì phải đối chiếu. Kiểm đủ chưa đồng nghĩa đã xuất hàng thay thế. Với hồ sơ hoàn tiền cần thu hồi, giữ PENDING_APPROVAL nếu số hàng nhận chưa đủ hoặc còn đơn vị chưa phân loại.
