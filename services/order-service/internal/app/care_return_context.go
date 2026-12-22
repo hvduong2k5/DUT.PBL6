@@ -168,12 +168,27 @@ func parseCareWeight(value string) (int64, error) {
 	return n, nil
 }
 
+// A single-unit voucher has an unambiguous merchandise ceiling. For other
+// discounted baskets we need an allocation per unit before allowing returns.
+func careDiscountEligible(s core.SnapshotInput) bool {
+	m := s.Money
+	if m.MerchandiseDiscount == 0 && m.ShippingDiscount == 0 {
+		return true
+	}
+	v := s.Voucher
+	return v != nil && s.SchemaVersion == "1.1" && (v.Kind == "FIXED_AMOUNT" || v.Kind == "PERCENTAGE") &&
+		v.Amount == m.MerchandiseDiscount && m.ShippingDiscount == 0 &&
+		len(s.Items) == 1 && s.Items[0].Quantity == 1 && s.Items[0].UnitPrice == m.Subtotal &&
+		m.MerchandiseDiscount > 0 && m.MerchandiseDiscount < m.Subtotal &&
+		m.ShippingFee >= 0 && m.FinalAmount > m.ShippingFee && m.FinalAmount-m.ShippingFee == m.Subtotal-m.MerchandiseDiscount
+}
+
 func eligibleCareReturn(s core.SnapshotInput, r core.StateRecord, now time.Time) bool {
 	principal, err := uuid.Parse(r.Owner.PrincipalID)
 	if err != nil || principal == uuid.Nil || r.Owner.Kind != "CUSTOMER" || s.Channel != "D2C_WEB" ||
 		r.State != core.Delivered || r.Blocks != 0 || r.Reservation.State != "COMMITTED" || s.Payment.Method != "VIETQR" ||
 		!r.FirstPaid || r.Allocation.AllocationID == "" || r.Allocation.Amount != s.Money.FinalAmount || s.Money.Currency != "VND" ||
-		s.Money.MerchandiseDiscount != 0 || s.Money.ShippingDiscount != 0 {
+		!careDiscountEligible(s) {
 		return false
 	}
 	delivered := r.Fulfillment.DeliveredAt
@@ -210,9 +225,9 @@ func buildCareReturnContext(s core.SnapshotInput, r core.StateRecord, code strin
 		if line.Quantity < 1 || line.Quantity > 2147483647 || line.UnitPrice < 0 {
 			return CareReturnContext{}, unavailable
 		}
-		// No discounts: the unit price is the merchandise-only upper bound.
+		// A nonzero discount can only cover a single item, as checked above.
 		// Shipping is never allocated/refunded here. Care owns its return-quantity ledger.
-		out.Lines = append(out.Lines, CareReturnLine{OrderLineID: line.LineID, SKU: line.SKU, ProductName: line.Name, PurchasedQuantity: line.Quantity, RefundableUnitCeilingMinor: line.UnitPrice, Currency: "VND"})
+		out.Lines = append(out.Lines, CareReturnLine{OrderLineID: line.LineID, SKU: line.SKU, ProductName: line.Name, PurchasedQuantity: line.Quantity, RefundableUnitCeilingMinor: line.UnitPrice - s.Money.MerchandiseDiscount, Currency: "VND"})
 	}
 	return out, nil
 }
