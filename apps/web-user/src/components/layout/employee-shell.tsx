@@ -8,7 +8,7 @@ import { EMPLOYEE_NAVIGATION } from "@/features/employee/shared/navigation";
 import { canUseFulfillment } from "@/features/employee/packing/fulfillment-types";
 import { GridIcon, SearchIcon } from "@/components/layout/icons";
 
-export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
+export function EmployeeShell({ children, companyEnabled = false, receivingEnabled = false, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; companyEnabled?: boolean; receivingEnabled?: boolean; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
   const pathname = usePathname() ?? "/admin";
   const { session, employee, hasPermission, logout } = useEmployeeSession();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -36,7 +36,15 @@ export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentE
         const visible = section.items.filter((item) => {
           if (item.href === "/admin/care/returns" && !careReturnsEnabled) return false;
           if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);
-          const analyticsVisible = item.href !== "/admin/analytics" || (analyticsEnabled && hasPermission("BATCH_VIEW"));
+          if (item.href === "/admin/work/warehouse/returns" && !receivingEnabled) return false;
+          if (item.href === "/admin/inventory" && !(hasPermission("INVENTORY_VIEW") && hasPermission("BATCH_VIEW"))) return false;
+          if (item.href === "/admin/work/delivery" && !companyEnabled) return false;
+          if (item.href.startsWith("/admin/shipping")) {
+            if (item.href.endsWith("/dispatch") && !companyEnabled) return false;
+            if (!employee.permissionGrants?.some((grant) => grant.permissionCode === "SHIPMENT_ASSIGN" && grant.scopeType === "GLOBAL")) return false;
+            if (item.href === "/admin/shipping" && !hasPermission("SHIPMENT_VIEW")) return false;
+          }
+          const analyticsVisible = item.href !== "/admin/analytics" || (analyticsEnabled && hasPermission("BATCH_VIEW") && hasPermission("INVENTORY_MANAGEMENT_VIEW"));
           const baseVisible = (!item.permission || hasPermission(item.permission)) && analyticsVisible;
           const fulfillmentVisible = fulfillmentEnabled && ["/admin/packing", "/admin/work/packing"].includes(item.href) && canUseFulfillment(employee);
           return baseVisible || fulfillmentVisible;
