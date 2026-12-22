@@ -64,6 +64,7 @@ Trên cùng ticket sau khi triển khai Care, nhả và nhận lại đều tr�
 | Phạm vi | Bằng chứng |
 |---|---|
 | Web | Vitest 666/666, trong đó 317 ca thuộc `features/employee`. TypeScript `tsc --noEmit --incremental false` thành công. |
+| Go | Các gói nghiệp vụ và ứng dụng Thu mua 99 ca qua, Vận chuyển 44, Kho gồm kiểm soát chất lượng 80, Care gồm ticket và đổi trả 81. Tổng 304 ca qua. Ba ca giải phóng hàng sau kiểm tra chất lượng cần PostgreSQL riêng và một ca hợp đồng Care cần bộ kiểm thử Order khởi chạy máy chủ cục bộ. Bốn ca này bị bỏ qua trong lượt chạy Go cục bộ. |
 | Care | Kiểm thử Go cho ticket, worker và client hoàn tiền, cùng 11 ca tích hợp trên PostgreSQL 18 riêng. Có kiểm tra gửi lại thao tác nhả ticket. |
 | Thu mua | `verify-procurement-admin-contract.py --web-forms` kiểm tra 37 thao tác, 495 mẫu HTTP/JWT và 25 mẫu ghi của Web. `verify-procurement-receipt-contract.py` kiểm tra 3 mẫu phát sự kiện hợp lệ và 6 ca không hợp lệ. |
 | Kho | `test-inventory-procurement-contract.py` kiểm tra dữ liệu nhận hàng, đơn vị và giới hạn số. |
