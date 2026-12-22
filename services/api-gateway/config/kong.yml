@@ -279,6 +279,19 @@ services:
         paths: ['~/api/v1/admin/inventory-api/workbench(/receipts)?$']
         strip_path: false
         methods: [GET, POST, OPTIONS]
+      # Session checks fan out from the Web and Identity BFF. Keep login and refresh on their existing routes.
+      - name: identity-me-read
+        paths: ['~/api/v1/users/me/?$']
+        strip_path: false
+        methods: [GET]
+        regex_priority: 200
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 300
+              limit_by: ip
+              policy: local
+
       - name: auth-public-routes
         paths:
           - /api/v1/auth/login
@@ -461,6 +474,20 @@ services:
           - name: rate-limiting
             config:
               minute: 30
+              policy: local
+
+      # Finance queue reads must not consume the checkout and refund command budget.
+      - name: order-admin-payments-read
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: ['~/api/v1/admin/payments(?:/|$)']
+        strip_path: false
+        methods: [GET]
+        regex_priority: 200
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 90
+              limit_by: ip
               policy: local
 
       - name: order-admin-payments-routes
