@@ -1026,6 +1026,8 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 
 Inventory receipts require `INVENTORY_RECEIPT_CREATE` globally or for the SKU warehouse. The API checks the expected revision and replays the stored result for matching idempotent retries.
 
+The packing workbench and navigation require an active employee with FULFILLMENT_TASK_READ granted globally or for a warehouse. The selected task must match the read and action scopes for assignment, work, video, seal and history controls. Missing grants show an access message and prevent queue loading. Role names alone do not grant access.
+
 Fulfillment staff routes validate the `omama-api` audience by default. Missing or invalid credentials return 401. Valid credentials without an eligible staff identity or the required grant return 403.
 
 ### Marketing manual execution (draft)

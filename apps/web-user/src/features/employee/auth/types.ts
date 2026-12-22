@@ -1,5 +1,7 @@
 import { parseIdentityPermissionGrants, type IdentityProfile, type IdentityPermissionGrant } from "@/lib/auth/identity";
 
+import { canUseFulfillment } from "../packing/fulfillment-types";
+
 export const ADMIN_PERMISSIONS = [
   "traceability.read_internal",
   "traceability.read_evidence",
@@ -43,6 +45,7 @@ export const ADMIN_PERMISSIONS = [
   "ORDER_SENSITIVE_VIEW",
   "PACKING_TASK_VIEW",
   "PACKING_MANAGEMENT_VIEW",
+  "FULFILLMENT_TASK_READ",
   "PACKING_WORKBENCH_VIEW",
   "PACKING_CHECKLIST_UPDATE",
   "PACKING_TASK_COMPLETE",
@@ -133,7 +136,11 @@ export function toEmployeeSession(profile: IdentityProfile): EmployeeSession | u
   if (profile.principalType !== "EMPLOYEE") return undefined;
   const traceGrants = (profile.permissionGrants ?? []).filter((grant) => grant.permissionCode.startsWith("traceability.") && (grant.scopeType === "GLOBAL" && !grant.scopeId || grant.scopeType === "WAREHOUSE" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(grant.scopeId ?? "")));
   const grantedTracePermissions = new Set(traceGrants.map((grant) => grant.permissionCode));
-  const permissions = profile.permissions.filter((permission) => !permission.startsWith("traceability.") || grantedTracePermissions.has(permission)).flatMap((item) => IAM_GRANT_ALIASES[item] ?? [item]).filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission));
+  const permissions = profile.permissions
+    .filter((permission) => !permission.startsWith("traceability.") || grantedTracePermissions.has(permission))
+    .filter((permission) => permission !== "FULFILLMENT_TASK_READ" || canUseFulfillment(profile))
+    .flatMap((item) => IAM_GRANT_ALIASES[item] ?? [item])
+    .filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission));
   const global = profile.roles.some((role) => role.scopeType === "GLOBAL" || !role.scopeType);
   const resources = new Set<string>();
   for (const permission of permissions) {
