@@ -89,7 +89,7 @@ func parseCustomerIntake(body []byte) (createReturnRequest, error) {
 		return createReturnRequest{}, invalid
 	}
 	id, err := uuid.Parse(request.OrderID)
-	if err != nil || id == uuid.Nil || id.String() != request.OrderID || request.Resolution != "RETURN_AND_REFUND" || len(request.ReasonCode) > 50 || strings.TrimSpace(request.ReasonCode) == "" || strings.ContainsRune(request.ReasonCode, 0) || len(request.CustomerNote) > 2000 || strings.ContainsRune(request.CustomerNote, 0) || request.Lines == nil || len(request.Lines) < 1 || len(request.Lines) > 50 || request.EvidenceFileIDs == nil || len(request.EvidenceFileIDs) > 6 {
+	if err != nil || id == uuid.Nil || id.String() != request.OrderID || (request.Resolution != "RETURN_AND_REFUND" && request.Resolution != careReturns.ExchangeSameSKU) || len(request.ReasonCode) > 50 || strings.TrimSpace(request.ReasonCode) == "" || strings.ContainsRune(request.ReasonCode, 0) || len(request.CustomerNote) > 2000 || strings.ContainsRune(request.CustomerNote, 0) || request.Lines == nil || len(request.Lines) < 1 || len(request.Lines) > 50 || request.EvidenceFileIDs == nil || len(request.EvidenceFileIDs) > 6 {
 		return createReturnRequest{}, invalid
 	}
 	// Require every field, including explicit empty note/evidence, and reject nulls.

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/care-service/internal/domain"
 	"github.com/omamx/care-service/internal/idgen"
+	"github.com/omamx/care-service/internal/inspection"
 	"github.com/omamx/care-service/internal/requestcontext"
 	careReturns "github.com/omamx/care-service/internal/returns"
 	"go.opentelemetry.io/otel/trace"
@@ -602,7 +603,25 @@ func getReturnCase(ctx context.Context, db returnQuerier, caseID uuid.UUID, owne
 		return careReturns.Case{}, err
 	}
 	value.Decision = decision
-	if owner != nil && decision != nil {
+	if value.Resolution == careReturns.ExchangeSameSKU && decision != nil && decision.ReturnRequired {
+		value.ExchangeStatus = "PICKUP_PENDING"
+		if shipmentID != "" {
+			value.ExchangeStatus = "AWAITING_INSPECTION"
+			var raw []byte
+			err = db.QueryRow(ctx, `SELECT payload FROM return_examination_observations WHERE case_id=$1 AND decision_id=$2`, caseID, decision.ID).Scan(&raw)
+			if err == nil {
+				event, _, decodeErr := inspection.DecodeExamination(raw)
+				scope, scopeErr := careReturns.ApprovedInspectionScope(value)
+				value.ExchangeStatus = "REVIEW_REQUIRED"
+				if decodeErr == nil && scopeErr == nil && event.FullyExamined(scope) {
+					value.ExchangeStatus = "INSPECTED"
+				}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return careReturns.Case{}, fmt.Errorf("read exchange inspection: %w", err)
+			}
+		}
+	}
+	if owner != nil && decision != nil && value.Resolution != careReturns.ExchangeSameSKU {
 		var refund careReturns.CustomerRefund
 		err = db.QueryRow(ctx, `SELECT status, approved_amount_minor, currency
     FROM refund_obligations WHERE return_case_id=$1 AND return_decision_id=$2`, caseID, decision.ID).Scan(&refund.Status, &refund.Amount, &refund.Currency)

@@ -115,3 +115,30 @@ func TestRejectedDecisionCreatesNoRefundPayment(t *testing.T) {
 	require.Equal(t, domain.ReturnCaseRejected, result.Status)
 	require.Equal(t, "NOT_REQUIRED", readObligation(t, ctx, pool, result.Decision.ID).Status)
 }
+
+func TestUnclassifiedReturnDoesNotReleaseRefund(t *testing.T) {
+	ctx, pool := returnTestPool(t)
+	repo := NewReturnRepository(pool)
+	order, input := returnFixture()
+	service := careReturns.NewService(repo, order, nil)
+	value, action := approveReturn(t, ctx, service, input, true)
+	_, _, err := service.Action(ctx, action)
+	require.ErrorIs(t, err, domain.ErrDependencyUnavailable)
+	value, err = repo.Get(ctx, value.ID)
+	require.NoError(t, err)
+	value, err = repo.AttachReverseShipment(ctx, value.ID, value.Decision.ID, uuid.NewString(), value.UpdatedAt)
+	require.NoError(t, err)
+	ev := examinationForCase(t, value)
+	ev.Data.Lines[0].Intact = 0
+	ev.Data.Lines[0].Undetermined = 1
+	raw, err := json.Marshal(ev)
+	require.NoError(t, err)
+	require.NoError(t, repo.ReceiveExamination(ctx, inspection.ExaminationTopic, 0, 1, []byte(ev.Data.CaseID), raw))
+	applied, err := repo.ProjectOneExamination(ctx)
+	require.NoError(t, err)
+	require.True(t, applied)
+	require.Equal(t, "PENDING_APPROVAL", readObligation(t, ctx, pool, value.Decision.ID).Status)
+	jobs, err := repo.ClaimRefundWork(ctx, 10)
+	require.NoError(t, err)
+	require.Empty(t, jobs)
+}

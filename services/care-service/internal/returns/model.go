@@ -95,6 +95,7 @@ type CustomerRefund struct {
 }
 
 type Case struct {
+	ExchangeStatus    string                  `json:"-"`
 	CustomerRefund    *CustomerRefund         `json:"-"`
 	ID                uuid.UUID               `json:"case_id"`
 	Code              string                  `json:"case_number"`

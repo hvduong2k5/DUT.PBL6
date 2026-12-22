@@ -56,7 +56,7 @@ func (c *Client) ReadForApprovedDecision(ctx context.Context, id string, decisio
 			return ShipmentStatus{}, domain.ErrDependencyUnavailable
 		}
 	}
-	if json.Unmarshal(body, &value) != nil || value.ID != id || value.ReturnCaseID != decision.CaseID || value.OrderID != decision.OrderID || value.PackageID != decision.PackageID || value.ReasonCode != decision.ReasonCode || value.CarrierCode != returnCarrierCode || value.ServiceCode != returnServiceCode || value.CODAmountVND != 0 || value.FeePayer != "SHOP" || value.Revision < 1 {
+	if json.Unmarshal(body, &value) != nil || value.ID != id || value.ReturnCaseID != decision.CaseID || value.OrderID != decision.OrderID || value.PackageID != decision.PackageID || value.ReasonCode != decision.ReasonCode || value.CarrierCode != c.carrier || value.ServiceCode != returnServiceCode || value.CODAmountVND != 0 || value.FeePayer != "SHOP" || value.Revision < 1 {
 		return ShipmentStatus{}, domain.ErrDependencyUnavailable
 	}
 	switch value.Status {
