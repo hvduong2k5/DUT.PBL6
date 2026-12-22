@@ -41,8 +41,8 @@ function CheckoutSteps({ complete = false }: { complete?: boolean }) {
   return (
     <ol className="checkout-steps" aria-label="Tiến trình mua hàng">
       <li className="done"><span aria-hidden="true">✓</span><div><small>Bước 1</small><strong>Giỏ hàng</strong></div></li>
-      <li className={complete ? "done" : "active"} aria-current={complete ? undefined : "step"}><span aria-hidden="true">{complete ? "✓" : "2"}</span><div><small>Bước 2</small><strong>Quote &amp; xác nhận</strong></div></li>
-      <li className={complete ? "active" : ""} aria-current={complete ? "step" : undefined}><span aria-hidden="true">3</span><div><small>Bước 3</small><strong>Order được tạo</strong></div></li>
+      <li className={complete ? "done" : "active"} aria-current={complete ? undefined : "step"}><span aria-hidden="true">{complete ? "✓" : "2"}</span><div><small>Bước 2</small><strong>Kiểm tra đơn hàng</strong></div></li>
+      <li className={complete ? "active" : ""} aria-current={complete ? "step" : undefined}><span aria-hidden="true">3</span><div><small>Bước 3</small><strong>Đặt hàng</strong></div></li>
     </ol>
   );
 }
@@ -402,15 +402,15 @@ function CheckoutSession({
     return <main className="checkout-page"><CheckoutSteps complete /><section className="checkout-confirmed" aria-busy="true"><span className="large-spinner" aria-hidden="true" /><h1>{vietQR ? "Đang mở trang thanh toán…" : "Đang mở xác nhận đơn hàng…"}</h1><p>Nếu trang không tự chuyển, <Link href={destinationHref}>{vietQR ? "mở trang thanh toán" : "mở xác nhận đơn hàng"}</Link>.</p></section></main>;
   }
   if (pending) {
-    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card" aria-busy={submitting}><h1>Đang theo dõi đơn đặt hàng</h1>{pending.operationId ? <p>Mã theo dõi {pending.operationId}</p> : null}{submitError ? <p role="alert">{submitError}</p> : <p role="status">Đang kiểm tra kết quả đặt hàng…</p>}{!submitting ? <button className="primary-button" type="button" onClick={() => void runCheckout(pending)}>Kiểm tra lại</button> : null}</section></main>;
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card" aria-busy={submitting}><h1>Đang theo dõi đơn đặt hàng</h1>{submitError ? <p role="alert">{submitError}</p> : <p role="status">Đang kiểm tra kết quả đặt hàng…</p>}{!submitting ? <button className="primary-button" type="button" onClick={() => void runCheckout(pending)}>Kiểm tra lại</button> : null}</section></main>;
   }
   if (guest && !guestCOD && !guestVietQR) return <main className="checkout-page"><h1>Thanh toán cho khách chưa được bật</h1><p>Bạn có thể đăng nhập để tiếp tục đặt hàng.</p><a className="primary-link" href="/login?returnUrl=%2Fcheckout">Đăng nhập</a></main>;
   if (loading) return <main className="checkout-page"><CheckoutSteps /><CheckoutLoading /></main>;
   if (pageError || !preparation) {
-    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card error" role="alert"><span aria-hidden="true">!</span><p className="eyebrow">Checkout cần được làm mới</p><h1>Chưa thể kiểm tra giỏ hàng</h1><p>{pageError || "Giỏ hàng đã thay đổi."}</p><div><button className="primary-button" type="button" onClick={refreshQuote}>Thử tải lại</button><Link className="secondary-link" href="/cart">Về giỏ hàng</Link></div></section></main>;
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card error" role="alert"><span aria-hidden="true">!</span><p className="eyebrow">Cần tải lại giỏ hàng</p><h1>Chưa thể kiểm tra giỏ hàng</h1><p>{pageError || "Giỏ hàng đã thay đổi."}</p><div><button className="primary-button" type="button" onClick={refreshQuote}>Thử tải lại</button><Link className="secondary-link" href="/cart">Về giỏ hàng</Link></div></section></main>;
   }
   if (!preparation.items.length) {
-    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card"><span className="gh-emblem" aria-hidden="true" /><p className="eyebrow">Giỏ hàng trống</p><h1>Chưa có sản phẩm để thanh toán</h1>{quoteError ? <p role="alert">{quoteError}</p> : null}<p>MVP Checkout báo giá toàn bộ giỏ tại một revision, không nhận danh sách dòng được chọn.</p><Link className="primary-link" href="/products">Khám phá sản phẩm</Link></section></main>;
+    return <main className="checkout-page"><CheckoutSteps /><section className="checkout-state-card"><span className="gh-emblem" aria-hidden="true" /><p className="eyebrow">Giỏ hàng trống</p><h1>Chưa có sản phẩm để thanh toán</h1>{quoteError ? <p role="alert">{quoteError}</p> : null}<p>Hãy thêm sản phẩm vào giỏ trước khi đặt hàng.</p><Link className="primary-link" href="/products">Khám phá sản phẩm</Link></section></main>;
   }
 
   const selectedProvince = preparation.locations.find((entry) => entry.provinceCode === address.provinceCode);
@@ -418,7 +418,7 @@ function CheckoutSession({
   return (
     <main className="checkout-page">
       <CheckoutSteps />
-      <div className="checkout-guest-banner"><span aria-hidden="true">♢</span><div><strong>{preparation.customerMode === "REGISTERED" ? "Checkout dùng danh tính tài khoản đã xác minh." : "Guest Checkout đang bật — bạn có thể đặt hàng không cần tài khoản."}</strong><p>Giá, tồn kho và phí vận chuyển chỉ được chốt bởi quote từ server.</p></div></div>
+      <div className="checkout-guest-banner"><span aria-hidden="true">♢</span><div><strong>{preparation.customerMode === "REGISTERED" ? "Bạn đang đặt hàng bằng tài khoản của mình." : "Bạn đang đặt hàng với tư cách khách."}</strong><p>Kiểm tra thông tin nhận hàng và tổng tiền trước khi đặt.</p></div></div>
       {preparation.accountDataWarning ? <div className="checkout-inline-error" role="status"><strong>Thông tin tài khoản chưa tải đầy đủ</strong><p>{preparation.accountDataWarning}</p></div> : null}
 
       <div className="checkout-layout">
@@ -439,7 +439,7 @@ function CheckoutSession({
           </section>
 
           <section className="checkout-panel" aria-labelledby="payment-title">
-            <header><span>2</span><h2 id="payment-title">Phương thức thanh toán</h2><small>Quote phụ thuộc phương thức</small></header>
+            <header><span>2</span><h2 id="payment-title">Phương thức thanh toán</h2></header>
             <div className="checkout-options">
               {(!guest || guestVietQR) ? <label className={`checkout-option payment ${paymentMethod === "VIETQR" ? "selected" : ""}`}><input type="radio" name="payment" checked={paymentMethod === "VIETQR"} onChange={() => { setPaymentMethod("VIETQR"); setQuote(null); }} /><span><strong>Chuyển khoản VietQR</strong><small>Thông tin chuyển khoản hiển thị sau khi đặt hàng.</small></span></label> : null}
               {(guest ? guestCOD : MVP_FEATURE_GATES.cod) ? <label className={`checkout-option payment ${paymentMethod === "COD" ? "selected" : ""}`}><input type="radio" name="payment" checked={paymentMethod === "COD"} onChange={() => { setPaymentMethod("COD"); setQuote(null); }} /><span><strong>Thanh toán khi nhận hàng (COD)</strong><small>Chỉ hiển thị khi capability COD đã được nghiệm thu.</small></span></label> : null}
@@ -448,12 +448,12 @@ function CheckoutSession({
         </div>
 
         <aside className="checkout-summary" aria-labelledby="checkout-summary-title">
-          <div className="checkout-summary-heading"><div><p className="eyebrow">Quote server · toàn bộ giỏ</p><h2 id="checkout-summary-title">Xác nhận thương mại</h2></div><span>{quote ? quote.items.reduce((total, item) => total + item.quantity, 0) : preparation.itemCount} sản phẩm</span></div>
+          <div className="checkout-summary-heading"><div><h2 id="checkout-summary-title">Đơn hàng của bạn</h2></div><span>{quote ? quote.items.reduce((total, item) => total + item.quantity, 0) : preparation.itemCount} sản phẩm</span></div>
           <div className="checkout-summary-lines">{quote ? quote.items.map((item, index) => {
             const cartItem = preparation.items.find((candidate) => candidate.skuId === item.skuCode);
             const lineTotal = item.unitPriceVnd === undefined ? undefined : item.unitPriceVnd * item.quantity;
-            return <article key={`${item.skuCode}-${index}`}><div className="checkout-summary-image">{cartItem ? <ProductImage src={cartItem.imageUrl} alt={cartItem.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /> : <span className="gh-emblem" aria-hidden="true" />}</div><div><strong>{item.productName}</strong><small>{item.skuCode} · ×{item.quantity}</small></div><b>{lineTotal === undefined ? "Theo quote" : VND.format(lineTotal)}</b></article>;
-          }) : preparation.items.map((item, index) => <article key={item.itemId}><div className="checkout-summary-image"><ProductImage src={item.imageUrl} alt={item.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /></div><div><strong>{item.productName}</strong><small>{item.skuLabel} · ×{item.quantity}</small></div><b>{preparation.pricingComplete ? VND.format(item.lineSubtotalVnd) : "Chờ quote"}</b></article>)}</div>
+            return <article key={`${item.skuCode}-${index}`}><div className="checkout-summary-image">{cartItem ? <ProductImage src={cartItem.imageUrl} alt={cartItem.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /> : <span className="gh-emblem" aria-hidden="true" />}</div><div><strong>{item.productName}</strong><small>{cartItem && cartItem.skuLabel !== item.skuCode ? `${cartItem.skuLabel} · ` : ""}×{item.quantity}</small></div><b>{lineTotal === undefined ? "Đang tính" : VND.format(lineTotal)}</b></article>;
+          }) : preparation.items.map((item, index) => <article key={item.itemId}><div className="checkout-summary-image"><ProductImage src={item.imageUrl} alt={item.imageAlt} fill sizes="64px" loading={index < 2 ? "eager" : "lazy"} /></div><div><strong>{item.productName}</strong><small>{item.skuLabel !== item.skuId ? `${item.skuLabel} · ` : ""}×{item.quantity}</small></div><b>{preparation.pricingComplete ? VND.format(item.lineSubtotalVnd) : "Đang tính"}</b></article>)}</div>
           {canUseVoucher ? (
             <section className="checkout-voucher">
               <div><label htmlFor="checkout-voucher-code"><strong>Mã ưu đãi</strong></label><small>Được backend xét khi tạo quote</small></div>
@@ -476,12 +476,12 @@ function CheckoutSession({
               </p>
             </section>
           ) : null}
-          <dl className="checkout-totals"><div><dt>Tạm tính</dt><dd>{quote ? VND.format(quote.subtotalVnd) : preparation.pricingComplete ? VND.format(preparation.subtotalVnd) : "Chờ quote"}</dd></div><div><dt>Phí vận chuyển</dt><dd>{quote ? VND.format(quote.shippingFeeVnd) : "Chưa có quote"}</dd></div>{quote && quote.merchandiseDiscountVnd + quote.shippingDiscountVnd > 0 ? <div><dt>Ưu đãi {quote.voucherCode}</dt><dd>−{VND.format(quote.merchandiseDiscountVnd + quote.shippingDiscountVnd)}</dd></div> : null}<div className="grand-total"><dt><strong>Tổng thanh toán</strong><small>{quote ? `Quote hết hạn ${new Date(quote.expiresAt).toLocaleString("vi-VN")}` : "Được server chốt"}</small></dt><dd>{quote ? VND.format(quote.totalVnd) : "—"}</dd></div></dl>
-          {quoting ? <p className="cart-checkout-note" role="status">Đang tạo quote từ Cart revision {preparation.cartRevision}…</p> : null}
+          <dl className="checkout-totals"><div><dt>Tạm tính</dt><dd>{quote ? VND.format(quote.subtotalVnd) : preparation.pricingComplete ? VND.format(preparation.subtotalVnd) : "Đang tính"}</dd></div><div><dt>Phí vận chuyển</dt><dd>{quote ? VND.format(quote.shippingFeeVnd) : "Đang tính"}</dd></div>{quote && quote.merchandiseDiscountVnd + quote.shippingDiscountVnd > 0 ? <div><dt>Ưu đãi {quote.voucherCode}</dt><dd>−{VND.format(quote.merchandiseDiscountVnd + quote.shippingDiscountVnd)}</dd></div> : null}<div className="grand-total"><dt><strong>Tổng thanh toán</strong><small>{quote ? `Giá có hiệu lực đến ${new Date(quote.expiresAt).toLocaleString("vi-VN")}` : "Đang tính tổng tiền"}</small></dt><dd>{quote ? VND.format(quote.totalVnd) : "—"}</dd></div></dl>
+          {quoting ? <p className="cart-checkout-note" role="status">Đang kiểm tra giá và phí giao hàng…</p> : null}
           {quoteError ? <div className="checkout-submit-error" role="alert">{quoteError}</div> : null}
           {needsQuote || (quoteError && !quote) ? <button className="secondary-button" type="button" onClick={refreshQuote}>Báo giá lại</button> : null}
-          <button className="checkout-confirm-button" type="button" disabled={quoting || !quote || needsQuote} onClick={confirmCheckout}>{quote ? "Accept Checkout →" : "Chờ Checkout quote"}</button>
-          <p className="checkout-legal">Quote và Accept áp dụng cho toàn bộ giỏ tại revision hiện tại. Accept chỉ gửi quote ID, cart revision và payment method; kết quả chưa rõ phải dùng lại cùng Idempotency-Key.</p>
+          <button className="checkout-confirm-button" type="button" disabled={quoting || !quote || needsQuote} onClick={confirmCheckout}>{quote ? "Đặt hàng" : "Đang tính tổng tiền"}</button>
+          <p className="checkout-legal">Bạn sẽ đặt tất cả sản phẩm trong giỏ. Nếu chưa thấy xác nhận, hãy kiểm tra trạng thái trước khi đặt lại.</p>
         </aside>
       </div>
     </main>

@@ -30,8 +30,12 @@ describe("customer local intake observations", () => {
     const initial = renderToStaticMarkup(<CustomerIntakeHistoryWorkspace />);
     expect(initial).toContain("Mã đơn hàng (UUID)"); expect(initial).toContain("không tạo hồ sơ"); expect(initial).not.toContain('type="file"');
     const html = renderToStaticMarkup(<CustomerIntakeHistorySnapshot history={fixture} />);
-    expect(html).toContain("NOT_QUERIED"); expect(html).toContain("Không tự gửi lại");
+    expect(html).toContain("Chưa kiểm tra trạng thái tiếp nhận");
+    expect(html).not.toContain("NOT_QUERIED");
+    expect(html).toContain(`/orders/${order}`);
+    expect(html.replace(/<[^>]*>/g, "")).not.toMatch(/11111111-|00000000-/);
+    expect(html).toContain("Không tự gửi lại");
     expect(html).toContain(`/care/returns/${id(2)}`); expect(html).not.toContain(`/care/returns/${id(1)}`); expect(html).not.toContain("<button");
-    expect(renderToStaticMarkup(<CustomerIntakeHistorySnapshot history={{ ...fixture, items: [] }} />)).toContain("Kết quả trống không chứng minh");
+    expect(renderToStaticMarkup(<CustomerIntakeHistorySnapshot history={{ ...fixture, items: [] }} />)).toContain("Hãy kiểm tra trong Hồ sơ của tôi trước khi gửi yêu cầu mới.");
   });
 });

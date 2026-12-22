@@ -13,6 +13,16 @@ import { paymentRetryDelay } from "@/lib/payment/polling";
 
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
+const reviewTitles: Record<NonNullable<PaymentStatusView["supportReason"]>, string> = {
+  VERIFICATION_TIMEOUT: "Giao dịch cần thêm thời gian xác minh",
+  UNDERPAYMENT: "Số tiền nhận được thấp hơn tổng đơn",
+  OVERPAYMENT: "Số tiền nhận được cao hơn tổng đơn",
+  MULTIPLE_PARTIAL_PAYMENTS: "Cần kiểm tra các lần chuyển tiền",
+  EXTRA_RECEIPT: "Có thêm giao dịch cần kiểm tra",
+  LATE_PAYMENT: "Giao dịch được ghi nhận sau hạn thanh toán",
+  OTHER_REVIEW: "Cần đối soát giao dịch"
+};
+
 function formatCountdown(expiresAt: string, now: number) {
   const seconds = Math.max(0, Math.floor((Date.parse(expiresAt) - now) / 1000));
   return {
@@ -22,7 +32,7 @@ function formatCountdown(expiresAt: string, now: number) {
 }
 
 function PaymentSteps() {
-  return <ol className="payment-steps" aria-label="Tiến trình mua hàng"><li className="done"><span>✓</span><div><strong>Giỏ hàng</strong><small>Đã kiểm tra</small></div></li><li className="done"><span>✓</span><div><strong>Checkout</strong><small>Order đã tạo</small></div></li><li className="active" aria-current="step"><span>3</span><div><strong>Thanh toán</strong><small>Trạng thái từ backend</small></div></li></ol>;
+  return <ol className="payment-steps" aria-label="Tiến trình mua hàng"><li className="done"><span>✓</span><div><strong>Giỏ hàng</strong><small>Đã kiểm tra</small></div></li><li className="done"><span>✓</span><div><strong>Đặt hàng</strong><small>Đã tạo đơn</small></div></li><li className="active" aria-current="step"><span>3</span><div><strong>Thanh toán</strong></div></li></ol>;
 }
 
 export function PaymentFlow({ orderId }: { orderId: string }) {
@@ -78,7 +88,7 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
         } catch (cause) {
           if (current !== generation.current) return;
           setInstructions(null);
-          setInstructionsError(cause instanceof PublicApiError ? cause.message : "Chưa thể đọc VietQR instructions hiện tại.");
+          setInstructionsError(cause instanceof PublicApiError ? cause.message : "Chưa tải được hướng dẫn chuyển khoản.");
         }
       } else if (!nextStatus.canPay) {
         setInstructionsError("");
@@ -142,7 +152,7 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
   }
 
   if (loading) {
-    return <main className="payment-page"><PaymentSteps /><div className="payment-loading" aria-busy="true"><span className="large-spinner" /><p>Đang đọc Payment projection an toàn…</p></div></main>;
+    return <main className="payment-page"><PaymentSteps /><div className="payment-loading" aria-busy="true"><span className="large-spinner" /><p>Đang kiểm tra thanh toán…</p></div></main>;
   }
 
   if (!status) {
@@ -165,39 +175,37 @@ export function PaymentFlow({ orderId }: { orderId: string }) {
     <PaymentSteps />
     <section className={`payment-status-banner ${status.tone}`}>
       <div className="payment-status-symbol" aria-hidden="true">{statusSymbol}</div>
-      <div><span className="eyebrow">Order {status.orderId}</span><h1>{status.displayLabel}</h1><p>{status.displayMessage}</p></div>
+      <div><h1>{status.displayLabel}</h1><p>{status.displayMessage}</p></div>
       {status.canPay ? <div className="payment-countdown"><small>{countdown.expired ? "Đã hết thời gian thanh toán" : "Thời gian thanh toán còn lại"}</small><strong>{countdown.text}</strong><span>phút : giây</span></div> : null}
     </section>
 
     {status.canPay && instructions ? <div className="payment-grid">
-      <section className="payment-qr-card" aria-labelledby="qr-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="qr-title">VietQR hiện hành</h2></div><b>{instructions.provider}</b></div><div className="payment-qr-stage"><Image src={instructions.qrUrl} alt={`Mã VietQR cho Order ${instructions.orderId}`} width={300} height={300} unoptimized /><p>Chỉ quét QR khi trạng thái vẫn cho phép thanh toán và chưa qua thời hạn.</p></div></section>
-      <section className="payment-instruction-card" aria-labelledby="instruction-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="instruction-title">Thông tin chuyển khoản</h2></div><b>VERSION {instructions.version}</b></div><dl className="payment-instructions">
+      <section className="payment-qr-card" aria-labelledby="qr-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="qr-title">Quét mã VietQR</h2></div><b>{instructions.provider}</b></div><div className="payment-qr-stage"><Image src={instructions.qrUrl} alt="Mã VietQR để thanh toán đơn hàng" width={300} height={300} unoptimized /><p>Chỉ quét QR khi trạng thái vẫn cho phép thanh toán và chưa qua thời hạn.</p></div></section>
+      <section className="payment-instruction-card" aria-labelledby="instruction-title"><div className="payment-card-title"><div><span className="gh-emblem" aria-hidden="true" /><h2 id="instruction-title">Thông tin chuyển khoản</h2></div></div><dl className="payment-instructions">
         <div className="important"><dt>Số tiền chính xác</dt><dd><strong>{VND.format(instructions.amountVnd)}</strong><button type="button" onClick={() => copyValue(String(instructions.amountVnd), "số tiền")}>Chép số tiền</button></dd></div>
         <div><dt>Ngân hàng</dt><dd>{instructions.receiver.bankName} ({instructions.receiver.bankCode})</dd></div>
         <div><dt>Chủ tài khoản</dt><dd>{instructions.receiver.accountHolder}</dd></div>
         <div><dt>Số tài khoản</dt><dd><strong>{instructions.receiver.accountNumber}</strong><button type="button" onClick={() => copyValue(instructions.receiver.accountNumber, "số tài khoản")}>Sao chép</button></dd></div>
         <div className="reference"><dt>Nội dung chuyển khoản</dt><dd><strong>{instructions.transferContent}</strong><button type="button" onClick={() => copyValue(instructions.transferContent, "nội dung chuyển khoản")}>Sao chép</button></dd></div>
-        <div><dt>Payment code</dt><dd>{instructions.paymentCode}</dd></div>
+        {!instructions.transferContent.includes(instructions.paymentCode) && <div><dt>Mã thanh toán</dt><dd>{instructions.paymentCode}</dd></div>}
         <div><dt>Hết hạn</dt><dd>{new Date(instructions.expiresAt).toLocaleString("vi-VN")}</dd></div>
-      </dl><p className="payment-verification-note">QR và thông tin nhận tiền được đọc từ persisted Payment intent. Frontend không tạo intent mới và không tự xác nhận đã thanh toán.</p></section>
+      </dl><p className="payment-verification-note">Nếu chuyển khoản thủ công, hãy nhập đúng số tiền và giữ nguyên nội dung chuyển khoản.</p></section>
     </div> : null}
 
-    {status.canPay && !instructions ? <div className="payment-action-error" role="alert">{instructionsError || "Backend cho phép thanh toán nhưng instructions chưa khả dụng. Không tự dựng QR hoặc thông tin tài khoản."}</div> : null}
+    {status.canPay && !instructions ? <div className="payment-action-error" role="alert">{instructionsError || "Chưa tải được hướng dẫn chuyển khoản. Vui lòng thử lại trước khi thanh toán."}</div> : null}
 
-    <section className="payment-summary-card"><div><p className="eyebrow">Payment projection version {status.version}</p><h2>{status.intentId}</h2></div><dl>
-      <div><dt>Order status</dt><dd>{status.orderStatus}</dd></div>
-      <div><dt>Payment status</dt><dd>{status.paymentStatus}</dd></div>
-      <div><dt>Intent status</dt><dd>{status.intentStatus}</dd></div>
-      <div><dt>Số tiền kỳ vọng</dt><dd>{VND.format(status.expectedAmountVnd)}</dd></div>
-      <div><dt>Đã phân bổ</dt><dd>{VND.format(status.allocatedAmountVnd)}</dd></div>
+    <section className="payment-summary-card"><div><h2>Chi tiết thanh toán</h2></div><dl>
+      <div><dt>Trạng thái</dt><dd>{status.displayLabel}</dd></div>
+      <div><dt>Tổng tiền đơn hàng</dt><dd>{VND.format(status.expectedAmountVnd)}</dd></div>
+      <div><dt>Đã ghi nhận</dt><dd>{VND.format(status.allocatedAmountVnd)}</dd></div>
       <div><dt>Đã hoàn</dt><dd>{VND.format(status.refundedAmountVnd)}</dd></div>
     </dl></section>
 
-    {status.hasOpenReconciliation || status.supportReason ? <section className="payment-cod-card"><span aria-hidden="true">!</span><div><p className="eyebrow">Cần hỗ trợ/đối soát</p><h2>{status.supportReason ?? "Có reconciliation đang mở"}</h2><p>Không thanh toán lại hoặc tự suy diễn trạng thái. Hãy cung cấp support reference cho nhân viên hỗ trợ.</p><dl><div><dt>Support reference</dt><dd>{status.supportReference ?? "Chưa được cấp"}</dd></div><div><dt>Verification due</dt><dd>{status.verificationDueAt ? new Date(status.verificationDueAt).toLocaleString("vi-VN") : "Không có"}</dd></div></dl></div></section> : null}
+    {status.hasOpenReconciliation || status.supportReason ? <section className="payment-cod-card"><span aria-hidden="true">!</span><div><h2>{status.supportReason ? reviewTitles[status.supportReason] : "Cần đối soát giao dịch"}</h2><p>Vui lòng không chuyển tiền lần nữa. Khi liên hệ hỗ trợ, hãy cung cấp mã tra cứu bên dưới nếu có.</p><dl><div><dt>Mã tra cứu hỗ trợ</dt><dd>{status.supportReference ?? "Chưa được cấp"}</dd></div><div><dt>Hạn xác minh</dt><dd>{status.verificationDueAt ? new Date(status.verificationDueAt).toLocaleString("vi-VN") : "Không có"}</dd></div></dl></div></section> : null}
 
     {copyMessage ? <div className="payment-toast" role="status">{copyMessage}</div> : null}
     <section className="payment-actions">{status.canPay
-      ? <><div><button className="primary-button" type="button" disabled={checking} onClick={() => void checkStatus()}>{checking ? <><span className="spinner" />Đang kiểm tra…</> : "Kiểm tra trạng thái thanh toán"}</button><Link className="secondary-link" href={orderDetailHref(orderId)}>Xem chi tiết đơn</Link></div><p><strong>Polling:</strong> {status.nextPollAfterSeconds > 0 ? `Backend đề nghị kiểm tra lại sau ${status.nextPollAfterSeconds} giây.` : "Backend yêu cầu dừng tự động polling."}</p><p>Chưa muốn thanh toán lúc này? Đơn vẫn nằm trong <Link href={PENDING_PAYMENT_ORDERS_HREF}>Đơn hàng của tôi</Link> để bạn thanh toán hoặc hủy sau.</p></>
-      : <><div><Link className="primary-link" href={orderDetailHref(orderId)}>Theo dõi đơn hàng này</Link><Link className="secondary-link" href="/">Về trang chủ</Link></div><p>{status.nextPollAfterSeconds > 0 ? `Backend đề nghị kiểm tra lại sau ${status.nextPollAfterSeconds} giây.` : "Trạng thái thanh toán đã ổn định."}</p></>}</section>
+      ? <><div><button className="primary-button" type="button" disabled={checking} onClick={() => void checkStatus()}>{checking ? <><span className="spinner" />Đang kiểm tra…</> : "Kiểm tra trạng thái thanh toán"}</button><Link className="secondary-link" href={orderDetailHref(orderId)}>Xem chi tiết đơn</Link></div><p>Chưa muốn thanh toán lúc này? Đơn vẫn nằm trong <Link href={PENDING_PAYMENT_ORDERS_HREF}>Đơn hàng của tôi</Link> để bạn thanh toán hoặc hủy sau.</p></>
+      : <><div><Link className="primary-link" href={orderDetailHref(orderId)}>Theo dõi đơn hàng này</Link><Link className="secondary-link" href="/">Về trang chủ</Link></div></>}</section>
   </main>;
 }

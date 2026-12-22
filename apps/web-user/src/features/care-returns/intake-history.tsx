@@ -6,15 +6,15 @@ import { orderIdPattern, parseOptionsJson } from "./options-model";
 import { intakeHistoryError, parseCustomerIntakeHistory, type CustomerIntakeHistory } from "./intake-history-model";
 
 class IntakeLookupError extends Error {}
-const labels = { PENDING_LOCAL: "Cần kiểm tra: yêu cầu cục bộ chưa có hồ sơ", CASE_COMMITTED: "Đã tạo hồ sơ tại Care", CANCELLED_LOCAL: "Đã hủy cục bộ; chưa xác nhận trạng thái tại Order" };
+const labels = { PENDING_LOCAL: "Đang chờ tạo hồ sơ", CASE_COMMITTED: "Đã tạo hồ sơ trả hàng", CANCELLED_LOCAL: "Đã hủy yêu cầu, chưa xác nhận trạng thái đơn hàng" };
 
 export function CustomerIntakeHistorySnapshot({ history }: { history: CustomerIntakeHistory }) {
   return <section aria-label="Kết quả tra cứu intake cục bộ">
-    <h2>Đơn hàng {history.order_id}</h2>
-    <p>Quan sát cục bộ lúc {history.observed_at}. Trạng thái tiếp nhận tại Order: chưa tra cứu (NOT_QUERIED).</p>
-    <p>Đây không phải xác nhận giải phóng giữ chỗ, đủ điều kiện trả hàng hay đã hoàn tiền. Không tự gửi lại bằng mã yêu cầu mới; liên hệ hỗ trợ nếu kết quả chưa rõ.</p>
-    {!history.items.length ? <p>Không quan sát thấy intake đã lưu trên trang này. Kết quả trống không chứng minh Order chưa tiếp nhận yêu cầu. Hồ sơ cũ không có intake vẫn cần xem trong danh sách hồ sơ của tôi.</p> : <ul>{history.items.map(item => <li key={item.intake_id}>
-      <p>Mã intake: {item.intake_id} · Ghi nhận lúc {item.created_at}</p>
+    <h2>Lịch sử yêu cầu trả hàng</h2><Link href={`/orders/${encodeURIComponent(history.order_id)}`}>Xem đơn hàng</Link>
+    <p>Cập nhật lúc {new Date(history.observed_at).toLocaleString("vi-VN")}. Chưa kiểm tra trạng thái tiếp nhận của đơn hàng.</p>
+    <p>Lịch sử này chưa xác nhận việc trả hàng hay hoàn tiền. Không tự gửi lại yêu cầu nếu chưa rõ kết quả. Hãy liên hệ hỗ trợ để kiểm tra.</p>
+    {!history.items.length ? <p>Chưa có yêu cầu hiển thị ở trang này. Hãy kiểm tra trong Hồ sơ của tôi trước khi gửi yêu cầu mới.</p> : <ul>{history.items.map(item => <li key={item.intake_id}>
+      <p>Ghi nhận lúc {new Date(item.created_at).toLocaleString("vi-VN")}</p>
       <p>{labels[item.local_state]}</p>
       {item.local_state === "CASE_COMMITTED" && <Link href={`/care/returns/${item.case_id}`}>Mở hồ sơ đã tạo</Link>}
     </li>)}</ul>}

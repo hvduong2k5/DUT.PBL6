@@ -31,16 +31,16 @@ const SUPPORT_REASONS = new Set<PaymentSupportReason>([
 const RECEIVER_MODES = new Set(["BANK_ACCOUNT", "OFFICIAL_VA", "CONTENT_VA"]);
 
 const DISPLAY_COPY: Record<PaymentDisplayState, { label: string; message: string; tone: PaymentStatusView["tone"] }> = {
-  WAITING_PAYMENT: { label: "Đang chờ thanh toán", message: "VietQR còn hiệu lực và backend chưa ghi nhận khoản tiền phù hợp.", tone: "pending" },
-  VERIFYING: { label: "Đang xác minh giao dịch", message: "Backend đang xác minh bằng chứng từ nguồn thanh toán tin cậy.", tone: "pending" },
-  VERIFICATION_DELAYED: { label: "Xác minh đang chậm", message: "Giao dịch cần thêm thời gian xác minh; không thanh toán lặp khi kết quả chưa rõ.", tone: "review" },
-  FINALIZING: { label: "Đang hoàn tất thanh toán", message: "Khoản tiền đã được xác minh và Order đang hoàn tất các bước liên quan.", tone: "pending" },
-  PAID: { label: "Thanh toán đã xác nhận", message: "Backend đã xác nhận thanh toán cho Order.", tone: "success" },
-  RECONCILIATION_REQUIRED: { label: "Cần đối soát", message: "Khoản tiền cần được nhân viên đối soát; frontend không tự kết luận đã thanh toán.", tone: "review" },
+  WAITING_PAYMENT: { label: "Đang chờ thanh toán", message: "Hãy quét mã VietQR hoặc chuyển khoản theo hướng dẫn bên dưới.", tone: "pending" },
+  VERIFYING: { label: "Đang xác minh giao dịch", message: "Đang kiểm tra giao dịch của bạn. Vui lòng không thanh toán lại.", tone: "pending" },
+  VERIFICATION_DELAYED: { label: "Xác minh đang chậm", message: "Giao dịch cần thêm thời gian xác minh. Vui lòng không thanh toán lại.", tone: "review" },
+  FINALIZING: { label: "Đang hoàn tất thanh toán", message: "Đã nhận được tiền. Đơn hàng đang được cập nhật.", tone: "pending" },
+  PAID: { label: "Thanh toán đã xác nhận", message: "Đã nhận đủ tiền thanh toán cho đơn hàng của bạn.", tone: "success" },
+  RECONCILIATION_REQUIRED: { label: "Cần đối soát", message: "Nhân viên đang kiểm tra giao dịch của bạn.", tone: "review" },
   EXPIRED: { label: "Hướng dẫn đã hết hạn", message: "Không tiếp tục chuyển tiền theo VietQR đã hết hạn.", tone: "error" },
   CANCELLED: { label: "Đơn hàng đã hủy", message: "Vui lòng không chuyển tiền theo mã VietQR của đơn này.", tone: "error" },
-  PARTIALLY_REFUNDED: { label: "Đã hoàn một phần", message: "Một phần khoản tiền đã được hoàn theo dữ liệu tài chính canonical.", tone: "review" },
-  REFUNDED: { label: "Đã hoàn tiền", message: "Khoản tiền đã được hoàn theo dữ liệu tài chính canonical.", tone: "success" }
+  PARTIALLY_REFUNDED: { label: "Đã hoàn một phần", message: "Một phần khoản tiền đã được hoàn cho bạn.", tone: "review" },
+  REFUNDED: { label: "Đã hoàn tiền", message: "Khoản tiền đã được hoàn cho bạn.", tone: "success" }
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {

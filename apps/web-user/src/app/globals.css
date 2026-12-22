@@ -1054,10 +1054,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .order-confirmation-seal { width: 62px; height: 62px; display: grid; place-items: center; margin-bottom: 12px; border: 2px solid #ad7415; border-radius: 50%; color: white; background: var(--primary); box-shadow: 0 0 0 7px #fff0d2; font-size: 25px; }
 .order-confirmation-hero h1 { max-width: 750px; margin: 7px 0 8px; color: #4d291a; font: 700 clamp(31px, 4vw, 46px)/1.15 var(--font-display); }
 .order-confirmation-hero > p:not(.eyebrow) { max-width: 720px; margin: 0; color: var(--muted); font-size: 13px; }
-.order-confirmation-hero > div { display: flex; align-items: center; gap: 11px; margin-top: 18px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 3px; background-color: var(--kem); background-image: linear-gradient(rgba(252,249,244,.9), rgba(252,249,244,.9)), var(--bg-giay); background-size: 100% 100%, 420px 420px;; }
-.order-confirmation-hero > div small { color: var(--muted); font-size: 13px; }
-.order-confirmation-hero > div strong { color: var(--brick); font: 700 15px var(--font-display); }
-.order-confirmation-hero > div button { padding: 5px 8px; border: 0; border-radius: 3px; color: white; background: var(--primary); cursor: pointer; font-size: 13px; }
 .order-status-grid.confirmation { margin-block: 16px; }
 .order-confirmation-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(280px, .65fr); gap: 16px; }
 .order-confirmation-card { overflow: hidden; border: 1px solid var(--border); border-radius: 3px; background-color: var(--kem); background-image: linear-gradient(rgba(252,249,244,.9), rgba(252,249,244,.9)), var(--bg-giay); background-size: 100% 100%, 420px 420px;; }
@@ -1081,7 +1077,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .order-confirmation-card.recipient > dl > div { display: grid; justify-content: initial; gap: 2px; padding: 10px; border: 0; border-radius: 3px; background: var(--surface-low); }
 .order-confirmation-card.recipient dt { font-size: 13px; }
 .order-confirmation-card.recipient dd { font-size: 13px; }
-.order-confirmation-note { margin-top: 13px; padding: 10px; border-left: 3px solid #b27815; border-radius: 0 3px 3px 0; color: #675020; background: #fff2d9; font-size: 13px; }
 .order-confirmation-actions { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 17px; padding: 17px; border-radius: 3px; background: var(--surface-high); }
 .order-confirmation-actions > a:last-child { color: var(--primary); font-size: 13px; font-weight: 800; }
 .order-confirmation-loading { height: 650px; border-radius: 3px; background: linear-gradient(100deg, #eee8e0 20%, #f8f4ef 40%, #eee8e0 60%); background-size: 200% 100%; animation: detail-shimmer 1.4s infinite linear; }
@@ -1141,7 +1136,11 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .order-detail-hero { min-height: 120px; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 26px; border: 1px solid var(--border); border-radius: 3px; background-color: var(--kem); background-image: linear-gradient(rgba(252,249,244,.9), rgba(252,249,244,.9)), var(--bg-giay); background-size: 100% 100%, 420px 420px;; }
 .order-detail-hero h1 { margin: 4px 0; color: #4b291b; font: 700 clamp(29px, 3.2vw, 41px)/1.15 var(--font-display); }
 .order-detail-hero p { margin: 0; color: var(--muted); font-size: 13px; }
-.order-detail-actions { display: flex; gap: 8px; }
+.order-detail-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.staff-references { margin-block: 12px; font-size: 14px; overflow-wrap: anywhere; }
+.staff-references summary { cursor: pointer; font-weight: 600; }
+.staff-references[open] summary { margin-bottom: 8px; }
+.staff-references dd { margin: 0 0 8px; font-variant-numeric: tabular-nums; user-select: all; }
 .order-danger-button { min-height: 48px; display: inline-flex; align-items: center; justify-content: center; padding: 0 19px; border: 1px solid #a73528; border-radius: 3px; color: white; background: #9a2c20; cursor: pointer; font-weight: 750; }
 .order-danger-button:hover:not(:disabled) { background: #7f2017; }
 .order-danger-button:disabled { opacity: .58; cursor: wait; }
@@ -1276,7 +1275,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 @media (max-width: 680px) {
   .order-confirmation-page { padding: 15px 14px 55px; }
   .order-confirmation-hero { padding: 28px 18px; }
-  .order-confirmation-hero > div { align-items: stretch; flex-direction: column; width: 100%; }
   .order-confirmation-actions { align-items: stretch; flex-direction: column; }
   .order-confirmation-actions > a { width: 100%; text-align: center; }
   .orders-hero { align-items: flex-start; flex-direction: column; padding: 20px; }
@@ -1913,11 +1911,9 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid 
 .loyalty-layout { display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; }
 .loyalty-wallet { position: relative; overflow: hidden; min-height: 250px; display: flex; flex-direction: column; justify-content: space-between; padding: 28px; border-radius: 3px; color: white; background: linear-gradient(135deg,#4e3021,#79553c 65%,#b1844d); box-shadow: 0 16px 35px rgba(70,43,26,.16); }
 .loyalty-wallet::after { content: "✺"; position: absolute; right: -22px; bottom: -65px; color: rgba(255,255,255,.08); font-size: 190px; }
-.loyalty-wallet-top, .loyalty-wallet-bottom { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 14px; }
-.loyalty-wallet-top span, .loyalty-wallet-bottom span { color: #ead8cc; font-size: 13px; letter-spacing: .12em; }
+.loyalty-wallet-top { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 14px; }
+.loyalty-wallet-top span { color: #ead8cc; font-size: 13px; letter-spacing: .12em; }
 .loyalty-wallet-top strong { color: #ffd896; font-size: 13px; text-transform: uppercase; }
-.loyalty-wallet-bottom { align-items: end; }
-.loyalty-wallet-bottom strong { font: 700 13px ui-monospace,monospace; }
 .loyalty-balance { position: relative; z-index: 1; display: grid; justify-items: start; }
 .loyalty-balance small { color: #ead8cc; font-size: 13px; }
 .loyalty-balance strong { font: 700 58px/1 var(--font-display); }
