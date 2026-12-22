@@ -27,6 +27,9 @@ const exchangeLabels = {
   PICKUP_PENDING: "Đang sắp xếp thu hồi hàng",
   AWAITING_INSPECTION: "Chờ kho nhận và kiểm tra hàng",
   REVIEW_REQUIRED: "Kho cần đối chiếu tình trạng hoặc số lượng hàng trả",
+  QA_PACKED: "Kho đã đóng gói sản phẩm thay thế từ tồn QA.",
+  QA_DISPATCHED: "Kho đã bàn giao nội bộ sản phẩm thay thế QA. Vui lòng xác nhận khi đã nhận hàng.",
+  QA_RECEIVED: "Đổi hàng hoàn tất. Bạn đã xác nhận nhận sản phẩm thay thế.",
   INSPECTED: "Kho đã kiểm tra đủ số lượng. Chưa xác nhận gửi hàng thay thế."
 };
 export function exchangeProgress(item: { requested_resolution?: string; exchange_status?: string }) {

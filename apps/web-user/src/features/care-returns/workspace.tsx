@@ -24,6 +24,17 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
     } catch (cause) { setDetail(null); setItems([]); setError(cause instanceof Error ? cause.message : "Không tải được hồ sơ."); } finally { setLoading(false); }
   }, [caseId, page]);
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  const confirmation = useRef<{ id: string; key: string } | null>(null);
+  async function confirmReplacement() {
+    if (!detail || detail.exchange_status !== "QA_DISPATCHED" || busy) return;
+    setBusy(true);
+    try {
+      if (confirmation.current?.id !== detail.case_id) confirmation.current = { id: detail.case_id, key: crypto.randomUUID() };
+      await api(`returns/${detail.case_id}/replacement-confirmation`, { action: "CONFIRM" }, confirmation.current.key);
+      await load();
+    } catch { setError("Chưa xác nhận được. Hãy tải lại hồ sơ để đối chiếu."); }
+    finally { setBusy(false); }
+  }
   async function send(event: React.FormEvent) {
     event.preventDefault(); if (!detail || busy) return; setBusy(true); setError("");
     try {
@@ -70,7 +81,9 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
     {!loading && !error && detail && <>
       <h2>{statusLabels[detail.status] ?? detail.status}</h2>
       <p><Link href={`/orders/${encodeURIComponent(detail.order_id)}`}>Xem đơn hàng liên quan</Link></p>
-      {exchangeProgress(detail) && <section aria-label="Tiến độ đổi hàng"><h3>Đổi hàng</h3><p role="status">{exchangeProgress(detail)}</p></section>}{detail.refund && <section aria-label="Tiến độ hoàn tiền"><h3>Hoàn tiền</h3><p role="status">{refundProgress(detail.refund)}</p></section>}<p>{detail.customer_note}</p>
+      {exchangeProgress(detail) && <section aria-label="Tiến độ đổi hàng"><h3>Đổi hàng</h3><p role="status">{exchangeProgress(detail)}</p>
+        {detail.exchange_status === "QA_DISPATCHED" && <button disabled={busy} onClick={() => void confirmReplacement()}>Xác nhận đã nhận hàng thay thế</button>}
+      </section>}{detail.refund && <section aria-label="Tiến độ hoàn tiền"><h3>Hoàn tiền</h3><p role="status">{refundProgress(detail.refund)}</p></section>}<p>{detail.customer_note}</p>
       <ul>{detail.lines.map(line => <li key={line.case_line_id}>{line.product_name}: {line.requested_quantity}</li>)}</ul>
       <h2>Bằng chứng đã gửi</h2><ul>{(detail.evidence_file_ids ?? []).map(id => <li key={id}><button type="button" onClick={() => void openFile(id)}>Mở tệp {id.slice(0, 8)}</button></li>)}</ul>
       <h2>Lịch sử bổ sung</h2>{!detail.supplements.length && <p>Chưa có thông tin bổ sung.</p>}<ul>{detail.supplements.map(item => <li key={item.messageId}><time>{item.occurredAt}</time><p>{item.message || "Đã bổ sung bằng chứng"}</p></li>)}</ul>
