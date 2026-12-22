@@ -672,3 +672,7 @@ Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi ti
 ## Bàn giao sản phẩm thay thế QA
 
 Chủ đơn thấy QA_PACKED sau đóng gói, QA_DISPATCHED sau bàn giao và nút xác nhận. Chỉ khi chủ đơn xác nhận thành công mới hiển thị QA_RECEIVED và hoàn tất. Khách khác nhận 404. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.
+
+### Giới hạn lượt đọc tại Kong
+
+Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 lượt/phút/IP. Các yêu cầu tra cứu quyền khách hàng vẫn dùng hạn mức chung. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.

@@ -1447,3 +1447,7 @@ Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW v�
 ## Bàn giao sản phẩm thay thế QA
 
 RETURN_REPLACEMENT_ISSUE chỉ cấp tại kho kiểm nhận. GET /api/admin/return-replacements trả danh sách tối đa 50 suất QA, rỗng khi không có hàng. POST cùng đường dẫn nhận case_id và action, chuyển qua Identity với case_id trên đường dẫn. Chỉ đóng gói một đơn vị đã cấp đúng SKU rồi bàn giao nội bộ. Không cấp quyền từ vai trò nhận hay kiểm hàng. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.
+
+### Giới hạn lượt đọc tại Kong
+
+Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.

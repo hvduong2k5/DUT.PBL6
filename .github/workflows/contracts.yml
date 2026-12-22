@@ -11,6 +11,7 @@ on:
       - 'scripts/verify-procurement-receipt-contract.py'
       - 'scripts/verify-procurement-admin-contract.py'
       - 'services/api-gateway/config/kong.yml'
+      - 'scripts/verify-kong-read-limits.py'
       - 'packages/contracts/**'
       - 'docs/03_api_specs/**'
       - 'scripts/verify-promotion-checkout-contracts.py'
@@ -24,6 +25,7 @@ on:
       - 'scripts/verify-procurement-receipt-contract.py'
       - 'scripts/verify-procurement-admin-contract.py'
       - 'services/api-gateway/config/kong.yml'
+      - 'scripts/verify-kong-read-limits.py'
       - 'packages/contracts/**'
       - 'docs/03_api_specs/**'
       - 'scripts/verify-promotion-checkout-contracts.py'
@@ -68,6 +70,17 @@ jobs:
           go vet ./...
       - name: Parse Kong configuration with the deployed version
         run: docker run --rm -e KONG_DATABASE=off -v "$PWD/services/api-gateway/config/kong.yml:/config/kong.yml:ro" kong:3.9.3 kong config parse /config/kong.yml
+      - name: Check independent Kong read and command quotas
+        run: |
+          python scripts/verify-kong-read-limits.py --fixture services/api-gateway/config/kong.yml > "$RUNNER_TEMP/kong-read.json"
+          docker run -d --rm --name kong-read-limits \
+            -e KONG_DATABASE=off -e KONG_DECLARATIVE_CONFIG=/config/kong.json \
+            -e KONG_ALLOW_DEBUG_HEADER=on -e KONG_ADMIN_LISTEN=off \
+            -e KONG_PROXY_LISTEN=0.0.0.0:8000 -e KONG_NGINX_WORKER_PROCESSES=1 \
+            -p 127.0.0.1::8000 -v "$RUNNER_TEMP/kong-read.json:/config/kong.json:ro" kong:3.9.3
+          trap 'docker stop kong-read-limits > /dev/null' EXIT
+          port="$(docker port kong-read-limits 8000/tcp | cut -d: -f2)"
+          python scripts/verify-kong-read-limits.py --port "$port"
       - name: Procurement allowlist on a disposable Kong proxy
         run: |
           docker run -d --rm --name procurement-kong-contract \
