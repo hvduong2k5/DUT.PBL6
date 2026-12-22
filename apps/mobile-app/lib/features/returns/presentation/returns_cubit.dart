@@ -55,13 +55,12 @@ class ReturnsCubit extends Cubit<ReturnsState> {
       return;
     }
     final line = ctx.lines.where((l) => l.id == draft.lineId).firstOrNull;
-    final mediaValid = draft.evidenceUrls.every((value) {
-      final uri = Uri.tryParse(value);
-      return uri != null &&
-          uri.scheme == 'https' &&
-          uri.host.isNotEmpty &&
-          uri.userInfo.isEmpty;
-    });
+    final mediaValid = draft.evidenceFileIds.every(
+      (value) => RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+        caseSensitive: false,
+      ).hasMatch(value),
+    );
     if (draft.orderId != ctx.orderId ||
         line == null ||
         draft.quantity < 1 ||
@@ -69,8 +68,8 @@ class ReturnsCubit extends Cubit<ReturnsState> {
         !returnReasons.containsKey(draft.reason) ||
         draft.details.length < 10 ||
         draft.details.length > 1000 ||
-        draft.evidenceUrls.isEmpty ||
-        draft.evidenceUrls.length > 5 ||
+        draft.evidenceFileIds.isEmpty ||
+        draft.evidenceFileIds.length > 5 ||
         !mediaValid ||
         draft.bank.isEmpty ||
         !RegExp(r'^\d{6,30}$').hasMatch(draft.account) ||
@@ -79,7 +78,7 @@ class ReturnsCubit extends Cubit<ReturnsState> {
         ReturnsState(
           context: ctx,
           error:
-              'Kiểm tra sản phẩm/số lượng, lý do, mô tả 10–1000 ký tự, 1–5 URL HTTPS và thông tin ngân hàng hợp lệ.',
+              'Kiểm tra sản phẩm/số lượng, lý do, mô tả 10–1000 ký tự, 1–5 mã tệp bằng chứng (UUID) và thông tin ngân hàng hợp lệ.',
         ),
       );
       return;
@@ -90,7 +89,7 @@ class ReturnsCubit extends Cubit<ReturnsState> {
       draft.quantity,
       draft.reason,
       draft.details,
-      draft.evidenceUrls,
+      draft.evidenceFileIds,
       draft.bank,
       draft.account,
       draft.holder,

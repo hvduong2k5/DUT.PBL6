@@ -55,7 +55,7 @@ export function toCustomerCoreReturnRequest(input: CreateReturnCaseInput) {
     sku_code: line.lineId,
     quantity: line.quantity,
     reason: `${reasonLabel}: ${input.details}`,
-    evidence_media_urls: input.evidenceMediaUrls,
+    evidence_media_file_ids: input.evidenceMediaFileIds,
     refund_bank_code: input.refundBankCode,
     refund_account_number: input.refundAccountNumber,
     refund_account_holder: input.refundAccountHolder
