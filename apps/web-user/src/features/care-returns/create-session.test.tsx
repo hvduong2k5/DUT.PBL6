@@ -47,6 +47,17 @@ describe("first Return intake session safety", () => {
     for (const input of [{ ...command, fresh: false }, { ...command, lines: [] }, { ...command, lines: [{ order_line_id: "foreign", quantity: 1 }] }, { ...command, lines: [{ order_line_id: "line-1", quantity: 3 }] }, { ...command, reason: "ế".repeat(17) }, { ...command, evidence: ["forged"] }]) { await f.session.submit(input); expect(f.marker()).toBeNull(); expect(f.posts).toHaveLength(0); }
     f.now(start + 180001); await f.session.submit(command); expect(f.posts).toHaveLength(0); expect(f.marker()).toBeNull();
   });
+  it("preserves the chosen exchange on retry and never sends a replacement SKU", async () => {
+    const f = fixture();
+    await f.ready();
+    f.post(async () => { throw new Error("lost acknowledgement"); });
+    await f.session.submit({ ...command, resolution: "EXCHANGE_SAME_SKU" });
+    await f.session.submit(command);
+    expect(f.posts).toHaveLength(2);
+    expect(f.posts[1].body).toBe(f.posts[0].body);
+    expect(JSON.parse(String(f.posts[0].body))).toMatchObject({ requested_resolution: "EXCHANGE_SAME_SKU", lines: command.lines });
+    expect(f.posts[0].body).not.toContain("replacement_sku");
+  });
   it("freezes bytes/key once, blocks double submit and replays unchanged despite edits/stale options", async () => {
     const f = fixture(); await f.ready(); f.post(async () => { throw new Error("lost acknowledgement private text"); });
     await Promise.all([f.session.submit(command), f.session.submit(command)]);

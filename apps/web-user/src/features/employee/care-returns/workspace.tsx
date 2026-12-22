@@ -1,5 +1,6 @@
 "use client";
 
+import { exchangeProgress } from "@/features/care-returns/model";
 import { useEffect, useRef, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { statusLabels } from "@/features/care-returns/model";
@@ -79,6 +80,7 @@ function CaseDetail({ caseId, onLock, onChanged }: {caseId: string; onLock: (val
 
 export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: StaffReturnCase; onLock: (value: boolean) => void; onReload: () => void; onSaved: (value: StaffReturnCase) => void}) {
   const { hasPermission } = useEmployeeSession();
+  const exchange = detail.requested_resolution === "EXCHANGE_SAME_SKU";
   const [note, setNote] = useState(""); const [reason, setReason] = useState(""); const [required, setRequired] = useState(true); const [confirmed, setConfirmed] = useState(false);
   const [lines, setLines] = useState<DecisionDraftLine[]>(detail.lines.map(line => ({return_case_line_id: line.case_line_id, approved_quantity: 0, approved_amount_minor: 0, reason_code: ""})));
   const [pending, setPending] = useState<PendingAction>(); const [busy, setBusy] = useState(false); const [error, setError] = useState(""); const [stale, setStale] = useState(false);
@@ -127,11 +129,12 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
     <h2>{detail.case_number} · {statusLabels[detail.status] ?? detail.status}</h2>
     <p>Đơn {detail.order_number || detail.order_id} · Phiên bản {detail.revision}</p>
     <ReturnShipment key={`${detail.case_id}:${detail.revision}:${detail.reverse_shipment_id}`} caseId={detail.case_id} shipmentId={detail.reverse_shipment_id} />
+    {exchange && <p><strong>Đổi hàng cùng SKU</strong> · {exchangeProgress(detail)}</p>}
     <p>Lý do khách: {detail.reason_code} — {detail.customer_note || "Không có ghi chú."}</p>
     {hasPermission("RETURN_EVIDENCE_VIEW") ? <ReturnEvidence caseId={detail.case_id} fileIds={detail.evidence_file_ids ?? []} /> : <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Cần quyền RETURN_EVIDENCE_VIEW để mở; không dùng URL do khách cung cấp.</p>}
     {detail.supplements.map(item => <blockquote key={item.messageId}><p>{item.message}</p><small>{item.occurredAt} · {item.fileIds.length} tệp bổ sung</small></blockquote>)}
     <div className={styles.scroll}><table><thead><tr><th>Sản phẩm</th><th>Yêu cầu</th><th>Hạn mức / đơn vị</th><th>Hạn mức dòng</th></tr></thead><tbody>{detail.lines.map(line => <tr key={line.case_line_id}><td>{line.product_name}<br />{line.sku}</td><td>{line.requested_quantity} / đã mua {line.purchased_quantity}</td><td>{money(line.refundable_unit_ceiling_minor, line.currency)}</td><td>{money(line.refundable_ceiling_minor, line.currency)}</td></tr>)}</tbody></table></div>
-    {detail.decision && <aside><h3>Quyết định đã ghi</h3><p>{statusLabels[detail.decision.outcome] ?? detail.decision.outcome} — {detail.decision.reason}</p><p>Hạn mức được duyệt: {money(detail.decision.approved_total_minor, detail.decision.currency)}. {detail.decision.return_required ? "Yêu cầu trả hàng." : "Không yêu cầu trả hàng."}</p><p>Chuyến lấy hàng hoàn: {detail.reverse_shipment_id || "Chưa có mã liên kết."}</p><strong>Không đồng nghĩa với đã nhận hàng hoặc đã hoàn tiền.</strong></aside>}
+    {detail.decision && <aside><h3>Quyết định đã ghi</h3><p>{statusLabels[detail.decision.outcome] ?? detail.decision.outcome} — {detail.decision.reason}</p><p>{!exchange && <>Hạn mức được duyệt: {money(detail.decision.approved_total_minor, detail.decision.currency)}.</>} {detail.decision.return_required ? "Yêu cầu trả hàng." : "Không yêu cầu trả hàng."}</p><p>Chuyến lấy hàng hoàn: {detail.reverse_shipment_id || "Chưa có mã liên kết."}</p><strong>Không đồng nghĩa với đã nhận hàng hoặc đã hoàn tiền.</strong></aside>}
     {(detail.status === "REQUESTED" && review || detail.status === "REVIEWING" && (review || decide) || detail.status === "REJECTED" && review) && <fieldset disabled={busy || !!pending || stale}>
       <legend>Xem xét hồ sơ</legend>
       <label>Nội dung / lý do xử lý (bắt buộc)<textarea value={note} onChange={event => { setNote(event.target.value); setConfirmed(false); }} rows={3} /></label>
@@ -145,9 +148,10 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
       {detail.status === "REVIEWING" && decide && <>
         <h3>Quyết định theo từng dòng</h3><p>Mặc định số lượng và số tiền duyệt bằng 0 (từ chối toàn bộ, không yêu cầu trả hàng). Kiểm tra toàn bộ dòng; dùng đơn vị tiền nhỏ nhất, không nhập số thập phân.</p>
         <label>Mã lý do quyết định<input value={reason} onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
-        <label><input type="checkbox" checked={required} onChange={event => { setRequired(event.target.checked); setConfirmed(false); }} disabled={!hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN")} /> Yêu cầu trả hàng khi có số lượng được duyệt</label>
-        {!hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN") && <small>Miễn trả hàng cần quyền ngoại lệ riêng; không tự cấp theo vai trò ADMIN.</small>}
-        {lines.map((line, index) => <div className={styles.line} key={line.return_case_line_id}><strong>{detail.lines[index].product_name}</strong><label>Số lượng duyệt<input type="number" min={0} max={detail.lines[index].requested_quantity} step={1} value={Number.isNaN(line.approved_quantity) ? "" : line.approved_quantity} onChange={event => update(index, "approved_quantity", event.target.value)} /></label><label>Số tiền duyệt<input type="number" min={0} step={1} value={Number.isNaN(line.approved_amount_minor) ? "" : line.approved_amount_minor} onChange={event => update(index, "approved_amount_minor", event.target.value)} /></label><label>Lý do dòng<input value={line.reason_code} onChange={event => { setConfirmed(false); setLines(current => current.map((item, i) => i === index ? {...item, reason_code: event.target.value} : item)); }} /></label></div>)}
+        <label><input type="checkbox" checked={required} onChange={event => { setRequired(event.target.checked); setConfirmed(false); }} disabled={exchange || !hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN")} /> Yêu cầu trả hàng khi có số lượng được duyệt</label>
+        {exchange && <small>Phải thu hồi hàng cũ. Không hoàn tiền cho đơn đổi.</small>}
+        {!exchange && !hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN") && <small>Miễn trả hàng cần quyền ngoại lệ riêng; không tự cấp theo vai trò ADMIN.</small>}
+        {lines.map((line, index) => <div className={styles.line} key={line.return_case_line_id}><strong>{detail.lines[index].product_name}</strong><label>Số lượng duyệt<input type="number" min={0} max={detail.lines[index].requested_quantity} step={1} value={Number.isNaN(line.approved_quantity) ? "" : line.approved_quantity} onChange={event => update(index, "approved_quantity", event.target.value)} /></label>{!exchange && <label>Số tiền duyệt<input type="number" min={0} step={1} value={Number.isNaN(line.approved_amount_minor) ? "" : line.approved_amount_minor} onChange={event => update(index, "approved_amount_minor", event.target.value)} /></label>}<label>Lý do dòng<input value={line.reason_code} onChange={event => { setConfirmed(false); setLines(current => current.map((item, i) => i === index ? {...item, reason_code: event.target.value} : item)); }} /></label></div>)}
         <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Tôi đã kiểm tra mọi dòng, hạn mức và yêu cầu trả hàng; thao tác này không thực thi hoàn tiền.</label>
         <button disabled={!confirmed} onClick={() => void send("DECIDE")}>Ghi quyết định</button>
       </>}

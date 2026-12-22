@@ -3,6 +3,14 @@ import { actionPermission, buildAction, needsWaiver, parseAction, prepareAction 
 import { returnFixture as detail } from "./fixture";
 const line = {return_case_line_id: detail.lines[0].case_line_id, approved_quantity: 1, approved_amount_minor: 10000, reason_code: "DAMAGED"};
 describe("staff Care Return decisions", () => {
+  it("separates a same-SKU exchange from a waiver and a monetary refund", () => {
+    const item = { ...detail, requested_resolution: "EXCHANGE_SAME_SKU" };
+    const decision = (physical: boolean, amount: number) => buildAction(item, "DECIDE", "Checked", "DAMAGED", physical, [{ ...line, approved_amount_minor: amount }]);
+    expect(decision(true, 0).return_required).toBe(true);
+    expect(() => decision(true, 10000)).toThrow();
+    expect(() => decision(false, 0)).toThrow();
+  });
+
   it("closes only rejected cases with review permission and the original retry payload", () => {
     const body = buildAction({...detail, status: "REJECTED"}, "CLOSE_REJECTED", " Rejection checked ", "", true, []);
     expect(body).toEqual({action: "CLOSE_REJECTED", expected_revision: detail.revision, note: "Rejection checked"});

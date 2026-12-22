@@ -10,5 +10,5 @@ export default async function ReturnCreatePage({ searchParams }: { searchParams:
   await connection();
   if (!careReturnCreateEnabled()) notFound();
   const orderId = orderHint((await searchParams).orderId);
-  return <><SiteHeader /><CustomerReturnCreate key={orderId} initialOrderId={orderId} /><SiteFooter /></>;
+  return <><SiteHeader /><CustomerReturnCreate key={orderId} initialOrderId={orderId} allowExchange={process.env.CARE_SAME_SKU_EXCHANGE_ENABLED === "true"} /><SiteFooter /></>;
 }

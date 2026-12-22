@@ -23,7 +23,21 @@ export function refundProgress(refund?: CustomerRefund) {
   return label + " · " + refund.amount_minor.toLocaleString("vi-VN") + " ₫";
 }
 
+const exchangeLabels = {
+  PICKUP_PENDING: "Đang sắp xếp thu hồi hàng",
+  AWAITING_INSPECTION: "Chờ kho nhận và kiểm tra hàng",
+  REVIEW_REQUIRED: "Kho cần đối chiếu tình trạng hoặc số lượng hàng trả",
+  INSPECTED: "Kho đã kiểm tra đủ số lượng. Chưa xác nhận gửi hàng thay thế."
+};
+export function exchangeProgress(item: { requested_resolution?: string; exchange_status?: string }) {
+  if (item.requested_resolution !== "EXCHANGE_SAME_SKU") return null;
+  return item.exchange_status && Object.hasOwn(exchangeLabels, item.exchange_status)
+    ? exchangeLabels[item.exchange_status as keyof typeof exchangeLabels] : "Đổi cùng sản phẩm và quy cách";
+}
+
 export interface CareReturnCase {
+  requested_resolution?: string;
+  exchange_status?: string;
   refund?: CustomerRefund;
   case_id: string; case_number: string; order_id: string; status: string; revision: number;
   customer_note?: string; evidence_file_ids?: string[] | null; created_at: string; updated_at: string;
