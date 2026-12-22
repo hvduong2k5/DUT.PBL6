@@ -1,6 +1,28 @@
 # Kiểm thử quản trị trên VPS dev ngày 22/12/2026
 
-## Phạm vi và kết quả
+## Kiểm tra lại sau sửa trên VPS ngày 22/12/2026
+
+Lần chạy này dùng Web có thay đổi của #232 và #233, nhánh `codex/admin-qa-sweep` tại `944b456c`. Đã kiểm tra cả 22 URL bằng Chromium với bốn phiên Keycloak QA riêng. Các số liệu dưới đây thuộc lượt kiểm tra lại, bảng bên dưới phần này giữ kết quả ban đầu để đối chiếu.
+
+| Nhóm | Kiểm tra lại trên UI |
+|---|---|
+| Bảng điều khiển | So sánh liên kết của nhân viên quản lý, kho, điều phối và tài xế. Kiểm tra từ chối khi nhân viên kho mở trực tiếp trang tài chính, IAM, CSKH, đơn hàng và điều phối. |
+| IAM | Ba danh sách nhân viên, quyền và vai trò lần lượt có 44, 98 và 18 dòng lúc chạy. Đã mở được chi tiết cả ba bằng chuột. Hai vai trò tắt vẫn xuất hiện, không truy vấn lại quyền bị vô hiệu hóa. |
+| Kho | Đọc danh sách và chi tiết MX-500 bằng quyền quản lý và quyền kho. Có 46 SKU, tồn vật lý 2.831, giữ chỗ 0. Mở được màn hình nhập kho. Hai truy vấn biên nhận và kiểm nhận trên hồ sơ QA đã hoàn tất đều trả 200. |
+| Vận chuyển | Danh sách, chi tiết vận đơn, điều phối và công việc tài xế. Khởi tạo một vận đơn riêng `QA-ADMINFIX-1222` qua dữ liệu thử trong Shipping. Lịch sử rỗng trả 200, tra cứu phân công chưa tồn tại trả 404 như dự kiến. Nhân viên phân công qua UI, đọc lại lịch sử phiên bản 1. Tài xế khác tài khoản nhận đúng chuyến qua UI. Hai thao tác ghi đều trả 200. |
+| Danh mục | 47 sản phẩm khác nhau trên 3 trang (20, 20, 7). Lọc theo danh mục còn 6 dòng. Sang trang thứ hai, lấy tên sản phẩm ở trang đó, tìm lại được đúng một dòng, trở về trang đầu, đặt lại bộ lọc và mở chi tiết SKU. Bộ lọc chạy trên danh sách đã tải hết các trang. |
+| Đơn, CSKH, giao vận | Ở 1366 × 768 và 1440 × 900 các nút thao tác nằm trong khung nhìn. Bấm chuột mở được chi tiết ở cả ba trang. Trang đổi trả cũ chuyển sang Care và đọc được bốn hồ sơ. Đã mở được chi tiết hồ sơ. |
+| Đóng gói, báo cáo, truy xuất | Cả hai trang đóng gói đều liệt kê công việc và mở được chi tiết theo kho. Báo cáo cung ứng có 5 dòng. Truy xuất đọc được danh sách và hồ sơ, trường chỉnh sửa bị khóa theo quyền. |
+| Kế toán và thu mua | Tải được hàng đợi thanh toán, hoàn tiền, duyệt hoàn, Care và COD. Đã mở chi tiết hoàn tiền, nhà cung cấp, nguyên liệu và đơn mua. |
+| Báo giá B2B | Chưa nghiệm thu. Phiên QA bị từ chối. Chưa có quyền `B2B_REQUEST_VIEW` trên IAM của VPS, chưa thấy tuyến Kong B2B hoặc dịch vụ xử lý báo giá tương ứng trong mã nguồn. Không gán quyền thay thế. |
+
+**Kiểm thử tự động.** Web đã qua 673/673 ca Vitest và kiểm tra TypeScript. Redocly xác nhận bốn hợp đồng OpenAPI hợp lệ, còn cảnh báo. Từ 08:22 đến 08:33 UTC, các dòng GET/POST của Kong có 657 phản hồi 200 và không có phản hồi 429.
+
+**Giới hạn.** Lượt chạy này không tạo đơn bán, thay đổi tồn chung, gọi GHN hoặc chuyển tiền. Vận đơn riêng chỉ dùng để kiểm tra phân công và nhận chuyến. Không gửi sự kiện bàn giao hay giao thành công đến Order vì không có đơn bán tương ứng. Kiểm tra riêng trên PostgreSQL 18 đã qua 11 ca của `TestPostgresInternalDeliveryAssignments` gồm cả tiến trình sau bàn giao, giao lại, trả hàng, kiểm soát phiên bản và ghi sự kiện. Kiểm thử nhập kho, giao quyền theo kho và ba ca kiểm soát chất lượng cũng qua trên cơ sở dữ liệu riêng. Không coi các ca này là thao tác UI trên kho dùng chung.
+
+**Triển khai.** VPS dùng cổng 8088 cho HTTP quản trị Inventory. Kong cần tuyến workbench, nhận hàng và alias Identity. Web bật `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED` và `SHIPPING_COMPANY_BFF_ENABLED`. Shipping dùng `SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED` cùng `SHIPPING_IDENTITY_BASE_URL` trỏ về HTTPS gateway. Các thay đổi container trực tiếp có thể bị CD thay thế. Kiểm tra cấu hình ở Coolify và phiên bản từng dịch vụ sau lần deploy tiếp theo.
+
+## Phạm vi và kết quả ban đầu
 
 Đã mở 22/22 trang có `page.tsx` dưới `apps/web-user/src/app/admin`. Trong đó 13 trang thực hiện được ít nhất một thao tác, 9 trang bị chặn ở bước tải dữ liệu, kiểm tra quyền hoặc cờ tính năng. Hai luồng có ghi dữ liệu mới là xử lý ticket và từ chối đơn mua. Kết quả đọc thành công không xác nhận các thao tác ghi.
 
