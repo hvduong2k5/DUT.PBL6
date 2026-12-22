@@ -602,6 +602,16 @@ func getReturnCase(ctx context.Context, db returnQuerier, caseID uuid.UUID, owne
 		return careReturns.Case{}, err
 	}
 	value.Decision = decision
+	if owner != nil && decision != nil {
+		var refund careReturns.CustomerRefund
+		err = db.QueryRow(ctx, `SELECT status, approved_amount_minor, currency
+    FROM refund_obligations WHERE return_case_id=$1 AND return_decision_id=$2`, caseID, decision.ID).Scan(&refund.Status, &refund.Amount, &refund.Currency)
+		if err == nil {
+			value.CustomerRefund = &refund
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return careReturns.Case{}, fmt.Errorf("read customer refund: %w", err)
+		}
+	}
 	value.Supplements = []careReturns.Supplement{}
 	supplements, err := db.Query(ctx, `SELECT id,message,file_ids,created_at FROM return_supplements WHERE return_case_id=$1 ORDER BY created_at,id`, caseID)
 	if err != nil {

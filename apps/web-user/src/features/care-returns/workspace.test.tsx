@@ -8,7 +8,8 @@ describe("Care Return workspace initial rendering", () => {
     const html = renderToStaticMarkup(<CustomerReturnWorkspace />);
     expect(html).toContain("Đang tải hồ sơ");
     expect(html).toContain("/care/returns");
-    expect(html).toContain("Tạo hồ sơ mới chưa mở");
+    expect(html).toContain("tiến độ hoàn tiền");
+    expect(html).not.toContain("Tạo hồ sơ mới chưa mở");
     expect(html).not.toContain("refundAccountNumber");
     expect(html).not.toContain("<form");
   });

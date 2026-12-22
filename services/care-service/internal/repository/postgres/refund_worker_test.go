@@ -76,6 +76,16 @@ func TestCompleteRefundWorkMovesStatusWithHistoryAndFencesStaleLeases(t *testing
 	require.NotNil(t, completed)
 	require.Equal(t, []string{">APPROVED", "APPROVED>REQUESTED", "REQUESTED>SUCCEEDED"}, refundHistory(t, ctx, pool, value.Decision.ID))
 
+	owned, err := repo.GetOwned(ctx, value.CustomerID, value.ID)
+	require.NoError(t, err)
+	require.Equal(t, &careReturns.CustomerRefund{Status: "SUCCEEDED", Amount: 45000, Currency: "VND"}, owned.CustomerRefund)
+	other, err := repo.GetOwned(ctx, uuid.New(), value.ID)
+	require.Error(t, err)
+	require.Nil(t, other.CustomerRefund)
+	staff, err := repo.Get(ctx, value.ID)
+	require.NoError(t, err)
+	require.Nil(t, staff.CustomerRefund)
+
 	// Terminal obligations are never claimed again and cannot be reopened.
 	_, err = pool.Exec(ctx, `UPDATE refund_obligations SET next_attempt_at=clock_timestamp()`)
 	require.NoError(t, err)

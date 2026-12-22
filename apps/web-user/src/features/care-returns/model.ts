@@ -1,5 +1,30 @@
 export interface CareReturnSupplement { messageId: string; message: string; fileIds: string[]; occurredAt: string }
+export interface CustomerRefund {
+  amount_minor: number;
+  currency: "VND";
+  status: "NOT_REQUIRED" | "PENDING_APPROVAL" | "APPROVED" | "REQUESTED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
+}
+
+const refundLabels: Record<CustomerRefund["status"], string> = {
+  NOT_REQUIRED: "Không cần hoàn tiền",
+  PENDING_APPROVAL: "Chờ xác nhận điều kiện hoàn tiền",
+  APPROVED: "Đã duyệt, chờ chuyển yêu cầu sang kế toán",
+  REQUESTED: "Đang chờ kế toán duyệt",
+  PROCESSING: "Kế toán đang xử lý hoàn tiền",
+  SUCCEEDED: "Đã hoàn tiền",
+  FAILED: "Hoàn tiền chưa thành công. Vui lòng liên hệ CSKH."
+};
+
+export function refundProgress(refund?: CustomerRefund) {
+  if (!refund) return null;
+  const label = refundLabels[refund.status];
+  if (!label || refund.currency !== "VND" || !Number.isSafeInteger(refund.amount_minor) || refund.amount_minor < 0) return "Chưa xác định được tình trạng hoàn tiền.";
+  if (refund.status === "NOT_REQUIRED") return label;
+  return label + " · " + refund.amount_minor.toLocaleString("vi-VN") + " ₫";
+}
+
 export interface CareReturnCase {
+  refund?: CustomerRefund;
   case_id: string; case_number: string; order_id: string; status: string; revision: number;
   customer_note?: string; evidence_file_ids?: string[] | null; created_at: string; updated_at: string;
   lines: Array<{ case_line_id: string; product_name: string; requested_quantity: number }>;

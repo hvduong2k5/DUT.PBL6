@@ -655,3 +655,8 @@ Khách QA gửi yêu cầu trả hàng và hoàn tiền. Chỉ khi nhân viên d
 ### Nghiệm thu tích hợp trên Web dev
 
 Sau đăng nhập Keycloak, khách QA có hồ sơ ACTIVE và đúng chủ đơn, không mang quyền kho, được gửi yêu cầu tại /account/orders và /care/returns. Có thể chọn trả hàng hoàn tiền hoặc đổi cùng SKU theo số lượng đã mua trong hạn. Hồ sơ hiển thị bổ sung thông tin, từ chối, kiểm hàng, tạm giữ, số tiền được duyệt và kết quả xác minh, hoặc đóng gói, mã vận đơn đổi hàng và xác nhận đã nhận. Chờ xử lý thì tự cập nhật. Không có đơn thuộc phiên thì hiển thị danh sách trống. Phiên hoặc quyền không hợp lệ không cung cấp dữ liệu QA. Lỗi tải, thao tác cũ, lỗi dữ liệu hoặc mất kết nối yêu cầu tải lại. Giao diện dùng Server Actions, không thêm REST công khai.
+
+
+## Hoàn tiền từ hồ sơ Care
+
+Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi tiết, hiển thị rỗng khi không có hồ sơ. Tách trạng thái xét duyệt và hoàn tiền, chỉ báo đã hoàn khi SUCCEEDED. Lỗi tải cho phép thử lại, 401 đăng nhập, 403 thiếu quyền, 404 ẩn hồ sơ ngoài quyền sở hữu.

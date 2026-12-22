@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { supplementBody, statusLabels, type CareReturnCase } from "./model";
+import { refundProgress, supplementBody, statusLabels, type CareReturnCase } from "./model";
 
 async function api<T>(path: string, body?: object, key?: string): Promise<T> {
   const response = await fetch(`/api/care-returns/${path}`, { method: body ? "POST" : "GET", credentials: "include", cache: "no-store", headers: body ? { "Content-Type": "application/json", "Idempotency-Key": key! } : undefined, body: body ? JSON.stringify(body) : undefined });
@@ -61,14 +61,14 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
   }
   return <main className="support-page">
     <h1>{detail ? `Hồ sơ ${detail.case_number}` : "Hồ sơ trả hàng của tôi"}</h1>
-    <p>Xem hồ sơ Care đã có và bổ sung thông tin theo yêu cầu. Duyệt trả hàng không đồng nghĩa đã hoàn tiền. Tạo hồ sơ mới chưa mở trên giao diện này.</p>
+    <p>Theo dõi kết quả xét duyệt và tiến độ hoàn tiền. Chọn Tải lại để xem thông tin mới nhất.</p>
     <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/support/request">Hỗ trợ khách hàng</Link></nav>
     <button type="button" disabled={busy || loading} onClick={() => void load()}>Tải lại</button>
     {error && <p role="alert">{error} Nếu gặp 401, hãy đăng nhập lại; 409 yêu cầu tải lại hồ sơ trước khi thao tác.</p>}
     {loading && <p role="status">Đang tải hồ sơ…</p>}
-    {!loading && !caseId && !error && <><p>{total} hồ sơ</p>{!items.length && <p>Chưa có hồ sơ trả hàng.</p>}<ul>{items.map(item => <li key={item.case_id}><Link href={`/care/returns/${item.case_id}`}>{item.case_number}</Link> — {statusLabels[item.status] ?? item.status}</li>)}</ul><button disabled={busy || page <= 1} onClick={() => setPage(value => value - 1)}>Trang trước</button><span> Trang {page} </span><button disabled={busy || page >= 9999 || page * 20 >= total} onClick={() => setPage(value => value + 1)}>Trang sau</button></>}
-    {!loading && detail && <>
-      <h2>{statusLabels[detail.status] ?? detail.status}</h2><p>Đơn hàng: {detail.order_id} · Phiên bản: {detail.revision}</p><p>{detail.customer_note}</p>
+    {!loading && !caseId && !error && <><p>{total} hồ sơ</p>{!items.length && <p>Chưa có hồ sơ trả hàng.</p>}<ul>{items.map(item => <li key={item.case_id}><Link href={`/care/returns/${item.case_id}`}>{item.case_number}</Link> — {statusLabels[item.status] ?? item.status}{item.refund && <p>{refundProgress(item.refund)}</p>}</li>)}</ul><button disabled={busy || page <= 1} onClick={() => setPage(value => value - 1)}>Trang trước</button><span> Trang {page} </span><button disabled={busy || page >= 9999 || page * 20 >= total} onClick={() => setPage(value => value + 1)}>Trang sau</button></>}
+    {!loading && !error && detail && <>
+      <h2>{statusLabels[detail.status] ?? detail.status}</h2>{detail.refund && <section aria-label="Tiến độ hoàn tiền"><h3>Hoàn tiền</h3><p role="status">{refundProgress(detail.refund)}</p></section>}<p>{detail.customer_note}</p>
       <ul>{detail.lines.map(line => <li key={line.case_line_id}>{line.product_name}: {line.requested_quantity}</li>)}</ul>
       <h2>Bằng chứng đã gửi</h2><ul>{(detail.evidence_file_ids ?? []).map(id => <li key={id}><button type="button" onClick={() => void openFile(id)}>Mở tệp {id.slice(0, 8)}</button></li>)}</ul>
       <h2>Lịch sử bổ sung</h2>{!detail.supplements.length && <p>Chưa có thông tin bổ sung.</p>}<ul>{detail.supplements.map(item => <li key={item.messageId}><time>{item.occurredAt}</time><p>{item.message || "Đã bổ sung bằng chứng"}</p></li>)}</ul>
