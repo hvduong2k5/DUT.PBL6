@@ -9,7 +9,7 @@ import { OrdersFlow } from "./orders-flow";
 
 export const metadata: Metadata = {
   title: "Đơn hàng của tôi",
-  description: "Xem lịch sử và trạng thái các Order thuộc tài khoản Tri Kỷ."
+  description: "Xem lịch sử và trạng thái các đơn hàng thuộc tài khoản Tri Kỷ."
 };
 
 export default async function OrdersPage() {

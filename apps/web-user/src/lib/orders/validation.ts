@@ -77,7 +77,7 @@ export function validateGuestChallenge(value: unknown) {
   const normalizedPhone = contact.replace(/[\s.-]/gu, "");
   const errors: Array<{ field: string; message: string }> = [];
   if (Object.keys(value).some((key) => !["orderNumber", "contact"].includes(key))) errors.push({ field: "body", message: "Thông tin chứa trường không được hỗ trợ." });
-  if (!ORDER_NUMBER_PATTERN.test(orderNumber)) errors.push({ field: "orderNumber", message: "Mã Order không đúng định dạng." });
+  if (!ORDER_NUMBER_PATTERN.test(orderNumber)) errors.push({ field: "orderNumber", message: "Mã đơn hàng không đúng định dạng." });
   if (!EMAIL_PATTERN.test(contact.toLowerCase()) && !PHONE_PATTERN.test(normalizedPhone)) errors.push({ field: "contact", message: "Nhập email hoặc số điện thoại đã dùng đặt hàng." });
   return errors.length ? { errors } : { data: { orderNumber, contact: EMAIL_PATTERN.test(contact.toLowerCase()) ? contact.toLowerCase() : normalizedPhone }, errors };
 }

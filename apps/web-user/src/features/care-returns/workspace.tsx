@@ -68,7 +68,7 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
     {loading && <p role="status">Đang tải hồ sơ…</p>}
     {!loading && !caseId && !error && <><p>{total} hồ sơ</p>{!items.length && <p>Chưa có hồ sơ trả hàng.</p>}<ul>{items.map(item => <li key={item.case_id}><Link href={`/care/returns/${item.case_id}`}>{item.case_number}</Link> — {statusLabels[item.status] ?? item.status}</li>)}</ul><button disabled={busy || page <= 1} onClick={() => setPage(value => value - 1)}>Trang trước</button><span> Trang {page} </span><button disabled={busy || page >= 9999 || page * 20 >= total} onClick={() => setPage(value => value + 1)}>Trang sau</button></>}
     {!loading && detail && <>
-      <h2>{statusLabels[detail.status] ?? detail.status}</h2><p>Đơn hàng: {detail.order_id} · Phiên bản: {detail.revision}</p><p>{detail.customer_note}</p>
+      <h2>{statusLabels[detail.status] ?? detail.status}</h2><p><Link href={`/orders/${encodeURIComponent(detail.order_id)}`}>Xem đơn hàng liên quan</Link></p><p>{detail.customer_note}</p>
       <ul>{detail.lines.map(line => <li key={line.case_line_id}>{line.product_name}: {line.requested_quantity}</li>)}</ul>
       <h2>Bằng chứng đã gửi</h2><ul>{(detail.evidence_file_ids ?? []).map(id => <li key={id}><button type="button" onClick={() => void openFile(id)}>Mở tệp {id.slice(0, 8)}</button></li>)}</ul>
       <h2>Lịch sử bổ sung</h2>{!detail.supplements.length && <p>Chưa có thông tin bổ sung.</p>}<ul>{detail.supplements.map(item => <li key={item.messageId}><time>{item.occurredAt}</time><p>{item.message || "Đã bổ sung bằng chứng"}</p></li>)}</ul>

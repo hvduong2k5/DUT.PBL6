@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useCustomerSession } from "@/components/auth/customer-session-provider";
 import { createIdempotencyKey, PublicApiError, type OrderTrackingResponse } from "@/lib/api-contract";
+import { orderVariant } from "@/lib/orders/display";
 import { isAwaitingPayment, paymentHref } from "@/lib/orders/pending-payment";
 import type { CancelReasonCode, OrderDetail } from "@/lib/orders/types";
 import { afterSalesLink, ticketUrl, type AfterSalesMode } from "@/lib/support/order-help";
@@ -14,7 +15,7 @@ import { orderService } from "@/services/order-service";
 const VND = new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 });
 
 function lineAmount(value: number | undefined): string {
-  return value === undefined ? "Không có trong snapshot" : VND.format(value);
+  return value === undefined ? "Chưa có giá" : VND.format(value);
 }
 
 export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId: string; careTickets: boolean; afterSales: AfterSalesMode }) {
@@ -34,6 +35,7 @@ export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId:
   const [cancelError, setCancelError] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState("");
+  const [copyNotice, setCopyNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,7 +56,7 @@ export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId:
         setTrackingState("idle");
       }
     } catch (cause) {
-      setError(cause instanceof PublicApiError ? cause.message : "Không thể tải chi tiết Order.");
+      setError(cause instanceof PublicApiError ? cause.message : "Không thể tải chi tiết đơn hàng.");
       setOrder(null);
     } finally {
       setLoading(false);
@@ -121,16 +123,17 @@ export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId:
     return <main className="order-detail-page"><div className="order-detail-loading" aria-busy="true"><div /><div /><div /></div></main>;
   }
   if (!order) {
-    return <main className="order-detail-page"><section className="orders-state error"><span>!</span><h1>Chưa thể mở Order</h1><p>{error || "Order không tồn tại hoặc bạn không có quyền xem."}</p><div><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="primary-link" href="/login?returnUrl=/account/orders">Đăng nhập lại</Link></div></section></main>;
+    return <main className="order-detail-page"><section className="orders-state error"><span>!</span><h1>Chưa thể mở đơn hàng</h1><p>{error || "Đơn hàng không tồn tại hoặc bạn không có quyền xem."}</p><div><button className="secondary-button" onClick={() => void load()}>Thử lại</button><Link className="primary-link" href="/login?returnUrl=/account/orders">Đăng nhập lại</Link></div></section></main>;
   }
 
   const salesLink = afterSalesLink(order.orderId, afterSales);
   return <main className="order-detail-page">
-    <nav className="detail-breadcrumbs" aria-label="Đường dẫn"><Link href="/">Trang chủ</Link><span>›</span><Link href="/account/orders">Đơn hàng của tôi</Link><span>›</span><strong>#{order.orderNumber}</strong></nav>
-    <section className="order-detail-hero"><div><span className="eyebrow">Chi tiết đơn hàng</span><h1>Đơn #{order.orderNumber}</h1><p>Đặt hàng · {new Date(order.placedAt).toLocaleString("vi-VN", { dateStyle: "long", timeStyle: "short" })}</p></div><div className="order-detail-actions"><button type="button" className="secondary-button" onClick={() => window.print()}>In thông tin</button>{canManageOrder && order.cancellation.canCancel ? <button type="button" className="order-danger-button" onClick={() => { setDialogOpen(true); setCancelError(""); }}>Hủy đơn</button> : null}</div></section>
+    <nav className="detail-breadcrumbs" aria-label="Đường dẫn"><Link href="/">Trang chủ</Link><span>›</span><Link href="/account/orders">Đơn hàng của tôi</Link><span>›</span><strong>Chi tiết</strong></nav>
+    <section className="order-detail-hero"><div><h1>Đơn #{order.orderNumber}</h1><p>Đặt hàng · {new Date(order.placedAt).toLocaleString("vi-VN", { dateStyle: "long", timeStyle: "short" })}</p></div><div className="order-detail-actions"><button type="button" className="secondary-button" onClick={async () => { try { await navigator.clipboard.writeText(order.orderNumber); setCopyNotice("Đã sao chép mã đơn hàng."); } catch { setCopyNotice("Không thể sao chép tự động. Hãy chọn mã đơn ở tiêu đề."); } }}>Sao chép mã đơn</button><button type="button" className="secondary-button" onClick={() => window.print()}>In thông tin</button>{canManageOrder && order.cancellation.canCancel ? <button type="button" className="order-danger-button" onClick={() => { setDialogOpen(true); setCancelError(""); }}>Hủy đơn</button> : null}</div></section>
+    {copyNotice && <p role="status">{copyNotice}</p>}
     {notice ? <div className="order-notice" role="status">{notice}</div> : null}
     {isAwaitingPayment(order) ? <section className="order-pay-callout" aria-labelledby="order-pay-title">
-      <div><span className="eyebrow">Chưa thanh toán</span><h2 id="order-pay-title">Hoàn tất thanh toán cho đơn #{order.orderNumber}</h2>
+      <div><span className="eyebrow">Chưa thanh toán</span><h2 id="order-pay-title">Hoàn tất thanh toán</h2>
         <dl><div><dt>Số tiền cần thanh toán</dt><dd>{VND.format(order.pricing.totalVnd)}</dd></div><div><dt>Phương thức</dt><dd>{order.payment.method}</dd></div>{order.payment.expiresAt ? <div><dt>Hạn thanh toán</dt><dd>{new Date(order.payment.expiresAt).toLocaleString("vi-VN")}</dd></div> : null}</dl></div>
       <div className="order-pay-callout__actions"><Link className="primary-link" href={paymentHref(order.orderId)}>Thanh toán ngay</Link>{cancelAvailable ? <button type="button" className="order-danger-button" onClick={() => { setDialogOpen(true); setCancelError(""); }}>Hủy đơn</button> : null}</div>
     </section> : null}
@@ -142,12 +145,12 @@ export function OrderDetailFlow({ orderId, careTickets, afterSales }: { orderId:
       <article><span className="gh-emblem" aria-hidden="true" /><div><small>Trạng thái kho</small><strong>{order.stock.label}</strong></div></article>
     </section>
 
-    <section className="order-journey"><header><div><span className="eyebrow">Hành trình giao hàng</span><h2>Theo dõi đơn hàng</h2></div>{tracking?.shipment_id ? <b>Mã vận đơn: {tracking.shipment_id}</b> : null}</header>
-      {!order.cancellation.canViewTracking ? <p className="cart-checkout-note" role="status">Đơn này chưa có thông tin theo dõi hành trình.</p> : trackingState === "loading" ? <p className="cart-checkout-note" role="status">Đang đọc tracking…</p> : trackingState === "unavailable" ? <p className="cart-checkout-note" role="alert">Theo dõi hành trình hiện chưa khả dụng; chi tiết đơn vẫn hiển thị bình thường.</p> : tracking ? <div className="order-tracking-minimal"><dl><div><dt>Trạng thái đơn</dt><dd>{order.statusLabel}</dd></div><div><dt>Mã vận đơn</dt><dd>{tracking.shipment_id ?? "Chưa có"}</dd></div></dl><p>{tracking.shipment_id ? "Đơn đã có mã vận đơn; thông tin hãng vận chuyển và hành trình sẽ hiển thị khi có." : "Chưa có dữ liệu hành trình cho đơn này."}</p></div> : null}
+    <section className="order-journey"><header><div><span className="eyebrow">Hành trình giao hàng</span><h2>Theo dõi đơn hàng</h2></div></header>
+      {!order.cancellation.canViewTracking ? <p className="cart-checkout-note" role="status">Đơn này chưa có thông tin theo dõi hành trình.</p> : trackingState === "loading" ? <p className="cart-checkout-note" role="status">Đang tải hành trình…</p> : trackingState === "unavailable" ? <p className="cart-checkout-note" role="alert">Theo dõi hành trình hiện chưa khả dụng; chi tiết đơn vẫn hiển thị bình thường.</p> : tracking ? <div className="order-tracking-minimal"><dl><div><dt>Trạng thái đơn</dt><dd>{order.statusLabel}</dd></div><div><dt>Mã vận đơn</dt><dd>{tracking.shipment_id ?? "Chưa có"}</dd></div></dl><p>{tracking.shipment_id ? "Thông tin hãng vận chuyển và hành trình sẽ được cập nhật tại đây." : "Chưa có dữ liệu hành trình cho đơn này."}</p></div> : null}
     </section>
 
     <div className="order-detail-layout"><div className="order-detail-main">
-      <section className="order-detail-card"><header><span className="gh-emblem" aria-hidden="true" /><div><h2>Danh mục thức quà</h2><p>{order.snapshotAvailable ? "Danh sách sản phẩm tại thời điểm đặt hàng." : "Đơn này chưa có danh sách sản phẩm chi tiết."}</p></div></header>{order.lines.length ? <div className="order-lines">{order.lines.map((line) => <article key={line.lineId}><span className="gh-emblem" aria-hidden="true" /><div><strong>{line.productName}</strong><small>{line.skuLabel}</small><em>{lineAmount(line.unitPriceVnd)} × {line.quantity}</em></div><b>{lineAmount(line.lineSubtotalVnd)}</b></article>)}</div> : <div className="orders-state"><p>Đơn này chưa có dòng sản phẩm.</p></div>}</section>
+      <section className="order-detail-card"><header><span className="gh-emblem" aria-hidden="true" /><div><h2>Danh mục thức quà</h2><p>{order.snapshotAvailable ? "Danh sách sản phẩm tại thời điểm đặt hàng." : "Đơn này chưa có danh sách sản phẩm chi tiết."}</p></div></header>{order.lines.length ? <div className="order-lines">{order.lines.map((line) => <article key={line.lineId}><span className="gh-emblem" aria-hidden="true" /><div><strong>{line.productName}</strong><small>{orderVariant(line, order.lines)}</small><em>{lineAmount(line.unitPriceVnd)} × {line.quantity}</em></div><b>{lineAmount(line.lineSubtotalVnd)}</b></article>)}</div> : <div className="orders-state"><p>Đơn này chưa có dòng sản phẩm.</p></div>}</section>
       <OrderTraceabilityPanel key={`${order.orderId}:${order.version}`} orderId={order.orderId} lines={order.lines} />
       <section className="order-detail-card"><header><span className="gh-emblem" aria-hidden="true" /><div><h2>Thông tin nhận hàng</h2><p>Thông tin người nhận tại thời điểm đặt hàng.</p></div></header>{order.recipient ? <dl className="order-recipient"><div><dt>Người nhận</dt><dd>{order.recipient.fullName}</dd></div><div><dt>Điện thoại</dt><dd>{order.recipient.phoneDisplay}</dd></div><div><dt>Địa chỉ</dt><dd>{order.recipient.addressDisplay}</dd></div></dl> : <div className="orders-state"><p>Đơn này chưa có thông tin địa chỉ giao hàng.</p></div>}</section>
     </div><aside>
