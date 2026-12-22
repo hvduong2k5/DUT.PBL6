@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -79,6 +80,28 @@ func TestRefundObligationWaitsForExaminationWhenGoodsMustReturn(t *testing.T) {
 	var eventID string
 	require.NoError(t, pool.QueryRow(ctx, `SELECT event_id FROM refund_status_history WHERE to_status='APPROVED'`).Scan(&eventID))
 	require.Equal(t, event.ID, eventID)
+
+	require.NoError(t, repo.CompleteInspectedRefunds(ctx))
+	before, err := repo.Get(ctx, value.ID)
+	require.NoError(t, err)
+	require.Equal(t, "IN_FULFILLMENT", string(before.Status))
+	jobs, err := repo.ClaimRefundWork(ctx, 1)
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	require.NoError(t, repo.CompleteRefundWork(ctx, jobs[0], "SUCCEEDED", uuid.NewString(), "", time.Second))
+	for range 2 {
+		require.NoError(t, repo.CompleteInspectedRefunds(ctx))
+	}
+	done, err := repo.Get(ctx, value.ID)
+	require.NoError(t, err)
+	require.Equal(t, "COMPLETED", string(done.Status))
+	require.Equal(t, before.Version+1, done.Version)
+	var active bool
+	require.NoError(t, pool.QueryRow(ctx, "SELECT active FROM return_hold_revisions WHERE case_id=$1 AND revision=$2", value.ID, done.Version).Scan(&active))
+	require.False(t, active)
+	var count int
+	require.NoError(t, pool.QueryRow(ctx, "SELECT count(*) FROM return_status_history WHERE return_case_id=$1 AND to_status='COMPLETED'", value.ID).Scan(&count))
+	require.Equal(t, 1, count)
 }
 
 func TestRefundObligationIsImmediatelyApprovedWithoutPhysicalReturn(t *testing.T) {
