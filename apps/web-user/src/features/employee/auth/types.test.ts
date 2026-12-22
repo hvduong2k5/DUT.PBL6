@@ -159,3 +159,33 @@ describe("employee session projection from identity profiles", () => {
     const session=toEmployeeSession(profileWith(["SHIPMENT_ASSIGN"]));expect(session?.permissions).toEqual(expect.arrayContaining(["SHIPMENT_ASSIGN","SHIPMENT_MANAGEMENT_VIEW"]));expect(session?.permissions).not.toContain("SHIPMENT_EXECUTE");
   });
 });
+
+describe("audit read scope projection", () => {
+  const warehouse = "11111111-1111-4111-8111-111111111111";
+  // The role is deliberately GLOBAL in every case: the audit scope must come
+  // from the AUDIT_VIEW grant, never from the role scope.
+  const auditor = (permissionGrants: IdentityProfile["permissionGrants"]): IdentityProfile => ({
+    principalId: "emp-auditor",
+    principalType: "EMPLOYEE",
+    email: "auditor@oma.vn",
+    displayName: "Auditor",
+    provisioningStatus: "ACTIVE",
+    roles: [{ roleCode: "AUDITOR", scopeType: "GLOBAL" }],
+    permissions: ["AUDIT_VIEW"],
+    permissionGrants
+  });
+
+  it("treats AUDIT_VIEW#GLOBAL as global and AUDIT_VIEW#WAREHOUSE as assigned-only", () => {
+    const global = toEmployeeSession(auditor([{ permissionCode: "AUDIT_VIEW", scopeType: "GLOBAL", scopeId: null }]));
+    expect(global?.permissions).toContain("AUDIT_VIEW");
+    expect(global?.scopes).toContainEqual({ resource: "AUDIT", level: "ALL" });
+
+    const scoped = toEmployeeSession(auditor([{ permissionCode: "AUDIT_VIEW", scopeType: "WAREHOUSE", scopeId: warehouse }]));
+    expect(scoped?.permissions).toContain("AUDIT_VIEW");
+    expect(scoped?.scopes).toContainEqual({ resource: "AUDIT", level: "ASSIGNED_ONLY" });
+    expect(scoped?.scopes).not.toContainEqual({ resource: "AUDIT", level: "ALL" });
+
+    // A flat permission without a valid scope tuple is not enough.
+    expect(toEmployeeSession(auditor([]))?.permissions).not.toContain("AUDIT_VIEW");
+  });
+});
