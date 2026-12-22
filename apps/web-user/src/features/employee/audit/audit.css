@@ -90,6 +90,22 @@
   min-width: 0;
 }
 
+.audit-section-title {
+  margin: 0;
+  padding: 16px 18px 0;
+  font-size: 15px;
+}
+
+.audit-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.audit-two-col .audit-json {
+  margin: 12px 18px 18px;
+}
+
 .audit-detail-grid dt {
   font-size: 12px;
   font-weight: 600;

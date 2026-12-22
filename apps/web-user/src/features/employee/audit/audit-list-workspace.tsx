@@ -3,24 +3,12 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { AuditApiError, type AuditEntrySummary, type AuditListResult, type AuditOutcome } from "./types";
+import { AuditApiError, type AuditEntrySummary, type AuditListResult } from "./types";
 import { auditService } from "./service";
+import { auditOutcomeLabel, formatAuditTime } from "./audit-display";
 import { draftFromFilters, filtersFromSearchParams, offsetFromSearchParams, searchParamsFromDraft, type AuditFilterDraft } from "./audit-filters";
 
 const PAGE_SIZE = 25;
-const DATE_TIME = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
-
-function outcomeLabel(outcome: AuditOutcome | null): string {
-  if (outcome === "SUCCESS") return "Thành công";
-  if (outcome === "DENIED") return "Bị từ chối";
-  if (outcome === "FAILED") return "Thất bại";
-  return "Không xác định";
-}
-
-function formatTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : DATE_TIME.format(date);
-}
 
 function AuditState({ title, message, action }: { title: string; message: string; action?: ReactNode }) {
   return <section className="admin-empty audit-state">
@@ -134,11 +122,11 @@ export function AuditListWorkspace() {
           <table className="admin-table audit-table">
             <thead><tr><th>Thời gian</th><th>Người thực hiện</th><th>Hành động</th><th>Đối tượng</th><th>Kết quả</th><th>Nguồn</th><th>Request ID</th><th aria-label="Chi tiết" /></tr></thead>
             <tbody>{data.items.map((item: AuditEntrySummary) => <tr key={item.eventId}>
-              <td><span>{formatTime(item.occurredAt)}</span></td>
+              <td><span>{formatAuditTime(item.occurredAt)}</span></td>
               <td><strong>{item.actorId}</strong>{item.actorRole ? <small>{item.actorRole}</small> : null}</td>
               <td><strong>{item.action}</strong>{item.changeReason ? <small>{item.changeReason}</small> : null}</td>
               <td><strong>{item.entityType}</strong><small>{item.entityId}</small></td>
-              <td><span className={`audit-outcome audit-outcome-${(item.outcome ?? "UNKNOWN").toLowerCase()}`}>{outcomeLabel(item.outcome)}</span></td>
+              <td><span className={`audit-outcome audit-outcome-${(item.outcome ?? "UNKNOWN").toLowerCase()}`}>{auditOutcomeLabel(item.outcome)}</span></td>
               <td><span className="audit-source">{item.source}</span></td>
               <td><code>{item.requestId ?? "—"}</code></td>
               <td><Link className="audit-row-link" href={`/admin/audit/${encodeURIComponent(item.eventId)}`} aria-label={`Xem chi tiết sự kiện ${item.eventId}`}>Xem</Link></td>
