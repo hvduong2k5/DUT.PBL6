@@ -202,7 +202,7 @@ async function loadCatalogue(client: Client, now: string): Promise<Catalogue> {
   const roles = arr(await client.get("/admin/roles")).map((r) => mapRole(r, now)).filter((r) => r.roleId);
   const rolePermissions = new Map<string, string[]>();
   await Promise.all(
-    roles.map(async (role) => {
+    roles.filter((role) => role.isEnabled).map(async (role) => {
       const data = await client.get(`/admin/roles/${encodeURIComponent(role.roleId)}/permissions`);
       const codes = arr(data).map((c) => str(c)).filter(Boolean);
       rolePermissions.set(role.roleId, codes);
