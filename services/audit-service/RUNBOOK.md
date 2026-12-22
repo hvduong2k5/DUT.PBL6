@@ -116,3 +116,34 @@ If `audit.integrity` returns `{ok:false,...}`:
 4. Restore the affected data from a verified backup or rebuild from Kafka
    (section 3), then re-run `audit.integrity`.
 5. Escalate to the security/compliance owner.
+
+## 7. Web Audit workspace rollout (`ADMIN_AUDIT_ENABLED`)
+
+The `/admin/audit` workspace and its BFF are default-off. Roll out in this
+order:
+
+1. **Prerequisites**
+   - `audit_db` is migrated (001/002/003) and the PostgREST read API answers a
+     signed `GET /audit_entries` smoke call.
+   - The Keycloak mapper sets `pg_role=audit_reader` for the Auditor group.
+   - `AUDIT_VIEW` exists in Identity and an Auditor test account has a
+     **GLOBAL** grant. A WAREHOUSE grant must return 403 on the page.
+   - The Web BFF can reach the internal PostgREST URL (private network only,
+     never through Kong) and the session can expose the HttpOnly
+     `oma_access_token` cookie (OIDC mode). Identity-BFF opaque sessions get
+     `503 AUDIT_AUTH_UNAVAILABLE` by design.
+2. **Configure** the Web resource in Coolify:
+   - `AUDIT_READ_API_URL=<internal PostgREST base URL, no /api suffix>`
+   - `ADMIN_AUDIT_ENABLED=true`
+3. **Deploy** the web app and verify:
+   - an Auditor with GLOBAL scope sees "Nhật ký kiểm toán" and can load
+     `/admin/audit`, open an event and run "Kiểm tra chuỗi";
+   - an employee without the grant does not see the navigation item and gets
+     403;
+   - a WAREHOUSE-scoped Auditor gets 403;
+   - the browser never sends its own Authorization header: the BFF forwards
+     only the trusted cookie.
+4. **Monitor** the BFF 502/503 rates and the integrity alarm (section 6).
+5. **Rollback**: set `ADMIN_AUDIT_ENABLED=false` and redeploy. The page and nav
+   item disappear (404); the read API and the ledger are unchanged.
+
