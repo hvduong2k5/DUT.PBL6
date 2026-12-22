@@ -15,7 +15,7 @@ info:
     Authenticated operations may return 429 with Retry-After when the per-actor
     service safeguard is exhausted; the Gateway also owns distributed edge limits.
     Employee JWT grant validation accepts Identity GLOBAL, WAREHOUSE, BRANCH and
-    CHANNEL scope shapes (and legacy DEPARTMENT). Only exact GLOBAL Care grants
+    CHANNEL scope shapes (and legacy DEPARTMENT). QA replacements require a dedicated WAREHOUSE grant. Otherwise exact GLOBAL Care grants
     authorize current staff operations; valid non-global grants for other services
     do not invalidate the token or elevate Care permission. Missing/malformed scope
     identity is 401; a valid employee without the required GLOBAL Care grant is 403.
@@ -35,6 +35,126 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /api/v1/admin/returns/replacements:
+    get:
+      operationId: nativeListQAReplacement
+      summary: List dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{bearerAuth: []}]
+      description: >-
+        Requires RETURN_REPLACEMENT_ISSUE scoped to the exact WAREHOUSE from the recorded examination. No GLOBAL fallback. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [items, total]
+                  properties:
+                    total: {type: integer, minimum: 0, maximum: 50}
+                    items:
+                      type: array
+                      maxItems: 50
+                      items:
+                        type: object
+                        required: [case_id, case_number, sku, next]
+                        properties:
+                          case_id: {type: string, format: uuid}
+                          case_number: {type: string}
+                          sku: {type: string}
+                          next: {type: string, enum: [PACK, DISPATCH]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
+  /api/v1/admin/returns/cases/{caseID}/replacement:
+    post:
+      operationId: nativeIssueQAReplacement
+      summary: Issue dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{bearerAuth: []}]
+      description: >-
+        Requires RETURN_REPLACEMENT_ISSUE scoped to the exact WAREHOUSE from the recorded examination. No GLOBAL fallback. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      parameters:
+        - {in: path, name: caseID, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [PACK, DISPATCH]}
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [case_id, action]
+                  properties:
+                    case_id: {type: string, format: uuid}
+                    action: {type: string, enum: [PACK, DISPATCH]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
+  /api/v1/returns/{caseID}/replacement-confirmation:
+    post:
+      operationId: nativeConfirmQAReplacement
+      summary: Confirm dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{trustedCustomerGateway: []}]
+      description: >-
+        Only the customer owning the dispatched case may confirm receipt. Foreign cases return 404. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      parameters:
+        - {in: path, name: caseID, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [CONFIRM]}
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [case_id, action]
+                  properties:
+                    case_id: {type: string, format: uuid}
+                    action: {type: string, enum: [CONFIRM]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
   /api/v1/returns/intakes:
     post:
       servers: [{url: 'https://care.internal'}]

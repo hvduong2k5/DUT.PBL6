@@ -668,3 +668,7 @@ Khách đăng nhập chỉ xem hồ sơ của mình. Tải danh sách và chi ti
 ## Đổi hàng cùng SKU qua kho
 
 Đơn VietQR có đúng một sản phẩm và một đơn vị được tính theo tiền hàng sau voucher, không gồm phí vận chuyển. Khi mở đổi cùng SKU, khách chọn trên dòng hàng gốc và xác nhận lại trước khi gửi. Đơn đổi cần thu hồi. Hiển thị chờ lấy hàng, chờ kho kiểm, cần đối chiếu hoặc đã kiểm đủ. Chưa xác nhận xuất kho thì không báo đã gửi hàng. Khi chưa bật, chỉ hiển thị trả hàng hoàn tiền.
+
+## Bàn giao sản phẩm thay thế QA
+
+Chủ đơn thấy QA_PACKED sau đóng gói, QA_DISPATCHED sau bàn giao và nút xác nhận. Chỉ khi chủ đơn xác nhận thành công mới hiển thị QA_RECEIVED và hoàn tất. Khách khác nhận 404. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.

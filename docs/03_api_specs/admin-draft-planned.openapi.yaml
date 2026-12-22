@@ -83,6 +83,85 @@ tags:
   - name: Marketing
     description: Draft Campaign planning and approval operations for EPIC 21.
 paths:
+  /api/v1/admin/care-returns-api/replacements:
+    get:
+      operationId: relayListQAReplacement
+      summary: List dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Requires RETURN_REPLACEMENT_ISSUE scoped to the exact WAREHOUSE from the recorded examination. No GLOBAL fallback. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [items, total]
+                  properties:
+                    total: {type: integer, minimum: 0, maximum: 50}
+                    items:
+                      type: array
+                      maxItems: 50
+                      items:
+                        type: object
+                        required: [case_id, case_number, sku, next]
+                        properties:
+                          case_id: {type: string, format: uuid}
+                          case_number: {type: string}
+                          sku: {type: string}
+                          next: {type: string, enum: [PACK, DISPATCH]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
+  /api/v1/admin/care-returns-api/cases/{caseID}/replacement:
+    post:
+      operationId: relayIssueQAReplacement
+      summary: Issue dedicated QA replacement units
+      x-lifecycle: draft
+      security: [{bearerAuth: []}, {careStaffSession: []}]
+      description: >-
+        Requires RETURN_REPLACEMENT_ISSUE scoped to the exact WAREHOUSE from the recorded examination. No GLOBAL fallback. Requires CARE_QA_REPLACEMENTS_ENABLED. Each QA allocation
+        is one unit of the inspected SKU. Internal handover never books a carrier.
+        Replay of the same UUID, actor, case and action returns the original receipt.
+        Conflicting commands return 409. Shared stock and payments are unchanged.
+      parameters:
+        - {in: path, name: caseID, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [action]
+              properties:
+                action: {type: string, enum: [PACK, DISPATCH]}
+      responses:
+        '200':
+          description: Confirmed action receipt or up to 50 eligible allocations
+          content:
+            application/json:
+              schema:
+                  type: object
+                  required: [case_id, action]
+                  properties:
+                    case_id: {type: string, format: uuid}
+                    action: {type: string, enum: [PACK, DISPATCH]}
+        '400': {description: Invalid request or missing UUID command key}
+        '401': {description: Authentication required}
+        '403': {description: Missing scope or permission}
+        '404': {description: Disabled or no matching allocation}
+        '409': {description: Invalid sequence or conflicting command or insufficient QA stock}
+        '503': {description: Dependency unavailable. Reconcile before retrying.}
   /api/v1/admin/marketing/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/source:
     x-employee-session-path: '/api/v1/admin/marketing-api/campaigns/{campaignId}/revisions/{revisionId}/executions/{executionId}/metrics/source'
     parameters:
@@ -4556,7 +4635,7 @@ components:
         status: {$ref: '#/components/schemas/CareStaffReturnStatus'}
         revision: {type: integer, minimum: 1}
         requested_resolution: {type: string}
-        exchange_status: {type: string, enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED]}
+        exchange_status: {type: string, enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED, QA_PACKED, QA_DISPATCHED, QA_RECEIVED]}
         reason_code: {type: string}
         customer_note: {type: string}
         reverse_shipment_id: {type: string}

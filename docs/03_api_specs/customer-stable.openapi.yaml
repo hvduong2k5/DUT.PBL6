@@ -9755,7 +9755,7 @@ components:
         exchange_status:
           type: string
           description: Only for approved same-SKU exchanges. INSPECTED confirms full warehouse examination and does not confirm stock or dispatch.
-          enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED]
+          enum: [PICKUP_PENDING, AWAITING_INSPECTION, REVIEW_REQUIRED, INSPECTED, QA_PACKED, QA_DISPATCHED, QA_RECEIVED]
         case_id: {type: string, format: uuid}
         case_number: {type: string}
         order_id: {type: string, format: uuid}

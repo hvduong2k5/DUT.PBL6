@@ -1443,3 +1443,7 @@ Kế toán cần PAYMENT_VIEW, PAYMENT_REFUND_VIEW và PAYMENT_SENSITIVE_VIEW v�
 ## Đổi hàng cùng SKU qua kho
 
 Đổi cùng SKU bắt buộc thu hồi và mọi dòng có số tiền bằng 0. Không cho miễn thu hồi hoặc hoàn tiền đồng thời. Sau duyệt, chờ xác nhận vận đơn và đăng ký kiểm hàng. Kho nhận vào khu cách ly và kiểm theo dòng. Thiếu số lượng hoặc chưa phân loại thì phải đối chiếu. Kiểm đủ chưa đồng nghĩa đã xuất hàng thay thế. Với hồ sơ hoàn tiền cần thu hồi, giữ PENDING_APPROVAL nếu số hàng nhận chưa đủ hoặc còn đơn vị chưa phân loại.
+
+## Bàn giao sản phẩm thay thế QA
+
+RETURN_REPLACEMENT_ISSUE chỉ cấp tại kho kiểm nhận. GET /api/admin/return-replacements trả danh sách tối đa 50 suất QA, rỗng khi không có hàng. POST cùng đường dẫn nhận case_id và action, chuyển qua Identity với case_id trên đường dẫn. Chỉ đóng gói một đơn vị đã cấp đúng SKU rồi bàn giao nội bộ. Không cấp quyền từ vai trò nhận hay kiểm hàng. Khi chờ, khóa nút. Khi lỗi, tải lại để đối chiếu. 401 yêu cầu đăng nhập, 403 thiếu quyền, 409 sai bước hoặc xung đột khóa. Không thay đổi tồn bán được.
