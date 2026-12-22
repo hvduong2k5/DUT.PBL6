@@ -6,7 +6,8 @@
   A failure for an enabled role remains an error for the affected projection.
 - With `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED`, SKU list and detail use the Identity alias
   for Identity sessions and the bearer-authenticated gateway path for OIDC. Both read
-  the scoped management view of the workbench. Only balances and eligible dated batches in the
+  `GET /api/v1/admin/inventory/workbench?view=management` with the intersection of
+  `INVENTORY_VIEW`, `INVENTORY_MANAGEMENT_VIEW` and `BATCH_VIEW`. Only balances and eligible dated batches in the
   intersection of the three grants are available. Empty scope results render an empty list,
   missing grants return 403, a SKU outside the result returns 404, and upstream failures never
   trigger a fallback to another warehouse. A normal workbench and receipt still require their own grants.
@@ -815,7 +816,6 @@ Web session adapter or make private mutations a stable frontend contract.
 | `GET /api/v1/admin/catalog/stock-projections` | EPIC_04 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/inventory/skus` | EPIC_09 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/inventory/skus/{skuId}` | EPIC_09 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
-| `GET /api/v1/admin/inventory/workbench?view=management` | EPIC_09 | stable | 200 (scoped balances and eligible batches only) | 200 (empty skus) | 400/— | 401 | 403 (requires intersection of INVENTORY_VIEW, INVENTORY_MANAGEMENT_VIEW and BATCH_VIEW) | — | — | — | 503 |
 | `GET /api/v1/admin/inventory/workbench` | EPIC_09 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `POST /api/v1/admin/inventory/workbench/adjustments` | EPIC_09 | stable | 202 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
 | `POST /api/v1/admin/inventory/workbench/issues` | EPIC_09 | stable | 200 | N/A | 400/422 | 401 | 403 | — | 409 | — | 500/503 |
