@@ -29,7 +29,14 @@ type RefundOrder interface {
 
 const refundPollInterval = 30 * time.Second
 
-func RunRefundRequests(ctx context.Context, store RefundStore, order RefundOrder) {
+type RefundWorkerStore interface {
+	RefundStore
+	CompleteInspectedRefunds(context.Context) error
+}
+
+func RunRefundRequests(ctx context.Context, store RefundWorkerStore, order RefundOrder) {
+	reconcile := time.NewTicker(refundPollInterval)
+	defer reconcile.Stop()
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for ctx.Err() == nil {
@@ -37,6 +44,12 @@ func RunRefundRequests(ctx context.Context, store RefundStore, order RefundOrder
 		select {
 		case <-ctx.Done():
 			return
+		case <-reconcile.C:
+			finish, cancel := context.WithTimeout(ctx, 5*time.Second)
+			if err := store.CompleteInspectedRefunds(finish); err != nil {
+				refundRequestTotal.WithLabelValues("completion_error").Inc()
+			}
+			cancel()
 		case <-tick.C:
 		}
 	}
