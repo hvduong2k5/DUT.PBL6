@@ -55,7 +55,7 @@ void main() {
       await tester.pumpAndSettle();
       for (final entry in {
         'Mô tả tình trạng': 'Hộp bánh cần được kiểm tra chất lượng.',
-        'URL bằng chứng': 'https://example.com/evidence.jpg',
+        'Mã tệp bằng chứng': '550e8400-e29b-41d4-a716-446655440000',
         'Mã ngân hàng': 'LOCALBANK',
         'Số tài khoản': '12345678',
         'Tên chủ tài khoản': 'KHACH LOCAL',
