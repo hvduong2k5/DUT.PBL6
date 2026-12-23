@@ -3,6 +3,7 @@ package migrations
 import (
 	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,6 +73,34 @@ func TestPreMergeCODRecoveryRehearsal(t *testing.T) {
 	if err := Apply(ctx, db); err == nil || !strings.Contains(err.Error(), "conflict with the schema") {
 		t.Fatalf("startup must reject the legacy ledger: %v", err)
 	}
+	probe, err := os.ReadFile("testdata/order_history_check.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkHistory := func(legacy bool) {
+		t.Helper()
+		tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback(ctx)
+		var missing, unexpected []int32
+		var markers []string
+		if err := tx.QueryRow(ctx, string(probe)).Scan(&missing, &unexpected, &markers); err != nil {
+			t.Fatal(err)
+		}
+		if len(unexpected) != 0 {
+			t.Fatalf("unexpected ledger entries: %v", unexpected)
+		}
+		if legacy {
+			if !slices.Equal(missing, []int32{22}) || !slices.Contains(markers, "care_refund_requests") || !slices.Contains(markers, "care_request_fk") {
+				t.Fatalf("legacy history not detected: %v %v", missing, markers)
+			}
+		} else if len(missing)+len(markers) != 0 {
+			t.Fatalf("unexpected drift: %v %v", missing, markers)
+		}
+	}
+	checkHistory(true)
 	exec("CREATE TABLE before_repair AS SELECT * FROM order_migrations")
 	// Model an explicitly reviewed forward reconciliation, never a normal Apply.
 	// The fixture built every object from the known SQL above. Production needs
@@ -99,6 +128,7 @@ func TestPreMergeCODRecoveryRehearsal(t *testing.T) {
 		}
 	}
 	rehearse(false)
+	checkHistory(true)
 	var intact bool
 	if err := db.QueryRow(ctx, `SELECT to_regclass('care_refund_requests') IS NULL
 		AND NOT EXISTS (SELECT 1 FROM order_migrations WHERE version=22)`).Scan(&intact); err != nil || !intact {
@@ -119,6 +149,24 @@ func TestPreMergeCODRecoveryRehearsal(t *testing.T) {
 		AND to_regclass('payment_refund_approvals_live_care_request') IS NOT NULL`).Scan(&intact); err != nil || !intact {
 		t.Fatal("lost history or required guards", err)
 	}
+	checkHistory(false)
+	// A complete ledger alone must not hide a missing guard in the sandbox.
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "ALTER TRIGGER cod_statement_immutable ON core_cod_settlements RENAME TO renamed_for_test"); err != nil {
+		t.Fatal(err)
+	}
+	var markers []string
+	if err := tx.QueryRow(ctx, string(probe)).Scan(nil, nil, &markers); err != nil || !slices.Equal(markers, []string{"cod_statement_immutable"}) {
+		t.Fatalf("guard drift: %v %v", markers, err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(false)
 }
 
 func migrationSandbox(t *testing.T) (context.Context, *pgxpool.Pool) {
