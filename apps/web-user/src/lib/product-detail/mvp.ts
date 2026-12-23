@@ -4,7 +4,7 @@ import type { ProductAvailability } from "@/lib/catalog/types";
 import type { ProductDetail } from "./types";
 
 function availability(stock: number | null): ProductAvailability {
-  if (stock === null) return "UNKNOWN";
+  if (stock === null || !Number.isSafeInteger(stock)) return "UNKNOWN";
   return stock > 0 ? "AVAILABLE" : "UNAVAILABLE";
 }
 
@@ -34,6 +34,7 @@ export function mapCatalogProductDetail(product: CatalogProductDetail): ProductD
         packageType: variant.name,
         priceVnd: parseVndMoney(variant.price),
         availability: state,
+        stockAvailable: variant.stock_available,
         unavailableReason: state === "UNKNOWN" ? "Tồn kho đang được đồng bộ" : state === "UNAVAILABLE" ? "Tạm hết hàng" : null,
         imageUrl: product.images[0] ?? null
       };
