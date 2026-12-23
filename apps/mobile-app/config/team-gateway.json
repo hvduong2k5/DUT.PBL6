@@ -1,0 +1,13 @@
+{
+  "DATA_SOURCE": "backend",
+  "APP_ENV": "production",
+  "AUTH_MODE": "identity",
+  "API_BASE_URL": "https://api-pbl6.hvduong.qzz.io",
+  "IDENTITY_BASE_URL": "https://api-pbl6.hvduong.qzz.io/api/v1",
+  "IDENTITY_AUTHORIZATION_ORIGINS": "https://auth-pbl6.hvduong.qzz.io",
+  "FEATURE_SUPPORT": "true",
+  "FEATURE_RETURNS": "true",
+  "FEATURE_TRACE": "true",
+  "FEATURE_RECOMMENDATIONS": "true",
+  "FEATURE_AI_CHAT": "true"
+}
