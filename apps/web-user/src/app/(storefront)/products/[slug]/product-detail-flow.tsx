@@ -8,7 +8,7 @@ import { cartQuantityLimit, MAX_CART_ITEM_QUANTITY } from "@/lib/cart/validation
 import type { ProductDetail, ProductSku } from "@/lib/product-detail/types";
 import { ProductImage } from "@/components/product/product-image";
 import { useCartSummary } from "@/components/cart/cart-summary-provider";
-import { cartService } from "@/services/cart-service";
+import { CartQuantityError, cartService } from "@/services/cart-service";
 import { productDetailService } from "@/services/product-detail-service";
 import { MVP_FEATURE_GATES } from "@/lib/mvp-feature-gates";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -116,13 +116,13 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
     setSelectionMessage("");
     setSelectionErrorCode("");
     try {
-      const cart = await cartService.addItem({ skuId: selectedSku.skuId, quantity }, scenario);
+      const cart = await cartService.addItem({ skuId: selectedSku.skuId, quantity, stockAvailable: selectedSku.stockAvailable }, scenario);
       recommendation.record(selectedSku.skuId, "ADD_TO_CART");
       updateFromCart(cart);
       setAddedToCart(true);
       setSelectionMessage(`Đã thêm ${quantity} × ${selectedSku.label} vào giỏ. Giỏ hiện có ${cart.itemCount} sản phẩm.`);
     } catch (cause) {
-      setSelectionMessage(cause instanceof PublicApiError ? cause.message : "Không thể thêm vào giỏ hàng lúc này.");
+      setSelectionMessage(cause instanceof PublicApiError || cause instanceof CartQuantityError ? cause.message : "Không thể thêm vào giỏ hàng lúc này.");
       setSelectionErrorCode(cause instanceof PublicApiError ? cause.code : "");
     } finally {
       setAddingToCart(false);

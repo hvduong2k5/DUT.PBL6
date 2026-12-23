@@ -3,6 +3,8 @@
 Product detail quantity (2026-12-23). Show the available SKU count up to the
 20-unit line limit. Disable increment at the lower of available stock and 20,
 validate typed quantities before adding and reset to one when switching SKU.
+Product and advisor additions include units of the same SKU already in the
+current cart revision. Disable advisor additions until stock is known.
 Zero stock is unavailable. Unknown stock remains pending synchronization
 and cannot be selected. The displayed count does not reserve inventory.
 

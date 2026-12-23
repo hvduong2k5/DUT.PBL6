@@ -1,5 +1,6 @@
 import { requestPublicJson } from "@/lib/api-contract";
 import type { AddCartItemRequest, OrderCart, UpdateCartItemRequest } from "@/lib/api-contract";
+import { cartQuantityLimit } from "@/lib/cart/validation";
 import { mapMvpCart } from "@/lib/cart/mvp";
 import type { AddCartItemInput, Cart, UpdateCartItemInput } from "@/lib/cart/types";
 
@@ -24,11 +25,19 @@ async function removeCartItem(itemId: string, revision: number | undefined, mock
   return mapMvpCart(response.data);
 }
 
+export class CartQuantityError extends Error {}
+
 export const cartService = {
   get: getCart,
 
-  async addItem(input: AddCartItemInput, mockScenario?: string): Promise<Cart> {
+  async addItem(input: AddCartItemInput & { stockAvailable: number | null }, mockScenario?: string): Promise<Cart> {
     const current = await getCart(mockScenario);
+    const limit = cartQuantityLimit(input.stockAvailable);
+    const existing = current.items.find(item => item.skuId === input.skuId)?.quantity ?? 0;
+    if (limit === null) throw new CartQuantityError("Tồn kho đang được đồng bộ. Vui lòng thử lại sau.");
+    if (existing + input.quantity > limit) {
+      throw new CartQuantityError(`Giỏ đã có ${existing} sản phẩm loại này. Số lượng tối đa hiện tại là ${limit}.`);
+    }
     const body: AddCartItemRequest = {
       sku_code: input.skuId,
       quantity: input.quantity,
