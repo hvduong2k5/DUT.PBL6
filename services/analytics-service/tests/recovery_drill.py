@@ -7,6 +7,8 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
+from clickhouse_connect.driver.exceptions import ClickHouseError
+
 from analytics_service import db, snapshots
 from analytics_service.config import COHORT, Settings
 from analytics_service.migrate import clickhouse
@@ -99,7 +101,22 @@ def recover(settings, worker, admin):
     assert not queue()
     admin.command(f"SYSTEM STOP MERGES {DAILY}")
     try:
-        for _ in range(3):
+        # Force an ambiguous response from the actual worker. STOP MERGES
+        # leaves the accepted mutation pending beyond the HTTP read timeout.
+        try:
+            snapshots.purge(settings, worker)
+        except ClickHouseError as exc:
+            if "timed out" not in str(exc).lower() and "timeout" not in str(exc).lower():
+                raise
+        else:
+            raise AssertionError("Expected a transport timeout on the blocked DELETE")
+        accepted = queue()
+        assert len(accepted) == 1 and str(OLD) in accepted[0][1]
+        snapshots.purge(settings, worker)
+        assert queue() == accepted
+        print("Timed-out DELETE accepted once and retry did not enqueue another mutation")
+        # Reproduce two extra submissions by a legacy producer.
+        for _ in range(2):
             admin.command(
                 f"ALTER TABLE {DAILY} DELETE WHERE generation_id=toUUID('{OLD}') SETTINGS mutations_sync=0"
             )
@@ -135,6 +152,22 @@ def recover(settings, worker, admin):
             break
         time.sleep(0.25)
     assert not queue()
+    # A stale candidate must be protected even if a pointer references it.
+    with db.connect(settings) as conn:
+        conn.execute(
+            "UPDATE serving_pointer SET generation_id=%s WHERE scope_key=%s", (OLD, settings.scope)
+        )
+    snapshots.purge(settings, worker)
+    with db.connect(settings) as conn:
+        assert (
+            conn.execute(
+                "SELECT purged_at FROM serving_generation WHERE generation_id=%s", (OLD,)
+            ).fetchone()["purged_at"]
+            is None
+        )
+        conn.execute(
+            "UPDATE serving_pointer SET generation_id=%s WHERE scope_key=%s", (LIVE, settings.scope)
+        )
     with db.connect(settings) as other:
         other.execute("SELECT pg_advisory_xact_lock(hashtextextended('analytics:purge',13))")
         snapshots.purge(settings, worker)
