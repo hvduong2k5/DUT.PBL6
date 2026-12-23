@@ -30,7 +30,7 @@ resources:
 
 | Resource | Image | Notes |
 | --- | --- | --- |
-| Audit sink | `docker.redpanda.com/redpandadata/connect` | Built from `Dockerfile.coolify` (repo-root context) or `Dockerfile` locally; version pinned by `CONNECT_VERSION` ARG (currently `4.124.0`). |
+| Audit sink | `docker.redpanda.com/redpandadata/connect` | Built from `Dockerfile.coolify` (repo-root context) or `Dockerfile` locally; version pinned by `CONNECT_VERSION` ARG (currently `4.124.0`). When the upstream registry rate-limits the build host (HTTP 429), mirror the image once and set `CONNECT_IMAGE` to the mirror (see below). |
 | Read API | `postgrest/postgrest` | Official image, pin a reviewed tag (for example `v16.8`). Configure with the variables in `postgrest/postgrest.env.example`. |
 | Database | `postgres:16` | Managed PostgreSQL resource running the migrations. |
 

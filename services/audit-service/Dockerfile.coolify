@@ -1,8 +1,11 @@
 # Production (Coolify) image for the audit sink connector.
 # Build context is the repository root so the connector config can be copied
 # from services/audit-service. Configuration only, therefore no build stage.
+# CONNECT_IMAGE allows using a mirrored copy when the upstream registry
+# rate-limits the deployment host (keep the pinned CONNECT_VERSION tag).
+ARG CONNECT_IMAGE=docker.redpanda.com/redpandadata/connect
 ARG CONNECT_VERSION=4.124.0
-FROM docker.redpanda.com/redpandadata/connect:${CONNECT_VERSION}
+FROM ${CONNECT_IMAGE}:${CONNECT_VERSION}
 
 COPY --chmod=0644 services/audit-service/connector/audit-sink.yaml /connect.yaml
 
