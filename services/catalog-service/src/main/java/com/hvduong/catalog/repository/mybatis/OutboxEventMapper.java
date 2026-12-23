@@ -31,4 +31,6 @@ public interface OutboxEventMapper {
       @Param("lastError") String lastError);
 
   Integer findAttemptsById(@Param("id") UUID id);
+
+  String findLatestAuditPayload(@Param("aggregateId") String aggregateId);
 }
