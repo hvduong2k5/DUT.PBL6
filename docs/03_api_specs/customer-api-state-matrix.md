@@ -1,5 +1,11 @@
 # Customer API State Matrix
 
+Product detail quantity (2026-12-23). Show the available SKU count up to the
+20-unit line limit. Disable increment at the lower of available stock and 20,
+validate typed quantities before adding and reset to one when switching SKU.
+Zero stock is unavailable. Unknown stock remains pending synchronization
+and cannot be selected. The displayed count does not reserve inventory.
+
 Catalog routing (2026-12-20). Use `/api/v1/products` without a trailing slash. Treat
 `CATALOG_ROUTE_NOT_FOUND` (404) as an invalid link and offer the canonical product list.
 Only display an empty list for successful searches with zero matches.
