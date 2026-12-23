@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { usesIdentityBff, usesOidc } from "@/lib/auth/oidc-config";
+import { publicWebOrigin, usesIdentityBff, usesOidc } from "@/lib/auth/oidc-config";
 import { applyTrustedSessionCookie, getTrustedAccessToken } from "@/lib/auth/server-credential";
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
@@ -30,7 +30,7 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
   const detail = path.length === 2 && path[0] === "shipments" && uuid.test(path[1]);
   const assignment=path.length===3&&path[0]==="shipments"&&uuid.test(path[1])&&path[2]==="assignment";
   const history=path.length===4&&path[0]==="shipments"&&uuid.test(path[1])&&path[2]==="assignment"&&path[3]==="history";
-  const action = (path.length === 3 && path[0] === "shipments" && uuid.test(path[1]) && ["accept", "progress"].includes(path[2])) || (assignment&&request.method==="POST");
+  const action = (path.length === 3 && path[0] === "shipments" && uuid.test(path[1]) && ["accept", "progress", "handover"].includes(path[2])) || (assignment&&request.method==="POST");
   if (!list && !detail && !action&&!assignment&&!history) return error(404, "NOT_FOUND", "Unknown company delivery route.");
   if (request.method !== (action ? "POST" : "GET")) return error(405, "METHOD_NOT_ALLOWED", "Method not allowed.");
   const sessionMode=usesIdentityBff();
@@ -47,7 +47,12 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
   let body: string | undefined;
   if (action) {
     // Cookie-authenticated writes require an explicit same-origin browser request.
-    if (request.headers.get("origin") !== request.nextUrl.origin || request.headers.get("sec-fetch-site") === "cross-site") return error(403, "UNTRUSTED_ORIGIN", "Same-origin request required.");
+    let expectedOrigin = request.nextUrl.origin;
+    if (process.env.WEB_PUBLIC_URL || process.env.NODE_ENV === "production") {
+      try { expectedOrigin = publicWebOrigin(); }
+      catch { return error(503, "SHIPPING_UNAVAILABLE", "Web origin is not configured."); }
+    }
+    if (request.headers.get("origin") !== expectedOrigin || request.headers.get("sec-fetch-site") === "cross-site") return error(403, "UNTRUSTED_ORIGIN", "Same-origin request required.");
     if (request.headers.get("content-type")?.split(";")[0].trim() !== "application/json") return error(415, "UNSUPPORTED_MEDIA_TYPE", "JSON is required.");
     const key = request.headers.get("idempotency-key") ?? "";
     if (!/^[!-~]{16,128}$/u.test(key)) return error(400, "INVALID_IDEMPOTENCY_KEY", "A valid idempotency key is required.");
@@ -57,15 +62,18 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
     const bytes=new Uint8Array(size);let position=0;for(const chunk of chunks){bytes.set(chunk,position);position+=chunk.length;}body=new TextDecoder().decode(bytes);
     let value: unknown;
     try { value = JSON.parse(body); } catch { return error(400, "INVALID_JSON", "Invalid JSON."); }
-    const allowed = assignment ? ["driver_id","expected_version","reason"] : path[2] === "accept" ? ["expected_version"] : ["assignment_version", "expected_revision", "status", "reason"];
+    const allowed = path[2] === "handover" ? ["assignment_version","expected_revision","seal_code"] : assignment ? ["driver_id","expected_version","reason"] : path[2] === "accept" ? ["expected_version"] : ["assignment_version", "expected_revision", "status", "reason"];
     if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) return error(400, "INVALID_REQUEST", "Unknown action fields.");
     headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
   }
   try {
-    const base = new URL((sessionMode?process.env.IDENTITY_UPSTREAM_URL:process.env.SHIPPING_COMPANY_UPSTREAM_URL) ?? "");
-    if (base.username || base.password || base.search || base.hash || (sessionMode?!["/","/api/v1","/api/v1/"].includes(base.pathname):base.pathname!=="/") || (base.protocol !== "https:" && !(base.protocol === "http:" && (sessionMode || (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))))) throw new Error("invalid upstream");
+    // OIDC can use the same Identity relay as shipment management.
+    // Keep the explicit direct provider for deployments configured for it.
+    const relay = sessionMode || !process.env.SHIPPING_COMPANY_UPSTREAM_URL;
+    const base = new URL((relay?process.env.IDENTITY_UPSTREAM_URL:process.env.SHIPPING_COMPANY_UPSTREAM_URL) ?? "");
+    if (base.username || base.password || base.search || base.hash || (relay?!["/","/api/v1","/api/v1/"].includes(base.pathname):base.pathname!=="/") || (base.protocol !== "https:" && !(base.protocol === "http:" && (sessionMode || (process.env.NODE_ENV !== "production" && ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname)))))) throw new Error("invalid upstream");
     const target = history?`shipments/${path[1]}/assignment/history`:assignment?`shipments/${path[1]}/assignment`:action ? `shipments/${path[1]}/${path[2]}` : `workbench/shipments${detail ? `/${path[1]}` : ""}`;
-    const response = await fetch(`${base.origin}${sessionMode?"/api/v1/admin/shipping-api":"/api/v2/admin/shipping"}/${target}${query.size ? `?${query}` : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) });
+    const response = await fetch(`${base.origin}${relay?"/api/v1/admin/shipping-api":"/api/v2/admin/shipping"}/${target}${query.size ? `?${query}` : ""}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(10000) });
     if (response.status >= 300 && response.status < 400) return error(502, "SHIPPING_INVALID_RESPONSE", "Shipping redirect rejected.");
     if (!response.headers.get("content-type")?.includes("application/json")) return error(502, "SHIPPING_INVALID_RESPONSE", "Invalid Shipping response.");
     const payload: unknown = await response.json();
@@ -76,7 +84,11 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
     }
     try{
       let result:unknown;
-      if(assignment)result=assignmentProjection(payload);
+      if(assignment){
+        const current=assignmentProjection(payload);
+        result=request.method==="GET" && record(payload) && typeof payload.accepted==="boolean"
+          ? {...current,...fields(payload,[],["shipment_revision"],["accepted"])} : current;
+      }
       else if(history){if(!record(payload)||!Array.isArray(payload.items))throw new Error("invalid history");result={...fields(payload,[],["total"]),items:payload.items.map(item=>{const out=assignmentProjection(item);if(!record(item)||(item.previous_driver_id!==null&&typeof item.previous_driver_id!=="string"))throw new Error("invalid previous driver");return {...out,...fields(item,["event_id"],[]),previous_driver_id:item.previous_driver_id};})};}
       else result=projection(payload,list,detail,path[2]==="accept");
       return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });}

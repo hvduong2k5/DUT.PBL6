@@ -177,7 +177,9 @@ class ShippingIntegrationTests(unittest.TestCase):
     def test_identity_relay_contract_is_explicit_and_cookie_compatible(self):
         spec = yaml.safe_load((ROOT / "docs/03_api_specs/admin-stable.openapi.yaml").read_text(encoding="utf-8"))
         relay = {p: item for p, item in spec["paths"].items() if p.startswith("/api/v1/admin/shipping-api/")}
-        self.assertEqual(len(relay), 8)
+        self.assertEqual(len(relay), 9)
+        handover = relay["/api/v1/admin/shipping-api/shipments/{shipmentId}/handover"]["post"]
+        self.assertEqual(set(handover["x-required-permissions"]), {"SHIPMENT_ASSIGN", "FULFILLMENT_TASK_SEAL"})
         route = next(r for r in self.services["identity-service"]["routes"] if r["name"] == "identity-staff-shipping-api")
         self.assertEqual(route["paths"], ["/api/v1/admin/shipping-api/"])
         methods = {method.upper() for item in relay.values() for method in item if method in ("get", "post")}

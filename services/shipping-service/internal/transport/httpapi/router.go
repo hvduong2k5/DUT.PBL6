@@ -72,6 +72,7 @@ func newRouter(service *application.Service, internalToken, fakeWebhookSecret, g
 	if directory != nil {
 		r.Get("/api/v2/admin/shipping/workbench/shipments", h.listDriverShipments)
 		r.Get("/api/v2/admin/shipping/workbench/shipments/{shipmentID}", h.getDriverShipment)
+		r.Post("/api/v2/admin/shipping/shipments/{shipmentID}/handover", h.warehouseHandover)
 		r.Post("/api/v2/admin/shipping/shipments/{shipmentID}/progress", h.progressInternalDelivery)
 		r.Post("/api/v2/admin/shipping/shipments/{shipmentID}/accept", h.acceptInternalDelivery)
 		r.Get("/api/v2/admin/shipping/shipments/{shipmentID}/assignment", h.getInternalAssignment)

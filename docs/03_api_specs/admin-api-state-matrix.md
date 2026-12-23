@@ -1,5 +1,28 @@
 # Internal Employee API State Matrix
 
+### Admin Web rollout 2026-12-22
+
+- Keep disabled roles visible as inactive. Only request effective permissions for enabled roles.
+  A failure for an enabled role remains an error for the affected projection.
+- With `WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED`, SKU list and detail use the Identity alias
+  for Identity sessions and the bearer-authenticated gateway path for OIDC. Both read
+  `GET /api/v1/admin/inventory/workbench?view=management` with the intersection of
+  `INVENTORY_VIEW`, `INVENTORY_MANAGEMENT_VIEW` and `BATCH_VIEW`. Only balances and eligible dated batches in the
+  intersection of the three grants are available. Empty scope results render an empty list,
+  missing grants return 403, a SKU outside the result returns 404, and upstream failures never
+  trigger a fallback to another warehouse. A normal workbench and receipt still require their own grants.
+- With staff Care enabled the legacy returns page redirects to the Care queue. The destination
+  still enforces the employee session, return permissions and all action flags.
+- Catalog filters include all fetched pages. The current page resets on filter changes.
+  Duplicate upstream pages or a failed read show an error instead of an incomplete total.
+- Show the supply report with inventory management, batch and supply report permissions.
+  Internal dispatch and driver links require company delivery to be enabled. Shipping checks
+  global assignment or execution grants independently of menu visibility. OIDC uses the Identity
+  shipping relay when no direct company shipping origin is configured. Check write origins against
+  the configured public Web origin behind the reverse proxy. Driver work and dispatch require
+  the corresponding GLOBAL grant in both the menu and page gate. A warehouse-only grant
+  does not expose company delivery actions.
+
 Catalog SKU activation (contract 4.0.0, 2026-12-14). Explicit `ON_SALE` requires an ACTIVE D2C_WEB
 price whose effective interval contains the current database time. Reject missing, future, expired,
 superseded or other-channel prices with 422 `CATALOG_SKU_PRICE_REQUIRED`, keeping SKU state unchanged.
@@ -394,17 +417,24 @@ advancing shipment revision or emitting a handover event. Reassignment invalidat
 old acceptance. Handover, assignment and acceptance serialize on the shipment row.
 Exact handover retries remain idempotent; GHN/FAKE handover behavior is unchanged.
 
+### Inventory management access feedback
+
+- After the existing management page gate, a missing INVENTORY_VIEW grant (or BATCH_VIEW in scoped mode) shows the missing business capability and sign-in guidance before requesting balances. No retry loop or automatic permission grant. Upstream scope checks and error states remain authoritative.
+
 ### Company dispatcher Web UI (opt-in)
 
 - `/admin/shipping/dispatch` requires SHIPMENT_ASSIGN for navigation and uses BFF GET/POST `/api/admin/shipping/company/shipments/{shipmentId}/assignment` plus GET `.../assignment/history`. Same SHIPPING_COMPANY_BFF_ENABLED flag, OIDC bearer or identity-bff session relay; no mock 4030 fallback. Existing management page is preserved and links to this screen when enabled.
-- Input is explicit shipment UUID and Identity driver principalId (not Keycloak sub); no fabricated employee names or directory autocomplete. Backend verifies active employee and GLOBAL grants. POST also requires USER_VIEW#GLOBAL. UI does not assign IAM roles or bypass the provider's before-handover restriction.
+- With SHIPMENT_VIEW#GLOBAL the dispatcher searches existing management results by shipment number or tracking reference. Show prepaid INTERNAL records only. Enable assignment for CREATED or READY_FOR_HANDOVER. Existing dispatch-only sessions can look up a known shipment when management listing is unavailable. History is read-only after handover.
+- With USER_VIEW#GLOBAL the existing employee listing supplies names and active candidates with SHIPMENT_EXECUTE. Exclude the current driver. Recheck the selected employee detail and global execution scope before saving. Missing directory access or no eligible driver leaves history readable and prevents assignment. The POST still uses the Identity principalId and requires USER_VIEW#GLOBAL. Shipping remains authoritative for grants, eligibility and ownership. Never infer rights from role names.
+- Show business references, staff names and local times in Asia/Ho_Chi_Minh. Keep identifiers in requests, not in the timeline. A failed refresh after a successful write must require reloading, not resubmitting.
 - Success: current assignment/reassignment snapshot and immutable ordered audit. Empty: successful history with items []/total 0 and missing current assignment means initial expected_version 0. A current 404 alone never authorizes version 0 for an unknown shipment. Loading disables editing/submission. Selected UUID must match loaded state; changing it requires reload.
 - Retry: identical payload retains key after network error; 409 invalidates loaded state and requires refresh. Missing input/UUID/reason is blocked; reason <=500 characters without controls. POST actor is always from authenticated backend principal, never UI body. Errors: 400 malformed/override, 401 sign-in, 403 permission/directory access, 404 missing/non-INTERNAL/unassigned, 409 version/lifecycle/key conflict, 413/415 payload/media, 422 ineligible target/no-op/validation, 502/503 invalid/unavailable upstream. No falsely successful UI state when save fails.
-- No browser/live account acceptance yet; live dispatch E2E remains pending. Dispatcher UI does not confirm warehouse handover, delivery, COD or refunds.
+- Verify selection, history and driver transitions separately with scoped sessions. Dispatcher UI does not confirm warehouse handover, delivery, COD or refunds.
 
 ### Opt-in company delivery Web adapter
 
 - `/api/admin/shipping/company/shipments` GET, `/{shipmentId}` GET, `/{shipmentId}/accept` POST and `/{shipmentId}/progress` POST map only to the corresponding Shipping v2 provider. `SHIPPING_COMPANY_BFF_ENABLED=false` by default. OIDC bearer-cookie mode sends server JWT direct; identity-bff forwards only OMAMA_SESSION to Identity `/api/v1/admin/shipping-api/**`, whose existing session filter refreshes/resolves the JWT. No mock fallback or session-as-JWT substitution.
+- The driver sees only their assigned trips, with empty, loading, retry and conflict states. Show recipient details only after selection. Accepting a trip does not hand it over. Only offer allowed next actions, with a required note for progress. A stale assignment requires refresh.
 - Workbench `/admin/work/delivery` switches to company UI when enabled. SHIPMENT_EXECUTE is a UI navigation gate; signed JWT grants and resource ownership remain enforced by Shipping. Lists, detail, recipient, acceptance and progress come from real provider APIs. Existing legacy UI remains unchanged when disabled.
 - Success/empty: provider data, no fabricated assignee. Loading disables actions and selection; reason required for progress. Warehouse handover cannot be triggered by driver. Retry retains key for unchanged payload; refresh after 409. Errors: 400 input, 401 sign-in/expired or revoked session, 403 grant/ownership/origin, 404 missing/disabled relay, 409 conflict, 413 >4 KiB, 415 media type, 422 validation, 502 malformed/redirect upstream, 503 unavailable or missing relay configuration. Errors are safe, requestId-bearing and no-store. No JWT/internal token reaches browser responses.
 - Mutations require explicit same-origin Origin; BFF forwards only server cookie or bearer according to auth mode, trusted Origin and idempotency key. No actor/role/internal-token headers or arbitrary upstream selection. No verified photo, COD settlement or refund claim. Live Identity/JWT and browser E2E acceptance remain pending; do not enable until relay/provider configuration and IAM resync are accepted.
@@ -1458,7 +1488,18 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 
 Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
 
-## Nhật ký kiểm toán trên Web (`/admin/audit`)
+## UC-SHIP-03 · Bàn giao tại kho
+
+POST /api/admin/shipping/company/shipments/{shipmentId}/handover → Identity /api/v1/admin/shipping-api/shipments/{shipmentId}/handover → Shipping /api/v2/admin/shipping/shipments/{shipmentId}/handover. Cả SHIPMENT_ASSIGN#GLOBAL và FULFILLMENT_TASK_SEAL#GLOBAL đều bắt buộc. Nhân viên bàn giao phải khác tài xế.
+
+| Trạng thái | Giao diện |
+| --- | --- |
+| Đang tải | Khóa thao tác trong lúc đọc phân công hoặc gửi bàn giao. |
+| Chưa sẵn sàng | Chờ tài xế nhận đúng phiên bản. GET assignment trả accepted và shipment_revision. Ẩn thao tác khi thiếu quyền hoặc đã qua bước bàn giao. |
+| Thành công | Hiện đã bàn giao, khóa đổi tài xế và tải lại vận đơn. Tài xế có thể bắt đầu vận chuyển. |
+| Lỗi | Sai niêm phong hoặc chưa nhận chuyến thì kiểm tra lại kiện. Xung đột 409 yêu cầu làm mới. Mất kết nối thì thử lại với cùng dữ liệu và Idempotency-Key. |
+| Xác thực | 401 đăng nhập lại. 403 từ chối khi thiếu một trong hai quyền hoặc tự bàn giao. |
+\n## Nhật ký kiểm toán trên Web (`/admin/audit`)
 
 Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ. Cờ `ADMIN_AUDIT_ENABLED`
 mặc định tắt (404 khi tắt). Cần `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403. Chỉ

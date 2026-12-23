@@ -21,3 +21,18 @@ func (s *Service) ProgressInternalDelivery(ctx context.Context, c domain.Progres
 	}
 	return repo.ProgressInternalDelivery(ctx, c)
 }
+
+type WarehouseHandoverRepository interface {
+	HandoverInternalDelivery(context.Context, domain.WarehouseHandover) (*domain.InternalDeliveryProgressReceipt, error)
+}
+
+func (s *Service) HandoverInternalDelivery(ctx context.Context, c domain.WarehouseHandover) (*domain.InternalDeliveryProgressReceipt, error) {
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	repo, ok := s.repository.(WarehouseHandoverRepository)
+	if !ok {
+		return nil, fmt.Errorf("warehouse handover repository is not configured")
+	}
+	return repo.HandoverInternalDelivery(ctx, c)
+}

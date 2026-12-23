@@ -220,18 +220,20 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 	require.Equal(t, 3, correlatedOutboxCount)
 
 	// Release returns the ticket to the queue: only the assignee may do it, once, with full audit.
-	release := domain.ReleaseTicketRecord{TicketID: ticketID, StaffID: staffID, ExpectedVersion: claimedTicket.Version, Reason: "Handing back to the queue",
-		RequestID: "request-release", ReleasedAt: now.Add(2 * time.Minute), IdempotencyKey: "integration-release-ticket", RequestHash: strings.Repeat("d", 64), IdempotencyExpiry: now.Add(24 * time.Hour)}
+	// Exercise the service-generated digest against the real CHAR(64) column.
+	staffService := tickets.NewStaffService(repository)
+	release := tickets.ClaimInput{TicketID: ticketID, ActorID: staffID, ExpectedVersion: claimedTicket.Version, Reason: "Handing back to the queue",
+		RequestID: "request-release", IdempotencyKey: "integration-release-ticket"}
 	other := release
-	other.StaffID, other.IdempotencyKey = uuid.New(), "integration-release-other"
-	_, _, err = repository.ReleaseForStaff(operationCtx, other)
+	other.ActorID, other.IdempotencyKey = uuid.New(), "integration-release-other"
+	_, _, err = staffService.Release(operationCtx, other)
 	require.ErrorIs(t, err, domain.ErrConflict)
-	released, applied, err := repository.ReleaseForStaff(operationCtx, release)
+	released, applied, err := staffService.Release(operationCtx, release)
 	require.NoError(t, err)
 	require.True(t, applied)
 	require.Equal(t, domain.TicketStatusTriaged, released.Status)
 	require.Equal(t, uuid.Nil, released.AssignedStaffID)
-	replayed, applied, err := repository.ReleaseForStaff(operationCtx, release)
+	replayed, applied, err := staffService.Release(operationCtx, release)
 	require.NoError(t, err)
 	require.False(t, applied)
 	require.Equal(t, released.Version, replayed.Version)
