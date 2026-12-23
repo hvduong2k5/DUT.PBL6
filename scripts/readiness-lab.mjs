@@ -57,26 +57,32 @@ try {
     return url.origin === origin ? route.continue() : route.abort();
   });
   const script = readFileSync(new URL("./node_modules/web-vitals/dist/web-vitals.iife.js", import.meta.url), "utf8");
-  await page.addInitScript({ content: script });
+  // Playwright may scope an init script to its own function. Register observers
+  // in that same scope and expose only numeric results to the runner.
+  await page.addInitScript({ content: script + `
+    globalThis.readinessMetrics = {};
+    const record = ({ name, value }) => { globalThis.readinessMetrics[name] = value; };
+    for (const measure of [webVitals.onLCP, webVitals.onCLS, webVitals.onINP]) {
+      measure(record, { reportAllChanges: true, durationThreshold: 16 });
+    }
+  ` });
   result.productPage = [];
   for (let run = 0; run < 3; run++) {
-    await page.goto(origin + "/products/test-product", { waitUntil: "domcontentloaded" });
-    await page.evaluate(() => {
-      window.lab = {};
-      const record = ({ name, value }) => { window.lab[name] = value; };
-      for (const measure of [webVitals.onLCP, webVitals.onCLS, webVitals.onINP]) {
-        measure(record, { reportAllChanges: true, durationThreshold: 16 });
-      }
-    });
+    const response = await page.goto(origin + "/products/test-product", { waitUntil: "domcontentloaded", timeout: 60000 });
+    if (response?.status() !== 200) throw new Error("Product detail page did not return HTTP 200");
+    await page.waitForFunction(() => Boolean(globalThis.readinessMetrics), null, { timeout: 5000 });
     const input = page.locator("#detail-quantity");
     await input.waitFor({timeout: 60000});
     await page.waitForTimeout(1500);
     await page.getByRole("button", {name: "Tăng số lượng", exact: true}).click();
-    if (await input.inputValue() !== "2") throw new Error("Unexpected product quantity");
+    await page.waitForFunction(() => document.querySelector("#detail-quantity")?.value === "2");
     await page.getByRole("button", {name: "Giảm số lượng", exact: true}).click();
-    if (await input.inputValue() !== "1") throw new Error("Quantity was not restored");
+    await page.waitForFunction(() => document.querySelector("#detail-quantity")?.value === "1");
     await page.waitForTimeout(1500);
-    result.productPage.push(await page.evaluate(() => window.lab));
+    result.productPage.push(await page.evaluate(() => {
+      const {LCP = null, CLS = null, INP = null} = globalThis.readinessMetrics;
+      return {LCP, CLS, INP};
+    }));
     save();
   }
 } finally { await browser.close(); }
