@@ -12,6 +12,7 @@ import 'package:mobile_app/core/config/data_source_mode.dart';
 import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/features/account/data/rest_customer_account_repository.dart';
 import 'package:mobile_app/features/account/presentation/profile_cubit.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 import 'package:mobile_app/features/auth/data/customer_capabilities_repositories.dart';
 import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/domain/auth_repository.dart';
@@ -33,6 +34,7 @@ class LiveServer implements HttpClientAdapter {
 
   /// SKU to stock, in the order the product lists its variants.
   Map<String, int?> stock = {'OM-MX-01': 73};
+  int cartQuantity = 2;
   Map<String, dynamic>? added;
   final requests = <RequestOptions>[];
 
@@ -130,7 +132,7 @@ class LiveServer implements HttpClientAdapter {
             {
               'item_id': 'line-1',
               'sku_code': 'OM-MX-01',
-              'quantity': 2,
+              'quantity': cartQuantity,
               'unit_price': 25000,
               'product_name': 'Mè xửng giòn · 150 g',
             },
@@ -150,13 +152,48 @@ class LiveServer implements HttpClientAdapter {
             },
           ],
         });
+      case 'PUT /api/v1/cart/items/line-1':
+        if (_refusal() case final refusal?) return refusal;
+        cartQuantity = (options.data as Map)['quantity'] as int;
+        return _json(200, {
+          'revision': 4,
+          'items': [
+            {
+              'item_id': 'line-1',
+              'sku_code': 'OM-MX-01',
+              'quantity': cartQuantity,
+              'product_name': 'Mè xửng giòn · 150 g',
+            },
+          ],
+        });
+      case 'GET /api/v1/products/search':
+        final found =
+            stock.containsKey(options.queryParameters['q']) &&
+            !removedSkus.contains(options.queryParameters['q']);
+        return _json(200, {
+          'total': found ? 1 : 0,
+          'items': [
+            if (found)
+              {
+                'product_id': 'P-1',
+                'name': 'Mè xửng giòn · 150 g',
+                'slug': 'me-xung-gion',
+                'base_price': {
+                  'currency_code': 'VND',
+                  'units': 25000,
+                  'nanos': 0,
+                },
+                'stock_available': stock.values.first,
+              },
+          ],
+        });
       case 'GET /api/v1/products/P-1':
         return _json(200, {
           'product_id': 'P-1',
-          'name': 'Mè xửng giòn',
+          'name': 'Mè xửng giòn · 150 g',
           'slug': 'me-xung-gion',
           'description': 'Mô tả',
-          'images': <String>[],
+          'images': ['https://img.test/me-xung.webp'],
           'variants': [
             for (final (index, MapEntry(:key, :value)) in stock.entries.indexed)
               {
@@ -205,6 +242,7 @@ ApiClient clientOf(LiveServer server) => ApiClient(
 AppDependencies liveDependencies(
   LiveServer server, {
   CatalogRepository? catalog,
+  AiChatRepository? chat,
 }) {
   final auth = _Auth(), client = clientOf(server);
   final user = AuthUser(
@@ -235,7 +273,7 @@ AppDependencies liveDependencies(
     b2bRepository: d.b2bRepository,
     reviewsRepository: d.reviewsRepository,
     recommendationsRepository: d.recommendationsRepository,
-    aiChatRepository: d.aiChatRepository,
+    aiChatRepository: chat ?? d.aiChatRepository,
   );
 }
 
@@ -336,11 +374,13 @@ void main() {
   ) async {
     await _open(
       tester,
-      LiveServer(status: 'ACTIVE', phone: '+84905123456'),
+      LiveServer(status: 'ACTIVE', phone: '+84905123456')
+        ..stock = {'OM-MX-01': null},
       '/cart',
     );
     expect(find.text('Mè xửng giòn · 150 g'), findsOneWidget);
     expect(find.text('Quy cách hiện không khả dụng.'), findsNothing);
+    expect(find.textContaining('Còn '), findsNothing);
   });
 
   testWidgets('a product taken off sale does not hide the whole cart', (

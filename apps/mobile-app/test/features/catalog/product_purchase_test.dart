@@ -56,9 +56,25 @@ void main() {
 
     await _tap(tester, find.textContaining('Gói 3'));
     expect(find.text('SKU: C'), findsOneWidget);
-    expect(find.text('Chỉ còn 2 sản phẩm.'), findsOneWidget);
+    expect(find.text('Còn 2 sản phẩm.'), findsOneWidget);
     await _tap(tester, find.text('Thêm vào giỏ'));
     expect(server.added, {'sku_code': 'C', 'quantity': 2, 'revision': 3});
+  });
+
+  testWidgets('stock is the only limit, and a quantity can be typed', (
+    tester,
+  ) async {
+    final server = _active()..stock = {'B': 73};
+    await _openProduct(tester, server);
+    expect(find.text('Còn 73 sản phẩm.'), findsOneWidget);
+    await _tap(tester, find.byTooltip('Nhập số lượng'));
+    await tester.enterText(find.byType(TextField), '74');
+    await _tap(tester, find.text('Xong'));
+    expect(find.text('Nhập số từ 1 đến 73.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '73');
+    await _tap(tester, find.text('Xong'));
+    await _tap(tester, find.text('Thêm vào giỏ'));
+    expect(server.added!['quantity'], 73);
   });
 
   testWidgets('counts what the cart already holds towards the limit', (
@@ -66,7 +82,7 @@ void main() {
   ) async {
     // The cart of the test server already has two of this SKU.
     await _openProduct(tester, _active()..stock = {'OM-MX-01': 3});
-    expect(find.text('Chỉ còn 3 sản phẩm, trong giỏ đã có 2.'), findsOneWidget);
+    expect(find.text('Còn 3 sản phẩm, trong giỏ đã có 2.'), findsOneWidget);
   });
 
   testWidgets('opens the cart when it already holds all that is left', (

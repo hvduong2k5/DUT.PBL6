@@ -19,6 +19,7 @@ import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
+import 'package:mobile_app/core/widgets/quantity_stepper.dart';
 import 'package:mobile_app/core/widgets/app_snackbar.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
@@ -76,13 +77,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
           ?.quantity ??
       0;
 
-  /// How many more can be added: limited by stock, the order limit and the cart.
+  /// How many more can be added: the stock less what the cart already holds.
   int _remaining(CartState state, ProductVariant? variant) => variant == null
       ? 0
-      : max(
-          0,
-          min(variant.stock, maxCartItemQuantity) - _inCart(state, variant),
-        );
+      : max(0, purchaseLimit(variant) - _inCart(state, variant));
 
   String? _limitNote(CartState state, ProductVariant? variant) {
     if (variant == null) return null;
@@ -90,15 +88,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
     if (_remaining(state, variant) == 0) {
       return 'Trong giỏ đã có $inCart, đủ số lượng có thể mua.';
     }
-    final limit = variant.stock < maxCartItemQuantity
-        ? 'Chỉ còn ${variant.stock} sản phẩm'
-        : _quantity >= _remaining(state, variant)
-        ? 'Tối đa $maxCartItemQuantity sản phẩm mỗi quy cách'
-        : null;
-    if (inCart == 0) return limit == null ? null : '$limit.';
-    return limit == null
-        ? 'Trong giỏ đã có $inCart.'
-        : '$limit, trong giỏ đã có $inCart.';
+    return inCart == 0
+        ? 'Còn ${variant.stock} sản phẩm.'
+        : 'Còn ${variant.stock} sản phẩm, trong giỏ đã có $inCart.';
   }
 
   Future<void> _addToCart(
@@ -348,35 +340,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                               style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                           ),
-                          IconButton(
-                            tooltip: 'Giảm số lượng',
-                            onPressed: quantity > 1 && !cartState.pending
-                                ? () => setState(() => _quantity = quantity - 1)
-                                : null,
-                            icon: const Icon(Icons.remove),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 48,
-                              height: 48,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 40,
-                            child: Text(
-                              '$quantity',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Tăng số lượng',
-                            onPressed:
-                                quantity < remaining && !cartState.pending
-                                ? () => setState(() => _quantity = quantity + 1)
-                                : null,
-                            icon: const Icon(Icons.add),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 48,
-                              height: 48,
-                            ),
+                          QuantityStepper(
+                            value: quantity,
+                            max: remaining,
+                            onChanged: variant == null || cartState.pending
+                                ? null
+                                : (value) => setState(() => _quantity = value),
                           ),
                         ],
                       ),

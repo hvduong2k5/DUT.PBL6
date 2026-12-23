@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
@@ -39,6 +40,10 @@ class CartState extends Equatable {
       .toSet();
   Set<String> get selectedIds =>
       (selectedItemIds ?? availableIds).intersection(availableIds);
+
+  /// Lines that ask for more than the stock; the order would be refused.
+  bool exceedsStock(Cart cart) =>
+      cart.items.any((line) => line.quantity > purchaseLimit(line.variant));
   Cart get selectedCart => Cart(
     id: cart.id,
     items: cart.items
@@ -140,13 +145,14 @@ class CartCubit extends Cubit<CartState> {
             ?.quantity ??
         0;
     if (quantity < 1 ||
-        quantity + existing > maxCartItemQuantity ||
         !product.inStock ||
-        variant.stock < 1) {
+        variant.stock < 1 ||
+        quantity + existing > purchaseLimit(variant)) {
       emit(
         state.copyWith(
-          message:
-              'Chỉ có thể chọn từ 1 đến $maxCartItemQuantity sản phẩm cho mỗi quy cách khả dụng.',
+          message: existing == 0
+              ? 'Chỉ có thể mua từ 1 đến ${purchaseLimit(variant)} sản phẩm.'
+              : 'Chỉ có thể mua tối đa ${purchaseLimit(variant)} sản phẩm, trong giỏ đã có $existing.',
         ),
       );
       return false;
@@ -158,7 +164,15 @@ class CartCubit extends Cubit<CartState> {
   }
 
   Future<bool> update(String itemId, int quantity) async {
-    if (quantity < 1 || quantity > maxCartItemQuantity) return false;
+    final line = state.cart.items
+        .where((line) => line.itemId == itemId)
+        .firstOrNull;
+    // A line above the stock may still be reduced step by step.
+    if (line == null ||
+        quantity < 1 ||
+        quantity > max(purchaseLimit(line.variant), line.quantity)) {
+      return false;
+    }
     return _mutate(() => _repository.update(itemId, quantity));
   }
 

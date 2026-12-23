@@ -19,6 +19,7 @@ import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
+import 'package:mobile_app/core/widgets/quantity_stepper.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
@@ -295,6 +296,12 @@ class CartPage extends StatelessWidget {
                           onPressed:
                               !context.watch<AuthCubit>().state.canPurchase ||
                                   state.pending ||
+                                  (!continuing &&
+                                      state.exceedsStock(
+                                        checkoutEnabled
+                                            ? cart
+                                            : state.selectedCart,
+                                      )) ||
                                   (!checkoutEnabled &&
                                       state.selectedIds.isEmpty)
                               ? null
@@ -399,37 +406,33 @@ class _CartLineTile extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (available && line.variant.stockKnown)
+                  line.quantity > line.variant.stock
+                      ? Text(
+                          'Chỉ còn ${line.variant.stock} sản phẩm, vui lòng giảm số lượng.',
+                          style: const TextStyle(
+                            color: AppColors.darkRed,
+                            fontSize: 13,
+                          ),
+                        )
+                      : Text(
+                          'Còn ${line.variant.stock} sản phẩm.',
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: pending || !available || line.quantity <= 1
+                    QuantityStepper(
+                      value: line.quantity,
+                      max: purchaseLimit(line.variant),
+                      onChanged: pending || !available
                           ? null
-                          : () => context.read<CartCubit>().update(
+                          : (quantity) => context.read<CartCubit>().update(
                               line.itemId,
-                              line.quantity - 1,
+                              quantity,
                             ),
-                      icon: const Icon(Icons.remove),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
-                    ),
-                    Text('${line.quantity}'),
-                    IconButton(
-                      onPressed:
-                          pending ||
-                              !available ||
-                              line.quantity >= maxCartItemQuantity
-                          ? null
-                          : () => context.read<CartCubit>().update(
-                              line.itemId,
-                              line.quantity + 1,
-                            ),
-                      icon: const Icon(Icons.add),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
                     ),
                     const Spacer(),
                     IconButton(
