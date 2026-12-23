@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/core/config/app_features.dart';
+import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/feature_unavailable_page.dart';
 import 'package:mobile_app/features/catalog/presentation/search_page.dart';
 import 'package:mobile_app/core/widgets/app_empty_view.dart';
@@ -668,5 +669,10 @@ class _SupportGate extends StatelessWidget {
           returnLocation: returnLocation,
           child: child,
         )
-      : child;
+      // Local tickets belong to an account too, so wait until it is known.
+      : BlocSelector<AuthCubit, AuthState, bool>(
+          selector: (state) => state.status == AuthStatus.restoring,
+          builder: (context, restoring) =>
+              restoring ? const Scaffold(body: AppLoadingView()) : child,
+        );
 }

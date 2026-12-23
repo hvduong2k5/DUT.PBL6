@@ -109,7 +109,8 @@ class _HomeBody extends StatelessWidget {
         const _Story(),
         if (AppFeatures.current.enabled(AppFeature.trace)) const _Trace(),
         const _AccountCta(),
-        const SizedBox(height: 24),
+        // Clears the assistant button that floats above the last section.
+        const SizedBox(height: 88),
       ],
     );
   }

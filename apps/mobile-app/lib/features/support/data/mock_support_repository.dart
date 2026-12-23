@@ -17,21 +17,96 @@ class MockSupportRepository implements SupportRepository {
   @override
   bool get requiresLogin => false;
   @override
-  Future<SupportTicketPageData> tickets({String? cursor}) async =>
-      SupportTicketPageData(
-        items: [
-          for (final ticket in _tickets.values)
-            if (_owners[ticket.id] == _owner)
-              SupportTicketSummary(
-                id: ticket.id,
-                number: ticket.number,
-                title: ticket.title,
-                subject: ticket.subject,
-                status: ticket.status,
-                updatedAt: ticket.messages.last.time,
-              ),
-        ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
+  Future<SupportTicketPageData> tickets({String? cursor}) async {
+    _seed();
+    return SupportTicketPageData(
+      items: [
+        for (final ticket in _tickets.values)
+          if (_owners[ticket.id] == _owner)
+            SupportTicketSummary(
+              id: ticket.id,
+              number: ticket.number,
+              title: ticket.title,
+              subject: ticket.subject,
+              status: ticket.status,
+              updatedAt: ticket.messages.last.time,
+            ),
+      ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
+    );
+  }
+
+  /// Sample tickets for a signed-in customer; never sent anywhere.
+  void _seed() {
+    final user = currentUser();
+    if (user == null) return;
+    void add(
+      int index, {
+      required String title,
+      required String subject,
+      required String status,
+      required String question,
+      required String answer,
+      required int daysAgo,
+      required bool open,
+    }) {
+      final id = 'LOCAL-TK-${user.id}-$index';
+      if (_tickets.containsKey(id)) return;
+      final asked = DateTime.now().subtract(Duration(days: daysAgo));
+      _owners[id] = user.id;
+      _tickets[id] = SupportTicket(
+        id: id,
+        number: 'TK-MAU-000$index',
+        title: title,
+        subject: subject,
+        status: status,
+        description: 'Yêu cầu mẫu trên thiết bị, không gửi đến CSKH thật.',
+        priority: 'Bình thường',
+        promise: 'Theo lịch tiếp nhận',
+        assignee: 'Ban Tri Kỷ',
+        canReply: open,
+        messages: [
+          SupportMessage(
+            id: '$id-1',
+            role: 'CUSTOMER',
+            sender: user.fullName,
+            message: question,
+            time: asked,
+          ),
+          SupportMessage(
+            id: '$id-2',
+            role: 'STAFF',
+            sender: 'Ban Tri Kỷ',
+            message: answer,
+            time: asked.add(const Duration(hours: 2)),
+          ),
+        ],
       );
+    }
+
+    add(
+      1,
+      title: 'Cách bảo quản mè xửng khi đi xa',
+      subject: 'Tư vấn thức quà',
+      status: 'Đang xử lý',
+      question: 'Mình mang mè xửng đi máy bay thì cần gói thế nào ạ?',
+      answer:
+          'Bạn giữ nguyên hộp, tránh nắng nóng giúp Ban Tri Kỷ nhé. Bạn dự định đi trong mấy ngày?',
+      daysAgo: 1,
+      open: true,
+    );
+    add(
+      2,
+      title: 'Hỏi về thời gian nhận hàng',
+      subject: 'Hỗ trợ đơn hàng',
+      status: 'Đã đóng',
+      question: 'Đơn của mình khi nào thì được bàn giao vận chuyển?',
+      answer:
+          'Bạn xem trạng thái mới nhất trong mục Đơn hàng của tôi. Cảm ơn bạn đã liên hệ.',
+      daysAgo: 9,
+      open: false,
+    );
+  }
+
   @override
   Future<SupportContext> context() async {
     final user = currentUser();
@@ -135,6 +210,7 @@ class MockSupportRepository implements SupportRepository {
 
   @override
   Future<SupportTicket> ticket(String id) async {
+    _seed();
     if (_owners[id] != _owner || !_tickets.containsKey(id)) {
       throw const ApiException(
         Failure(
