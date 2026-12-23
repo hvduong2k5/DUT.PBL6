@@ -100,7 +100,7 @@
 .admin-filter-reset { border: 0; color: var(--brick); background: transparent; font-size: 13px; font-weight: 800; cursor: pointer; }
 .admin-list-toolbar input:focus, .admin-list-toolbar select:focus, .admin-action-form input:focus, .admin-action-form select:focus, .admin-action-form textarea:focus { border-color: var(--primary-soft); outline: none; background: white; }
 .admin-table-meta { display: flex; justify-content: space-between; padding: 3px 18px 12px; color: #8a796d; font-size: 13px; }
-.admin-table-wrap { width: 100%; overflow: visible; border-top: 1px solid var(--border); }
+.admin-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; border-top: 1px solid var(--border); }
 .admin-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .admin-table th { padding: 11px 10px; color: #817064; background: #f8f5f1; font-size: 13px; text-align: left; text-transform: uppercase; letter-spacing: .045em; }
 .admin-table td { position: relative; padding: 14px 10px; border-top: 1px solid #eee8e1; color: #514137; font-size: 13px; vertical-align: middle; }
@@ -124,7 +124,9 @@
 .status-needs_info { color: #8a4d0c; background: #ffead0; }.status-draft { color: #5d5475; background: #eee9fa; }.status-sent { color: #275679; background: #e4f1fb; }.status-accepted, .status-converted { color: #386634; background: #e7f4e4; }.status-rejected, .status-expired, .status-withdrawn { color: #8c3025; background: #fbe5e2; }.status-superseded { color: #625d59; background: #eeeae7; }
 .admin-sla { font-size: 13px; font-weight: 800; white-space: nowrap; }.sla-on_track { color: var(--success); }.sla-at_risk { color: #a36512; }.sla-overdue { color: var(--error); }
 .admin-unassigned { color: #9b6b2d; font-style: italic; }
-.admin-action-cell { overflow: visible; text-align: center; }
+.admin-table td.admin-action-cell { position: sticky; right: 0; z-index: 1; overflow: visible; text-align: center; background: var(--kem, white); box-shadow: -1px 0 var(--border); }
+.admin-table td.admin-action-cell:has(.admin-row-menu) { z-index: 4; }
+.admin-table-wrap:has(.admin-row-menu) { padding-bottom: 9rem; }
 .admin-action-cell > button { width: 32px; height: 31px; border: 1px solid var(--border); border-radius: 3px; color: var(--primary); background: white; cursor: pointer; letter-spacing: 1px; }
 .admin-row-menu { position: absolute; z-index: 15; top: 47px; right: 10px; display: grid; width: 190px; overflow: hidden; border: 1px solid var(--border); border-radius: 3px; background-color: var(--kem); background-image: linear-gradient(rgba(252,249,244,.9), rgba(252,249,244,.9)), var(--bg-giay); background-size: 100% 100%, 420px 420px;; box-shadow: var(--shadow); }
 .admin-row-menu button { padding: 10px 13px; border: 0; border-bottom: 1px solid #f0ebe5; color: #4b3a2f; background: white; font-size: 13px; text-align: left; cursor: pointer; }

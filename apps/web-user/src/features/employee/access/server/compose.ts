@@ -202,7 +202,7 @@ async function loadCatalogue(client: Client, now: string): Promise<Catalogue> {
   const roles = arr(await client.get("/admin/roles")).map((r) => mapRole(r, now)).filter((r) => r.roleId);
   const rolePermissions = new Map<string, string[]>();
   await Promise.all(
-    roles.map(async (role) => {
+    roles.filter((role) => role.isEnabled).map(async (role) => {
       const data = await client.get(`/admin/roles/${encodeURIComponent(role.roleId)}/permissions`);
       const codes = arr(data).map((c) => str(c)).filter(Boolean);
       rolePermissions.set(role.roleId, codes);
@@ -308,16 +308,18 @@ async function composeEmployees(client: Client, now: string): Promise<EmployeeAc
   const items = arr(page.items);
   const [hr, catalogue] = await Promise.all([loadHr(client), loadCatalogue(client, now)]);
   const users: UserDetail[] = [];
-  for (const raw of items) {
-    const item = rec(raw);
-    const id = str(item.principalId);
-    if (!id) continue;
-    try {
-      users.push(mapUserDetail(await client.get(`/admin/users/${encodeURIComponent(id)}`), now));
-    } catch (cause) {
-      if (cause instanceof AccessUpstreamError && (cause.status === 401 || cause.status === 403)) throw cause;
-      users.push(mapUserDetail(item, now));
-    }
+  // Limit concurrent detail reads while retaining the order of the user list.
+  for (let index = 0; index < items.length; index += 5) {
+    const group = items.slice(index, index + 5).map(rec).filter((item) => str(item.principalId));
+    users.push(...await Promise.all(group.map(async (item) => {
+      const id = str(item.principalId);
+      try {
+        return mapUserDetail(await client.get(`/admin/users/${encodeURIComponent(id)}`), now);
+      } catch (cause) {
+        if (cause instanceof AccessUpstreamError && (cause.status === 401 || cause.status === 403)) throw cause;
+        return mapUserDetail(item, now);
+      }
+    })));
   }
   const summaries = users.map((u) => summarize(u, hr.get(u.principalId)));
   const statusCounts: EmployeeAccessList["statusCounts"] = [
