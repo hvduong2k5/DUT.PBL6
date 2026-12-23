@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/omamx/shipping-service/internal/application"
+	"github.com/omamx/shipping-service/internal/audit"
 	"github.com/omamx/shipping-service/internal/domain"
 )
 
@@ -182,6 +184,30 @@ func (r *Repository) SaveReturnShipment(ctx context.Context, shipment *domain.Re
 		if err != nil {
 			return err
 		}
+		if err = audit.Record(ctx, tx, audit.Entry{
+			EntityType: "RETURN_SHIPMENT",
+			EntityID:   shipment.ID.String(),
+			ActorID:    "shipping-service",
+			ActorRole:  "SERVICE",
+			Action:     "RETURN_SHIPMENT_" + strings.ToUpper(strings.NewReplacer("-", "_", " ", "_").Replace(string(shipment.Status))),
+			Outcome:    "SUCCESS",
+			RequestID:  event.ID.String(),
+			At:         event.OccurredAt,
+			Details: map[string]any{
+				"return_shipment_id": shipment.ID.String(),
+				"return_case_id":     shipment.ReturnCaseID,
+				"order_id":           shipment.OrderID,
+				"package_id":         shipment.PackageID,
+				"carrier_code":       shipment.CarrierCode,
+				"status":             string(shipment.Status),
+				"revision":           shipment.Revision,
+				"tracking_present":   shipment.TrackingCode != "",
+				"cod_amount_vnd":     shipment.CODAmountVND,
+				"fee_payer":          shipment.FeePayer,
+			},
+		}); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -333,8 +359,44 @@ func saveShipmentTx(ctx context.Context, tx pgx.Tx, shipment *domain.Shipment, e
 		if insertErr != nil {
 			return insertErr
 		}
+		if insertErr = audit.Record(ctx, tx, audit.Entry{
+			EntityType:   "SHIPMENT",
+			EntityID:     shipment.ID.String(),
+			ActorID:      "shipping-service",
+			ActorRole:    "SERVICE",
+			Action:       shipmentAuditAction(domain.ShipmentStatus(event.Data.Status)),
+			Outcome:      "SUCCESS",
+			ChangeReason: shipment.FailureCode,
+			RequestID:    event.ID.String(),
+			At:           event.OccurredAt,
+			Details: map[string]any{
+				"shipment_id":      shipment.ID.String(),
+				"order_id":         shipment.OrderID,
+				"package_id":       shipment.PackageID,
+				"carrier_code":     shipment.CarrierCode,
+				"status":           string(shipment.Status),
+				"previous_status":  event.Data.Status,
+				"event_type":       event.Type,
+				"revision":         shipment.Revision,
+				"tracking_present": shipment.TrackingCode != "",
+				"failure_code":     shipment.FailureCode,
+			},
+		}); insertErr != nil {
+			return insertErr
+		}
 	}
 	return nil
+}
+
+func shipmentAuditAction(status domain.ShipmentStatus) string {
+	switch status {
+	case domain.StatusCancelled:
+		return "SHIPMENT_CANCEL"
+	case domain.StatusCreated, domain.StatusCreating:
+		return "SHIPMENT_CREATE"
+	default:
+		return "SHIPMENT_STATUS_CHANGE"
+	}
 }
 
 func (r *Repository) GetByID(ctx context.Context, id uuid.UUID) (*domain.Shipment, error) {
