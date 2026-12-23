@@ -21,6 +21,8 @@ import 'package:mobile_app/core/widgets/heritage/heritage_surface.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/widgets/product_card.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 /// Home in the same order as the web storefront:
 /// hero -> featured -> collections -> story -> trace -> account CTA.
@@ -91,6 +93,9 @@ class _HomeBody extends StatelessWidget {
         const SizedBox(height: 20),
         if (AppFeatures.current.enabled(AppFeature.promotions))
           const _PromotionsBlock(),
+        const _SectionPad(
+          child: RecommendationRail(placement: RecommendationPlacement.home),
+        ),
         const SizedBox(height: 28),
         const _Divider(),
         _Collections(state: state),

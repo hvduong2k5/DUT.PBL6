@@ -68,6 +68,8 @@ import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/data/rest_b2b_repository.dart';
 import 'package:mobile_app/features/b2b/data/mock_b2b_repository.dart';
 import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/data/recommendations_repositories.dart';
 import 'package:mobile_app/features/reviews/data/rest_reviews_repository.dart';
 import 'package:mobile_app/features/reviews/data/mock_reviews_repository.dart';
 
@@ -92,6 +94,7 @@ class AppDependencies {
     required this.returnsRepository,
     required this.b2bRepository,
     required this.reviewsRepository,
+    required this.recommendationsRepository,
   });
 
   final CatalogRepository catalogRepository;
@@ -113,6 +116,7 @@ class AppDependencies {
   final ReturnsRepository returnsRepository;
   final B2bRepository b2bRepository;
   final ReviewsRepository reviewsRepository;
+  final RecommendationsRepository recommendationsRepository;
 }
 
 abstract final class RepositoryFactory {
@@ -189,10 +193,10 @@ abstract final class RepositoryFactory {
             RestMvpOrdersRepository(client),
             () => identity.currentUser,
           );
+    final catalog = RestCatalogRepository(RestCatalogRemoteDataSource(client));
     return AppDependencies(
-      catalogRepository: RestCatalogRepository(
-        RestCatalogRemoteDataSource(client),
-      ),
+      catalogRepository: catalog,
+      recommendationsRepository: RestRecommendationsRepository(client, catalog),
       cartRepository: identity == null
           ? cart
           : IdentityCartGuard(cart, () => identity.currentUser),
@@ -278,6 +282,7 @@ abstract final class RepositoryFactory {
     final mvpOrders = LocalMvpOrdersRepository(() => auth.currentUser?.id);
     return AppDependencies(
       catalogRepository: catalog,
+      recommendationsRepository: MockRecommendationsRepository(catalog),
       mvpPurchaseRepository: purchase,
       mvpOrdersRuntime: localMvpCheckout
           ? MvpOrdersRuntime(

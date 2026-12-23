@@ -19,6 +19,8 @@ import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 class CartPage extends StatelessWidget {
   const CartPage({
@@ -217,6 +219,10 @@ class CartPage extends StatelessWidget {
                       ),
                     ],
                   ),
+                ),
+                RecommendationRail(
+                  placement: RecommendationPlacement.cart,
+                  skuCodes: [for (final line in cart.items) line.variant.sku],
                 ),
               ],
             ),

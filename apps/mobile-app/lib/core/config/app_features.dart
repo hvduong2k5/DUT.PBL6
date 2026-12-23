@@ -16,7 +16,8 @@ enum AppFeature {
   support('Hỗ trợ khách hàng'),
   trace('Truy xuất nguồn gốc'),
   b2b('Quà biếu doanh nghiệp'),
-  guestOrderLookup('Tra cứu đơn khách');
+  guestOrderLookup('Tra cứu đơn khách'),
+  recommendations('Gợi ý sản phẩm');
 
   const AppFeature(this.label);
   final String label;
@@ -43,6 +44,7 @@ class AppFeatures {
     AppFeature.guestOrderLookup: bool.fromEnvironment(
       'FEATURE_GUEST_ORDER_LOOKUP',
     ),
+    AppFeature.recommendations: bool.fromEnvironment('FEATURE_RECOMMENDATIONS'),
   };
 
   static AppFeatures resolve(

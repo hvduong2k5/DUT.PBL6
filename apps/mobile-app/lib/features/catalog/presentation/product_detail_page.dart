@@ -25,6 +25,8 @@ import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
 import 'package:mobile_app/features/reviews/presentation/reviews_cubits.dart';
 import 'package:mobile_app/features/reviews/presentation/product_reviews_section.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({super.key, required this.productId});
@@ -328,6 +330,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     )..load(),
                     child: ProductReviewsSection(product: product),
                   ),
+                RecommendationRail(
+                  placement: RecommendationPlacement.productDetail,
+                  productId: product.id,
+                ),
               ],
             );
           },
