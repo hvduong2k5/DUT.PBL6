@@ -1,5 +1,6 @@
 "use client";
 
+import { ProductReviews } from "@/features/reviews/customer";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PublicApiError } from "@/lib/api-contract";
@@ -223,10 +224,7 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
         </div>
       </section> : <section className="food-information" aria-labelledby="food-title"><div className="section-heading"><p className="eyebrow">Thông tin thực phẩm</p><h2 id="food-title">Thông tin đang được cập nhật</h2><p>Thông tin thành phần, cảnh báo dị ứng và hướng dẫn bảo quản đang được cập nhật. Vui lòng kiểm tra nhãn trên bao bì hoặc tra cứu lô hàng trước khi sử dụng.</p><Link className="product-detail-link" href="/#ocop-traceability">Tra cứu mã trên nhãn sản phẩm <span aria-hidden="true">→</span></Link></div></section>}
 
-      {/* F-27: the reviews section is hidden until a reviews backend exists.
-          No service owns reviews today, so ProductReviewsSection could only
-          render its error state. The component is kept in the codebase for
-          the future reviews build (F-27-build in the findings register). */}
+      <ProductReviews key={product.id+":"+selectedSkuId} product={product.id} sku={selectedSkuId} />
       <RecommendationRail placement="product_detail" productId={product.id} skuCode={selectedSkuId} />
     </main>
   );

@@ -10,6 +10,7 @@ export interface EmployeeNavigationItem {
 export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigationItem[] }> = [
   { group: "Chăm sóc khách hàng", items: [
     { href: "/admin/support/tickets", label: "Yêu cầu hỗ trợ", icon: "✉", permission: "TICKET_QUEUE_VIEW" },
+    { href: "/admin/reviews", label: "Đánh giá sản phẩm", icon: "☆", permission: "REVIEW_VIEW" },
     { href: "/admin/care/returns", label: "Hồ sơ đổi trả", icon: "↩", permission: "RETURN_CASE_VIEW" }
   ] },
   { group: "Tổng quan", items: [{ href: "/admin", label: "Bảng điều khiển", icon: "⌂" }] },
