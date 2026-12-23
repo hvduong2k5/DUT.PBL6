@@ -184,7 +184,7 @@ func (f *fakeExecutor) Exec(_ context.Context, sql string, args ...any) (pgconn.
 	if f.execErr != nil {
 		return pgconn.CommandTag{}, f.execErr
 	}
-	if raw, ok := args[5].([]byte); ok {
+	if raw, ok := args[6].([]byte); ok {
 		f.inserted = append(f.inserted, append([]byte(nil), raw...))
 	}
 	return pgconn.NewCommandTag("INSERT 0 1"), nil

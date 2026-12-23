@@ -197,7 +197,7 @@ const lastAuditQuery = `SELECT payload FROM outbox_events
 
 const insertAuditQuery = `INSERT INTO outbox_events
 	(id, aggregate_id, aggregate_type, event_type, topic, partition_key, payload, occurred_at)
-	VALUES ($1,$2,$3,$4,$5,$2,$6,$7)`
+	VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`
 
 // Record appends one audit event for entry.EntityID to the outbox using exec.
 // The per-entity SHA-256 chain continues from the previous exported event.
@@ -238,6 +238,6 @@ func Record(ctx context.Context, exec Executor, entry Entry) error {
 		return err
 	}
 	_, err = exec.Exec(ctx, insertAuditQuery,
-		entry.ID, entry.EntityID, Aggregate, EventType, Topic, payload, entry.At.UTC())
+		entry.ID, entry.EntityID, Aggregate, EventType, Topic, entry.EntityID, payload, entry.At.UTC())
 	return err
 }
