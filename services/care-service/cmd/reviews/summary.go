@@ -99,6 +99,7 @@ func (a *summarizer) fetch(key [32]byte, input []sample, ids []uuid.UUID, people
 	if err != nil {
 		return
 	}
+	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Internal-Token", a.token)
 	cli := http.Client{CheckRedirect: client.CheckRedirect}
 	res, err := cli.Do(req)
