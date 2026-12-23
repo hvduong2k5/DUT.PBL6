@@ -44,8 +44,23 @@ type sample struct {
 // Key results by exact public revisions, so an edit, hide or removal
 // invalidates the summary before the next read, even during inference.
 func (a *summarizer) get(ctx context.Context, tx pgx.Tx, product uuid.UUID, sku string) []topic {
+	return a.window(ctx, tx, product, sku, "", 0)
+}
+func (a *summarizer) window(ctx context.Context, tx pgx.Tx, product uuid.UUID, sku, period string, offset int) []topic {
 	empty := []topic{}
-	rows, err := tx.Query(ctx, `SELECT id,principal_id,comment,version FROM product_reviews WHERE visibility='PUBLIC' AND comment<>'' AND product_id=$1 AND ($2='' OR sku_code=$2) ORDER BY created_at DESC,id LIMIT 101`, product, sku)
+	var rows pgx.Rows
+	var err error
+	if period == "" {
+		rows, err = tx.Query(ctx, `SELECT id,principal_id,comment,version FROM product_reviews WHERE visibility='PUBLIC' AND comment<>'' AND product_id=$1 AND ($2='' OR sku_code=$2) ORDER BY created_at DESC,id LIMIT 100`, product, sku)
+	} else {
+		rows, err = tx.Query(ctx, `WITH bounds AS (SELECT date_trunc($1::text,now() AT TIME ZONE 'Asia/Ho_Chi_Minh') AS d,
+ CASE $1 WHEN 'day' THEN interval '1 day' WHEN 'week' THEN interval '1 week' ELSE interval '1 month' END AS step)
+ SELECT id,principal_id,comment,version FROM product_reviews,bounds
+ WHERE visibility='PUBLIC' AND comment<>'' AND ($2='' OR sku_code=$2)
+ AND created_at >= (d-step*$3::int) AT TIME ZONE 'Asia/Ho_Chi_Minh'
+ AND created_at < (d-step*($3::int-1)) AT TIME ZONE 'Asia/Ho_Chi_Minh'
+ ORDER BY created_at DESC,id LIMIT 100`, period, sku, offset)
+	}
 	if err != nil {
 		return empty
 	}

@@ -212,6 +212,8 @@ var requiredColumns = map[string]string{
 }
 
 var reviewColumns = map[string]string{
+	"review_ticket_links":    "review_id ticket_id ticket_code actor_id review_version command_key linked_at existing",
+	"review_catalog_ratings": "product_id sku_code review_count star_sum version synced_at",
 	"care_schema_migrations": requiredColumns["care_schema_migrations"],
 	"outbox_events":          requiredColumns["outbox_events"],
 	"product_review_photos":  "id owner_id upload_key size_bytes mime sha256 created_at expires_at status preview review_id moderator_id reason decision_key decision_hash decided_at",

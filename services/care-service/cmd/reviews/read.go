@@ -68,7 +68,7 @@ func (s *server) list(r *http.Request, productID uuid.UUID, staff bool) (any, er
 	where := " WHERE ($2='' OR sku_code=$2)"
 	if staff {
 		var count, low, photos, unanswered int
-		err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE rating<=2 AND visibility='PUBLIC'),count(*) FILTER(WHERE `+pending+`),count(*) FILTER(WHERE seller_reply='' AND visibility='PUBLIC') FROM product_reviews r`).Scan(&count, &low, &photos, &unanswered)
+		err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE rating<=2 AND visibility='PUBLIC'),count(*) FILTER(WHERE `+pending+`),count(*) FILTER(WHERE seller_reply='' AND visibility='PUBLIC') FROM product_reviews r WHERE ($1='' OR sku_code=$1)`, sku).Scan(&count, &low, &photos, &unanswered)
 		if err != nil {
 			return nil, err
 		}
@@ -123,6 +123,31 @@ func (s *server) list(r *http.Request, productID uuid.UUID, staff bool) (any, er
 	}
 	if rows.Err() != nil {
 		return nil, domain.ErrDependencyUnavailable
+	}
+	if staff && len(items) > 0 && strings.Contains(","+r.Header.Get("X-Permissions")+",", ",TICKET_QUEUE_VIEW,") {
+		byID := map[uuid.UUID]data{}
+		ids := []uuid.UUID{}
+		for _, v := range items {
+			id := v["id"].(uuid.UUID)
+			ids = append(ids, id)
+			byID[id] = v
+		}
+		links, e := tx.Query(ctx, `SELECT review_id,ticket_id,ticket_code FROM review_ticket_links WHERE linked_at IS NOT NULL AND review_id=ANY($1::uuid[])`, ids)
+		if e != nil {
+			return nil, e
+		}
+		defer links.Close()
+		for links.Next() {
+			var id, ticket uuid.UUID
+			var code string
+			if err = links.Scan(&id, &ticket, &code); err != nil {
+				return nil, err
+			}
+			byID[id]["ticket"] = data{"ticketId": ticket, "code": code}
+		}
+		if links.Err() != nil {
+			return nil, links.Err()
+		}
 	}
 	out["items"] = items
 	return out, tx.Commit(ctx)

@@ -28,13 +28,15 @@ import (
 )
 
 type server struct {
-	db      *pgxpool.Pool
-	catalog *catalog
-	service reviews.Service
-	token   string
-	store   *storage.S3
-	scan    *scanner.ClamAV
-	ai      *summarizer
+	support     *pgxpool.Pool
+	ticketTopic string
+	db          *pgxpool.Pool
+	catalog     *catalog
+	service     reviews.Service
+	token       string
+	store       *storage.S3
+	scan        *scanner.ClamAV
+	ai          *summarizer
 }
 
 func env(k string) string {
@@ -68,7 +70,20 @@ func main() {
 	if err != nil {
 		log.Fatal("order proof configuration")
 	}
-	s.service = reviews.Service{Orders: source, Catalog: s.catalog, Store: postgres.NewReviewRepository(db, "care.ratings.v1", 0)}
+	topic := os.Getenv("REVIEW_RATING_TOPIC")
+	if topic == "" {
+		topic = "care.ratings.v1"
+	}
+	if dsn := os.Getenv("REVIEW_TICKET_DATABASE_URL"); dsn != "" {
+		s.support, err = pgxpool.New(ctx, dsn)
+		if err != nil {
+			log.Fatal("ticket adapter configuration")
+		}
+		defer s.support.Close()
+		s.ticketTopic = env("REVIEW_TICKET_TOPIC")
+	}
+	runRatings(ctx, db, topic)
+	s.service = reviews.Service{Orders: source, Catalog: s.catalog, Store: postgres.NewReviewRepository(db, topic, 0)}
 	if os.Getenv("REVIEW_PHOTOS") == "true" {
 		s.store, err = storage.NewS3(storage.S3Config{Endpoint: env("S3_ENDPOINT"), PublicEndpoint: env("S3_PUBLIC_ENDPOINT"), AccessKey: env("S3_ACCESS_KEY"), SecretKey: env("S3_SECRET_KEY"), Bucket: env("S3_BUCKET"), Region: os.Getenv("S3_REGION"), UseSSL: os.Getenv("S3_USE_SSL") == "true"})
 		if err != nil {
@@ -181,6 +196,9 @@ func (s *server) handle(r *http.Request) (any, error) {
 	if !post && r.Method != "GET" {
 		return nil, invalid
 	}
+	if !staff && !post && path == "ratings" {
+		return s.ratings(ctx, r.URL.Query().Get("ids"))
+	}
 	if !staff && !post && id != uuid.Nil {
 		if kind == "products" {
 			return s.list(r, id, false)
@@ -195,6 +213,19 @@ func (s *server) handle(r *http.Request) (any, error) {
 	if staff {
 		if !has("REVIEW_VIEW") {
 			return nil, denied
+		}
+		if !post && path == "trends" {
+			return s.trends(ctx, r.URL.Query().Get("period"), r.URL.Query().Get("sku"))
+		}
+		if post && path == "tickets" {
+			if !has("REVIEW_REPLY") || !has("TICKET_QUEUE_VIEW") || !has("TICKET_CLAIM") {
+				return nil, denied
+			}
+			var in linkCommand
+			if decode(r, &in) != nil {
+				return nil, invalid
+			}
+			return s.link(ctx, principal, key, in)
 		}
 		if !post && path == "inbox" {
 			return s.list(r, uuid.Nil, true)
