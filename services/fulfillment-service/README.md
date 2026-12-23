@@ -15,6 +15,26 @@ Go1.22, PostgreSQL, REST8002/gRPC9002, transactional inbox/outbox, private S3-co
 - Media session/completion/verification worker, SHA256 thực, version-pinned object reads, ffprobe duration/container/video check, ClamAV INSTREAM, content-addressed final key, private access URL sau local audit. Seal cần VERIFIED evidence đúng task/package khi policy yêu cầu.
 - SLA breach audit dedup theo task/deadline revision; orphan cleanup chỉ unlinked/expired/non-held objects, retry lease và exact deletion; liveness/readiness và outbox-age metric; graceful shutdown.
 
+## Audit evidence (`audit.events.v1`)
+
+The local `fulfillment.audit_entries` HMAC chain stays authoritative. In the same
+transaction, `audit()` also appends `vn.omama.audit.record.v1` to
+`fulfillment.outbox` with topic `audit.events.v1` and partition key `entity_id`
+(the order id), so the Audit Plane sees the same commit or rollback.
+
+Covered sensitive actions:
+
+- Task admission and packing result: `AcceptTask` (`PACKING_ACCEPTED`), `SealTask` (`PACKING_SEALED`).
+- Task status and assignment: `AssignTask`, `UnassignTask`, `StartTask`, `SetPickedQuantity`, `ConfirmChecklist`, `BlockTask`, `ResolveTaskBlock` (every task mutation through `Mutate`); `ReopenTask` remains gate-disabled.
+- Evidence access and media lifecycle: `CreateMediaUpload`, `CompleteMediaUpload`, `VerifyMedia`, `MediaAccess` (only `PACKING_REVIEW` / `QUALITY_INVESTIGATION` purposes are authorized).
+- Order/task cancellation: `CancelTask`.
+- SLA: `SLA_BREACHED` (deduplicated per task/deadline revision).
+
+The exported projection normalizes actions to `UPPER_SNAKE`, drops personal data
+and URLs from `before_state`/`after_state`, and continues the per-order SHA-256
+chain from the local audit sequence. Read-only queries and retention cleanup of
+expired unlinked media are not audited.
+
 ## Chạy local
 
 ```powershell

@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	d "github.com/omamx/fulfillment-service/internal/domain"
-	"strings"
 	"time"
 )
 
@@ -168,13 +167,9 @@ func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string,
 	if e != nil {
 		return e
 	}
-	role := "STAFF"
-	if strings.HasPrefix(actor, "service:") {
-		role = "SERVICE"
-	}
-	event := d.NewEvent("vn.omama.audit.record.v1", entity, now, map[string]any{"actor_id": actor, "actor_role": role, "ip_address": "", "action": action, "outcome": outcome, "entity_type": "FULFILLMENT_ORDER", "entity_id": entity, "before_state": before, "after_state": after, "change_reason": reason, "sequence": sequence + 1, "requestId": d.RequestID(ctx), "prev_entity_hash": previous, "current_entity_hash": hash})
+	event := auditProjection(entity, actor, action, reason, outcome, before, after,
+		sequence+1, previous, hash, d.RequestID(ctx), now)
 	event.ID = id
-	event.Subject = "entity:fulfillment:" + entity
 	event.Trace = "00-" + hexID() + "-" + hexID()[:16] + "-01"
 	_, e = tx.Exec(ctx, `INSERT INTO fulfillment.outbox(event_id,stream_id,stream_version,ordinal,topic,partition_key,envelope,occurred_at,next_run_at) VALUES($1,$2,$3,0,'audit.events.v1',$4,$5,$6,$6)`, id, "audit:"+entity, sequence+1, entity, marshal(event), now)
 	return e
