@@ -73,8 +73,10 @@ Coolify, not committed.
 
 ## Contracts and tests
 
-- Read API contract: `docs/03_api_specs/audit-service.openapi.yaml`
-  (`npx @redocly/cli lint docs/03_api_specs/audit-service.openapi.yaml`).
+- Read API contract: the Audit section of `docs/03_api_specs/admin-stable.openapi.yaml`
+  (`/audit_entries`, `/rpc/integrity`) with UI states in
+  `docs/03_api_specs/admin-api-state-matrix.md`
+  (`npx @redocly/cli lint docs/03_api_specs/admin-stable.openapi.yaml`).
 - SQL tests: `psql -v ON_ERROR_STOP=1 -d audit_db -f tests/audit-sql-tests.sql`.
 - CI: the `audit` job in `.github/workflows/service-delivery.yml` applies all
   migrations to `postgres:16` and runs the SQL tests plus role-boundary checks.
