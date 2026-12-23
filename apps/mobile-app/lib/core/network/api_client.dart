@@ -89,63 +89,73 @@ class ApiClient {
   Future<bool>? _recovery;
   Future<void> clearSessionCookies() async => _cookies?.clear();
 
+  Future<bool> _recovered(DioException error) async {
+    if (error.response?.statusCode != 401 ||
+        error.requestOptions.path.startsWith('/api/v1/auth/') ||
+        recoverSession == null) {
+      return false;
+    }
+    try {
+      return await (_recovery ??= recoverSession!().whenComplete(
+        () => _recovery = null,
+      ));
+    } catch (_) {
+      // The original failure remains actionable.
+      return false;
+    }
+  }
+
+  /// A write is never replayed: the customer decides whether to repeat it.
   Future<ApiException> _failure(DioException error) async {
     final failure = ApiErrorMapper.fromDio(error);
-    if (failure.kind == FailureKind.unauthenticated &&
-        !error.requestOptions.path.startsWith('/api/v1/auth/') &&
-        recoverSession != null) {
-      try {
-        final recovered = await (_recovery ??= recoverSession!().whenComplete(
-          () => _recovery = null,
-        ));
-        if (recovered) {
-          return ApiException(
-            Failure(
-              kind: failure.kind,
-              message: 'Phiên vừa được làm mới. Vui lòng thử lại thao tác.',
-              code: failure.code,
-              requestId: failure.requestId,
-              operationId: failure.operationId,
-            ),
-          );
-        }
-      } catch (_) {
-        // The original failure remains actionable; no write is replayed.
+    if (!await _recovered(error)) return ApiException(failure);
+    return ApiException(
+      Failure(
+        kind: failure.kind,
+        message: 'Phiên vừa được làm mới. Vui lòng thử lại thao tác.',
+        code: failure.code,
+        requestId: failure.requestId,
+        operationId: failure.operationId,
+      ),
+    );
+  }
+
+  /// A read changes nothing, so it is repeated once with the fresh session.
+  Future<Object?> _read(Future<Response<Object?>> Function() request) async {
+    try {
+      return (await request()).data;
+    } on DioException catch (error) {
+      if (!await _recovered(error)) {
+        throw ApiException(ApiErrorMapper.fromDio(error));
       }
     }
-    return ApiException(failure);
+    try {
+      return (await request()).data;
+    } on DioException catch (error) {
+      throw ApiException(ApiErrorMapper.fromDio(error));
+    }
   }
 
   Future<Map<String, dynamic>> getJson(
     String path, {
     Map<String, dynamic>? query,
     Map<String, dynamic>? headers,
-  }) async {
-    try {
-      final response = await dio.get<Object?>(
+  }) async => _asMap(
+    await _read(
+      () => dio.get<Object?>(
         path,
         queryParameters: query,
         options: Options(headers: headers),
-      );
-      return _asMap(response.data);
-    } on DioException catch (error) {
-      throw await _failure(error);
-    }
-  }
+      ),
+    ),
+  );
 
   Future<List<Map<String, dynamic>>> getJsonList(String path) async {
-    try {
-      final response = await dio.get<Object?>(path);
-      final data = response.data;
-      if (data is! List || data.any((item) => item is! Map)) {
-        throw const FormatException('Expected a JSON object array');
-      }
-      return data
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
-    } on DioException catch (error) {
-      throw await _failure(error);
+    final data = await _read(() => dio.get<Object?>(path));
+    if (data is! List || data.any((item) => item is! Map)) {
+      throw const FormatException('Expected a JSON object array');
     }
+    return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
   Future<Map<String, dynamic>> postJson(
