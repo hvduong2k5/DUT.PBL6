@@ -90,7 +90,7 @@ func (r *TicketRepository) ReleaseForStaff(ctx context.Context, record domain.Re
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO audit_logs (id, actor_id, action, resource_type, resource_id, reason, before_state, after_state, request_id, trace_id, correlation_id)
+	if err := auditLog(ctx, tx, `INSERT INTO audit_logs (id, actor_id, action, resource_type, resource_id, reason, before_state, after_state, request_id, trace_id, correlation_id)
 		VALUES ($1,$2,'TICKET_RELEASED','SUPPORT_TICKET',$3,$4,$5::jsonb,$6::jsonb,NULLIF($7,''),NULLIF($8,''),NULLIF($9,''))`,
 		idgen.New(), record.StaffID, record.TicketID.String(), record.Reason, string(beforeState), string(afterState), record.RequestID, traceID, requestcontext.CorrelationID(ctx)); err != nil {
 		return domain.SupportTicket{}, false, fmt.Errorf("audit ticket release: %w", err)
