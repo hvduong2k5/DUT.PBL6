@@ -19,12 +19,21 @@ var ErrSchemaNotReady = errors.New("Care schema verification failed; run the mat
 // committed while waiting is visible in subsequent reads. Unknown newer history
 // is rejected too: rolling back a binary requires an explicit compatibility plan.
 func Verify(ctx context.Context, pool *pgxpool.Pool) error {
+	return verify(ctx, pool, false)
+}
+
+// VerifyReviews checks the private rating ledger separately from the Care server.
+func VerifyReviews(ctx context.Context, pool *pgxpool.Pool) error {
+	return verify(ctx, pool, true)
+}
+
+func verify(ctx context.Context, pool *pgxpool.Pool, reviewDB bool) error {
 	if pool == nil {
 		return schemaError("database is unavailable")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	expected, err := load()
+	expected, err := inventory(reviewDB)
 	if err != nil {
 		return schemaError("embedded migration inventory is invalid")
 	}
@@ -47,7 +56,11 @@ func Verify(ctx context.Context, pool *pgxpool.Pool) error {
 	if err = tx.QueryRow(ctx, `SELECT current_schema(),current_setting('session_replication_role')`).Scan(&schema, &replicationRole); err != nil || schema == "" || strings.HasPrefix(schema, "pg_") || replicationRole != "origin" {
 		return schemaError("a Care-owned schema and origin replication mode are required")
 	}
-	if err = verifyColumns(ctx, tx, schema); err != nil {
+	columns := requiredColumns
+	if reviewDB {
+		columns = reviewColumns
+	}
+	if err = verifyColumns(ctx, tx, schema, columns); err != nil {
 		return err
 	}
 	// Qualify history to the first schema, never a fallback search_path relation.
@@ -160,10 +173,6 @@ var requiredColumns = map[string]string{
 	"return_examination_inbox":        "event_id payload_hash payload status attempts next_attempt_at failure_code received_at processed_at",
 	"return_examination_rejections":   "topic partition_id offset_id content_hash failure_code received_at",
 	"return_examination_observations": "inspection_id case_id decision_id request_id receipt_id event_id payload recorded_at projected_at",
-	"product_review_photos":           "id owner_id upload_key size_bytes mime sha256 created_at expires_at status preview review_id moderator_id reason decision_key decision_hash decided_at",
-	"product_reviews":                 "id principal_id order_id order_line_id product_id sku_code rating comment visibility seller_reply version created_at updated_at",
-	"product_review_history":          "review_id version actor_id action reason rating comment seller_reply visibility idempotency_key request_hash recorded_at",
-	"product_rating_totals":           "product_id sku_code version review_count star_sum",
 	"qa_replacement_units":            "case_id decision_id warehouse_id sku available",
 	"qa_replacement_events":           "case_id action actor_id command_key recorded_at",
 	"return_disposal_inbox":           "event_id payload_hash payload status attempts next_attempt_at failure_code received_at processed_at",
@@ -202,7 +211,16 @@ var requiredColumns = map[string]string{
 	"return_intake_release_jobs":      "case_id order_id status version attempts next_attempt_at lease_id lease_until failure_code confirmed_at created_at updated_at",
 }
 
-func verifyColumns(ctx context.Context, tx pgx.Tx, schema string) error {
+var reviewColumns = map[string]string{
+	"care_schema_migrations": requiredColumns["care_schema_migrations"],
+	"outbox_events":          requiredColumns["outbox_events"],
+	"product_review_photos":  "id owner_id upload_key size_bytes mime sha256 created_at expires_at status preview review_id moderator_id reason decision_key decision_hash decided_at",
+	"product_reviews":        "id principal_id order_id order_line_id product_id sku_code rating comment visibility seller_reply version created_at updated_at",
+	"product_review_history": "review_id version actor_id action reason rating comment seller_reply visibility idempotency_key request_hash recorded_at",
+	"product_rating_totals":  "product_id sku_code version review_count star_sum",
+}
+
+func verifyColumns(ctx context.Context, tx pgx.Tx, schema string, requiredColumns map[string]string) error {
 	var tables, columns []string
 	var names []string
 	for name := range requiredColumns {

@@ -52,12 +52,12 @@ func main() {
 	}
 	defer db.Close()
 	if len(os.Args) == 2 && os.Args[1] == "migrate" {
-		if _, err = migrations.Apply(ctx, db); err != nil {
+		if _, err = migrations.ApplyReviews(ctx, db); err != nil {
 			log.Fatal("review schema failed")
 		}
 		return
 	}
-	if migrations.Verify(ctx, db) != nil {
+	if migrations.VerifyReviews(ctx, db) != nil {
 		log.Fatal("review schema unavailable")
 	}
 	s := &server{db: db, token: env("REVIEW_GATEWAY_TOKEN"), catalog: &catalog{base: env("CATALOG_URL")}, ai: newSummarizer()}
