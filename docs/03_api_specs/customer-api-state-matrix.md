@@ -680,3 +680,7 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 lượt/phút/IP. Các yêu cầu tra cứu quyền khách hàng vẫn dùng hạn mức chung. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
+
+## Xác minh dòng hàng cho đánh giá đã mua
+
+Care dùng `listCareVerifiedReviewLines` nội bộ với danh tính từ phiên. Khách không gửi mã người mua. Hiển thị lựa chọn theo từng dòng đã giao, không nhân theo số lượng. Khi chưa xác minh xong, khóa gửi. Danh sách trống không cho phép tạo bài. Nếu Order lỗi, giữ bản nháp và cho thử lại. Đổi trả, hoàn tiền hoặc quá hạn 48 giờ không làm mất quyền đánh giá. Thao tác này chưa mở trực tiếp cho trình duyệt.

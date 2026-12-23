@@ -1457,3 +1457,7 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
+
+## Verified purchase evidence for Care
+
+Private `POST /api/v1/internal/care/review-lines` uses the Care service token. No staff or customer browser can invoke it directly. Only the registered owner's delivered D2C_WEB lines are eligible. Show no actions for an empty list. Disable submit during verification. Reject invalid input (400/413), reject missing service authorization (401) and preserve the draft for retry if proof cannot be verified (503). A return, refund or expired return window does not revoke delivery evidence.

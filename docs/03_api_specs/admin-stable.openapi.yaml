@@ -1346,6 +1346,49 @@ paths:
         '400': {description: Invalid IDs or body}
         '401': {description: Dedicated service token absent or invalid}
         '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/v1/internal/care/review-lines:
+    post:
+      tags: [Customer support]
+      operationId: listCareVerifiedReviewLines
+      summary: Resolve delivered order lines eligible for verified customer reviews
+      description: Private read by Care with ORDER_CARE_CALLER_TOKEN. Uses the authenticated customer principal, immutable D2C_WEB purchase snapshot and original delivery evidence. No payment, address, return window or refund filter. No browser access. Cache-Control no-store.
+      servers: [{url: 'https://order.internal'}]
+      security: [{careServiceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, principal_id]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                principal_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Original line IDs and SKUs. Empty for missing, foreign, guest or undelivered orders.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lines]
+                additionalProperties: false
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [order_line_id, sku_code]
+                      properties:
+                        order_line_id: {type: string, format: uuid}
+                        sku_code: {type: string, minLength: 1}
+              example: {lines: []}
+        '400': {description: Invalid request or invalid identifiers}
+        '401': {description: Missing or invalid Care service token}
+        '413': {description: Request body exceeds Order size limit}
+        '503': {description: REVIEW_PROOF_UNAVAILABLE. Retry without writing a review.}
   /api/admin/support/tickets:
     get:
       operationId: webGetCareTicketQueue
