@@ -106,6 +106,10 @@ for path in sorted((ROOT / "packages/events/schemas/order/v2").glob("*.json")):
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft7Validator.check_schema(schema)
     validators[schema["properties"]["type"]["const"]] = Draft7Validator(schema, format_checker=FormatChecker())
+# Shared AuditRecordEvent export (audit.events.v1) also flows through this outbox.
+audit_schema = json.loads((ROOT / "packages/events/schemas/audit/v1/audit_record.event.json").read_text(encoding="utf-8"))
+Draft7Validator.check_schema(audit_schema)
+validators[audit_schema["properties"]["type"]["enum"][0]] = Draft7Validator(audit_schema, format_checker=FormatChecker())
 payloads = sql("SELECT payload::text FROM outbox ORDER BY created_at,id").splitlines()
 types = set()
 for raw in payloads:

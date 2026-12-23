@@ -7,9 +7,15 @@ import jsonschema
 
 from analytics_service import audit
 
-SCHEMA = (
-    Path(__file__).resolve().parents[3] / "packages/events/schemas/audit/v1/audit_record.event.json"
-) if len(Path(__file__).resolve().parents) > 3 else Path("/app/contracts/audit/v1/audit_record.event.json")
+
+def _shared_schema() -> Path:
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 3:
+        return parents[3] / "packages/events/schemas/audit/v1/audit_record.event.json"
+    return Path("/app/contracts/audit/v1/audit_record.event.json")
+
+
+SCHEMA = _shared_schema()
 
 
 def entry(**overrides):
