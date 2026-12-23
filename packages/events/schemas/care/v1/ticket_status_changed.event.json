@@ -1,0 +1,39 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TicketStatusChangedEvent",
+  "description": "Published when a support ticket status changes (staff transition or customer reply reopening the ticket). Topic: care.events.v1. Partition key: ticket_id. Producer: services/care-service/internal/repository/postgres/{ticket_repository.go,staff_ticket_repository.go}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "type": "string", "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "type": "string", "const": "https://omama.vn/services/care-service" },
+    "type": { "type": "string", "const": "vn.omama.care.ticket.status-changed.v1" },
+    "subject": { "type": "string", "pattern": "^SUPPORT_TICKET:" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "type": "string", "const": "application/json" },
+    "traceparent": { "type": "string" },
+    "correlationid": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "from_status", "to_status", "actor_id", "reason", "version", "changed_at"],
+      "properties": {
+        "ticket_id": { "type": "string", "format": "uuid" },
+        "from_status": {
+          "type": "string",
+          "enum": ["NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER", "WAITING_INTERNAL", "RESOLVED", "CLOSED"]
+        },
+        "to_status": {
+          "type": "string",
+          "enum": ["NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER", "WAITING_INTERNAL", "RESOLVED", "CLOSED"]
+        },
+        "actor_id": { "type": "string", "format": "uuid" },
+        "reason": { "type": "string", "description": "Transition reason such as CUSTOMER_REPLIED or the staff-provided reason." },
+        "version": { "type": "integer", "minimum": 0 },
+        "changed_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}
