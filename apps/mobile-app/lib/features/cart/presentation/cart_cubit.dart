@@ -24,7 +24,12 @@ class CartState extends Equatable {
   final bool pending;
   final bool cleanupFailed;
   Set<String> get availableIds => cart.items
-      .where((line) => line.product.inStock && line.variant.stock > 0)
+      .where(
+        (line) =>
+            line.product.inStock &&
+            (line.quantityLimit == null ||
+                line.quantity <= line.quantityLimit!),
+      )
       .map((line) => line.itemId)
       .toSet();
   Set<String> get selectedIds =>
@@ -124,14 +129,18 @@ class CartCubit extends Cubit<CartState> {
             .firstOrNull
             ?.quantity ??
         0;
+    final limit = cartQuantityLimit(variant);
     if (quantity < 1 ||
-        quantity + existing > maxCartItemQuantity ||
         !product.inStock ||
-        variant.stock < 1) {
+        limit == null ||
+        quantity + existing > limit) {
       emit(
         state.copyWith(
-          message:
-              'Chỉ có thể chọn từ 1 đến $maxCartItemQuantity sản phẩm cho mỗi quy cách khả dụng.',
+          message: limit == null
+              ? 'Tồn kho đang được đồng bộ. Vui lòng thử lại sau.'
+              : !product.inStock || limit == 0
+              ? 'Quy cách hiện không khả dụng.'
+              : 'Giỏ đã có $existing sản phẩm loại này. Số lượng tối đa hiện tại là $limit.',
         ),
       );
       return false;
@@ -144,6 +153,15 @@ class CartCubit extends Cubit<CartState> {
 
   Future<bool> update(String itemId, int quantity) async {
     if (quantity < 1 || quantity > maxCartItemQuantity) return false;
+    final line = state.cart.items
+        .where((item) => item.itemId == itemId)
+        .firstOrNull;
+    if (line == null) return false;
+    // A stock decrease must not prevent the customer from reducing a line.
+    if (quantity > line.quantity &&
+        (!line.canIncrease || quantity > line.quantityLimit!)) {
+      return false;
+    }
     return _mutate(() => _repository.update(itemId, quantity));
   }
 

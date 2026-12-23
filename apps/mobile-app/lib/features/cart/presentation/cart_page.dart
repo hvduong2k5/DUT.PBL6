@@ -362,7 +362,14 @@ class _CartLineTile extends StatelessWidget {
                   line.variant.name,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                if (!available)
+                if (!line.variant.stockKnown)
+                  const Text(
+                    'Tồn kho đang được đồng bộ. Chưa thể tăng số lượng.',
+                  )
+                else if (line.quantityLimit! > 0 &&
+                    line.quantity >= line.quantityLimit!)
+                  Text('Số lượng tối đa hiện tại là ${line.quantityLimit}.')
+                else if (!available)
                   const Text(
                     'Quy cách hiện không khả dụng.',
                     style: TextStyle(color: AppColors.darkRed, fontSize: 13),
@@ -377,7 +384,7 @@ class _CartLineTile extends StatelessWidget {
                 Row(
                   children: [
                     IconButton(
-                      onPressed: pending || !available || line.quantity <= 1
+                      onPressed: pending || line.quantity <= 1
                           ? null
                           : () => context.read<CartCubit>().update(
                               line.itemId,
@@ -391,10 +398,7 @@ class _CartLineTile extends StatelessWidget {
                     ),
                     Text('${line.quantity}'),
                     IconButton(
-                      onPressed:
-                          pending ||
-                              !available ||
-                              line.quantity >= maxCartItemQuantity
+                      onPressed: pending || !available || !line.canIncrease
                           ? null
                           : () => context.read<CartCubit>().update(
                               line.itemId,
