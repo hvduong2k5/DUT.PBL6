@@ -15,7 +15,22 @@ def test_timeout_reuses_query_id_and_skips_already_purged_table():
     client = MagicMock()
     present = SimpleNamespace(result_rows=[(1,)])
     empty = SimpleNamespace(result_rows=[])
-    client.query.side_effect = [present, present, empty, present, empty, empty]
+    client.query.side_effect = [
+        empty,
+        present,
+        empty,
+        empty,
+        present,
+        empty,
+        empty,
+        empty,
+        present,
+        empty,
+        empty,
+        empty,
+        empty,
+        empty,
+    ]
     client.command.side_effect = [None, TimeoutError, None]
     generation = uuid4()
     with pytest.raises(TimeoutError):
@@ -27,7 +42,9 @@ def test_timeout_reuses_query_id_and_skips_already_purged_table():
     assert fact == retry
     assert str(generation) in fact.kwargs["settings"]["query_id"]
     assert all(
-        c.kwargs["parameters"] == {"generation": generation} for c in client.query.call_args_list
+        c.kwargs["parameters"] == {"generation": generation}
+        for c in client.query.call_args_list
+        if "system.mutations" not in c.args[0]
     )
 
 
@@ -65,3 +82,18 @@ def test_real_purge_repeated_on_isolated_generation():
         ).result_rows
     finally:
         client.close()
+
+
+def test_unknown_queue_is_not_an_empty_queue():
+    client = MagicMock()
+    client.query.side_effect = TimeoutError
+    with pytest.raises(TimeoutError):
+        snapshots.purge_generation(client, uuid4())
+    client.command.assert_not_called()
+
+
+def test_success_response_with_remaining_rows_defers_purge():
+    client = MagicMock()
+    client.query.side_effect = [SimpleNamespace(result_rows=rows) for rows in ([], [(1,)], [(1,)])]
+    assert snapshots.purge_generation(client, uuid4()) is False
+    client.command.assert_called_once()
