@@ -200,6 +200,10 @@ New CloudEvents 1.0 JSON Schemas (draft-07) under [`packages/events/schemas/`](.
 | order-service | `vn.omama.payment.refund_settled.v1` | [`refund_settled`](../../packages/events/schemas/payment/v1/refund_settled.event.json) | `payment.events.v1` / `refund_id` |
 | care-service | `vn.omama.care.ticket.assigned.v1` | [`ticket_assigned`](../../packages/events/schemas/care/v1/ticket_assigned.event.json) | `care.events.v1` / `ticket_id` |
 | care-service | `vn.omama.care.ticket.released.v1` | [`ticket_released`](../../packages/events/schemas/care/v1/ticket_released.event.json) | `care.events.v1` / `ticket_id` |
+| care-service | `vn.omama.care.ticket.status-changed.v1` | [`ticket_status_changed`](../../packages/events/schemas/care/v1/ticket_status_changed.event.json) | `care.events.v1` / `ticket_id` |
+| care-service | `vn.omama.care.ticket.staff-message.created.v1` | [`ticket_staff_message_created`](../../packages/events/schemas/care/v1/ticket_staff_message_created.event.json) | `care.events.v1` / `ticket_id` |
+| care-service | `vn.omama.care.ticket.sla-near-breach.v1` | [`ticket_sla_near_breach`](../../packages/events/schemas/care/v1/ticket_sla_near_breach.event.json) | `care.events.v1` / `ticket_id` |
+| care-service | `vn.omama.care.ticket.sla-breached.v1` | [`ticket_sla_breached`](../../packages/events/schemas/care/v1/ticket_sla_breached.event.json) | `care.events.v1` / `ticket_id` |
 | traceability-service | `vn.omama.traceability.profile.published.v1` | [`profile_published`](../../packages/events/schemas/traceability/v1/profile_published.event.json) | `traceability.events.v1` / `profile_id` |
 | traceability-service | `vn.omama.traceability.profile.suspended.v1` | [`profile_suspended`](../../packages/events/schemas/traceability/v1/profile_suspended.event.json) | `traceability.events.v1` / `profile_id` |
 | traceability-service | `vn.omama.traceability.profile.archived.v1` | [`profile_archived`](../../packages/events/schemas/traceability/v1/profile_archived.event.json) | `traceability.events.v1` / `profile_id` |
