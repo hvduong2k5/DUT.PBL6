@@ -6,7 +6,7 @@ import { hasTrustedOrigin } from "@/lib/auth/request-origin";
 import { readBoundedText } from "@/lib/server/read-bounded-text";
 
 const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
-const roles = ["REVIEW_VIEW","REVIEW_REPLY","REVIEW_MODERATE","REVIEW_PHOTO_MODERATE"] as const;
+const roles = ["REVIEW_VIEW","REVIEW_REPLY","REVIEW_MODERATE","REVIEW_PHOTO_MODERATE","TICKET_QUEUE_VIEW","TICKET_CLAIM"] as const;
 const noStore = {"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"};
 const fail=(status:number)=>NextResponse.json({code: status===401?"UNAUTHENTICATED":status===403?"FORBIDDEN":"REVIEW_UNAVAILABLE",message:"Không thể xử lý đánh giá.",requestId:crypto.randomUUID(),errors:[]},{status,headers:noStore});
 
@@ -18,10 +18,10 @@ export async function gateway(req:NextRequest, path:string[], admin:boolean) {
   const detail=path.length===2 && uuid.test(id);
   if(write){
     if(!hasTrustedOrigin(req))return fail(403);
-    if(path.length!==1||!(admin?kind==="actions":["edits","uploads","submissions"].includes(kind)))return fail(404);
-  }else if(!(detail&&(photo||!admin&&["products","orders"].includes(kind))||admin&&path.length===1&&kind==="inbox"))return fail(404);
+    if(path.length!==1||!(admin?["actions","tickets"].includes(kind):["edits","uploads","submissions"].includes(kind)))return fail(404);
+  }else if(!(detail&&(photo||!admin&&["products","orders"].includes(kind))||path.length===1&&(admin?["inbox","trends"].includes(kind):kind==="ratings")))return fail(404);
   const query=req.nextUrl.searchParams;
-  for(const [k,v] of query)if(!(admin?["page","sku","filter"]:["page","sku","slug","rating","photos","topic"]).includes(k)||query.getAll(k).length!==1||v.length>140)return fail(400);
+  for(const [k,v] of query)if(!(admin?["page","sku","filter","period"]:kind==="ratings"?["ids"]:["page","sku","slug","rating","photos","topic"]).includes(k)||query.getAll(k).length!==1||v.length>(kind==="ratings"?2220:140))return fail(400);
   const token=process.env.REVIEW_GATEWAY_TOKEN;
   const base=process.env.REVIEW_SERVICE_URL;
   if(!token||token.length<32||!base)return fail(503);
@@ -51,7 +51,7 @@ export async function gateway(req:NextRequest, path:string[], admin:boolean) {
       headers.set("X-Permissions",grants.join(","));
       return await send();
     }
-    if(!write&&(photo||kind==="products"))return await send();
+    if(!write&&(photo||kind==="products"||kind==="ratings"))return await send();
     return await withCustomerAuth(req,async credential=>{
       const {session}=await authorizeCustomerCapability(credential,"REVIEW_CREATE");
       headers.set("X-User-ID",session.principal.principalId);

@@ -3,7 +3,7 @@ import { useEffect, useState, useRef } from "react";
 import s from "./reviews.module.css";
 
 export type Photo={id:string;status:"APPROVED"|"PENDING"|"REJECTED"};
-export type Review={id:string;sku:string;stars:number;version:number;comment:string;reply:string;created:string;state:string;photos:Photo[]};
+export type Review={ticket?:{ticketId:string;code:string};id:string;sku:string;stars:number;version:number;comment:string;reply:string;created:string;state:string;photos:Photo[]};
 export type Topic={title:string;detail:string;people:number;sources:string[]};
 export type List={items:Review[];total:number;average:number|null;histogram:number[];topics:Topic[]};
 export const date=(text:string)=>new Date(text).toLocaleDateString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});

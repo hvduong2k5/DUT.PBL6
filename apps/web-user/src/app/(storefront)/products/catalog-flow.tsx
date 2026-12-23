@@ -23,7 +23,22 @@ function samePricePreset(params: URLSearchParams, preset: PricePreset): boolean 
     && (params.get("maxPrice") ?? undefined) === (preset.maxPrice?.toString() ?? undefined);
 }
 
-function ProductCard({ product }: { product: ProductSummary }) {
+type Rating = { count:number; average:number };
+function useCatalogRatings(ids:string) {
+  const [ratings,setRatings]=useState<Record<string,Rating>>({});
+  useEffect(()=>{
+    if(!ids)return;
+    const controller=new AbortController();
+    fetch("/api/reviews/ratings?ids="+encodeURIComponent(ids),{signal:controller.signal,cache:"no-store"})
+      .then(r=>r.ok?r.json():null)
+      .then(body=>{if(!controller.signal.aborted)setRatings(body?.ratings??{})})
+      .catch(()=>{if(!controller.signal.aborted)setRatings({})});
+    return ()=>controller.abort();
+  },[ids]);
+  return ratings;
+}
+
+function ProductCard({ product,rating }: { product: ProductSummary;rating?:Rating }) {
   const offer = product.matchedOffer;
   const unavailable = offer.availability === "UNAVAILABLE";
   const unknown = offer.availability === "UNKNOWN";
@@ -40,6 +55,7 @@ function ProductCard({ product }: { product: ProductSummary }) {
       <div className="product-card-content">
         <p className="product-category">{product.categoryName}</p>
         <h2><Link href={`/products/${product.slug}`}>{product.name}</Link></h2>
+        {rating?.count ? <Link href={`/products/${product.slug}#danh-gia`} style={{color:"#90581e",fontSize:14,fontWeight:600}}>★ {rating.average.toFixed(1).replace(".",",")} · {rating.count} đánh giá</Link> : null}
         <p className="product-description">{product.shortDescription}</p>
         <div className="product-offer-row">
           <div><strong>{VND.format(offer.priceVnd)}</strong><span>{offer.label}</span></div>
@@ -74,6 +90,7 @@ export function CatalogFlow() {
   const [searchError, setSearchError] = useState("");
   const [config, setConfig] = useState<DiscoveryConfig | null>(null);
   const [result, setResult] = useState<CatalogResult | null>(null);
+  const ratings=useCatalogRatings(result?.items.map(item=>item.id).join(",")??"");
   const [configError, setConfigError] = useState("");
   const [catalogError, setCatalogError] = useState("");
   const [loadingConfig, setLoadingConfig] = useState(true);
@@ -230,7 +247,7 @@ export function CatalogFlow() {
           {loadingCatalog ? <div className="catalog-loading"><span className="large-spinner" /><p>Đang tìm thức quà phù hợp…</p></div> : null}
           {!loadingCatalog && catalogError ? <div className="catalog-state error-state"><h2>Kho thức quà đang gián đoạn</h2><p>{catalogError}</p><button className="primary-button" type="button" onClick={() => setRetryKey((value) => value + 1)}>Thử tải lại</button></div> : null}
           {!loadingCatalog && !catalogError && result?.items.length === 0 ? <div className="catalog-state"><h2>Chưa tìm thấy thức quà phù hợp</h2><p>Hãy thử từ khóa rộng hơn hoặc bớt một vài bộ lọc.</p><button className="primary-button" type="button" onClick={() => resetFilters(true)}>Xem toàn bộ sản phẩm</button></div> : null}
-          {!loadingCatalog && !catalogError && result?.items.length ? <div className="product-grid">{result.items.map((product) => <ProductCard product={product} key={product.id} />)}</div> : null}
+          {!loadingCatalog && !catalogError && result?.items.length ? <div className="product-grid">{result.items.map((product) => <ProductCard product={product} rating={ratings[product.id]} key={product.id} />)}</div> : null}
 
           {!loadingCatalog && !catalogError && result && result.filteredCount > pageSize ? <nav className="catalog-pagination" aria-label="Phân trang sản phẩm"><button type="button" disabled={currentPage <= 1} onClick={() => navigate((next) => next.set("page", String(currentPage - 1)), false)}>← Trước</button><span>Trang <strong>{currentPage}</strong> / {totalPages}</span><button type="button" disabled={currentPage >= totalPages} onClick={() => navigate((next) => next.set("page", String(currentPage + 1)), false)}>Sau →</button></nav> : null}
         </section>

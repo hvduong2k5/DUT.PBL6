@@ -90,3 +90,26 @@
  .actions{justify-content:flex-start}
  .desk .actions button,.box .actions button {min-height:44px}
 }
+
+.insights{margin:18px 0 26px;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:clamp(15px,2.5vw,28px)}
+.insights h2{margin:1px 0;font-size:1.6rem}
+.reportGrid{display:grid;grid-template-columns:1.2fr 1fr;gap:clamp(18px,4vw,50px);padding:18px 0;border-top:1px solid var(--line);margin-top:14px}
+.chart{display:flex;align-items:stretch;gap:4px;height:137px;margin:8px 0}
+.desk .chart button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;border:0;background:transparent;border-radius:8px;padding:4px 0;color:var(--coffee);font:inherit}
+.desk .chart button[aria-pressed=true],.desk .chart button:hover{background:#f6ecda;color:var(--red)}
+.chart i{display:block;border-radius:5px 5px 1px 1px;width:53%;background:#d6a45a}
+.chart [aria-pressed=true] i{background:var(--red)}
+.chart small{font-size:clamp(.66rem,1.4vw,.84rem);white-space:nowrap}
+.reviewScore{padding:12px 0;color:var(--honey)}
+.reviewScore b{font:650 2.8rem/1.2 var(--heading);color:var(--red)}
+.starRow,.stats{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin:0 0 10px}
+.starRow span{color:#935b14;font-size:.83rem}
+.starRow b{color:var(--coffee);margin-left:2px}
+.stats{justify-content:space-between;border-top:1px solid var(--line);padding-top:15px;margin:0;font-size:.87rem}
+.stats b{color:var(--red);margin-left:6px}
+.mentions{margin-top:16px;background:#fbf4e6;padding:16px;border-radius:10px}
+.mentions>small{display:block;margin-bottom:8px}
+.mentions>div{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.desk .ticket{background:#f8efdf;padding:14px 18px;border-radius:10px;margin:16px 0}
+.desk .ticket a,.desk .actions a{color:var(--red);font-weight:600;text-decoration:underline}
+@media(max-width:760px){.reportGrid,.mentions>div{grid-template-columns:1fr}.stats{align-items:flex-start;flex-direction:column;gap:6px}.chart{gap:1px}}
