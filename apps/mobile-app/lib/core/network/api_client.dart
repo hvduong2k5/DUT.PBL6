@@ -11,6 +11,8 @@ const mvpCustomerHeaders = <String, String>{
   'Accept': 'application/vnd.omama.customer-mvp+json, application/json',
 };
 
+const _publicTracePath = '/api/v2/trace/';
+
 class ApiClient {
   ApiClient({
     Dio? dio,
@@ -37,9 +39,17 @@ class ApiClient {
     this.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          final sameOrigin = options.uri.origin == authorizedBase.origin;
           if (accessTokenReader != null &&
-              (options.uri.origin != authorizedBase.origin ||
-                  !options.uri.path.startsWith('/api/v1/'))) {
+              sameOrigin &&
+              options.uri.path.startsWith(_publicTracePath)) {
+            // Public route outside v1: never attach the customer credential.
+            options.headers.remove('Authorization');
+            handler.next(options);
+            return;
+          }
+          if (accessTokenReader != null &&
+              (!sameOrigin || !options.uri.path.startsWith('/api/v1/'))) {
             handler.reject(
               DioException(
                 requestOptions: options,
