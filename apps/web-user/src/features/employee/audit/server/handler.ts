@@ -155,10 +155,9 @@ export function parseAuditQuery(route: AuditRoute, params: URLSearchParams): Aud
 }
 
 function auditReadApiUrl(): string | undefined {
-  // One shared gateway env configures the whole web app: derive the audit
-  // mount from the gateway root. AUDIT_READ_API_URL stays as an explicit
-  // local override (for example a direct PostgREST on 127.0.0.1:3001).
-  const raw = process.env.AUDIT_READ_API_URL?.trim() || `${gatewayUpstreamUrl()}/audit`;
+  // One shared gateway env configures the whole web app: the audit mount is
+  // derived from the gateway root (no audit-specific upstream variable).
+  const raw = `${gatewayUpstreamUrl()}/audit`;
   try {
     const url = new URL(raw);
     if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.search || url.hash) return undefined;

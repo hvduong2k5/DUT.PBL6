@@ -1460,8 +1460,7 @@ Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn 
 
 ## Nhật ký kiểm toán trên Web (`/admin/audit`)
 
-Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ. Cờ `ADMIN_AUDIT_ENABLED`
-mặc định tắt (404 khi tắt). Cần `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403. Chỉ
+Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ (đường Kong `/api/v1/audit`). Truy cập theo `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403 và menu chỉ hiện khi có quyền. Chỉ
 cookie `oma_access_token` (HttpOnly) được chuyển thành bearer tới upstream; header
 `Authorization` hoặc `X-User-*` do client gửi bị bỏ qua. Không có token thì 503
 `AUDIT_AUTH_UNAVAILABLE`, không tự tạo danh tính. Phản hồi upstream giới hạn 1 MiB và

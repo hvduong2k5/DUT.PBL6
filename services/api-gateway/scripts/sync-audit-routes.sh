@@ -10,8 +10,8 @@
 #   audit-postgrest:  PGRST_* variables and PGRST_JWT_SECRET = Keycloak JWKS
 #                     fetched from $AUDIT_OIDC_JWKS_URL (see
 #                     services/audit-service/postgrest/postgrest.env.example)
-#   apps/web-user:    AUDIT_READ_API_URL=http://api-gateway:8000/api/v1/audit
-#                     ADMIN_AUDIT_ENABLED=false until verified
+#   apps/web-user:    API_GATEWAY_UPSTREAM_URL=http://api-gateway:8000/api/v1
+#                     (the audit mount is derived as <root>/audit)
 # The PostgREST Coolify resource must be named `audit-postgrest` so the
 # upstream hostname below resolves in the internal network.
 set -euo pipefail

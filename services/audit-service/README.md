@@ -77,7 +77,7 @@ Coolify, not committed.
 The read API is internal, but the Web BFF reaches it through Kong at
 `/api/v1/audit` (strip path). The web app only needs the shared gateway root
 (`API_GATEWAY_UPSTREAM_URL`, for example `http://api-gateway:8000/api/v1`); the
-BFF derives `<root>/audit`. `AUDIT_READ_API_URL` remains a local override.
+BFF derives `<root>/audit`. There is no audit-specific upstream variable.
 PostgREST still verifies the forwarded Keycloak JWT (`pg_role` claim).
 
 Production Kong is PostgreSQL-backed, so apply the route with one of:

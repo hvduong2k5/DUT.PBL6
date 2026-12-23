@@ -60,7 +60,7 @@ function mockSession(session: EmployeeSession = GLOBAL_SESSION) {
 
 describe("Audit BFF handler", () => {
   beforeEach(() => {
-    vi.stubEnv("AUDIT_READ_API_URL", "https://audit.test");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://audit.test/api/v1");
     mockSession();
   });
 
@@ -115,25 +115,13 @@ describe("Audit BFF handler", () => {
     expect(body).toMatchObject({ limit: 10, offset: 0, hasMore: false });
 
     const [url, options] = fetcher.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("https://audit.test/audit_entries?");
+    expect(url).toContain("https://audit.test/api/v1/audit/audit_entries?");
     expect(url).toContain("actor_id=eq.staff%3A1");
     expect(url).toContain("outcome=eq.SUCCESS");
     expect(url).toContain("limit=11");
     expect((options.headers as Headers).get("Authorization")).toBe(`Bearer ${TRUSTED_TOKEN}`);
     expect((options.headers as Headers).get("X-User-Id")).toBeNull();
     expect((options.headers as Headers).get("X-Employee-Permissions")).toBeNull();
-  });
-
-  it("derives the audit mount from the shared gateway env when no override is set", async () => {
-    vi.stubEnv("AUDIT_READ_API_URL", "");
-    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://gateway.test/api/v1/");
-    const fetcher = vi.fn().mockResolvedValue(Response.json([ROW]));
-    vi.stubGlobal("fetch", fetcher);
-
-    const response = await handleAudit(request(), []);
-    expect(response.status).toBe(200);
-    const [url] = fetcher.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("https://gateway.test/api/v1/audit/audit_entries?");
   });
 
   it("returns 503 AUDIT_AUTH_UNAVAILABLE when no oma_access_token cookie is available", async () => {
