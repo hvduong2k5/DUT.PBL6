@@ -7,7 +7,7 @@ from ai_agent_service.platform import audit_events
 
 SCHEMA = (
     Path(__file__).resolve().parents[3] / "packages/events/schemas/audit/v1/audit_record.event.json"
-)
+) if len(Path(__file__).resolve().parents) > 3 else Path("/app/contracts/audit/v1/audit_record.event.json")
 
 
 def entry(**overrides):
