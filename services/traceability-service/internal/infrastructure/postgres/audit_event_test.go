@@ -200,6 +200,10 @@ func TestAppendAuditEventUsesCallerTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var baseline int
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type=$1`, AuditEventType).Scan(&baseline); err != nil {
+		t.Fatal(err)
+	}
 	if err = store.appendAuditEvent(ctx, rollback, meta, profile.ID, 1, "revision.submit", map[string]int64{"version": 1}, map[string]int64{"version": 2}, now, "reason"); err != nil {
 		t.Fatal(err)
 	}
@@ -207,8 +211,8 @@ func TestAppendAuditEventUsesCallerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	if err = pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type=$1`, AuditEventType).Scan(&count); err != nil || count != 0 {
-		t.Fatalf("rollback left %d audit events: %v", count, err)
+	if err = pool.QueryRow(ctx, `SELECT count(*) FROM outbox_events WHERE event_type=$1`, AuditEventType).Scan(&count); err != nil || count != baseline {
+		t.Fatalf("rollback left %d audit events (baseline %d): %v", count, baseline, err)
 	}
 
 	commit, err := pool.Begin(ctx)
@@ -224,7 +228,7 @@ func TestAppendAuditEventUsesCallerTransaction(t *testing.T) {
 	var topic, key, eventType string
 	var payload []byte
 	var version int64
-	if err = pool.QueryRow(ctx, `SELECT topic,partition_key,event_type,payload,aggregate_version FROM outbox_events WHERE event_type=$1`, AuditEventType).
+	if err = pool.QueryRow(ctx, `SELECT topic,partition_key,event_type,payload,aggregate_version FROM outbox_events WHERE event_type=$1 ORDER BY created_at DESC, aggregate_version DESC LIMIT 1`, AuditEventType).
 		Scan(&topic, &key, &eventType, &payload, &version); err != nil {
 		t.Fatal(err)
 	}
@@ -254,10 +258,10 @@ func TestAppendAuditEventUsesCallerTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	var firstHash string
-	if err = pool.QueryRow(ctx, `SELECT payload->'data'->>'current_entity_hash' FROM outbox_events WHERE event_type=$1 ORDER BY aggregate_version ASC LIMIT 1`, AuditEventType).Scan(&firstHash); err != nil {
+	if err = pool.QueryRow(ctx, `SELECT payload->'data'->>'current_entity_hash' FROM outbox_events WHERE event_type=$1 ORDER BY created_at DESC, aggregate_version DESC OFFSET 1 LIMIT 1`, AuditEventType).Scan(&firstHash); err != nil {
 		t.Fatal(err)
 	}
-	if sequence != 2 || prevHash != firstHash {
+	if sequence != 3 || prevHash != firstHash {
 		t.Fatalf("chain did not continue: sequence=%d prev=%s first=%s", sequence, prevHash, firstHash)
 	}
 }

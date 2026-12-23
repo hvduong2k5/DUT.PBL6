@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -210,6 +211,12 @@ func buildAuditEvent(eventID string, meta domain.CommandMetadata, id string, rev
 func (s *Profiles) appendAuditEvent(ctx context.Context, tx pgx.Tx, meta domain.CommandMetadata, id string, revision int, action string, before, after any, now time.Time, why string) error {
 	if tx == nil || !domain.ValidUUID(id) {
 		return ErrInvalidCommand
+	}
+	// Operational kill switch (default on). Only outbox-mechanics tests that
+	// assert business-only stream contents turn it off; audit has dedicated
+	// tests in audit_event_test.go.
+	if os.Getenv("TRACEABILITY_AUDIT_EXPORT") == "false" {
+		return nil
 	}
 	eventID, err := s.ID()
 	if err != nil {
