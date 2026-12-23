@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/media/v1/file_uploaded.event.json",
+  "title": "MediaFileUploadedEventV1",
+  "description": "Media Service event emitted when an upload session is completed and the file exists in object storage (status PROCESSING). Topic: media.events.v1. Partition key: objectKey. Producer: services/media-service/src/modules/media/media.service.ts; envelope built by services/media-service/src/modules/kafka/kafka.service.ts, which sends no subject, datacontenttype or traceparent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "time", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "const": "https://omama.vn/services/media-service" },
+    "type": { "const": "vn.omama.media.file.uploaded.v1" },
+    "time": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "objectKey", "bucket", "purpose", "mediaType", "sizeBytes"],
+      "properties": {
+        "fileId": { "type": "string", "format": "uuid" },
+        "objectKey": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "bucket": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "purpose": {
+          "type": "string",
+          "enum": ["CATALOG_PRODUCT", "CATALOG_CATEGORY", "OCOP_CERTIFICATE", "SHIPPING_VIDEO", "B2B_DOCUMENT", "REFUND_EVIDENCE", "AVATAR"]
+        },
+        "mediaType": { "type": "string", "minLength": 1, "maxLength": 128, "description": "MIME type stored on the media file." },
+        "sizeBytes": { "type": "integer", "minimum": 0, "description": "Verified object size; Prisma BigInt converted to a JSON number." }
+      }
+    }
+  }
+}

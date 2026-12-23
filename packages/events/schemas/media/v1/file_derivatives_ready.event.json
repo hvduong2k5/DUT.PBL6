@@ -1,0 +1,31 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/media/v1/file_derivatives_ready.event.json",
+  "title": "MediaFileDerivativesReadyEventV1",
+  "description": "Media Service event emitted by the sharp worker after variants are written and the file becomes READY. Non-image files emit it with an empty variants object. Topic: media.events.v1. Partition key: objectKey. Producer: services/media-service/src/modules/optimizer/image-optimizer.service.ts; envelope built by services/media-service/src/modules/kafka/kafka.service.ts, which sends no subject, datacontenttype or traceparent.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "time", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "const": "https://omama.vn/services/media-service" },
+    "type": { "const": "vn.omama.media.file.derivatives_ready.v1" },
+    "time": { "type": "string", "format": "date-time" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fileId", "objectKey", "bucket", "variants"],
+      "properties": {
+        "fileId": { "type": "string", "format": "uuid" },
+        "objectKey": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "bucket": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "variants": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Variant name to object key. Empty for non-image files; image files carry original, webp, thumb_150, thumb_300 and thumb_600."
+        }
+      }
+    }
+  }
+}
