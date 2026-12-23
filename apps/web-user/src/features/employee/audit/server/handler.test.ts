@@ -124,6 +124,18 @@ describe("Audit BFF handler", () => {
     expect((options.headers as Headers).get("X-Employee-Permissions")).toBeNull();
   });
 
+  it("derives the audit mount from the shared gateway env when no override is set", async () => {
+    vi.stubEnv("AUDIT_READ_API_URL", "");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://gateway.test/api/v1/");
+    const fetcher = vi.fn().mockResolvedValue(Response.json([ROW]));
+    vi.stubGlobal("fetch", fetcher);
+
+    const response = await handleAudit(request(), []);
+    expect(response.status).toBe(200);
+    const [url] = fetcher.mock.calls[0] as [string, RequestInit];
+    expect(url).toContain("https://gateway.test/api/v1/audit/audit_entries?");
+  });
+
   it("returns 503 AUDIT_AUTH_UNAVAILABLE when no oma_access_token cookie is available", async () => {
     const response = await handleAudit(new NextRequest("https://store.test/api/admin/audit", { headers: { Cookie: "OMAMA_SESSION=opaque-session" } }), []);
     expect(response.status).toBe(503);

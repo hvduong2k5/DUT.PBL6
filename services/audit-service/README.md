@@ -72,6 +72,34 @@ Coolify, not committed.
 `PGRST_JWT_SECRET` must be the Keycloak JWKS JSON fetched from
 `$AUDIT_OIDC_JWKS_URL` at deploy time. Never hardcode the production domain.
 
+## Gateway route (Kong)
+
+The read API is internal, but the Web BFF reaches it through Kong at
+`/api/v1/audit` (strip path). The web app only needs the shared gateway root
+(`API_GATEWAY_UPSTREAM_URL`, for example `http://api-gateway:8000/api/v1`); the
+BFF derives `<root>/audit`. `AUDIT_READ_API_URL` remains a local override.
+PostgREST still verifies the forwarded Keycloak JWT (`pg_role` claim).
+
+Production Kong is PostgreSQL-backed, so apply the route with one of:
+
+- **Script (repeatable):**
+  `KONG_ADMIN_URL=http://localhost:8001 bash services/api-gateway/scripts/sync-audit-routes.sh`
+- **Kong Manager UI:**
+  1. Gateway Services -> New Gateway Service
+     - Name: `audit-service`
+     - Upstream URL: `http://audit-postgrest:3000`
+  2. Routes -> New Route
+     - Name: `audit-read-routes`
+     - Service: `audit-service`
+     - Protocols: `HTTP, HTTPS`
+     - Paths: `/api/v1/audit`
+     - Methods: `GET`, `OPTIONS`
+     - Advanced: `Strip Path` = ON
+  3. (Optional) Plugins -> rate-limiting on the route: `120` requests/minute per IP.
+
+The PostgREST Coolify resource must be reachable as `audit-postgrest:3000`
+(network alias or resource name), matching the upstream above.
+
 ## Contracts and tests
 
 - Read API contract: the Audit section of `docs/03_api_specs/admin-stable.openapi.yaml`
