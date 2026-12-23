@@ -89,7 +89,7 @@ func TestMigrationUpDownUpAndConstraints(t *testing.T) {
 	require.Error(t, postgres.Ready(ctx, p))
 	applyMigrations(t, p, "up")
 	require.NoError(t, postgres.Ready(ctx, p))
-	require.Equal(t, 7, tableCount(t, p), "6 service tables + schema_migrations")
+	require.Equal(t, 8, tableCount(t, p), "7 service tables + schema_migrations")
 	done, err := migrate.Up(ctx, p, migrations.FS)
 	require.NoError(t, err)
 	require.Empty(t, done, "a second run applies nothing")
@@ -142,7 +142,7 @@ func TestMigrationAdoptsPsqlCreatedDatabase(t *testing.T) {
 	require.NoError(t, err)
 	done, err := migrate.Up(ctx, p, migrations.FS)
 	require.NoError(t, err)
-	require.Equal(t, []int64{2, 3}, done)
+	require.Equal(t, []int64{2, 3, 4}, done)
 	require.NoError(t, postgres.Ready(ctx, p))
 }
 func TestMigrationRejectsEditedAppliedFile(t *testing.T) {

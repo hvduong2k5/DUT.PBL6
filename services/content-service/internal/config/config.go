@@ -5,6 +5,7 @@ import (
 	"github.com/rs/zerolog"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -28,6 +29,10 @@ type Config struct {
 	JWTIssuer        string
 	JWTPublicKeyFile string
 	StaffAudience    string
+
+	// KafkaBrokers is optional. Without a broker, committed audit_outbox rows
+	// stay PENDING for a relay to deliver later.
+	KafkaBrokers []string
 }
 
 func LoadConfig() (Config, error) {
@@ -77,6 +82,13 @@ func LoadConfig() (Config, error) {
 		return c, err
 	}
 	c.MaxBodyBytes = int64(body)
+	if raw := os.Getenv("KAFKA_BROKERS"); raw != "" {
+		for _, broker := range strings.Split(raw, ",") {
+			if broker = strings.TrimSpace(broker); broker != "" {
+				c.KafkaBrokers = append(c.KafkaBrokers, broker)
+			}
+		}
+	}
 	c.LogLevel, err = zerolog.ParseLevel(env("LOG_LEVEL", "info"))
 	if err != nil {
 		return c, fmt.Errorf("invalid LOG_LEVEL")
