@@ -96,7 +96,7 @@ class AccountPage extends StatelessWidget {
                     _MenuRow(
                       icon: Icons.assignment_return_outlined,
                       label: 'Hồ sơ hậu mãi',
-                      onTap: () => context.push(AppRoutes.returnLookup),
+                      onTap: () => context.push(AppRoutes.returnCases),
                     ),
                   _MenuRow(
                     icon: Icons.location_on_outlined,

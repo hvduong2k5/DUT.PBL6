@@ -162,12 +162,16 @@ GoRouter createAppRouter({
       ),
     ),
     GoRoute(
-      path: AppRoutes.returnLookup,
-      builder: (context, state) => const SafeBackScope(
+      path: AppRoutes.returnCases,
+      builder: (context, state) => SafeBackScope(
         child: CustomerAccountGate(
           capability: 'ORDER_HISTORY_VIEW',
-          returnLocation: AppRoutes.returnLookup,
-          child: ReturnLookupPage(),
+          returnLocation: AppRoutes.returnCases,
+          child: BlocProvider(
+            create: (_) =>
+                ReturnCasesCubit(context.read<ReturnsRepository>())..load(),
+            child: const ReturnCasesPage(),
+          ),
         ),
       ),
     ),

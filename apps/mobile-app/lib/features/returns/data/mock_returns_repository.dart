@@ -24,7 +24,38 @@ class MockReturnsRepository implements ReturnsRepository {
         ),
       );
     }
+    _seed(owner);
     return owner;
+  }
+
+  /// Two sample cases per customer so local mode can show progress states.
+  void _seed(String owner) {
+    if (_cases.containsKey('LOCAL-RET-$owner-1')) return;
+    for (final sample in [
+      ReturnCase(
+        id: 'LOCAL-RET-$owner-1',
+        number: 'RT-MAU-0001',
+        orderId: 'OM-8874',
+        status: 'NEEDS_INFORMATION',
+        reason: 'Hộp bánh bị ẩm ở một góc khi nhận hàng.',
+        refund: ReturnRefund('PENDING_APPROVAL', Money.vnd(125000)),
+        lines: const [ReturnCaseLine('Kẹo Mè Xửng Dẻo', 1)],
+        createdAt: DateTime.now().subtract(const Duration(days: 1)),
+      ),
+      ReturnCase(
+        id: 'LOCAL-RET-$owner-2',
+        number: 'RT-MAU-0002',
+        orderId: 'OM-8874',
+        status: 'COMPLETED',
+        reason: 'Giao nhầm quy cách so với đơn đã đặt.',
+        refund: ReturnRefund('SUCCEEDED', Money.vnd(125000)),
+        lines: const [ReturnCaseLine('Kẹo Mè Xửng Dẻo', 1)],
+        createdAt: DateTime.now().subtract(const Duration(days: 12)),
+      ),
+    ]) {
+      _cases[sample.id] = sample;
+      _owners[sample.id] = owner;
+    }
   }
 
   @override
@@ -71,16 +102,22 @@ class MockReturnsRepository implements ReturnsRepository {
   }
 
   @override
-  Future<ReturnCase> create(
+  Future<String> create(
     ReturnDraft draft, {
     required String idempotencyKey,
   }) async {
     final owner = _owner(), key = '$owner:$idempotencyKey';
     final existing = _requests[key];
-    if (existing != null) return _cases[existing]!;
+    if (existing != null) return existing;
     final ctx = await context(draft.orderId);
-    final line = ctx.lines.where((l) => l.id == draft.lineId).firstOrNull;
-    if (line == null || draft.quantity < 1 || draft.quantity > line.maximum) {
+    final lines = {for (final line in ctx.lines) line.id: line};
+    if (draft.quantities.isEmpty ||
+        draft.quantities.entries.any(
+          (e) =>
+              !lines.containsKey(e.key) ||
+              e.value < 1 ||
+              e.value > lines[e.key]!.maximum,
+        )) {
       throw const ApiException(
         Failure(
           kind: FailureKind.conflict,
@@ -89,20 +126,77 @@ class MockReturnsRepository implements ReturnsRepository {
       );
     }
     final id = 'LOCAL-RET-${const Uuid().v4()}';
-    final result = ReturnCase(
+    _cases[id] = ReturnCase(
       id: id,
+      number: 'RT-${id.substring(10, 18).toUpperCase()}',
       orderId: draft.orderId,
       status: 'REQUESTED',
       reason: draft.details,
-      refund: Money.vnd(0),
+      refund: ReturnRefund('PENDING_APPROVAL', Money.vnd(0)),
+      lines: [
+        for (final entry in draft.quantities.entries)
+          ReturnCaseLine(lines[entry.key]!.name, entry.value),
+      ],
       createdAt: DateTime.now(),
     );
-    _cases[id] = result;
     _owners[id] = owner;
     _requests[key] = id;
-    _claimed[line.id] = (_claimed[line.id] ?? 0) + draft.quantity;
+    for (final entry in draft.quantities.entries) {
+      _claimed[entry.key] = (_claimed[entry.key] ?? 0) + entry.value;
+    }
     // Bank details/evidence URLs are not retained in the mock case projection.
-    return result;
+    return id;
+  }
+
+  @override
+  Future<String> resume(String orderId) async => throw const ApiException(
+    Failure(
+      kind: FailureKind.notFound,
+      message: 'Không còn yêu cầu nào chờ gửi lại.',
+    ),
+  );
+
+  @override
+  Future<ReturnCasePageData> cases({int page = 1}) async {
+    final owner = _owner();
+    return ReturnCasePageData(
+      items: [
+        for (final value in _cases.values)
+          if (_owners[value.id] == owner) value,
+      ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+    );
+  }
+
+  @override
+  Future<void> supplement(
+    ReturnCase value,
+    String message, {
+    required String idempotencyKey,
+  }) async {
+    final current = await detail(value.id);
+    if (!current.needsInformation || current.revision != value.revision) {
+      throw const ApiException(
+        Failure(
+          kind: FailureKind.conflict,
+          message: 'Hồ sơ không còn chờ bổ sung. Hãy tải lại.',
+        ),
+      );
+    }
+    _cases[value.id] = ReturnCase(
+      id: current.id,
+      number: current.number,
+      orderId: current.orderId,
+      status: 'REVIEWING',
+      reason: current.reason,
+      revision: current.revision + 1,
+      refund: current.refund,
+      lines: current.lines,
+      supplements: [
+        ...current.supplements,
+        ReturnSupplement(message, DateTime.now()),
+      ],
+      createdAt: current.createdAt,
+    );
   }
 
   @override

@@ -31,7 +31,7 @@ abstract final class AppRoutes {
   static const traceDetail = '/trace/:code';
   static const orderTracking = '/orders/:id/tracking';
   static const returnRequest = '/orders/:id/after-sales/request';
-  static const returnLookup = '/after-sales';
+  static const returnCases = '/after-sales';
   static const returnCase = '/after-sales/:id';
   static const b2b = '/b2b';
   static const b2bQuote = '/b2b/quotes/:id';

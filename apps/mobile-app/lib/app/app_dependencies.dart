@@ -62,6 +62,7 @@ import 'package:mobile_app/features/trace/domain/trace_repository.dart';
 import 'package:mobile_app/features/trace/data/trace_repositories.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/data/rest_returns_repository.dart';
+import 'package:mobile_app/features/returns/data/return_intake_store.dart';
 import 'package:mobile_app/features/returns/data/mock_returns_repository.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/data/rest_b2b_repository.dart';
@@ -247,7 +248,9 @@ abstract final class RepositoryFactory {
       reviewsRepository: RestReviewsRepository(client),
       returnsRepository: RestReturnsRepository(
         client,
-        RestOrdersRepository(client),
+        customerId: () => identity?.currentUser?.id,
+        store: const SecureReturnIntakeStore(),
+        scope: 'care-returns:$baseUrl',
       ),
     );
   }
