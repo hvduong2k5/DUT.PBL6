@@ -10,7 +10,7 @@ const [origin, output] = process.argv.slice(2);
 if (process.env.GITHUB_ACTIONS !== "true" || !/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) {
   throw new Error("Requires a loopback CI fixture");
 }
-const result = { scope: "Single hosted runner, Next dev, synthetic guest, sequential warm reads" };
+const result = { scope: "Single hosted runner, Next standalone production build, synthetic guest, sequential warm reads" };
 const save = () => writeFileSync(output, JSON.stringify(result, null, 2));
 const cpu = () => cpus().reduce((totals, core) => {
   totals.idle += core.times.idle;

@@ -1151,22 +1151,27 @@ def main():
             CUSTOMER_CORE_UPSTREAM_URL=gateway + "/api/v1/customer-api",
             CUSTOMER_EXTENSIONS_UPSTREAM_URL=gateway + "/api/v1/customer-api",
         )
-        start(
-            [
-                shutil.which("node"),
-                ROOT / "apps/web-user/node_modules/next/dist/bin/next",
-                "dev",
-                # Keep the disposable integration runner independent of the
-                # developer's persistent Turbopack cache across fixture runs.
-                "--webpack",
-                "--hostname",
-                "0.0.0.0",
-                "--port",
-                str(ports["web"]),
-            ],
-            "web",
-            ROOT / "apps/web-user",
-        )
+        if args.guest_checkout and os.environ.get("READINESS_LAB") == "true":
+            standalone = Path(os.environ["RUNNER_TEMP"]) / "guest-web"
+            start(["env", "HOSTNAME=127.0.0.1", f"PORT={ports['web']}",
+                   shutil.which("node"), "server.js"], "web", standalone)
+        else:
+            start(
+                [
+                    shutil.which("node"),
+                    ROOT / "apps/web-user/node_modules/next/dist/bin/next",
+                    "dev",
+                    # Keep the disposable integration runner independent of the
+                    # developer's persistent Turbopack cache across fixture runs.
+                    "--webpack",
+                    "--hostname",
+                    "0.0.0.0",
+                    "--port",
+                    str(ports["web"]),
+                ],
+                "web",
+                ROOT / "apps/web-user",
+            )
         wait(web + "/login")
         status,listing,_=request(web+"/api/catalog/products")
         assert status==200 and listing["items"][0]["product_id"]=="20000000-0000-0000-0000-000000000001", ("Catalog Web list",status,listing)

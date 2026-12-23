@@ -106,7 +106,21 @@ jobs:
         run: flutter pub get
       - name: Web regression and production build
         working-directory: apps/web-user
-        run: npm ci && npm run verify:mvp && npm run test:care-intake-http && npm run build && npm run test:care-return-create-fixture
+        run: |
+          npm ci
+          npm run verify:mvp
+          npm run test:care-intake-http
+          if [[ "${{ inputs.guest_checkout }}" == "true" ]]; then
+            NEXT_PUBLIC_MVP_GUEST_ORDER_ENABLED=true NEXT_PUBLIC_MVP_COD_ENABLED=true npm run build
+            # Match the web image layout without publishing or starting a deployment.
+            cp -a .next/standalone "$RUNNER_TEMP/guest-web"
+            cp -a .next/static "$RUNNER_TEMP/guest-web/.next/static"
+            cp -a public "$RUNNER_TEMP/guest-web/public"
+            test -f "$RUNNER_TEMP/guest-web/server.js"
+          else
+            npm run build
+          fi
+          npm run test:care-return-create-fixture
       - name: Profile regression including JWT and forwarded identity rejection
         working-directory: services/profile-service
         run: go vet ./... && go test -race -count=1 ./...
