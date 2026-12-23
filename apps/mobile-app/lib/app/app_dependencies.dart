@@ -15,6 +15,7 @@ import 'package:mobile_app/features/orders/data/local_mvp_orders_repository.dart
 import 'package:mobile_app/features/orders/data/mvp_cancellation_store.dart';
 import 'package:mobile_app/core/config/data_source_mode.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/guest_fallback.dart';
 import 'package:mobile_app/core/storage/token_store.dart';
 import 'package:mobile_app/features/account/data/in_memory_address_repository.dart';
 import 'package:mobile_app/features/account/data/rest_address_repository.dart';
@@ -191,6 +192,7 @@ abstract final class RepositoryFactory {
         ? MvpCartRepository(client)
         : RestCartRepository(client);
     final checkout = RestCheckoutRepository(client);
+    final aiAccess = GuestFallback(() => identity?.currentUser?.id);
     final capabilities = RestCustomerCapabilitiesRepository(client);
     final AuthRepository auth = identity ?? RestAuthRepository(client, tokens);
     final MvpOrdersRepository? mvpOrders = identity == null
@@ -202,11 +204,16 @@ abstract final class RepositoryFactory {
     final catalog = RestCatalogRepository(RestCatalogRemoteDataSource(client));
     return AppDependencies(
       catalogRepository: catalog,
-      recommendationsRepository: RestRecommendationsRepository(client, catalog),
+      recommendationsRepository: RestRecommendationsRepository(
+        client,
+        catalog,
+        access: aiAccess,
+      ),
       aiChatRepository: RestAiChatRepository(
         client,
         customerId: () => identity?.currentUser?.id,
         store: SecureAiConversationStore(baseUrl),
+        access: aiAccess,
       ),
       cartRepository: identity == null
           ? cart

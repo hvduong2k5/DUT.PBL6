@@ -13,6 +13,7 @@ import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 import 'package:mobile_app/features/assistant/presentation/ai_chat_cubit.dart';
 import 'package:mobile_app/features/assistant/presentation/ai_chat_privacy_page.dart';
 import 'package:mobile_app/features/assistant/presentation/ai_chat_product_card.dart';
+import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 
 const _starters = [
@@ -259,7 +260,15 @@ class _Answer extends StatelessWidget {
                   onPressed: context.read<AiChatCubit>().retry,
                   child: const Text('Thử lại'),
                 ),
-              if (message.needsLogin)
+              // A signed-in customer whose session the assistant refused is
+              // answered as a visitor; their orders are one tap away.
+              if (message.needsLogin &&
+                  context.watch<AuthCubit>().state.user != null)
+                TextButton(
+                  onPressed: () => context.push(AppRoutes.orders),
+                  child: const Text('Xem đơn hàng của bạn'),
+                )
+              else if (message.needsLogin)
                 TextButton(
                   onPressed: () => context.push(
                     authLocation(AppRoutes.login, AppRoutes.assistant),

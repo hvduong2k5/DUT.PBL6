@@ -9,7 +9,11 @@ class AiConversation extends Equatable {
 
   /// Proves ownership of a guest conversation; kept in secure storage only.
   final String? guestToken;
+
+  /// Who was signed in on this device. A customer whose session the service
+  /// refused also has a [guestToken].
   final String? customerId;
+  bool get isGuest => guestToken != null;
   @override
   List<Object?> get props => [id, guestToken, customerId];
 }

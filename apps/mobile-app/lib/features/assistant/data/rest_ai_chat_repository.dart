@@ -4,6 +4,7 @@ import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/models/money.dart';
 import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
+import 'package:mobile_app/core/network/guest_fallback.dart';
 import 'package:mobile_app/features/assistant/data/ai_conversation_store.dart';
 import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 import 'package:uuid/uuid.dart';
@@ -16,10 +17,12 @@ class RestAiChatRepository implements AiChatRepository {
     this._client, {
     required this.customerId,
     required this.store,
-  });
+    GuestFallback? access,
+  }) : _access = access ?? GuestFallback(customerId);
   final ApiClient _client;
   final String? Function() customerId;
   final AiConversationStore store;
+  final GuestFallback _access;
   AiConversation? _current;
   String? _createKey;
   int _generation = 0;
@@ -44,6 +47,7 @@ class RestAiChatRepository implements AiChatRepository {
         final json = await _client.getJson(
           _path(saved),
           headers: _owner(saved),
+          anonymous: saved.isGuest,
         );
         _use(saved, generation);
         return [
@@ -58,7 +62,7 @@ class RestAiChatRepository implements AiChatRepository {
         final gone = switch (error.failure.kind) {
           FailureKind.notFound || FailureKind.forbidden => true,
           // A guest is refused only because its token no longer matches.
-          FailureKind.unauthenticated => saved.customerId == null,
+          FailureKind.unauthenticated => saved.isGuest,
           _ => false,
         };
         // An outage must not cost the customer their conversation.
@@ -81,10 +85,14 @@ class RestAiChatRepository implements AiChatRepository {
     final customer = customerId();
     // The service replays this key, so a lost reply creates nothing twice.
     final key = _createKey ??= const Uuid().v4();
-    final json = await _client.postJson(
-      '$_shopping/conversations',
-      data: const <String, Object?>{},
-      headers: {'Idempotency-Key': key},
+    final json = await _access.run(
+      (anonymous) => _client.postJson(
+        '$_shopping/conversations',
+        data: const <String, Object?>{},
+        headers: {'Idempotency-Key': key},
+        repeatable: true,
+        anonymous: anonymous,
+      ),
     );
     _createKey = null;
     final conversation = switch (json) {
@@ -97,7 +105,7 @@ class RestAiChatRepository implements AiChatRepository {
         'guest_token': final String token,
       }
           when id.isNotEmpty && token.isNotEmpty =>
-        AiConversation(id: id, guestToken: token),
+        AiConversation(id: id, guestToken: token, customerId: customer),
       _ => throw const FormatException('Unexpected conversation'),
     };
     _use(conversation, generation);
@@ -122,6 +130,7 @@ class RestAiChatRepository implements AiChatRepository {
       headers: {'Accept': 'text/event-stream', ..._owner(conversation)},
       // The answer is composed before the first byte; the gateway allows 65 s.
       receiveTimeout: const Duration(seconds: 70),
+      anonymous: conversation.isGuest,
     );
     final lines = bytes.transform(utf8.decoder).transform(const LineSplitter());
     await for (final line in lines) {
@@ -189,6 +198,8 @@ class RestAiChatRepository implements AiChatRepository {
         'signal': signal.code,
       },
       headers: {'Idempotency-Key': const Uuid().v4(), ..._owner(conversation)},
+      repeatable: true,
+      anonymous: conversation.isGuest,
     );
   }
 

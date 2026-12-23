@@ -103,15 +103,23 @@ class AiChatCubit extends Cubit<AiChatState> {
           ],
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (isClosed) return;
-      emit(
-        const AiChatState(
-          loading: false,
-          error: 'Chưa kết nối được với trợ lý.',
-        ),
-      );
+      emit(AiChatState(loading: false, error: _whyClosed(error)));
     }
+  }
+
+  /// Names the service's code, so a report can say what went wrong.
+  static String _whyClosed(Object error) {
+    const message = 'Chưa kết nối được với trợ lý.';
+    if (error is! ApiException) return message;
+    final Failure(:kind, :code, message: reason) = error.failure;
+    return switch (kind) {
+      FailureKind.network ||
+      FailureKind.timeout ||
+      FailureKind.rateLimited => reason,
+      _ => code == null ? message : '$message\nMã lỗi: $code',
+    };
   }
 
   Future<void> send(String text) async {
