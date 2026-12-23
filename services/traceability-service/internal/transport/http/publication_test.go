@@ -114,7 +114,7 @@ func TestSignedEndToEndPublishQRAndSuspension(t *testing.T) {
 		}
 	}
 	var events int
-	if err := store.DB.QueryRow(context.Background(), `SELECT count(*) FROM outbox_events WHERE status='PENDING'`).Scan(&events); err != nil || events != 4 {
+	if err := store.DB.QueryRow(context.Background(), `SELECT count(*) FROM outbox_events WHERE status='PENDING' AND event_type <> 'vn.omama.audit.record.v1'`).Scan(&events); err != nil || events != 4 {
 		t.Fatalf("durable events: %d %v", events, err)
 	}
 }
