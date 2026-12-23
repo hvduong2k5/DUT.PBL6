@@ -8,6 +8,8 @@ import (
 	"errors"
 	"time"
 
+	"dut-pbl6/inventory-service/internal/application/audit"
+	"dut-pbl6/inventory-service/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -191,6 +193,41 @@ func (s Store) RecordExamination(ctx context.Context, request, warehouse, actor,
 	}
 	if err = examinationAudit(ctx, tx, request, warehouse, actor, action, trace); err != nil {
 		return Examination{}, false, err
+	}
+	if created {
+		var intact, damaged, undetermined int32
+		for _, line := range r.Lines {
+			intact += line.Intact
+			damaged += line.Damaged
+			undetermined += line.Undetermined
+		}
+		// Export the sensitive examination to the Audit Plane in the same transaction.
+		if err = audit.Record(ctx, tx, entity.AuditEntry{
+			EntityType: "RETURN_EXAMINATION",
+			EntityID:   r.ID,
+			ActorID:    actor,
+			ActorRole:  "STAFF",
+			Action:     action,
+			Outcome:    "SUCCESS",
+			RequestID:  request,
+			Details: map[string]any{
+				"request_id":           request,
+				"inspection_id":        r.ID,
+				"receipt_id":           r.ReceiptID,
+				"warehouse_id":         warehouse,
+				"case_id":              r.CaseID,
+				"order_id":             r.OrderID,
+				"status":               r.Status,
+				"disposition":          r.Disposition,
+				"revision":             r.Revision,
+				"line_count":           len(r.Lines),
+				"intact_quantity":      intact,
+				"damaged_quantity":     damaged,
+				"undetermined_quantity": undetermined,
+			},
+		}); err != nil {
+			return Examination{}, false, err
+		}
 	}
 	if err = tx.Commit(); err != nil {
 		return Examination{}, false, err

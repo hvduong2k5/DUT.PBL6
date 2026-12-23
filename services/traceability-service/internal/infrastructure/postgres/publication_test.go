@@ -28,6 +28,7 @@ func approvedSetup(t *testing.T) (context.Context, *Profiles, domain.Profile, do
 }
 
 func TestPublishSourceHashAndDurableEvent(t *testing.T) {
+	t.Setenv("TRACEABILITY_AUDIT_EXPORT", "false")
 	ctx, store, p, snapshot := approvedSetup(t)
 	meta := reviewMeta("publish")
 	changed := snapshot

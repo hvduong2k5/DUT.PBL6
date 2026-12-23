@@ -7,6 +7,8 @@ import (
 	"errors"
 	"time"
 
+	"dut-pbl6/inventory-service/internal/application/audit"
+	"dut-pbl6/inventory-service/internal/domain/entity"
 	"github.com/google/uuid"
 )
 
@@ -140,6 +142,31 @@ func (s Store) GoodsReceive(ctx context.Context, requestID, warehouse, actor, ke
 	}
 	if e = goodsAudit(ctx, tx, requestID, warehouse, actor, action, traceID); e != nil {
 		return GoodsReceipt{}, false, e
+	}
+	if created {
+		// Export the sensitive receipt to the Audit Plane in the same transaction.
+		if e = audit.Record(ctx, tx, entity.AuditEntry{
+			EntityType: "RETURN_GOODS_RECEIPT",
+			EntityID:   retained.ID,
+			ActorID:    actor,
+			ActorRole:  "STAFF",
+			Action:     action,
+			Outcome:    "SUCCESS",
+			RequestID:  requestID,
+			Details: map[string]any{
+				"request_id":       requestID,
+				"receipt_id":       retained.ID,
+				"warehouse_id":     warehouse,
+				"case_id":          retained.CaseID,
+				"order_id":         retained.OrderID,
+				"reverse_shipment": retained.ShipmentID,
+				"status":           retained.Status,
+				"revision":         retained.Revision,
+				"line_count":       len(retained.Lines),
+			},
+		}); e != nil {
+			return GoodsReceipt{}, false, e
+		}
 	}
 	if e = tx.Commit(); e != nil {
 		return GoodsReceipt{}, false, e

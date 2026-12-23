@@ -62,8 +62,9 @@ func (h HTTP) Router() http.Handler {
 	r.Use(middleware.Timeout(10 * time.Second))
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("X-Request-ID", uuid.NewString())
-			next.ServeHTTP(w, r)
+			id := uuid.NewString()
+			w.Header().Set("X-Request-ID", id)
+			next.ServeHTTP(w, r.WithContext(d.WithRequestID(r.Context(), id)))
 		})
 	})
 	r.Get("/health/live", func(w http.ResponseWriter, r *http.Request) { response(w, 200, map[string]string{"status": "live"}) })

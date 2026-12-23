@@ -33,6 +33,7 @@ import com.hvduong.catalog.domain.entity.ChannelPrice;
 import com.hvduong.catalog.domain.entity.Product;
 import com.hvduong.catalog.domain.entity.ProductImage;
 import com.hvduong.catalog.domain.entity.ProductVariant;
+import com.hvduong.catalog.infrastructure.outbox.CatalogAuditEventWriter;
 import com.hvduong.catalog.infrastructure.outbox.CatalogOutboxWriter;
 import com.hvduong.catalog.repository.mybatis.CategoryMapper;
 import com.hvduong.catalog.repository.mybatis.ChannelPriceMapper;
@@ -69,6 +70,7 @@ class CatalogAdminServiceImplTest {
   @Mock private CatalogDtoMapper dtoMapper;
   @Mock private CatalogCacheEvictor cacheEvictor;
   @Mock private CatalogOutboxWriter outboxWriter;
+  @Mock private CatalogAuditEventWriter auditEventWriter;
 
   private CatalogAdminServiceImpl adminService;
 
@@ -86,6 +88,7 @@ class CatalogAdminServiceImplTest {
             stockAvailabilityMapper,
             dtoMapper,
             outboxWriter,
+            auditEventWriter,
             cacheEvictor);
     productId = UUID.randomUUID();
   }

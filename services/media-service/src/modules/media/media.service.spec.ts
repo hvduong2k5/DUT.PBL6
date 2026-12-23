@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { AccessLevel, MediaPurpose, MediaStatus } from '@prisma/client';
 import { AuthenticatedUser } from '../auth/authenticated-user';
+import { AuditEventWriter } from './audit-event.writer';
 import { MediaService } from './media.service';
 
 const staffUser: AuthenticatedUser = {
@@ -31,7 +32,13 @@ describe('MediaService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
         update: jest.fn(),
       },
-      $transaction: jest.fn(async (ops: any[]) => Promise.all(ops)),
+      auditOutbox: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+      $transaction: jest.fn(async (arg: any) =>
+        Array.isArray(arg) ? Promise.all(arg) : arg(prismaMock),
+      ),
     };
 
     storageMock = {
@@ -70,6 +77,7 @@ describe('MediaService', () => {
       kafkaMock,
       optimizerMock,
       configMock as unknown as ConfigService,
+      new AuditEventWriter(),
     );
   });
 

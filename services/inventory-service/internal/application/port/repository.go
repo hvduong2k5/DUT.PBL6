@@ -53,6 +53,9 @@ type IdempotencyRepository interface {
 // OutboxRepository handles persistence and lifecycle for transactional outbox events.
 type OutboxRepository interface {
 	SaveEvent(ctx context.Context, tx Transaction, event *entity.OutboxEvent) error
+	// RecordAudit appends the shared audit event for one sensitive operation to
+	// the outbox in the same transaction as the business change.
+	RecordAudit(ctx context.Context, tx Transaction, entry entity.AuditEntry) error
 	GetPendingEvents(ctx context.Context, batchSize int) ([]*entity.OutboxEvent, error)
 	MarkPublished(ctx context.Context, id uuid.UUID, processedAt time.Time) error
 	MarkFailed(ctx context.Context, id uuid.UUID, retryCount int, errorMessage string, processedAt time.Time, finalFailure bool) error

@@ -36,6 +36,7 @@ func reviewMeta(key string) domain.CommandMetadata {
 }
 
 func TestSubmitFreezeIndependentApproval(t *testing.T) {
+	t.Setenv("TRACEABILITY_AUDIT_EXPORT", "false")
 	ctx, store, p, snapshot := reviewSetup(t)
 	meta := draftMetadata()
 	meta.Key = "submit-1"

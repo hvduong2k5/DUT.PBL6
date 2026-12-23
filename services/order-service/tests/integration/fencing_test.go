@@ -62,7 +62,7 @@ func TestV10OrderHistoryOutboxCommitIsAtomic(t *testing.T) {
 	if _, e = h.S.WorkPlacement(h.ctx); e == nil {
 		t.Fatal("transaction fault not injected")
 	}
-	if h.count("SELECT count(*) FROM orders") != 0 || h.count("SELECT count(*) FROM outbox") != 0 {
+	if h.count("SELECT count(*) FROM orders") != 0 || h.count("SELECT count(*) FROM outbox WHERE event_type <> 'vn.omama.audit.record.v1'") != 0 {
 		t.Fatal("Order/outbox partially committed")
 	}
 	if h.mockCount("SELECT count(*) FROM reservations WHERE state='RESERVED'") != 1 {

@@ -166,7 +166,11 @@ func (s *Store) Cancel(ctx context.Context, c d.Command, reason string) (out d.D
 			return err
 		}
 		out.Command = &d.Evidence{Key: c.Key, Action: c.Action, Hash: c.Hash, Result: result, Reason: code, ID: uuid.NewString(), At: now, State: out.State}
-		if err = audit(ctx, tx, c.OrderID, c.Caller, "CancelTask", reason, map[string]any{}, map[string]any{"state": out.State, "result": result}, now); err != nil {
+		outcome := "SUCCESS"
+		if result == "REJECTED" {
+			outcome = "DENIED"
+		}
+		if err = audit(ctx, tx, c.OrderID, c.Caller, "CancelTask", reason, map[string]any{}, map[string]any{"state": out.State, "result": result}, outcome, now); err != nil {
 			return err
 		}
 		return saveCommand(ctx, tx, c, result, out.State, code, out.TaskID, now, out)

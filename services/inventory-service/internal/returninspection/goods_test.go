@@ -68,6 +68,9 @@ func TestGoodsJournalConcurrencyBindingAndNoStockMutation(t *testing.T) {
 	for _, table := range []string{"batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		var count int
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			count = nonAuditOutbox(t, db)
+		}
 		baseline[table] = count
 	}
 	originalLines := append([]GoodsLine(nil), c.Lines...)
@@ -123,6 +126,10 @@ func TestGoodsJournalConcurrencyBindingAndNoStockMutation(t *testing.T) {
 	require.Equal(t, 3, reserved)
 	for _, table := range []string{"batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Equal(t, baseline[table], nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Equal(t, baseline[table], count, table)
 	}
 	for _, table := range []string{"inventory_return_goods_receipts", "inventory_return_goods_access"} {

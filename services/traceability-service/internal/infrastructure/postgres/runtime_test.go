@@ -38,6 +38,7 @@ func TestRuntimeLOGINAndSchemaReadiness(t *testing.T) {
 }
 
 func TestRuntimeLOGINCanPublishAndObserveExpiry(t *testing.T) {
+	t.Setenv("TRACEABILITY_AUDIT_EXPORT", "false")
 	ctx, dsn, admin := testutil.RuntimeDatabase(t)
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {

@@ -82,7 +82,7 @@ func (s *Store) CreateMedia(ctx context.Context, p d.Principal, id, key string, 
 		if err != nil {
 			return err
 		}
-		if err = audit(ctx, tx, t.OrderID, p.Caller(), c.Action, "", map[string]any{}, map[string]any{"file_id": fileID, "size": m.Size}, now); err != nil {
+		if err = audit(ctx, tx, t.OrderID, p.Caller(), c.Action, "", map[string]any{}, map[string]any{"file_id": fileID, "size": m.Size}, "SUCCESS", now); err != nil {
 			return err
 		}
 		return saveCommand(ctx, tx, c, "APPLIED", "CREATED", "", &id, now, map[string]any{"file_id": fileID})
@@ -166,7 +166,11 @@ func (s *Store) FinishMedia(ctx context.Context, f d.File, finalKey, version, ch
 		if result.RowsAffected() != 1 {
 			return d.Fail("STALE_MEDIA_RESULT", 409)
 		}
-		return audit(ctx, tx, t.OrderID, "service:fulfillment-service", "VerifyMedia", "", map[string]any{"file_id": f.ID}, map[string]any{"status": status}, now)
+		outcome := "SUCCESS"
+		if status == "REJECTED" {
+			outcome = "FAILED"
+		}
+		return audit(ctx, tx, t.OrderID, "service:fulfillment-service", "VerifyMedia", "", map[string]any{"file_id": f.ID}, map[string]any{"status": status}, outcome, now)
 	})
 }
 func (s *Store) MediaAccessAudit(ctx context.Context, p d.Principal, f d.File, purpose string) (id string, e error) {
@@ -182,7 +186,7 @@ func (s *Store) MediaAccessAudit(ctx context.Context, p d.Principal, f d.File, p
 	}
 	id = uuid.NewString()
 	e = s.orderTx(ctx, t.OrderID, func(tx pgx.Tx, now time.Time) error {
-		return audit(ctx, tx, t.OrderID, p.Caller(), "MediaAccess", purpose, map[string]any{}, map[string]any{"access_audit_id": id, "file_id": f.ID}, now)
+		return audit(ctx, tx, t.OrderID, p.Caller(), "MediaAccess", purpose, map[string]any{}, map[string]any{"access_audit_id": id, "file_id": f.ID}, "SUCCESS", now)
 	})
 	return
 }

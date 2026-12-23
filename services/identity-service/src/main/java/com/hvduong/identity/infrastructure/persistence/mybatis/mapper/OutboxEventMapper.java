@@ -29,4 +29,6 @@ public interface OutboxEventMapper {
             @Param("lastError") String lastError,
             @Param("nextAttemptAt") OffsetDateTime nextAttemptAt
     );
+
+    String findLatestAuditPayload(@Param("aggregateId") String aggregateId);
 }

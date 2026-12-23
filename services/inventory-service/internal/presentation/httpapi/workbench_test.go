@@ -35,7 +35,7 @@ func TestWorkbenchUsesPermissionScopeIntersection(t *testing.T) {
 	received, err := base.receive(t.Context(), actor, false, map[string]bool{a: true}, "workbench-receipt-test", receiptRequest{
 		SKU: "SKU-A", BatchMode: "NEW", BatchCode: "SOURCE-LOT", SupplierID: uuid.NewString(), Reference: "WORKBENCH-FIXTURE", Reason: "TEST",
 		Manufactured: time.Now().AddDate(0, 0, -1).Format(time.DateOnly), Expires: time.Now().AddDate(0, 2, 0).Format(time.DateOnly), Quantity: 5, Revision: &revision,
-	})
+	}, "request-workbench-receipt-test")
 	if err != nil {
 		t.Fatal(err)
 	}

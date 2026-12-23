@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/omamx/promotion-service/internal/audit"
 )
 
 var (
@@ -129,6 +130,24 @@ func (r *LoyaltyRepository) AppendEntry(ctx context.Context, input LoyaltyEntryI
 		if uniqueViolation(err) {
 			return LoyaltyEntry{}, ErrLoyaltySourceConflict
 		}
+		return LoyaltyEntry{}, err
+	}
+	// Export the loyalty movement to the Audit Plane in the same transaction.
+	if err := audit.Record(ctx, tx, audit.Entry{
+		EntityType: "LOYALTY_LEDGER",
+		EntityID:   entry.LoyaltyEntry.ID,
+		ActorID:    input.CustomerID,
+		ActorRole:  "CUSTOMER",
+		Action:     "LOYALTY_" + strings.ToUpper(strings.ReplaceAll(input.EntryType, " ", "_")),
+		Outcome:    "SUCCESS",
+		Details: map[string]any{
+			"entry_id":       entry.LoyaltyEntry.ID,
+			"entry_type":     input.EntryType,
+			"points_delta":   input.PointsDelta,
+			"source_type":    input.SourceType,
+			"policy_version": input.PolicyVersion,
+		},
+	}); err != nil {
 		return LoyaltyEntry{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {

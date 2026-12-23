@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"dut-pbl6/inventory-service/internal/application/audit"
+	"dut-pbl6/inventory-service/internal/domain/entity"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
 )
@@ -299,6 +301,37 @@ func (s Store) disposalWrite(ctx context.Context, request, warehouse, actor, key
 		return out, false, err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO inventory_return_disposal_audit(audit_id,command_id,trace_id) VALUES($1,$2,$3)`, uuid.NewString(), out.CommandID, trace); err != nil {
+		return out, false, err
+	}
+	// Export the sensitive disposal command to the Audit Plane in the same transaction.
+	details := map[string]any{
+		"command_id":    out.CommandID,
+		"request_id":    request,
+		"warehouse_id":  warehouse,
+		"inspection_id": e.ID,
+		"proposal_id":   out.ProposalID,
+		"revision":      out.Revision,
+		"disposal_action": action,
+	}
+	switch action {
+	case "PROPOSE":
+		details["line_count"] = len(proposal.Lines)
+	case "COMPLETE":
+		details["plan_revision"] = latest.Revision
+		details["plan_line_count"] = len(latest.Lines)
+	default:
+		details["approved"] = decision.Approved
+	}
+	if err = audit.Record(ctx, tx, entity.AuditEntry{
+		EntityType: "RETURN_DISPOSAL_PROPOSAL",
+		EntityID:   out.ProposalID,
+		ActorID:    actor,
+		ActorRole:  "STAFF",
+		Action:     "RETURN_DISPOSAL_" + action,
+		Outcome:    "SUCCESS",
+		RequestID:  request,
+		Details:    details,
+	}); err != nil {
 		return out, false, err
 	}
 	if err = tx.Commit(); err != nil {

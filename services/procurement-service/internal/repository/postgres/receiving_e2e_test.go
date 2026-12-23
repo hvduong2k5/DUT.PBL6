@@ -345,7 +345,7 @@ CREATE TRIGGER reject_test_outbox BEFORE INSERT ON goods_received_outbox FOR EAC
 		t.Fatalf("PO did not roll back: %v", err)
 	}
 	var count int
-	if err := db.QueryRow(ctx, "SELECT count(*) FROM goods_received_outbox").Scan(&count); err != nil || count != 2 {
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("unexpected outbox count %d: %v", count, err)
 	}
 	if err := db.QueryRow(ctx, "SELECT count(*) FROM goods_receipt_status_history WHERE goods_receipt_id=$1 AND action='INSPECTED'", r.ID).Scan(&count); err != nil || count != 0 {
@@ -415,15 +415,19 @@ CREATE TRIGGER reject_test_outbox BEFORE INSERT ON goods_received_outbox FOR EAC
 	}
 	defer pub.Close()
 	dispatch := worker.NewGoodsReceivedOutboxWorker(repo, pub, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	for i := 0; i < 2; i++ {
-		if found, err := dispatch.DispatchOne(ctx); err != nil || !found {
-			t.Fatalf("dispatch %d: %v", i, err)
+	for {
+		found, err := dispatch.DispatchOne(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !found {
+			break
 		}
 	}
-	if err := db.QueryRow(ctx, "SELECT count(*) FROM goods_received_outbox WHERE published_at IS NOT NULL").Scan(&count); err != nil || count != 2 {
+	if err := db.QueryRow(ctx, "SELECT count(*) FROM goods_received_outbox WHERE published_at IS NOT NULL AND topic='procurement.events.v1'").Scan(&count); err != nil || count != 2 {
 		t.Fatalf("publication acknowledgement: %v", err)
 	}
-	rows, err := db.Query(ctx, "SELECT payload FROM goods_received_outbox ORDER BY event_id")
+	rows, err := db.Query(ctx, "SELECT payload FROM goods_received_outbox WHERE topic='procurement.events.v1' ORDER BY event_id")
 	if err != nil {
 		t.Fatal(err)
 	}

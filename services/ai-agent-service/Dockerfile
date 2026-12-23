@@ -12,6 +12,7 @@ COPY services/ai-agent-service/migrations ./migrations
 FROM base AS test
 RUN uv sync --locked --no-editable
 COPY services/ai-agent-service/tests ./tests
+COPY packages/events/schemas/audit/v1 ./contracts/audit/v1
 USER aiagent
 ENTRYPOINT ["python", "-m", "ai_agent_service"]
 CMD ["api"]

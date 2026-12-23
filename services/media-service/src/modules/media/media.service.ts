@@ -16,6 +16,7 @@ import { AuthenticatedUser, hasGlobalPermission, hasPermission } from '../auth/a
 import { KafkaService } from '../kafka/kafka.service';
 import { ImageOptimizerService } from '../optimizer/image-optimizer.service';
 import { StorageService } from '../storage/storage.service';
+import { AuditEventWriter } from './audit-event.writer';
 import { CreateUploadSessionDto } from './dto/create-session.dto';
 
 const ALLOWED_MIME_TYPES_BY_PURPOSE: Record<MediaPurpose, Set<string>> = {
@@ -46,6 +47,7 @@ export class MediaService {
     private readonly kafka: KafkaService,
     private readonly optimizer: ImageOptimizerService,
     private readonly config: ConfigService,
+    private readonly audit: AuditEventWriter,
   ) {}
 
   private resolveTargetBucket(purpose: MediaPurpose): {
@@ -228,8 +230,8 @@ export class MediaService {
     );
 
     try {
-      await this.prisma.$transaction([
-        this.prisma.mediaFile.create({
+      await this.prisma.$transaction(async (tx) => {
+        await tx.mediaFile.create({
           data: {
             id: fileId,
             objectKey,
@@ -243,8 +245,8 @@ export class MediaService {
             status: MediaStatus.AWAITING_UPLOAD,
             uploaderId,
           },
-        }),
-        this.prisma.uploadSession.create({
+        });
+        await tx.uploadSession.create({
           data: {
             id: sessionId,
             fileId,
@@ -253,8 +255,22 @@ export class MediaService {
             status: 'ACTIVE',
             idempotencyKey: key ?? null,
           },
-        }),
-      ]);
+        });
+        await this.audit.record(tx, {
+          entityType: 'MEDIA_FILE',
+          entityId: fileId,
+          actorId: uploaderId,
+          action: 'UPLOAD_SESSION_CREATED',
+          requestId: key,
+          details: {
+            upload_session_id: sessionId,
+            purpose: dto.purpose,
+            access_level: accessLevel,
+            media_type: dto.mediaType.toLowerCase(),
+            size_bytes: dto.sizeBytes,
+          },
+        });
+      });
     } catch (err) {
       // Concurrent retry with the same key: the unique constraint picks a winner.
       if (key && (err as { code?: string }).code === 'P2002') {
@@ -339,16 +355,30 @@ export class MediaService {
       );
     }
 
-    const [updatedFile] = await this.prisma.$transaction([
-      this.prisma.mediaFile.update({
+    const updatedFile = await this.prisma.$transaction(async (tx) => {
+      const file = await tx.mediaFile.update({
         where: { id: session.fileId },
         data: { status: MediaStatus.PROCESSING },
-      }),
-      this.prisma.uploadSession.update({
+      });
+      await tx.uploadSession.update({
         where: { id: sessionId },
         data: { status: 'COMPLETED' },
-      }),
-    ]);
+      });
+      await this.audit.record(tx, {
+        entityType: 'MEDIA_FILE',
+        entityId: file.id,
+        actorId: user.id,
+        action: 'UPLOAD_SESSION_COMPLETED',
+        details: {
+          upload_session_id: sessionId,
+          purpose: file.purpose,
+          access_level: file.accessLevel,
+          from_status: MediaStatus.AWAITING_UPLOAD,
+          to_status: MediaStatus.PROCESSING,
+        },
+      });
+      return file;
+    });
 
     await this.kafka.emitEvent('vn.omama.media.file.uploaded.v1', updatedFile.objectKey, {
       fileId: updatedFile.id,
@@ -370,6 +400,7 @@ export class MediaService {
   async getFile(fileId: string, actor?: AuthenticatedUser) {
     const file = await this.findByIdOrThrow(fileId);
     this.assertCanRead(file, actor);
+    await this.recordAccessAudit(file, actor, 'view+download');
     const expirySeconds = this.config.get<number>('presignedGetExpirySeconds') || 900;
     const viewUrl = await this.storage.getPresignedGetUrl(
       file.bucketName,
@@ -401,6 +432,7 @@ export class MediaService {
   ) {
     const file = await this.findByIdOrThrow(fileId);
     this.assertCanRead(file, actor);
+    await this.recordAccessAudit(file, actor, disposition);
     const ttl = expirySeconds > 0 ? Math.min(expirySeconds, 3600) : 900;
     const url = await this.storage.getPresignedGetUrl(
       file.bucketName,
@@ -459,9 +491,24 @@ export class MediaService {
   async softDelete(fileId: string, user: AuthenticatedUser) {
     const file = await this.findByIdOrThrow(fileId);
     this.assertCanManage(file, user);
-    const updated = await this.prisma.mediaFile.update({
-      where: { id: fileId },
-      data: { status: MediaStatus.ARCHIVED },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const archived = await tx.mediaFile.update({
+        where: { id: fileId },
+        data: { status: MediaStatus.ARCHIVED },
+      });
+      await this.audit.record(tx, {
+        entityType: 'MEDIA_FILE',
+        entityId: fileId,
+        actorId: user.id,
+        action: 'MEDIA_FILE_ARCHIVED',
+        details: {
+          purpose: file.purpose,
+          access_level: file.accessLevel,
+          from_status: file.status,
+          to_status: MediaStatus.ARCHIVED,
+        },
+      });
+      return archived;
     });
     return this.serializeMedia(updated);
   }
@@ -565,6 +612,34 @@ export class MediaService {
       throw new NotFoundException(`Media file '${fileId}' not found`);
     }
     return file;
+  }
+
+  /**
+   * Audits private view/download URL issuance. World-readable files are not
+   * sensitive. The signed URL itself is never part of the audit projection.
+   */
+  private async recordAccessAudit(
+    file: MediaFile,
+    actor: AuthenticatedUser | undefined,
+    disposition: string,
+  ): Promise<void> {
+    if (!actor || (file.accessLevel === AccessLevel.PUBLIC_READ && file.status === MediaStatus.READY)) {
+      return;
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.audit.record(tx, {
+        entityType: 'MEDIA_FILE',
+        entityId: file.id,
+        actorId: actor.id,
+        action: 'MEDIA_ACCESS_URL_ISSUED',
+        details: {
+          purpose: file.purpose,
+          access_level: file.accessLevel,
+          status: file.status,
+          disposition,
+        },
+      });
+    });
   }
 
   private serializeMedia(file: MediaFile) {

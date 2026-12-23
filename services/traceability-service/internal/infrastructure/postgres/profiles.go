@@ -250,7 +250,10 @@ func (s *Profiles) auditStates(ctx context.Context, tx pgx.Tx, meta domain.Comma
 		revisionNumber = &revision
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO audit_entries(id,profile_id,revision_number,actor_id,action,before_state,after_state,request_id,occurred_at,reason) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, auditID, id, revisionNumber, meta.PrincipalID, action, previous, next, meta.RequestID, now, why)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.appendAuditEvent(ctx, tx, meta, id, revision, action, before, after, now, why)
 }
 
 type querier interface {

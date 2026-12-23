@@ -29,6 +29,7 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
     { href: "/admin/payments", label: "Thanh toán & đối soát", icon: "▤", permission: "PAYMENT_VIEW" }
   ] },
   { group: "Quản trị", items: [
+    { href: "/admin/audit", label: "Nhật ký kiểm toán", icon: "▤", permission: "AUDIT_VIEW" },
     { href: "/admin/administration/employees", label: "Tài khoản nhân viên", icon: "♙", permission: "EMPLOYEE_ACCOUNT_VIEW" },
     { href: "/admin/administration/roles", label: "Role", icon: "◈", permission: "ROLE_VIEW" },
     { href: "/admin/administration/permissions", label: "Permission", icon: "⌘", permission: "PERMISSION_VIEW" }

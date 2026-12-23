@@ -191,6 +191,9 @@ ON CONFLICT(slug) DO UPDATE SET slug=EXCLUDED.slug WHERE slug_history.article_id
 		if _, err := q.Exec(ctx, `INSERT INTO audit_events(id,article_id,revision_id,action,actor_id,reason,created_at) VALUES($1,$2,$3,$4,$5,$6,$7)`, e.ID, a.ID, e.RevisionID, e.Action, e.ActorID, e.Reason, e.CreatedAt); err != nil {
 			return err
 		}
+		if err := recordAuditEvent(ctx, q, a, e); err != nil {
+			return err
+		}
 	}
 	return nil
 }

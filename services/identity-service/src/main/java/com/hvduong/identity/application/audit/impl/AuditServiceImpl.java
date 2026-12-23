@@ -4,6 +4,7 @@ import com.hvduong.identity.application.audit.AuditService;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hvduong.identity.domain.entity.IdentityAuditLogRow;
+import com.hvduong.identity.infrastructure.outbox.AuditEventOutboxWriter;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityAuditLogMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,10 +22,11 @@ import java.util.UUID;
 public class AuditServiceImpl implements AuditService {
 
     private final IdentityAuditLogMapper auditLogMapper;
+    private final AuditEventOutboxWriter auditEventOutboxWriter;
     private final ObjectMapper objectMapper;
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRED)
     public void recordAudit(
             String actorKind,
             UUID actorPrincipalId,
@@ -60,9 +62,21 @@ public class AuditServiceImpl implements AuditService {
             }
 
             auditLogMapper.insert(row);
+            auditEventOutboxWriter.append(
+                    row.getAuditId(),
+                    row.getOccurredAt(),
+                    row.getActorKind(),
+                    actorPrincipalId,
+                    actionCode,
+                    targetType,
+                    targetId,
+                    outcome,
+                    reasonCode,
+                    correlationId,
+                    sourceIp,
+                    details);
         } catch (Exception ex) {
             log.error("Failed to write identity audit log for action: {}", actionCode, ex);
         }
     }
 }
-
