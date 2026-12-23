@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TicketStaffMessageCreatedEvent",
+  "description": "Published when a staff member replies to a support ticket. Topic: care.events.v1. Partition key: ticket_id. Producer: services/care-service/internal/repository/postgres/staff_ticket_repository.go.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "type": "string", "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "type": "string", "const": "https://omama.vn/services/care-service" },
+    "type": { "type": "string", "const": "vn.omama.care.ticket.staff-message.created.v1" },
+    "subject": { "type": "string", "pattern": "^SUPPORT_TICKET:" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "type": "string", "const": "application/json" },
+    "traceparent": { "type": "string" },
+    "correlationid": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "message_id", "staff_id", "direction", "delivery_status", "created_at"],
+      "properties": {
+        "ticket_id": { "type": "string", "format": "uuid" },
+        "message_id": { "type": "string", "format": "uuid" },
+        "staff_id": { "type": "string", "format": "uuid" },
+        "direction": { "type": "string", "description": "Message direction recorded by care (for example OUTBOUND for a staff reply)." },
+        "delivery_status": { "type": "string", "description": "Delivery status recorded by care for this message." },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

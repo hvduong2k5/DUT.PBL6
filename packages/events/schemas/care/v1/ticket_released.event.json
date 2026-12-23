@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/care/v1/ticket_released.event.json",
+  "title": "TicketReleasedEventV1",
+  "description": "Care Service transactional-outbox event emitted when the assigned staff member releases a ticket back to the queue. Topic: care.events.v1. Partition key: ticket_id. Producer: services/care-service/internal/repository/postgres/staff_ticket_release.go; envelope built by services/care-service/internal/worker/outbox.go. traceparent and correlationid are included only when present at write time.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "const": "https://omama.vn/services/care-service" },
+    "type": { "const": "vn.omama.care.ticket.released.v1" },
+    "subject": { "type": "string", "pattern": "^SUPPORT_TICKET:[0-9a-f-]{36}$" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "const": "application/json" },
+    "traceparent": { "type": "string", "pattern": "^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$" },
+    "correlationid": { "type": "string", "maxLength": 128 },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "released_by_staff_id", "assigned_queue", "status", "version", "released_at"],
+      "properties": {
+        "ticket_id": { "type": "string", "format": "uuid" },
+        "released_by_staff_id": { "type": "string", "format": "uuid" },
+        "assigned_queue": { "type": ["string", "null"], "description": "Queue retained on the ticket; null when unset." },
+        "status": { "const": "TRIAGED" },
+        "version": { "type": "integer", "minimum": 1, "description": "Ticket version after the release." },
+        "released_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

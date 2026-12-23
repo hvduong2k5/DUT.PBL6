@@ -1490,3 +1490,14 @@ Bộ lọc đồng bộ URL: `from`, `to`, `actor`, `action`, `outcome`, `entity
 `entityId`, `source`, `requestId`, `offset`. Trang chi tiết `/admin/audit/{eventId}`
 hiển thị đầy đủ trường, JSON trước/sau, lý do, requestId, sequence và hash; nút
 "Kiểm tra chuỗi" gọi BFF integrity, trình duyệt không băm.
+
+### API đọc nội bộ của audit-service (PostgREST, không qua Kong)
+
+Contract nằm trong `admin-stable.openapi.yaml` (`/audit_entries`, `/rpc/integrity`, server nội bộ). Chỉ Web BFF gọi; trình duyệt không gọi trực tiếp.
+
+| State | Required behavior |
+|---|---|
+| Success | `GET /audit_entries` 200 mảng bản ghi (summary; detail khi `select` cột chi tiết + `event_id=eq.<id>`); `GET /rpc/integrity` 200 `{ok:true}` hoặc `{ok:false, brokenAtSequence, expectedPrevHash, actualPrevHash}` do PostgreSQL tính. |
+| Empty | Không có bản ghi khớp: 200 `[]`; không suy diễn là không có hành động ngoài phạm vi đã lọc. |
+| Error | 400 filter/parameter sai; 503 DB hoặc PostgREST không sẵn sàng. |
+| Auth | 401 thiếu/sai JWT; 403 JWT hợp lệ nhưng role không phải `audit_reader`. Request ẩn danh dùng `audit_anon` với 0 quyền. |

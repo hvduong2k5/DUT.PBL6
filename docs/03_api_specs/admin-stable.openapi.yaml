@@ -21692,6 +21692,82 @@ paths:
         '404': {$ref: '#/components/responses/AuditNotFound'}
         '502': {$ref: '#/components/responses/AuditBadGateway'}
         '503': {$ref: '#/components/responses/AuditUnavailable'}
+  # ---------------------------------------------------------------------------
+  # Internal audit read API (PostgREST over audit_db). Never published through
+  # Kong: only the Web BFF calls it with the trusted Bearer credential.
+  # ---------------------------------------------------------------------------
+  /audit_entries:
+    servers:
+      - url: https://audit.internal.omama.vn
+        description: Internal Coolify network only; replace with the private host.
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      operationId: internalListAuditEntries
+      summary: List or fetch audit ledger entries (PostgREST)
+      description: >-
+        Internal read API consumed only by the Web BFF. Filters use PostgREST syntax
+        (column=operator.value); the detail view is the same path with
+        event_id=eq.<id>. Empty results are 200 with [].
+      security:
+        - auditInternalBearer: []
+      parameters:
+        - {name: event_id, in: query, required: false, schema: {type: string}, example: eq.5f0f4c9e-2a5d-4a1e-9d7b-2f2b7a0f9f10}
+        - {name: entity_type, in: query, required: false, schema: {type: string}, example: eq.FULFILLMENT_ORDER}
+        - {name: entity_id, in: query, required: false, schema: {type: string}}
+        - {name: actor_id, in: query, required: false, schema: {type: string}}
+        - {name: action, in: query, required: false, schema: {type: string}}
+        - {name: outcome, in: query, required: false, schema: {type: string, enum: [eq.SUCCESS, eq.DENIED, eq.FAILED]}}
+        - {name: sequence, in: query, required: false, schema: {type: string}, example: gte.1}
+        - {name: occurred_at, in: query, required: false, schema: {type: string}, example: gte.2026-01-01T00:00:00Z}
+        - {name: order, in: query, required: false, schema: {type: string, default: occurred_at.desc}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 1000, default: 50}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: select, in: query, required: false, schema: {type: string}, description: Column list; request detail columns only for event_id lookups.}
+      responses:
+        '200':
+          description: Matching audit entries (summary columns by default, detail columns when selected).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  oneOf:
+                    - $ref: '#/components/schemas/AuditEntrySummary'
+                    - $ref: '#/components/schemas/AuditEntryDetail'
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /rpc/integrity:
+    servers:
+      - url: https://audit.internal.omama.vn
+        description: Internal Coolify network only; replace with the private host.
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      operationId: internalVerifyAuditIntegrity
+      summary: Verify the hash chain of one entity (PostgREST RPC)
+      description: >-
+        Walks audit entries for the entity in sequence order and compares each
+        prev_entity_hash with the previous current_entity_hash.
+      security:
+        - auditInternalBearer: []
+      parameters:
+        - {name: p_entity_type, in: query, required: true, schema: {type: string}, example: FULFILLMENT_ORDER}
+        - {name: p_entity_id, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Integrity verdict for the entity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditIntegrityResult'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
 components:
   securitySchemes:
     employeeIdentitySession:
@@ -21736,6 +21812,11 @@ components:
       in: cookie
       name: oma_access_token
       description: HttpOnly OIDC access token; the BFF forwards only this cookie to the internal audit read API.
+    auditInternalBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Keycloak access token forwarded by the Web BFF; PostgREST verifies it and maps the pg_role claim to the read-only audit role.
   parameters:
     ProcurementIdempotencyKey:
       name: Idempotency-Key
