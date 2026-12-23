@@ -4,6 +4,7 @@ RAG supplies meaning (origin, characteristics, gift suitability, FAQ).
 It is never the source of price or stock facts — those come from the
 Catalog/Inventory tools.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -30,7 +31,7 @@ def chunk_text(text: str, size: int = 500, overlap: int = 80) -> list[str]:
             chunks.append(current)
         while len(para) > size:
             chunks.append(para[:size])
-            para = para[size - overlap:]
+            para = para[size - overlap :]
         current = para
     if current:
         chunks.append(current)

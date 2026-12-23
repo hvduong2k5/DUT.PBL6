@@ -15,8 +15,14 @@ class NullRunRecorder:
         return None
 
     def finish(
-        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None,
-        tokens_in: int = 0, tokens_out: int = 0,
+        self,
+        run_id: str,
+        status: str,
+        steps: int,
+        tool_calls: int,
+        error: str | None,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
     ) -> None:
         return None
 
@@ -67,9 +73,7 @@ class PostgresRunRecorder:
                             entity_id=str(record.get("run_id") or "unknown"),
                             actor_id="ai-agent-service",
                             action="AI_TOOL_CALL",
-                            outcome="SUCCESS"
-                            if record.get("status") == "success"
-                            else "FAILED",
+                            outcome="SUCCESS" if record.get("status") == "success" else "FAILED",
                             details={
                                 "tool": record.get("tool_name"),
                                 "status": record.get("status", "error"),
@@ -81,8 +85,14 @@ class PostgresRunRecorder:
             logger.exception("failed to persist tool call audit")
 
     def finish(
-        self, run_id: str, status: str, steps: int, tool_calls: int, error: str | None,
-        tokens_in: int = 0, tokens_out: int = 0,
+        self,
+        run_id: str,
+        status: str,
+        steps: int,
+        tool_calls: int,
+        error: str | None,
+        tokens_in: int = 0,
+        tokens_out: int = 0,
     ) -> None:
         try:
             with self._conn() as conn:

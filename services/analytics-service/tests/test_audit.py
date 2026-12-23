@@ -7,7 +7,9 @@ import jsonschema
 
 from analytics_service import audit
 
-SCHEMA = Path(__file__).resolve().parents[3] / "packages/events/schemas/audit/v1/audit_record.event.json"
+SCHEMA = (
+    Path(__file__).resolve().parents[3] / "packages/events/schemas/audit/v1/audit_record.event.json"
+)
 
 
 def entry(**overrides):
@@ -39,7 +41,9 @@ def test_event_matches_shared_schema_and_redacts_pii():
     )
     after = audit._object(item.details)
     current = audit.chain_hash(audit.ZERO_HASH, item, 7, item.occurred_at, after)
-    event = audit.build(item, "77777777-7777-4777-8777-777777777777", 7, audit.ZERO_HASH, current, after)
+    event = audit.build(
+        item, "77777777-7777-4777-8777-777777777777", 7, audit.ZERO_HASH, current, after
+    )
 
     jsonschema.validate(event, json.loads(SCHEMA.read_text(encoding="utf-8")))
     encoded = json.dumps(event)

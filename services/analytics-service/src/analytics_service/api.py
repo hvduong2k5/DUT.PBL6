@@ -411,8 +411,14 @@ def create_app(settings=None, auth=None):
             raise APIError(400, "INVALID_QUERY", "Kỳ so sánh không hợp lệ.")
         start, end = date_range(args.get("from", ""), args.get("to", ""), compare)
         snapshot, counts = load(start - (end - start) if compare else start, end)
-        record_access(request, actor, "ANALYTICS_DASHBOARD_VIEWED",
-                      from_date=str(start), to_date=str(end), comparison=compare)
+        record_access(
+            request,
+            actor,
+            "ANALYTICS_DASHBOARD_VIEWED",
+            from_date=str(start),
+            to_date=str(end),
+            comparison=compare,
+        )
         return report.dashboard(snapshot, start, end, compare, counts, datetime.now(UTC), freshness)
 
     @app.get(PREFIX + "/metrics/{metric_id}/series")
@@ -431,9 +437,15 @@ def create_app(settings=None, auth=None):
             raise APIError(400, "INVALID_QUERY", "snapshotId không hợp lệ.") from exc
         start, end = date_range(args.get("from", ""), args.get("to", ""))
         snapshot, counts = load(start, end, snapshot_id)
-        record_access(request, actor, "ANALYTICS_METRIC_SERIES_VIEWED",
-                      metric_id=metric_id, snapshot_id=str(snapshot_id),
-                      from_date=str(start), to_date=str(end))
+        record_access(
+            request,
+            actor,
+            "ANALYTICS_METRIC_SERIES_VIEWED",
+            metric_id=metric_id,
+            snapshot_id=str(snapshot_id),
+            from_date=str(start),
+            to_date=str(end),
+        )
         return report.series(snapshot, metric_id, start, end, counts, datetime.now(UTC), freshness)
 
     if settings.supply_enabled:
@@ -479,9 +491,15 @@ def create_app(settings=None, auth=None):
                     )
             except BACKEND_ERRORS as exc:
                 raise unavailable() from exc
-            record_access(request, actor, "ANALYTICS_SUPPLY_WORKBENCH_VIEWED",
-                          warehouse_id=warehouse, from_date=str(start), to_date=str(end),
-                          horizon_days=horizon)
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_WORKBENCH_VIEWED",
+                warehouse_id=warehouse,
+                from_date=str(start),
+                to_date=str(end),
+                horizon_days=horizon,
+            )
             return result
 
         @app.get(PREFIX + "/supply/velocity")
@@ -508,9 +526,16 @@ def create_app(settings=None, auth=None):
                     if result["status"] == prior["status"] == "READY"
                     else None
                 )
-            record_access(request, actor, "ANALYTICS_SUPPLY_VELOCITY_VIEWED",
-                          sku_code=sku, warehouse_id=warehouse, from_date=str(start),
-                          to_date=str(end), comparison=compare)
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_VELOCITY_VIEWED",
+                sku_code=sku,
+                warehouse_id=warehouse,
+                from_date=str(start),
+                to_date=str(end),
+                comparison=compare,
+            )
             return {
                 "skuCode": sku,
                 "warehouseId": warehouse,
@@ -541,8 +566,14 @@ def create_app(settings=None, auth=None):
                         )
             except BACKEND_ERRORS as exc:
                 raise unavailable() from exc
-            record_access(request, actor, "ANALYTICS_SUPPLY_EXPIRY_RISK_VIEWED",
-                          sku_code=sku, warehouse_id=warehouse, horizon_days=horizon)
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_EXPIRY_RISK_VIEWED",
+                sku_code=sku,
+                warehouse_id=warehouse,
+                horizon_days=horizon,
+            )
             return {
                 "skuCode": sku,
                 "warehouseId": warehouse,

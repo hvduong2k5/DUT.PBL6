@@ -76,9 +76,8 @@ def redact(value, depth=0):
         out = {}
         for key, item in value.items():
             normalized = str(key).lower().replace("_", "").replace("-", "")
-            if (
-                normalized in PII_KEYS
-                or normalized.endswith(("name", "email", "phone", "address", "url"))
+            if normalized in PII_KEYS or normalized.endswith(
+                ("name", "email", "phone", "address", "url")
             ):
                 continue
             sanitized = redact(item, depth + 1)
