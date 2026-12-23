@@ -7,7 +7,9 @@ on:
       - 'services/procurement-service/**'
       - 'services/promotion-service/**'
       - 'services/media-service/**'
+      - 'services/audit-service/**'
       - 'docs/03_api_specs/media-service.openapi.yaml'
+      - 'docs/03_api_specs/audit-service.openapi.yaml'
       - 'packages/proto/**'
       - '.github/workflows/service-delivery.yml'
 
@@ -131,3 +133,119 @@ jobs:
           done
           docker logs --tail 50 media-smoke
           exit 1
+
+  audit:
+    name: Audit schema, SQL tests and read contract
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: audit_ci
+          POSTGRES_PASSWORD: audit_ci
+          POSTGRES_DB: audit_db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U audit_ci -d audit_db"
+          --health-interval 5s --health-timeout 3s --health-retries 8
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: '5432'
+      PGUSER: audit_ci
+      PGPASSWORD: audit_ci
+      PGDATABASE: audit_db
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Lint the audit read API contract
+        run: npx --yes @redocly/cli lint docs/03_api_specs/audit-service.openapi.yaml
+      - name: Apply audit migrations
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -f services/audit-service/migrations/001_audit_schema.sql
+          psql -v ON_ERROR_STOP=1 \
+            -v consumer_password='audit-ci-consumer' \
+            -v reader_password='audit-ci-reader' \
+            -v authenticator_password='audit-ci-authenticator' \
+            -f services/audit-service/migrations/002_audit_roles.sql
+          psql -v ON_ERROR_STOP=1 -f services/audit-service/migrations/003_audit_anon_role.sql
+      - name: Run SQL-level audit regression tests
+        run: psql -v ON_ERROR_STOP=1 -f services/audit-service/tests/audit-sql-tests.sql
+      - name: Verify role boundaries
+        run: |
+          set -euo pipefail
+          if psql -v ON_ERROR_STOP=1 -c "SET ROLE audit_reader; INSERT INTO audit.audit_entries(event_id,spec_version,event_type,source,subject,occurred_at,actor_id,action,entity_type,entity_id,raw_event) VALUES ('role-check','1.0','vn.omama.audit.record.v1','s','s',now(),'a','a','t','i','{}')"; then
+            echo "audit_reader must not be able to INSERT" >&2
+            exit 1
+          fi
+          echo "audit_reader INSERT correctly denied"
+          if psql -v ON_ERROR_STOP=1 -c "SET ROLE audit_consumer; SELECT count(*) FROM audit.audit_entries"; then
+            echo "audit_consumer must not be able to SELECT the ledger" >&2
+            exit 1
+          fi
+          echo "audit_consumer SELECT correctly denied"
+          psql -v ON_ERROR_STOP=1 -c "SET ROLE audit_authenticator; SET ROLE audit_reader; SELECT audit.integrity('FULFILLMENT_ORDER','ORDER-CI-1')"
+      - name: Seed demo audit data
+        run: psql -v ON_ERROR_STOP=1 -f services/audit-service/demo/seed-demo.sql
+      - name: Start PostgREST for the read API E2E
+        run: |
+          set -euo pipefail
+          docker run -d --name audit-postgrest --network host \
+            -e PGRST_DB_URI="postgres://audit_authenticator:audit-ci-authenticator@127.0.0.1:5432/audit_db" \
+            -e PGRST_DB_SCHEMAS=audit \
+            -e PGRST_DB_ANON_ROLE=audit_anon \
+            -e PGRST_JWT_SECRET="audit-ci-hs256-test-only-secret-0123456789" \
+            -e PGRST_JWT_AUDIENCE=omama-api \
+            -e PGRST_JWT_ROLE_CLAIM_KEY=.pg_role \
+            -e PGRST_SERVER_HOST=0.0.0.0 \
+            -e PGRST_SERVER_PORT=3001 \
+            postgrest/postgrest:v16.8
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          docker logs audit-postgrest --tail 100
+          exit 1
+      - name: Exercise the PostgREST read API with a test JWT
+        env:
+          AUDIT_TEST_JWT_SECRET: audit-ci-hs256-test-only-secret-0123456789
+        run: |
+          set -euo pipefail
+          TOKEN="$(node services/audit-service/tests/make-test-jwt.mjs)"
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            "http://127.0.0.1:3001/audit_entries?entity_type=eq.FULFILLMENT_ORDER&entity_id=eq.ORDER-DEMO-1001&order=sequence.asc" \
+            -o history.json
+          python - <<'PY'
+          import json
+          rows = json.load(open("history.json"))
+          assert [row["sequence"] for row in rows] == [1, 2, 3, 4], rows
+          assert {row["outcome"] for row in rows} == {"SUCCESS", "DENIED", "FAILED"}
+          PY
+          curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:3001/audit_entries?limit=100" -o entries.json
+          python - <<'PY'
+          import json
+          rows = json.load(open("entries.json"))
+          assert len(rows) >= 12, len(rows)
+          assert {"FULFILLMENT_ORDER", "PRODUCT", "RETURN_CASE", "PAYMENT"} <= {row["entity_type"] for row in rows}
+          PY
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            "http://127.0.0.1:3001/rpc/integrity?p_entity_type=FULFILLMENT_ORDER&p_entity_id=ORDER-DEMO-1001" \
+            -o integrity.json
+          python -c 'import json; assert json.load(open("integrity.json")) == {"ok": True}'
+      - name: Verify anonymous audit reads are denied
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o anon.json -w '%{http_code}' http://127.0.0.1:3001/audit_entries)
+          if [ "$status" = "200" ]; then echo "anonymous ledger read must not succeed"; cat anon.json; exit 1; fi
+          test "$status" = "401" || test "$status" = "403" || test "$status" = "404"
+          if grep -q event_id anon.json; then echo "anonymous response leaked ledger data"; cat anon.json; exit 1; fi
+          status=$(curl -sS -o anon-rpc.json -w '%{http_code}' \
+            "http://127.0.0.1:3001/rpc/integrity?p_entity_type=FULFILLMENT_ORDER&p_entity_id=ORDER-DEMO-1001")
+          if [ "$status" = "200" ]; then echo "anonymous integrity call must not succeed"; cat anon-rpc.json; exit 1; fi
+      - name: Stop PostgREST
+        if: always()
+        run: docker rm -f audit-postgrest || true
+      # Connector config lint is skipped intentionally: it needs the Redpanda
+      # Connect image (and this job deliberately provisions only PostgreSQL).
+      # The connector YAML is validated with python yaml.safe_load, and the
+      # image is built by the deployment pipeline from the pinned ARG.

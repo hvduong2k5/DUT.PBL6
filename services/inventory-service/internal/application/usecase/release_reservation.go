@@ -242,6 +242,35 @@ func (uc *ReleaseReservationUseCase) ExecuteWithResult(ctx context.Context, orde
 					return err
 				}
 			}
+
+			// Export the sensitive release to the Audit Plane in the same transaction.
+			lines := make([]map[string]any, 0, len(skus))
+			for _, s := range skus {
+				lines = append(lines, map[string]any{
+					"sku_code":            s,
+					"quantity_released":   skuAllocMap[s],
+					"warehouse_id":        itemMap[s].WarehouseID.String(),
+					"available_qty_after": itemMap[s].AvailableQty(),
+				})
+			}
+			if err := uc.outboxRepo.RecordAudit(ctx, tx, entity.AuditEntry{
+				EntityType:   "STOCK_RESERVATION",
+				EntityID:     res.ID.String(),
+				ActorID:      "order-service",
+				Action:       "INVENTORY_RELEASE",
+				Outcome:      "SUCCESS",
+				ChangeReason: "ORDER_CANCELLED_OR_EXPIRED",
+				RequestID:    orderID,
+				Details: map[string]any{
+					"order_id":                orderID,
+					"reservation_id":          res.ID.String(),
+					"release_reason":          "ORDER_CANCELLED_OR_EXPIRED",
+					"total_quantity_released": totalRestored,
+					"items":                   lines,
+				},
+			}); err != nil {
+				return err
+			}
 		}
 
 		return nil

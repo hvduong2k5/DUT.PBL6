@@ -25,6 +25,7 @@ COPY services/order-service/migrations ./services/order-service/migrations
 COPY services/order-service/scripts/analytics-supply-day.sql ./services/order-service/scripts/
 COPY services/inventory-service/scripts/analytics-supply-batches.sql ./services/inventory-service/scripts/
 COPY services/analytics-service/tests ./tests
+COPY packages/events/schemas/audit/v1 ./contracts/audit/v1
 COPY packages/events/examples/order/v3 ./fixtures/order/v3
 COPY docs/03_api_specs/analytics-service.candidate.openapi.yaml ./contracts/analytics.openapi.yaml
 COPY docs/03_api_specs/analytics-supply-source.v1.schema.json ./contracts/analytics-supply-source.schema.json

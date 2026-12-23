@@ -34,7 +34,7 @@ func assertSupplierContractE2E(t *testing.T, ctx context.Context, db *pgxpool.Po
 			t.Fatal(err)
 		}
 	}
-	beforeOutbox := count(`SELECT count(*) FROM goods_received_outbox`)
+	beforeOutbox := count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`)
 	supplier, _ := domain.NewSupplier("CONTRACT-DB-SUP", "Contract DB supplier", "COMPANY", "", "", "", "")
 	supplier, err := service.CreateSupplier(ctx, supplier)
 	if err != nil {
@@ -303,7 +303,7 @@ func assertSupplierContractE2E(t *testing.T, ctx context.Context, db *pgxpool.Po
 	if !same(created, run(create)) {
 		t.Fatal("inactive supplier prevented committed replay")
 	}
-	if count(`SELECT count(*) FROM goods_received_outbox`) != beforeOutbox {
+	if count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`) != beforeOutbox {
 		t.Fatal("contract command emitted receiving events")
 	}
 	t.Log("supplier contracts: atomic create/status/history/result, frozen replay, revision races, overlap, termination audit, immutable terms and expiry/parent guards PASS")

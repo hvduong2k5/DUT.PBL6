@@ -50,6 +50,9 @@ func TestReturnDeliveryConcurrentAcknowledgementPreservesEvidenceAndStock(t *tes
 	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events", "inventory_return_inspection_access"} {
 		var n int
 		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM "+table).Scan(&n))
+		if table == "outbox_events" {
+			n = nonAuditOutbox(t, s.DB)
+		}
 		baseline[table] = n
 	}
 	started, release := make(chan struct{}), make(chan struct{})
@@ -90,6 +93,10 @@ func TestReturnDeliveryConcurrentAcknowledgementPreservesEvidenceAndStock(t *tes
 	for table, n := range baseline {
 		var count int
 		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Equal(t, n, nonAuditOutbox(t, s.DB), table)
+			continue
+		}
 		require.Equal(t, n, count, table)
 	}
 	require.Contains(t, string(raw), `"QUARANTINE"`)

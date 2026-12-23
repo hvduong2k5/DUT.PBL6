@@ -219,6 +219,34 @@ func (uc *ReserveStockUseCase) Execute(
 					return err
 				}
 			}
+
+			// Export the sensitive reservation to the Audit Plane in the same transaction.
+			lines := make([]map[string]any, 0, len(sortedSKUs))
+			for _, sku := range sortedSKUs {
+				lines = append(lines, map[string]any{
+					"sku_code":            sku,
+					"quantity":            consolidated[sku],
+					"warehouse_id":        itemEntities[sku].WarehouseID.String(),
+					"available_qty_after": itemEntities[sku].AvailableQty(),
+				})
+			}
+			if err := uc.outboxRepo.RecordAudit(ctx, tx, entity.AuditEntry{
+				EntityType: "STOCK_RESERVATION",
+				EntityID:   newRes.ID.String(),
+				ActorID:    "order-service",
+				Action:     "INVENTORY_RESERVE",
+				Outcome:    "SUCCESS",
+				RequestID:  orderID,
+				Details: map[string]any{
+					"order_id":       orderID,
+					"reservation_id": newRes.ID.String(),
+					"expires_at":     newRes.ExpiresAt.UTC().Format(time.RFC3339),
+					"item_count":     len(sortedSKUs),
+					"items":          lines,
+				},
+			}); err != nil {
+				return err
+			}
 		}
 
 		reservation = newRes

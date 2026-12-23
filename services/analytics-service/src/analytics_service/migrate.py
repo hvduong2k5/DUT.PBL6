@@ -79,6 +79,14 @@ def migrate(settings):
                             privileges, identifier
                         )
                     )
+            # The API appends its own access audit rows and reads the chain head;
+            # the relay (worker role) moves delivery state.
+            if setting("POSTGRES_API_ROLE"):
+                conn.execute(
+                    sql.SQL("GRANT INSERT ON analytics_config.audit_outbox TO {}").format(
+                        sql.Identifier(setting("POSTGRES_API_ROLE"))
+                    )
+                )
             for role, worker in (
                 (setting("REC_POSTGRES_WORKER_ROLE"), True),
                 (setting("REC_POSTGRES_API_ROLE"), False),

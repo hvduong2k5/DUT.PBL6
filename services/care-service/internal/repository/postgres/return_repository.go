@@ -728,7 +728,7 @@ func writeReturnAudit(ctx context.Context, tx pgx.Tx, actorID uuid.UUID, action 
 	if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
 		traceID = sc.TraceID().String()
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO audit_logs (id,actor_id,action,resource_type,resource_id,reason,before_state,after_state,request_id,trace_id,correlation_id) VALUES ($1,NULLIF($2,'00000000-0000-0000-0000-000000000000'::uuid),$3,'RETURN_CASE',$4,$5,$6::jsonb,$7::jsonb,NULLIF($8,''),NULLIF($9,''),NULLIF($10,''))`, idgen.New(), actorID, action, caseID.String(), reason, string(beforeJSON), string(afterJSON), requestID, traceID, requestcontext.CorrelationID(ctx))
+	err := auditLog(ctx, tx, `INSERT INTO audit_logs (id,actor_id,action,resource_type,resource_id,reason,before_state,after_state,request_id,trace_id,correlation_id) VALUES ($1,NULLIF($2,'00000000-0000-0000-0000-000000000000'::uuid),$3,'RETURN_CASE',$4,$5,$6::jsonb,$7::jsonb,NULLIF($8,''),NULLIF($9,''),NULLIF($10,''))`, idgen.New(), actorID, action, caseID.String(), reason, string(beforeJSON), string(afterJSON), requestID, traceID, requestcontext.CorrelationID(ctx))
 	if err != nil {
 		return fmt.Errorf("write return audit: %w", err)
 	}

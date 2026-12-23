@@ -56,4 +56,13 @@
         WHERE event_id = #{eventId}
     </update>
 
+    <select id="findLatestAuditPayload" resultType="string">
+        SELECT payload::text
+        FROM outbox_events
+        WHERE aggregate_type = 'AUDIT'
+          AND aggregate_id = #{aggregateId}
+        ORDER BY occurred_at DESC, created_at DESC
+        LIMIT 1
+    </select>
+
 </mapper>

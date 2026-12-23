@@ -23,6 +23,9 @@ public class OutboxPublisher {
     @Value("${app.kafka.topics.identity-events:identity.events.v1}")
     private String identityEventsTopic;
 
+    @Value("${app.kafka.topics.audit-events:audit.events.v1}")
+    private String auditEventsTopic;
+
     @Scheduled(fixedDelay = 2000)
     public void publishPendingEvents() {
         OffsetDateTime now = OffsetDateTime.now();
@@ -36,7 +39,7 @@ public class OutboxPublisher {
 
         for (OutboxEventRow event : pendingEvents) {
             try {
-                String topic = identityEventsTopic;
+                String topic = AuditEventOutboxWriter.topicFor(event.getEventType(), identityEventsTopic, auditEventsTopic);
                 String key = event.getPartitionKey();
                 String payload = event.getPayload();
 

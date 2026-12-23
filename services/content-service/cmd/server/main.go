@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/config"
+	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/infrastructure/kafka"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/infrastructure/postgres"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/repository"
 	transport "github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/transport/http"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/transport/http/handlers"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/transport/http/middleware"
 	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/usecase"
+	"github.com/hvduong2k5/DUT.PBL6/services/content-service/internal/worker"
 	"github.com/rs/zerolog"
 	"net"
 	"net/http"
@@ -48,6 +50,11 @@ func run() error {
 	}
 	cancel()
 	repo := repository.New(pool)
+	if len(c.KafkaBrokers) > 0 {
+		producer := kafka.NewProducer(c.KafkaBrokers)
+		defer producer.Close()
+		go worker.NewAuditOutboxWorker(repo, producer, nil).Run(ctx)
+	}
 	h := handlers.New(usecase.New(repo), log, c.MaxBodyBytes)
 	verifier := staffVerifier(c, log)
 	r := transport.NewRouter(transport.RouterConfig{

@@ -186,7 +186,7 @@ func (s *Store) Mutate(ctx context.Context, p d.Principal, id, key, hash string,
 		if err = checkpoint(ctx, tx, t, kind, p.Caller(), m.Action, m.Reason, now); err != nil {
 			return err
 		}
-		if err = audit(ctx, tx, t.OrderID, p.Caller(), m.Action, m.Reason, before, map[string]any{"state": t.State, "version": t.Version, "assignee": t.Assignee}, now); err != nil {
+		if err = audit(ctx, tx, t.OrderID, p.Caller(), m.Action, m.Reason, before, map[string]any{"state": t.State, "version": t.Version, "assignee": t.Assignee}, "SUCCESS", now); err != nil {
 			return err
 		}
 		out = t
@@ -263,7 +263,7 @@ func checkpoint(ctx context.Context, tx pgx.Tx, t d.Task, kind, actor, action, r
 		return e
 	}
 	if kind == "PACKING_ACCEPTED" {
-		if e = audit(ctx, tx, t.OrderID, actor, action, reason, map[string]any{}, map[string]any{"state": t.State, "task_id": t.ID}, now); e != nil {
+		if e = audit(ctx, tx, t.OrderID, actor, action, reason, map[string]any{}, map[string]any{"state": t.State, "task_id": t.ID}, "SUCCESS", now); e != nil {
 			return e
 		}
 		return outbox(ctx, tx, t, "fulfillment.task.events.v1", "vn.omama.fulfillment.task.accepted.v1", map[string]any{"order_id": t.OrderID, "task_id": t.ID, "resource_version": t.Version, "ready_generation": t.Generation, "kind": kind, "items_digest": t.Digest, "warehouse_id": t.Warehouse, "occurred_at": now}, now)

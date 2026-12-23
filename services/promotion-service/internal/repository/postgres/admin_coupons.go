@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/omamx/promotion-service/internal/audit"
 	"github.com/omamx/promotion-service/internal/domain"
 )
 
@@ -435,7 +436,19 @@ func writeAdminAudit(ctx context.Context, tx pgx.Tx, actor CouponActor, action, 
 		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO promotion_admin_audit(actor_id,actor_role,action,resource_type,resource_id,before_state,after_state) VALUES($1,$2,$3,'COUPON',$4,$5,$6)`, strings.TrimSpace(actor.ID), strings.ToUpper(actor.Role), action, id, beforeJSON, afterJSON)
-	return err
+	if err != nil {
+		return err
+	}
+	// Export the admin change to the Audit Plane in the same transaction.
+	return audit.Record(ctx, tx, audit.Entry{
+		EntityType: "COUPON",
+		EntityID:   id,
+		ActorID:    strings.TrimSpace(actor.ID),
+		ActorRole:  strings.ToUpper(actor.Role),
+		Action:     action,
+		Outcome:    "SUCCESS",
+		Details:    map[string]any{"coupon_id": id, "admin_action": action},
+	})
 }
 
 func uniqueViolation(err error) bool {

@@ -13,6 +13,8 @@ import (
 
 func pendingSetup(t *testing.T) (context.Context, *Profiles, domain.Profile, *Outbox) {
 	t.Helper()
+	// Business-stream mechanics only; audit has its own tests.
+	t.Setenv("TRACEABILITY_AUDIT_EXPORT", "false")
 	ctx, store, p, snapshot := approvedSetup(t)
 	if _, err := store.PublishRevision(ctx, reviewMeta("publish"), p.ID, 1, domain.RevisionCommand{ExpectedVersion: 3}, snapshot); err != nil {
 		t.Fatal(err)

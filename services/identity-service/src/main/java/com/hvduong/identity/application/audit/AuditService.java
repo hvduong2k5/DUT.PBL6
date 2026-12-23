@@ -5,6 +5,13 @@ import java.util.UUID;
 
 public interface AuditService {
 
+    /**
+     * Records one security audit entry plus its redacted AuditRecordEvent in the
+     * transactional outbox. Joins an existing transaction when present (so the
+     * event commits or rolls back with the business change) and opens its own
+     * transaction otherwise. Failures are swallowed: auditing must never block
+     * login or logout.
+     */
     void recordAudit(
             String actorKind,
             UUID actorPrincipalId,

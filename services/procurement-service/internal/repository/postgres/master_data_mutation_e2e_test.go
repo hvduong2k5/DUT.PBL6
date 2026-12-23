@@ -27,7 +27,7 @@ func assertMasterDataMutationE2E(t *testing.T, ctx context.Context, db *pgxpool.
 		}
 		return n
 	}
-	beforeEvents := count(`SELECT count(*) FROM goods_received_outbox`)
+	beforeEvents := count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`)
 	exec := func(sql string, args ...any) {
 		t.Helper()
 		if _, err := db.Exec(ctx, sql, args...); err != nil {
@@ -345,7 +345,7 @@ func assertMasterDataMutationE2E(t *testing.T, ctx context.Context, db *pgxpool.
 	if !currentSupplier().UpdatedAt.After(stamp) {
 		t.Fatal("clock rollback defeated token")
 	}
-	if count(`SELECT count(*) FROM goods_received_outbox`) != beforeEvents {
+	if count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`) != beforeEvents {
 		t.Fatal("master change emitted receiving events")
 	}
 	t.Log("master mutations: all six actions, journal/cleanup rollback, frozen restart replay, optimistic races, immutable code/unit, overlap and monotonic timestamps PASS")

@@ -40,6 +40,7 @@ import com.hvduong.catalog.domain.entity.Product;
 import com.hvduong.catalog.domain.entity.ProductImage;
 import com.hvduong.catalog.domain.entity.ProductVariant;
 import com.hvduong.catalog.infrastructure.media.MediaIntegrationClient;
+import com.hvduong.catalog.infrastructure.outbox.CatalogAuditEventWriter;
 import com.hvduong.catalog.infrastructure.outbox.CatalogOutboxWriter;
 import com.hvduong.catalog.repository.mybatis.CategoryMapper;
 import com.hvduong.catalog.repository.mybatis.ChannelPriceMapper;
@@ -95,6 +96,7 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
   private final StockAvailabilityMapper stockAvailabilityMapper;
   private final CatalogDtoMapper dtoMapper;
   private final CatalogOutboxWriter outboxWriter;
+  private final CatalogAuditEventWriter auditEventWriter;
   private final CatalogCacheEvictor cacheEvictor;
 
   @Autowired(required = false)
@@ -702,6 +704,19 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             "approval_status", product.getApprovalStatus().name(),
             "listing_status", product.getListingStatus().name(),
             "version", product.getVersion()));
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_CREATE",
+        "PRODUCT",
+        product.getId().toString(),
+        state(),
+        state(
+            "approval_status", product.getApprovalStatus(),
+            "listing_status", product.getListingStatus(),
+            "version", product.getVersion()),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(product.getId().toString());
   }
@@ -751,6 +766,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
     int updated = productMapper.update(existing);
     if (updated == 0) throw CatalogException.versionConflict(productId.toString());
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_UPDATE",
+        "PRODUCT",
+        productId.toString(),
+        state(),
+        state("version", existing.getVersion(), "slug", existing.getSlug()),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -796,6 +821,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
       throw CatalogException.versionConflict(productId.toString());
     }
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_UPDATE",
+        "PRODUCT",
+        productId.toString(),
+        state(),
+        state("version", existing.getVersion(), "slug", existing.getSlug()),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -854,6 +889,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             productId, ApprovalStatus.APPROVED.getValue(), approverActorId, expectedVersion);
     if (updated == 0) throw CatalogException.versionConflict(productId.toString());
 
+    auditEventWriter.record(
+        approverActorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_APPROVE",
+        "PRODUCT",
+        productId.toString(),
+        state("approval_status", product.getApprovalStatus()),
+        state("approval_status", ApprovalStatus.APPROVED),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -880,6 +925,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             productId, ApprovalStatus.REJECTED.getValue(), approverActorId, expectedVersion);
     if (updated == 0) throw CatalogException.versionConflict(productId.toString());
 
+    auditEventWriter.record(
+        approverActorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_REJECT",
+        "PRODUCT",
+        productId.toString(),
+        state("approval_status", product.getApprovalStatus()),
+        state("approval_status", ApprovalStatus.REJECTED),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -906,6 +961,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             productId, ListingStatus.SUSPENDED.getValue(), expectedVersion);
     if (updated == 0) throw CatalogException.versionConflict(productId.toString());
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_SALE_STATUS",
+        "PRODUCT",
+        productId.toString(),
+        state("listing_status", product.getListingStatus()),
+        state("listing_status", ListingStatus.SUSPENDED),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -932,6 +997,16 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
             productId, ListingStatus.ARCHIVED.getValue(), expectedVersion);
     if (updated == 0) throw CatalogException.versionConflict(productId.toString());
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRODUCT_SALE_STATUS",
+        "PRODUCT",
+        productId.toString(),
+        state("listing_status", product.getListingStatus()),
+        state("listing_status", ListingStatus.ARCHIVED),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -998,6 +1073,19 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
           actorId);
     }
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_SKU_CREATE",
+        "SKU",
+        variantId.toString(),
+        state(),
+        state(
+            "product_id", productId.toString(),
+            "listing_status", variant.getListingStatus(),
+            "version", variant.getVersion()),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -1067,6 +1155,19 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
       throw CatalogException.versionConflict(variantId.toString());
     }
 
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_SKU_UPDATE",
+        "SKU",
+        variantId.toString(),
+        state(),
+        state(
+            "product_id", productId.toString(),
+            "listing_status", variant.getListingStatus(),
+            "version", variant.getVersion()),
+        null,
+        "SUCCESS");
     cacheEvictor.evictCategoriesCache();
     return getAdminProductDetail(productId.toString());
   }
@@ -1221,6 +1322,17 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
     if (imageMapper.update(image) == 0) {
       throw CatalogException.versionConflict(imageId.toString());
     }
+
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_IMAGE_REVIEW",
+        "PRODUCT_IMAGE",
+        imageId.toString(),
+        state("media_status", "PENDING_REVIEW"),
+        state("media_status", image.getMediaStatus(), "decision", decision),
+        request.getReason(),
+        "SUCCESS");
 
     if ("APPROVED".equals(decision) && mediaIntegrationClient != null) {
       mediaIntegrationClient.publishProductImage(image.getObjectKey());
@@ -1701,6 +1813,30 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
     eventData.put("changed_by", actorId);
     outboxWriter.enqueue(
         "Product", productId.toString(), "vn.omama.catalog.product.price.changed.v1", eventData);
+    auditEventWriter.record(
+        actorId,
+        "EMPLOYEE",
+        "CATALOG_PRICE_CHANGE",
+        "SKU",
+        variantId.toString(),
+        state(),
+        state(
+            "price_revision", currentPriceRevision,
+            "sku_code", latestVariant.getSkuCode(),
+            "is_saleable", saleable),
+        null,
+        "SUCCESS");
+  }
+
+  /** Builds a redaction-safe state map, skipping null values. */
+  private static Map<String, Object> state(Object... pairs) {
+    Map<String, Object> state = new LinkedHashMap<>();
+    for (int index = 0; index + 1 < pairs.length; index += 2) {
+      if (pairs[index + 1] != null) {
+        state.put(String.valueOf(pairs[index]), pairs[index + 1]);
+      }
+    }
+    return state;
   }
 
   private static long toWeightGrams(BigDecimal weightValue, String weightUnit) {

@@ -4,6 +4,7 @@ RAG supplies meaning (origin, characteristics, gift suitability, FAQ).
 It is never the source of price or stock facts — those come from the
 Catalog/Inventory tools.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -30,7 +31,7 @@ def chunk_text(text: str, size: int = 500, overlap: int = 80) -> list[str]:
             chunks.append(current)
         while len(para) > size:
             chunks.append(para[:size])
-            para = para[size - overlap:]
+            para = para[size - overlap :]
         current = para
     if current:
         chunks.append(current)
@@ -154,27 +155,44 @@ class PostgresKnowledgeStore:
         parts = chunk_text(text)
         vectors = await self.embedder.embed(parts)
         with self._conn() as conn:
-            row = conn.execute(
-                "INSERT INTO knowledge_documents (title, source, visibility) "
-                "VALUES (%s, %s, %s) RETURNING id",
-                (title, source, visibility),
-            ).fetchone()
-            document_id = row[0]
-            for index, (part, vector) in enumerate(zip(parts, vectors)):
-                conn.execute(
-                    "INSERT INTO knowledge_chunks (document_id, product_id, chunk_index, "
-                    "content, search_text, embedding, visibility, content_hash, "
-                    "embedding_model) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
-                    (
-                        document_id,
-                        product_id,
-                        index,
-                        part,
-                        f"{title}\n{part}",
-                        "[" + ",".join(str(x) for x in vector) + "]",
-                        visibility,
-                        hashlib.sha256(part.encode("utf-8")).hexdigest(),
-                        self.embedding_model,
+            with conn.transaction():
+                row = conn.execute(
+                    "INSERT INTO knowledge_documents (title, source, visibility) "
+                    "VALUES (%s, %s, %s) RETURNING id",
+                    (title, source, visibility),
+                ).fetchone()
+                document_id = row[0]
+                for index, (part, vector) in enumerate(zip(parts, vectors)):
+                    conn.execute(
+                        "INSERT INTO knowledge_chunks (document_id, product_id, chunk_index, "
+                        "content, search_text, embedding, visibility, content_hash, "
+                        "embedding_model) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+                        (
+                            document_id,
+                            product_id,
+                            index,
+                            part,
+                            f"{title}\n{part}",
+                            "[" + ",".join(str(x) for x in vector) + "]",
+                            visibility,
+                            hashlib.sha256(part.encode("utf-8")).hexdigest(),
+                            self.embedding_model,
+                        ),
+                    )
+                from . import audit_events
+
+                audit_events.record(
+                    conn,
+                    audit_events.Entry(
+                        entity_type="AI_KNOWLEDGE_DOCUMENT",
+                        entity_id=str(document_id),
+                        actor_id="internal-service",
+                        action="AI_KNOWLEDGE_PRODUCTS_SYNC",
+                        details={
+                            "product_id": product_id,
+                            "visibility": visibility,
+                            "chunk_count": len(parts),
+                        },
                     ),
                 )
         return len(parts)

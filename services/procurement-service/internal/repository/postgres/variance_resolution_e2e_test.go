@@ -87,7 +87,7 @@ func assertVarianceResolutionE2E(t *testing.T, ctx context.Context, db *pgxpool.
 	if err != nil {
 		t.Fatal(err)
 	}
-	events := count(`SELECT count(*) FROM goods_received_outbox`)
+	events := count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`)
 	if _, err := db.Exec(ctx, `CREATE FUNCTION reject_test_variance_result() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'injected variance journal failure'; END $$;
 CREATE TRIGGER reject_test_variance_result BEFORE INSERT ON receipt_variance_resolution_results FOR EACH ROW EXECUTE FUNCTION reject_test_variance_result()`); err != nil {
 		t.Fatal(err)
@@ -175,7 +175,7 @@ CREATE TRIGGER reject_test_variance_result BEFORE INSERT ON receipt_variance_res
 	if err != nil || completed.Status != domain.PurchaseOrderReceived {
 		t.Fatalf("last parallel resolution left PO stale: %v status=%s", err, completed.Status)
 	}
-	if completed.Lines[0].AcceptedQuantity != beforePO.Lines[0].AcceptedQuantity || completed.Lines[0].ReceivedQuantity != beforePO.Lines[0].ReceivedQuantity || count(`SELECT count(*) FROM goods_received_outbox`) != events {
+	if completed.Lines[0].AcceptedQuantity != beforePO.Lines[0].AcceptedQuantity || completed.Lines[0].ReceivedQuantity != beforePO.Lines[0].ReceivedQuantity || count(`SELECT count(*) FROM goods_received_outbox WHERE topic='procurement.events.v1'`) != events {
 		t.Fatal("variance decision changed quantity or emitted event")
 	}
 	replay, err := application.NewService(postgres.New(db)).ResolveGoodsReceiptVarianceWithIdempotency(ctx, second.ID, overID, " accept_variance ", actor, " Reviewed excess ", key, second.Version)

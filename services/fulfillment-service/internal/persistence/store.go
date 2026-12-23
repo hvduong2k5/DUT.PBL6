@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	d "github.com/omamx/fulfillment-service/internal/domain"
-	"strings"
 	"time"
 )
 
@@ -152,7 +151,7 @@ func newTask(in d.AdmissionInput, now time.Time) d.Task {
 	t.Project(now)
 	return t
 }
-func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string, before, after any, now time.Time) error {
+func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string, before, after any, outcome string, now time.Time) error {
 	var sequence int64
 	var previous string
 	e := tx.QueryRow(ctx, `SELECT sequence,current_hash FROM fulfillment.audit_entries WHERE entity_id=$1 ORDER BY sequence DESC LIMIT 1`, entity).Scan(&sequence, &previous)
@@ -168,13 +167,9 @@ func audit(ctx context.Context, tx pgx.Tx, entity, actor, action, reason string,
 	if e != nil {
 		return e
 	}
-	role := "STAFF"
-	if strings.HasPrefix(actor, "service:") {
-		role = "SERVICE"
-	}
-	event := d.NewEvent("vn.omama.audit.record.v1", entity, now, map[string]any{"actor_id": actor, "actor_role": role, "ip_address": "", "action": action, "entity_type": "FULFILLMENT_ORDER", "entity_id": entity, "before_state": before, "after_state": after, "change_reason": reason, "prev_entity_hash": previous, "current_entity_hash": hash})
+	event := auditProjection(entity, actor, action, reason, outcome, before, after,
+		sequence+1, previous, hash, d.RequestID(ctx), now)
 	event.ID = id
-	event.Subject = "entity:fulfillment:" + entity
 	event.Trace = "00-" + hexID() + "-" + hexID()[:16] + "-01"
 	_, e = tx.Exec(ctx, `INSERT INTO fulfillment.outbox(event_id,stream_id,stream_version,ordinal,topic,partition_key,envelope,occurred_at,next_run_at) VALUES($1,$2,$3,0,'audit.events.v1',$4,$5,$6,$6)`, id, "audit:"+entity, sequence+1, entity, marshal(event), now)
 	return e

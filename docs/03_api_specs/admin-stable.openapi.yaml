@@ -89,6 +89,8 @@ tags:
   description: Customer support operations for the admin web application.
 - name: Procurement
   description: Direct supplier, material and supplier-price reads; no Web/BFF adapter is implied.
+- name: Audit
+  description: Employee audit-ledger reads through the Web BFF and the internal PostgREST API.
 security:
 - bearerAuth: []
 - adminSession: []
@@ -21424,6 +21426,153 @@ paths:
           $ref: '#/components/responses/ProcurementFacade502'
         '503':
           $ref: '#/components/responses/ProcurementFacade503'
+  /api/admin/audit:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      x-ui-states: [success, loading, empty, error, auth]
+      operationId: webListAuditEntries
+      summary: List audit ledger entries
+      description: >-
+        Web BFF over the internal PostgREST read API. Requires an employee session and
+        AUDIT_VIEW#GLOBAL; a WAREHOUSE-scoped grant is rejected with 403. The upstream call
+        uses only the HttpOnly oma_access_token cookie as a bearer credential; client
+        Authorization and X-User-* headers are ignored. If that token is unavailable the BFF
+        returns 503 AUDIT_AUTH_UNAVAILABLE instead of fabricating identity. The upstream JSON
+        is bounded to 1 MiB and projected onto a closed schema; raw_event and unknown fields
+        are never returned.
+      servers:
+        - url: /
+          description: Next.js Web BFF (same origin)
+      security:
+        - auditEmployeeSession: []
+        - auditOidcAccessToken: []
+      parameters:
+        - {name: from, in: query, required: false, schema: {type: string, format: date-time}, description: Inclusive lower bound on occurred_at.}
+        - {name: to, in: query, required: false, schema: {type: string, format: date-time}, description: Inclusive upper bound on occurred_at.}
+        - {name: actor, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: action, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: outcome, in: query, required: false, schema: {type: string, enum: [SUCCESS, DENIED, FAILED]}}
+        - {name: entityType, in: query, required: false, schema: {type: string, maxLength: 100}}
+        - {name: entityId, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: source, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: requestId, in: query, required: false, schema: {type: string, maxLength: 200}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: One bounded page ordered by occurred_at descending.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditEntryPage'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '404': {$ref: '#/components/responses/AuditNotFound'}
+        '502': {$ref: '#/components/responses/AuditBadGateway'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/admin/audit/events/{eventId}:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      x-ui-states: [success, error, auth]
+      operationId: webGetAuditEntry
+      summary: Read one audit entry by event id
+      description: >-
+        Same session, scope and upstream credential rules as the list. No query parameter is
+        accepted. Unknown event ids return 404; malformed upstream payloads return 502.
+      servers:
+        - url: /
+          description: Next.js Web BFF (same origin)
+      security:
+        - auditEmployeeSession: []
+        - auditOidcAccessToken: []
+      parameters:
+        - {name: eventId, in: path, required: true, schema: {type: string, maxLength: 200, pattern: '^[A-Za-z0-9._:-]+$'}}
+      responses:
+        '200':
+          description: The projected audit entry.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditEntryDetailEnvelope'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '404': {$ref: '#/components/responses/AuditNotFound'}
+        '502': {$ref: '#/components/responses/AuditBadGateway'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/admin/audit/entities/{entityType}/{entityId}:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      x-ui-states: [success, loading, empty, error, auth]
+      operationId: webListAuditEntityHistory
+      summary: List every audit entry of one entity in sequence order
+      description: >-
+        Returns the entity hash-chain history ordered by sequence ascending. The same
+        session, scope, credential and response-bounding rules as the list apply.
+      servers:
+        - url: /
+          description: Next.js Web BFF (same origin)
+      security:
+        - auditEmployeeSession: []
+        - auditOidcAccessToken: []
+      parameters:
+        - {name: entityType, in: path, required: true, schema: {type: string, maxLength: 100, pattern: '^[A-Za-z0-9._:-]+$'}}
+        - {name: entityId, in: path, required: true, schema: {type: string, maxLength: 200}}
+        - {name: from, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: to, in: query, required: false, schema: {type: string, format: date-time}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: One bounded page ordered by sequence ascending.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditEntryPage'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '404': {$ref: '#/components/responses/AuditNotFound'}
+        '502': {$ref: '#/components/responses/AuditBadGateway'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/admin/audit/integrity:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      x-ui-states: [success, error, auth]
+      operationId: webCheckAuditIntegrity
+      summary: Verify the hash chain of one entity
+      description: >-
+        Runs audit.integrity(entity_type, entity_id) in PostgreSQL through the internal read
+        API. The browser only renders the verdict; it never hashes or trusts client-computed
+        values. A broken chain returns ok=false with the first broken sequence and the
+        expected/actual previous hash.
+      servers:
+        - url: /
+          description: Next.js Web BFF (same origin)
+      security:
+        - auditEmployeeSession: []
+        - auditOidcAccessToken: []
+      parameters:
+        - {name: entityType, in: query, required: true, schema: {type: string, maxLength: 100}}
+        - {name: entityId, in: query, required: true, schema: {type: string, maxLength: 200}}
+      responses:
+        '200':
+          description: Integrity verdict computed by the database.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditIntegrityResult'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '404': {$ref: '#/components/responses/AuditNotFound'}
+        '502': {$ref: '#/components/responses/AuditBadGateway'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
 components:
   securitySchemes:
     employeeIdentitySession:
@@ -21458,6 +21607,16 @@ components:
       type: apiKey
       in: cookie
       name: admin_session
+    auditEmployeeSession:
+      type: apiKey
+      in: cookie
+      name: OMAMA_SESSION
+      description: HttpOnly Identity BFF session; the BFF validates it before any audit read.
+    auditOidcAccessToken:
+      type: apiKey
+      in: cookie
+      name: oma_access_token
+      description: HttpOnly OIDC access token; the BFF forwards only this cookie to the internal audit read API.
   parameters:
     ProcurementIdempotencyKey:
       name: Idempotency-Key
@@ -23791,6 +23950,83 @@ components:
           type: string
           format: date-time
       additionalProperties: false
+    AuditEntrySummary:
+      type: object
+      additionalProperties: false
+      required: [eventId, occurredAt, actorId, actorRole, action, outcome, entityType, entityId, source, requestId, changeReason, sequence]
+      properties:
+        eventId: {type: string, maxLength: 200}
+        occurredAt: {type: string, format: date-time}
+        actorId: {type: string, maxLength: 200}
+        actorRole: {type: [string, 'null'], maxLength: 200}
+        action: {type: string, maxLength: 200}
+        outcome: {type: [string, 'null'], enum: [SUCCESS, DENIED, FAILED, null]}
+        entityType: {type: string, maxLength: 100}
+        entityId: {type: string, maxLength: 200}
+        source: {type: string, maxLength: 500}
+        requestId: {type: [string, 'null'], maxLength: 200}
+        changeReason: {type: [string, 'null'], maxLength: 2000}
+        sequence: {type: [integer, 'null'], minimum: 0}
+    AuditEntryPage:
+      type: object
+      additionalProperties: false
+      required: [items, limit, offset, hasMore]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: {$ref: '#/components/schemas/AuditEntrySummary'}
+        limit: {type: integer, minimum: 1, maximum: 100}
+        offset: {type: integer, minimum: 0}
+        hasMore: {type: boolean}
+    AuditEntryDetail:
+      type: object
+      additionalProperties: false
+      required: [eventId, occurredAt, actorId, actorRole, action, outcome, entityType, entityId, source, requestId, changeReason, sequence, specVersion, eventType, subject, receivedAt, traceparent, ipAddress, beforeState, afterState, prevEntityHash, currentEntityHash]
+      properties:
+        eventId: {type: string, maxLength: 200}
+        occurredAt: {type: string, format: date-time}
+        actorId: {type: string, maxLength: 200}
+        actorRole: {type: [string, 'null'], maxLength: 200}
+        action: {type: string, maxLength: 200}
+        outcome: {type: [string, 'null'], enum: [SUCCESS, DENIED, FAILED, null]}
+        entityType: {type: string, maxLength: 100}
+        entityId: {type: string, maxLength: 200}
+        source: {type: string, maxLength: 500}
+        requestId: {type: [string, 'null'], maxLength: 200}
+        changeReason: {type: [string, 'null'], maxLength: 2000}
+        sequence: {type: [integer, 'null'], minimum: 0}
+        specVersion: {type: string, maxLength: 20}
+        eventType: {type: string, const: vn.omama.audit.record.v1}
+        subject: {type: string, maxLength: 500}
+        receivedAt: {type: string, format: date-time}
+        traceparent: {type: [string, 'null'], maxLength: 128}
+        ipAddress: {type: [string, 'null'], maxLength: 64}
+        beforeState: {type: [object, 'null'], description: Bounded to 64 KiB when serialized.}
+        afterState: {type: [object, 'null'], description: Bounded to 64 KiB when serialized.}
+        prevEntityHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+        currentEntityHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+    AuditEntryDetailEnvelope:
+      type: object
+      additionalProperties: false
+      required: [item]
+      properties:
+        item: {$ref: '#/components/schemas/AuditEntryDetail'}
+    AuditIntegrityResult:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ok]
+          properties:
+            ok: {type: boolean, const: true}
+        - type: object
+          additionalProperties: false
+          required: [ok, brokenAtSequence, expectedPrevHash, actualPrevHash]
+          properties:
+            ok: {type: boolean, const: false}
+            brokenAtSequence: {type: integer, minimum: 0}
+            expectedPrevHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+            actualPrevHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
   responses:
     ReturnDisposalCommandRecorded:
       description: Frozen original command receipt; no assertion of physical disposal, stock release or refund.
@@ -24186,3 +24422,39 @@ components:
             requestId: req-01J9YAJ6CX8G5E0K7M8N9PQRST
             timestamp: '2026-10-02T02:30:00.000Z'
             errors: []
+    AuditBadRequest:
+      description: Unsupported, duplicated or invalid query parameter.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: INVALID_ARGUMENT, message: 'Tham số tra cứu không hợp lệ.', requestId: audit-request-001}
+    AuditUnauthorized:
+      description: Missing or expired employee session, or the internal audit API rejected the forwarded token.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: AUTH_REQUIRED, message: 'Vui lòng đăng nhập bằng tài khoản nhân viên.', requestId: audit-request-002}
+    AuditForbidden:
+      description: AUDIT_VIEW is missing or only WAREHOUSE-scoped; the audit workspace requires GLOBAL.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: PERMISSION_DENIED, message: 'Bạn cần quyền AUDIT_VIEW với phạm vi GLOBAL để xem nhật ký kiểm toán.', requestId: audit-request-003}
+    AuditNotFound:
+      description: Unknown route or method, or an unknown audit event id.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: AUDIT_EVENT_NOT_FOUND, message: 'Không tìm thấy sự kiện kiểm toán.', requestId: audit-request-004}
+    AuditBadGateway:
+      description: Upstream redirect, non-JSON, malformed or oversized payload that fails the closed projection.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: AUDIT_INVALID_RESPONSE, message: 'Phản hồi từ dịch vụ kiểm toán chưa hợp lệ.', requestId: audit-request-005}
+    AuditUnavailable:
+      description: Internal audit read API is unconfigured, down or timed out, or no oma_access_token is available for the upstream call.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Error'}
+          example: {code: AUDIT_UPSTREAM_UNAVAILABLE, message: 'Dịch vụ kiểm toán đang gián đoạn; vui lòng thử lại sau.', requestId: audit-request-006}
