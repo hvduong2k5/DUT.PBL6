@@ -38,6 +38,13 @@ class HomePage extends StatelessWidget {
           builder: (context, state) => _HomeBody(state: state),
         ),
       ),
+      floatingActionButton: AppFeatures.current.enabled(AppFeature.aiChat)
+          ? FloatingActionButton.extended(
+              onPressed: () => context.push(AppRoutes.assistant),
+              icon: const Icon(Icons.chat_bubble_outline),
+              label: const Text('Tư vấn'),
+            )
+          : null,
       bottomNavigationBar: AppBottomNavigation(
         active: AppNavTab.home,
         cartCount: cartState.cart.totalItems,

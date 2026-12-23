@@ -165,6 +165,29 @@ class ApiClient {
     }
   }
 
+  /// Opens a streamed reply such as server-sent events.
+  Future<Stream<List<int>>> postStream(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? headers,
+    Duration? receiveTimeout,
+  }) async {
+    try {
+      final response = await dio.post<Object?>(
+        path,
+        data: data,
+        options: Options(
+          headers: headers,
+          responseType: ResponseType.stream,
+          receiveTimeout: receiveTimeout,
+        ),
+      );
+      return (response.data! as ResponseBody).stream.cast<List<int>>();
+    } on DioException catch (error) {
+      throw await _failure(error);
+    }
+  }
+
   Future<void> putVoid(
     String path, {
     Object? data,

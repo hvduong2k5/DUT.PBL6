@@ -72,6 +72,10 @@ import 'package:mobile_app/features/recommendations/domain/recommendations_repos
 import 'package:mobile_app/features/recommendations/data/recommendations_repositories.dart';
 import 'package:mobile_app/features/reviews/data/rest_reviews_repository.dart';
 import 'package:mobile_app/features/reviews/data/mock_reviews_repository.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/data/ai_conversation_store.dart';
+import 'package:mobile_app/features/assistant/data/rest_ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/data/mock_ai_chat_repository.dart';
 
 class AppDependencies {
   const AppDependencies({
@@ -95,6 +99,7 @@ class AppDependencies {
     required this.b2bRepository,
     required this.reviewsRepository,
     required this.recommendationsRepository,
+    required this.aiChatRepository,
   });
 
   final CatalogRepository catalogRepository;
@@ -117,6 +122,7 @@ class AppDependencies {
   final B2bRepository b2bRepository;
   final ReviewsRepository reviewsRepository;
   final RecommendationsRepository recommendationsRepository;
+  final AiChatRepository aiChatRepository;
 }
 
 abstract final class RepositoryFactory {
@@ -197,6 +203,11 @@ abstract final class RepositoryFactory {
     return AppDependencies(
       catalogRepository: catalog,
       recommendationsRepository: RestRecommendationsRepository(client, catalog),
+      aiChatRepository: RestAiChatRepository(
+        client,
+        customerId: () => identity?.currentUser?.id,
+        store: SecureAiConversationStore(baseUrl),
+      ),
       cartRepository: identity == null
           ? cart
           : IdentityCartGuard(cart, () => identity.currentUser),
@@ -283,6 +294,10 @@ abstract final class RepositoryFactory {
     return AppDependencies(
       catalogRepository: catalog,
       recommendationsRepository: MockRecommendationsRepository(catalog),
+      aiChatRepository: MockAiChatRepository(
+        catalog,
+        () => auth.currentUser?.id,
+      ),
       mvpPurchaseRepository: purchase,
       mvpOrdersRuntime: localMvpCheckout
           ? MvpOrdersRuntime(

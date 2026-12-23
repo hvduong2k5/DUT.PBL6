@@ -33,6 +33,7 @@ String safeAuthReturnLocation(String? value) {
     '/support/tickets',
     '/trace',
     '/b2b',
+    '/assistant',
   };
   final path = uri.path;
   if (!routes.contains(path) &&

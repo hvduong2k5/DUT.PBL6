@@ -81,6 +81,9 @@ import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_cubits.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_pages.dart';
 import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/presentation/ai_chat_cubit.dart';
+import 'package:mobile_app/features/assistant/presentation/ai_chat_page.dart';
 
 GoRouter createAppRouter({
   required OnboardingStore onboardingStore,
@@ -189,6 +192,17 @@ GoRouter createAppRouter({
       path: AppRoutes.orderTracking,
       builder: (context, state) => SafeBackScope(
         child: OrderTrackingPage(orderId: state.pathParameters['id']!),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.assistant,
+      builder: (context, state) => SafeBackScope(
+        // Each owner has their own conversation, so a new user rebuilds it.
+        child: BlocProvider(
+          key: ValueKey(context.watch<AuthCubit>().state.user?.id),
+          create: (_) => AiChatCubit(context.read<AiChatRepository>())..open(),
+          child: const AiChatPage(),
+        ),
       ),
     ),
     GoRoute(

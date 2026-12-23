@@ -113,6 +113,7 @@ class AccountPage extends StatelessWidget {
                       AppFeature.promotions,
                       AppFeature.support,
                       AppFeature.trace,
+                      AppFeature.aiChat,
                     ].any(AppFeatures.current.enabled)) ...[
                   const SizedBox(height: AppSpacing.md),
                   const _SectionLabel('MUA SẮM & HỖ TRỢ'),
@@ -135,6 +136,12 @@ class AccountPage extends StatelessWidget {
                     icon: Icons.local_offer_outlined,
                     label: 'Ưu đãi Tri Kỷ',
                     onTap: () => context.push(AppRoutes.promotions),
+                  ),
+                if (AppFeatures.current.enabled(AppFeature.aiChat))
+                  _MenuRow(
+                    icon: Icons.chat_bubble_outline,
+                    label: 'Trợ lý Gói Huế',
+                    onTap: () => context.push(AppRoutes.assistant),
                   ),
                 if (AppFeatures.current.enabled(AppFeature.support))
                   _MenuRow(

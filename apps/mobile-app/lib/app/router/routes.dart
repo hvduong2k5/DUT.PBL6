@@ -33,6 +33,7 @@ abstract final class AppRoutes {
   static const returnRequest = '/orders/:id/after-sales/request';
   static const returnCases = '/after-sales';
   static const returnCase = '/after-sales/:id';
+  static const assistant = '/assistant';
   static const b2b = '/b2b';
   static const b2bQuote = '/b2b/quotes/:id';
 }
