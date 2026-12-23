@@ -2,6 +2,8 @@ import 'package:mobile_app/core/models/money.dart';
 import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 
 class MockPromotionsRepository implements PromotionsRepository {
+  @override
+  bool get canValidate => true;
   // Same local voucher as the supplied Web/contract fixture; never a live offer.
   final _voucher = Voucher(
     code: 'OMAMA_FREESHIP_30K',
@@ -27,7 +29,7 @@ class MockPromotionsRepository implements PromotionsRepository {
         _voucher.expiresAt.isAfter(DateTime.now());
     return VoucherValidation(
       valid: valid,
-      discount: Money.vnd(valid ? _voucher.maximum : 0),
+      discount: Money.vnd(valid ? _voucher.maximum! : 0),
       message: valid
           ? 'Mã đáp ứng điều kiện giá trị hàng. Mức miễn phí giao hàng tối đa 30.000đ.'
           : 'Mã không hợp lệ, đã hết hạn hoặc chưa đạt giá trị đơn tối thiểu.',

@@ -5,6 +5,8 @@
   "API_BASE_URL": "https://api-pbl6.hvduong.qzz.io",
   "IDENTITY_BASE_URL": "https://api-pbl6.hvduong.qzz.io/api/v1",
   "IDENTITY_AUTHORIZATION_ORIGINS": "https://auth-pbl6.hvduong.qzz.io",
+  "FEATURE_PROMOTIONS": "true",
+  "FEATURE_LOYALTY": "true",
   "FEATURE_SUPPORT": "true",
   "FEATURE_RETURNS": "true",
   "FEATURE_TRACE": "true",
