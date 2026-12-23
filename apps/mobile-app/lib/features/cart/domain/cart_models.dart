@@ -5,6 +5,9 @@ import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
 // Customer Web lib/cart/validation.ts at b1ff2918.
 const maxCartItemQuantity = 20;
 
+int? cartQuantityLimit(ProductVariant variant) =>
+    variant.stockKnown ? variant.stock.clamp(0, maxCartItemQuantity) : null;
+
 class CartLine extends Equatable {
   const CartLine({
     required this.itemId,
@@ -16,6 +19,8 @@ class CartLine extends Equatable {
   final Product product;
   final ProductVariant variant;
   final int quantity;
+  int? get quantityLimit => cartQuantityLimit(variant);
+  bool get canIncrease => product.inStock && quantity < (quantityLimit ?? 0);
   Money get subtotal => variant.price.times(quantity);
   CartLine copyWith({int? quantity}) => CartLine(
     itemId: itemId,

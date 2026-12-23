@@ -12,6 +12,11 @@ Catalog routing (2026-12-20). Use `/api/v1/products` without a trailing slash. T
 `CATALOG_ROUTE_NOT_FOUND` (404) as an invalid link and offer the canonical product list.
 Only display an empty list for successful searches with zero matches.
 
+Mobile cart (2026-12-23). Check the combined SKU quantity against available
+stock and the 20-unit limit. Disable increases during stock synchronization.
+Allow reductions when a stock change leaves a line over the current limit.
+An availability flag alone gives no numeric quantity.
+
 US-AI-01 (draft, 2026-12-17). While the shopping advisor checks Catalog, disable
 duplicate submissions. Render verified SKU cards with price, available quantity,
 optional thumbnail and a detail link. Use the product placeholder if an image fails.
