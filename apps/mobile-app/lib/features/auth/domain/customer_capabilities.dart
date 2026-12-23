@@ -8,6 +8,12 @@ class CustomerCapabilities {
   final Set<String> values;
   final int version;
   bool allows(String capability) => values.contains(capability);
+
+  /// A new account may only edit its profile until a phone number is saved.
+  bool get needsActivation =>
+      actor == 'REGISTERED' &&
+      allows('PROFILE_MANAGE') &&
+      !allows('ADDRESS_MANAGE');
   factory CustomerCapabilities.fromJson(Map<String, dynamic> json) {
     final actor = json['actor'] as String;
     if (!const {

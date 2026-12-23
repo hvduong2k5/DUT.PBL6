@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
+import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 
 enum CartStatus { initial, loading, success, failure }
@@ -13,6 +14,7 @@ class CartState extends Equatable {
     this.status = CartStatus.initial,
     this.cart = const Cart(),
     this.message,
+    this.failure,
     this.selectedItemIds,
     this.pending = false,
     this.cleanupFailed = false,
@@ -20,11 +22,19 @@ class CartState extends Equatable {
   final CartStatus status;
   final Cart cart;
   final String? message;
+
+  /// Why the cart could not be opened, when the service gave a reason.
+  final Failure? failure;
   final Set<String>? selectedItemIds;
   final bool pending;
   final bool cleanupFailed;
   Set<String> get availableIds => cart.items
-      .where((line) => line.product.inStock && line.variant.stock > 0)
+      .where(
+        (line) =>
+            // The checkout checks stock again, so unknown is not sold out.
+            !line.variant.stockKnown ||
+            line.product.inStock && line.variant.stock > 0,
+      )
       .map((line) => line.itemId)
       .toSet();
   Set<String> get selectedIds =>
@@ -39,6 +49,7 @@ class CartState extends Equatable {
     CartStatus? status,
     Cart? cart,
     String? message,
+    Failure? failure,
     Set<String>? selectedItemIds,
     bool pending = false,
     bool cleanupFailed = false,
@@ -46,6 +57,7 @@ class CartState extends Equatable {
     status: status ?? this.status,
     cart: cart ?? this.cart,
     message: message,
+    failure: failure,
     selectedItemIds: selectedItemIds ?? this.selectedItemIds,
     pending: pending,
     cleanupFailed: cleanupFailed,
@@ -55,6 +67,7 @@ class CartState extends Equatable {
     status,
     cart,
     message,
+    failure,
     selectedItemIds,
     pending,
     cleanupFailed,
@@ -101,12 +114,14 @@ class CartCubit extends Cubit<CartState> {
       final cart = await _repository.getCart();
       if (!_current(generation, owner)) return;
       emit(state.copyWith(status: CartStatus.success, cart: cart));
-    } catch (_) {
+    } catch (error) {
       if (!_current(generation, owner)) return;
+      final failure = error is ApiException ? error.failure : null;
       emit(
         state.copyWith(
           status: CartStatus.failure,
-          message: 'Không thể tải giỏ hàng.',
+          message: failure?.message ?? 'Không thể tải giỏ hàng.',
+          failure: failure,
         ),
       );
     }

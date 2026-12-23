@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/core/error/failures.dart';
+import 'package:mobile_app/features/account/presentation/account_activation_view.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/purchase_access_banner.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -79,6 +82,22 @@ class CartPage extends StatelessWidget {
         body: HeritageSurface(
           child: switch (state.status) {
             CartStatus.initial || CartStatus.loading => const AppLoadingView(),
+            CartStatus.failure
+                when state.failure?.code == 'CUSTOMER_VERIFICATION_REQUIRED' =>
+              const AccountActivationView(),
+            CartStatus.failure
+                when state.failure?.kind == FailureKind.unauthenticated =>
+              AppEmptyView(
+                title: 'Đăng nhập để xem giỏ hàng',
+                message:
+                    'Giỏ hàng được lưu theo tài khoản của bạn để dùng trên mọi thiết bị.',
+                icon: Icons.shopping_bag_outlined,
+                action: AppPrimaryButton(
+                  label: 'Đăng nhập',
+                  onPressed: () =>
+                      context.go(authLocation(AppRoutes.login, AppRoutes.cart)),
+                ),
+              ),
             CartStatus.failure => AppErrorView(
               message: state.message ?? 'Không thể tải giỏ hàng.',
               onRetry: context.read<CartCubit>().load,

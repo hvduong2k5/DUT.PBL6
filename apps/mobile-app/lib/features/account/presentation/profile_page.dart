@@ -9,6 +9,8 @@ import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/core/widgets/app_text_field.dart';
 import 'package:mobile_app/features/account/presentation/profile_cubit.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
+import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -19,16 +21,19 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   bool _initialized = false;
   void _sync(ProfileState state) {
     _name.text = state.profile!.user.fullName;
     _email.text = state.profile!.user.email ?? '';
+    _phone.text = state.profile!.user.phoneNumber;
   }
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _phone.dispose();
     super.dispose();
   }
 
@@ -46,6 +51,10 @@ class _ProfilePageState extends State<ProfilePage> {
           if (state.saved) {
             context.read<AuthCubit>().updateUser(state.profile!.user);
           }
+          if (state.activated) {
+            context.read<CapabilitiesCubit>().refresh();
+            context.read<CartCubit>().load();
+          }
         },
         builder: (context, state) {
           if (state.loading) return const AppLoadingView();
@@ -59,9 +68,18 @@ class _ProfilePageState extends State<ProfilePage> {
             _sync(state);
             _initialized = true;
           }
+          final phoneEditable = state.profile!.phoneEditable;
           return ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              if (state.profile!.pendingVerification)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    'Tài khoản đang chờ kích hoạt. Nhập số điện thoại hợp lệ rồi lưu hồ sơ để bắt đầu mua hàng.',
+                    style: TextStyle(color: AppColors.darkRed),
+                  ),
+                ),
               Text(
                 'Thông tin định danh cơ bản',
                 style: Theme.of(context).textTheme.headlineMedium,
@@ -79,24 +97,41 @@ class _ProfilePageState extends State<ProfilePage> {
                 autofillHints: const [AutofillHints.name],
               ),
               const SizedBox(height: 16),
+              if (phoneEditable)
+                AppTextField(
+                  controller: _phone,
+                  label: 'Số điện thoại tài khoản',
+                  enabled: !state.saving,
+                  keyboardType: TextInputType.phone,
+                  errorText: state.errors['phone_number'],
+                  autofillHints: const [AutofillHints.telephoneNumber],
+                )
+              else
+                AppTextField(
+                  controller: _email,
+                  label: 'Email liên hệ',
+                  enabled: !state.saving,
+                  keyboardType: TextInputType.emailAddress,
+                  errorText: state.errors['email'],
+                  autofillHints: const [AutofillHints.email],
+                ),
+              const SizedBox(height: 16),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Số điện thoại tài khoản'),
-                subtitle: Text(state.profile!.user.phoneNumber),
+                title: Text(
+                  phoneEditable ? 'Email tài khoản' : 'Số điện thoại tài khoản',
+                ),
+                subtitle: Text(phoneEditable ? _email.text : _phone.text),
                 trailing: const Icon(Icons.lock_outline),
               ),
-              const Text(
-                'Số điện thoại tài khoản chưa thể thay đổi tại đây.',
-                style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              AppTextField(
-                controller: _email,
-                label: 'Email liên hệ',
-                enabled: !state.saving,
-                keyboardType: TextInputType.emailAddress,
-                errorText: state.errors['email'],
-                autofillHints: const [AutofillHints.email],
+              Text(
+                phoneEditable
+                    ? 'Email tài khoản chưa thể thay đổi tại đây.'
+                    : 'Số điện thoại tài khoản chưa thể thay đổi tại đây.',
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 13,
+                ),
               ),
               if (state.message != null)
                 Padding(
@@ -122,8 +157,11 @@ class _ProfilePageState extends State<ProfilePage> {
               AppPrimaryButton(
                 label: 'Lưu thay đổi',
                 loading: state.saving,
-                onPressed: () =>
-                    context.read<ProfileCubit>().save(_name.text, _email.text),
+                onPressed: () => context.read<ProfileCubit>().save(
+                  _name.text,
+                  _email.text,
+                  phone: _phone.text,
+                ),
               ),
               TextButton(
                 onPressed: state.saving

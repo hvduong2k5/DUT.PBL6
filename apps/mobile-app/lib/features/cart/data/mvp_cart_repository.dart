@@ -1,5 +1,7 @@
 import 'package:mobile_app/core/models/money.dart';
+import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
@@ -75,31 +77,45 @@ class MvpCartRepository implements CartRepository {
     return _cart(current);
   }
 
+  /// Null once the product is off sale: the line stays so it can be removed.
+  Future<Map<String, dynamic>?> _variant(String sku) async {
+    try {
+      final response = await client.getJson(
+        '/api/v1/products/variants/${Uri.encodeComponent(sku)}',
+      );
+      return Map<String, dynamic>.from(response['variant'] as Map);
+    } on ApiException catch (error) {
+      if (error.failure.kind == FailureKind.notFound) return null;
+      rethrow;
+    }
+  }
+
   Future<Cart> _cart(Map<String, dynamic> data) async {
     final lines = <CartLine>[];
     for (final raw in data['items'] as List) {
       final item = Map<String, dynamic>.from(raw as Map);
       final sku = item['sku_code'] as String;
-      final response = await client.getJson(
-        '/api/v1/products/variants/${Uri.encodeComponent(sku)}',
-      );
-      final view = Map<String, dynamic>.from(response['variant'] as Map);
-      final price = Money.fromJson(
-        Map<String, dynamic>.from(view['price'] as Map),
-      );
-      final stock = (view['stock_available'] as num?)?.toInt() ?? 0;
-      final stockKnown = view['stock_available'] != null;
+      final view = await _variant(sku);
+      final price = view == null
+          ? Money.vnd(item['unit_price'] as int? ?? 0)
+          : Money.fromJson(Map<String, dynamic>.from(view['price'] as Map));
+      final stock = (view?['stock_available'] as num?)?.toInt() ?? 0;
+      final stockKnown =
+          view == null ||
+          view['stock_available'] != null ||
+          view['stock_status'] == 'OUT_OF_STOCK';
+      final variantName = view?['name'] as String? ?? sku;
       final variant = ProductVariant(
         id: sku,
         sku: sku,
-        name: view['name'] as String,
+        name: variantName,
         price: price,
         stock: stock,
         stockKnown: stockKnown,
       );
       final product = Product(
         id: sku,
-        name: (item['product_name'] as String?) ?? view['name'] as String,
+        name: (item['product_name'] as String?) ?? variantName,
         slug: sku,
         summary: '',
         imageUrl: '',
