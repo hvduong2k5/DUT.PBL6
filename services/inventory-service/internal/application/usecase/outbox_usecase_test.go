@@ -43,6 +43,11 @@ func (m *MockOutboxRepository) MarkFailed(ctx context.Context, id uuid.UUID, ret
 	return args.Error(0)
 }
 
+func (m *MockOutboxRepository) RecordAudit(ctx context.Context, tx port.Transaction, entry entity.AuditEntry) error {
+	args := m.Called(ctx, tx, entry)
+	return args.Error(0)
+}
+
 func TestReserveStock_OutboxEvent_EmittedInTransaction(t *testing.T) {
 	mockRepo := new(MockInventoryRepository)
 	mockTxManager := new(MockTransactionManager)
@@ -94,6 +99,10 @@ func TestReserveStock_OutboxEvent_EmittedInTransaction(t *testing.T) {
 			return false
 		}
 		return ce.Data.OrderID == orderID && ce.Data.SKUCode == sku && ce.Data.Quantity == 2
+	})).Return(nil)
+	mockOutboxRepo.On("RecordAudit", ctx, mockTx, mock.MatchedBy(func(entry entity.AuditEntry) bool {
+		return entry.EntityType == "STOCK_RESERVATION" && entry.Action == "INVENTORY_RESERVE" &&
+			entry.EntityID != "" && entry.RequestID == orderID
 	})).Return(nil)
 
 	res, err := uc.Execute(ctx, orderID, items)
@@ -160,6 +169,10 @@ func TestReleaseReservation_OutboxEvent_EmittedInTransaction(t *testing.T) {
 		}
 		return ce.Data.OrderID == orderID && ce.Data.SKUCode == sku && ce.Data.QuantityReleased == 3
 	})).Return(nil)
+	mockOutboxRepo.On("RecordAudit", ctx, mockTx, mock.MatchedBy(func(entry entity.AuditEntry) bool {
+		return entry.EntityType == "STOCK_RESERVATION" && entry.Action == "INVENTORY_RELEASE" &&
+			entry.EntityID == res.ID.String() && entry.RequestID == orderID
+	})).Return(nil)
 
 	totalRestored, err := uc.ExecuteWithResult(ctx, orderID)
 	require.NoError(t, err)
@@ -210,6 +223,53 @@ func TestReserveStock_OutboxEvent_SaveErrorFailsTransaction(t *testing.T) {
 
 	res, err := uc.Execute(ctx, orderID, items)
 	require.ErrorIs(t, err, outboxErr)
+	assert.Nil(t, res)
+
+	mockOutboxRepo.AssertExpectations(t)
+}
+
+func TestReserveStock_AuditErrorRollsBackTheBusinessTransaction(t *testing.T) {
+	mockRepo := new(MockInventoryRepository)
+	mockTxManager := new(MockTransactionManager)
+	mockLockService := new(MockLockService)
+	mockOutboxRepo := new(MockOutboxRepository)
+
+	uc := usecase.NewReserveStockUseCase(mockRepo, mockTxManager, mockLockService, mockOutboxRepo)
+	ctx := context.Background()
+
+	orderID := "ORD-AUDIT-ROLLBACK-01"
+	sku := "MX-GION-500G"
+	whID := entity.DefaultWarehouseID
+	items := []usecase.ReserveItemInput{{SKU: sku, Qty: 1}}
+
+	mockRepo.On("GetReservationByOrderID", ctx, orderID).Return(nil, entity.ErrReservationNotFound)
+
+	lockKey := "lock:inventory:sku:" + sku
+	mockLockService.On("AcquireLock", ctx, lockKey, 3*time.Second).Return(true, nil)
+	mockLockService.On("ReleaseLock", mock.Anything, lockKey).Return(nil)
+
+	item, _ := entity.NewInventoryItem(sku, whID, 100)
+	batch, _ := entity.NewBatch("LOT-1", sku, uuid.New(), time.Now().Add(-10*24*time.Hour), time.Now().Add(60*24*time.Hour), 100)
+
+	mockTx := new(MockTransaction)
+	auditErr := errors.New("audit outbox write failed")
+
+	mockTxManager.On("ExecuteInTransaction", ctx, mock.Anything).Run(func(args mock.Arguments) {
+		fn := args.Get(1).(func(port.Transaction) error)
+		err := fn(mockTx)
+		assert.ErrorIs(t, err, auditErr)
+	}).Return(auditErr)
+
+	mockRepo.On("GetItemBySKUForUpdate", ctx, mockTx, sku).Return(item, nil)
+	mockRepo.On("GetActiveBatchesBySKUForUpdate", ctx, mockTx, sku).Return([]*entity.Batch{batch}, nil)
+	mockRepo.On("UpdateItem", ctx, mockTx, mock.Anything).Return(nil)
+	mockRepo.On("UpdateBatch", ctx, mockTx, mock.Anything).Return(nil)
+	mockRepo.On("CreateReservation", ctx, mockTx, mock.Anything).Return(nil)
+	mockOutboxRepo.On("SaveEvent", ctx, mockTx, mock.Anything).Return(nil)
+	mockOutboxRepo.On("RecordAudit", ctx, mockTx, mock.Anything).Return(auditErr)
+
+	res, err := uc.Execute(ctx, orderID, items)
+	require.ErrorIs(t, err, auditErr)
 	assert.Nil(t, res)
 
 	mockOutboxRepo.AssertExpectations(t)
