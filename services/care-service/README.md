@@ -1,20 +1,34 @@
 # MS-06 Care Service
 
-### Verified reviews under development
+### Verified product reviews
 
-The `internal/reviews` service and PostgreSQL repository implement verified
-line purchases, ratings, optional comments, seller replies, moderation and
-public read models. They are not wired to public HTTP routes. Keep customer
-writes disabled until authenticated adapters, Profile capabilities and real
-Catalog lookups are connected. Never populate `Author` or `Staff` from client
-fields. Use the authenticated principal for Order's private
-`POST /api/v1/internal/care/review-lines` and check Catalog visibility on reads.
+Build the dedicated private adapter with `go build -o review-server ./cmd/reviews`.
+Use an isolated PostgreSQL database. Run `review-server migrate` with its owner
+connection in `DATABASE_URL`, then start `review-server` with a restricted role.
+Migrations 17 and 18 require the matching binary. Do not apply them to the
+shared Care ticket and returns database while older binaries use that ledger.
+Keep the service internal on port 8037. Check `/readyz` after Catalog is reachable.
 
-Migration 17 requires a paired binary and schema rollout. The previous
-binary rejects newer ledgers. Test both directions in isolation before
-deployment. Downgrade refuses to discard reviews or totals. Never change
-the shared ledger by hand. Provision the configured rating topic before
-enabling writes. Consumers of `rating.updated.v1` compare versions for each
+- Configure `ORDER_URL`, `ORDER_TOKEN` and `CATALOG_URL` for purchase proof and
+  public product visibility. Order must expose its private review-lines adapter.
+- Set `REVIEW_GATEWAY_TOKEN` on both the service and Web, and configure
+  `REVIEWS_ENABLED=true` and `REVIEW_SERVICE_URL` on Web. Web resolves customer
+  REVIEW_CREATE through Profile and checks scoped staff grants on each call.
+  Never accept principal IDs or permissions from browser request headers.
+- For optional photos enable `REVIEW_PHOTOS`, configure private S3 endpoints,
+  credentials, bucket, region, TLS trust and `CLAMAV_ADDRESS` (Unix socket).
+  Serve only approved, re-encoded previews to the public.
+- For optional summaries run `ai_agent_service.review_summary:app` internally.
+  Set matching `REVIEW_AI_TOKEN` values and point the adapter's `REVIEW_AI_URL`
+  at the service root. Local extraction works without paid inference. Leave
+  `REVIEW_NOVA_DAILY_CALLS=0` unless an explicit model budget is configured.
+  The current sample requires 10 to 100 published comments, at least five
+  buyers and at least three distinct buyers per topic (at least 10 percent).
+
+The UI reads PostgreSQL directly through the adapter. Each rating change
+also queues `rating.updated.v1` in the same transaction. The dedicated server
+does not relay the outbox. Provision `care.ratings.v1` and a compatible worker
+before relying on Kafka consumers. Consumers compare versions for each
 (product_id, sku_code) independently. Empty SKU represents the whole
 product. Divide star_sum by review_count only when the latter is positive.
 
