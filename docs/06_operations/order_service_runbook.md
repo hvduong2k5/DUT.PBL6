@@ -84,3 +84,22 @@ During separately authorized recovery, drain checkout and background writes.
    original command key. Avoid replay of accepted tasks. If recovery fails,
    reconcile intervening writes before switching to a restored database with a
    compatible image.
+
+### Read-only Order history check
+
+From the repository root, use a restricted PostgreSQL reader with the Order
+database selected and only its trusted schema in the search path. Replace
+public below if the service uses a different schema.
+
+```sh
+PGOPTIONS='-c default_transaction_read_only=on -c search_path=public -c statement_timeout=5000 -c lock_timeout=1000' \
+  psql -X -v ON_ERROR_STOP=1 -f services/order-service/migrations/testdata/order_history_check.sql
+```
+
+The single query reports missing versions, unexpected or repeated versions,
+and missing or invalid object markers. It reads catalogs and the ledger only.
+A missing 22 with missing Care 19 markers is consistent with the old collision.
+Stop on any nonempty array or query error. Three empty arrays still require
+the full comparison above, including function bodies, index predicates,
+financial records, backup restore and application behavior. No result permits
+automatic changes to schema or history.
