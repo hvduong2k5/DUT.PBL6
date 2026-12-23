@@ -3,8 +3,9 @@
 Audit Plane for legal audit evidence. Events of type
 `vn.omama.audit.record.v1` arrive on Kafka topic `audit.events.v1` and are
 appended to `audit_db`, where an entity-level SHA-256 hash chain makes records
-tamper-evident. The read API is internal only and never exposed through the
-public API gateway or Kong.
+tamper-evident. The read API is internal only: it is never exposed to the
+public, and when Kong routes it (internal `/api/v1/audit` path) PostgREST still
+verifies the forwarded JWT itself.
 
 ## Layout
 

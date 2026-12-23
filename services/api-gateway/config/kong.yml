@@ -616,6 +616,33 @@ services:
         strip_path: false
         methods: [DELETE, OPTIONS]
 
+  # ----------------------------------------------------------------------------
+  # AUDIT SERVICE (PostgREST read API, internal upstream)
+  # Reached only through this gateway path from the Web BFF. PostgREST verifies
+  # the forwarded Keycloak Bearer token itself (pg_role claim) and its anonymous
+  # role has zero privileges; Kong adds no identity headers (global transformer
+  # below strips X-User-*). The PostgREST Coolify resource must be reachable as
+  # audit-postgrest:3000 in the internal network.
+  # ----------------------------------------------------------------------------
+  - name: audit-postgrest
+    url: http://audit-postgrest:3000
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 15000
+    retries: 0
+    routes:
+      - name: audit-read-routes
+        paths:
+          - /api/v1/audit
+        strip_path: true
+        methods: [GET, OPTIONS]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 120
+              limit_by: ip
+              policy: local
+
 # ==============================================================================
 # 2. GLOBAL PLUGINS (SECURITY, TRACING, METRICS, CORS)
 # ==============================================================================
