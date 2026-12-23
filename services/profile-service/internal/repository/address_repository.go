@@ -54,6 +54,12 @@ func (r *AddressRepository) CreateAddress(ctx context.Context, a *domain.Shippin
 	if err = insertEvent(ctx, tx, "Address", a.CustomerID.String(), "vn.omama.profile.address_created.v1", map[string]any{"customer_id": a.CustomerID, "address_id": a.ID, "is_default": a.IsDefault}); err != nil {
 		return err
 	}
+	if err = insertAuditEvent(ctx, tx, "SHIPPING_ADDRESS", a.ID.String(), a.CustomerID.String(), "ADDRESS_CREATE", map[string]any{
+		"customer_id": a.CustomerID.String(), "address_id": a.ID.String(), "is_default": a.IsDefault,
+		"ward_code": a.WardCode, "province_code": a.ProvinceCode, "version": a.Version,
+	}); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 func (r *AddressRepository) UpdateAddress(ctx context.Context, a *domain.ShippingAddress) error {
@@ -86,6 +92,12 @@ func (r *AddressRepository) UpdateAddress(ctx context.Context, a *domain.Shippin
 		return err
 	}
 	if err = insertEvent(ctx, tx, "Address", a.CustomerID.String(), "vn.omama.profile.address_updated.v1", map[string]any{"customer_id": a.CustomerID, "address_id": a.ID, "new_version": a.Version}); err != nil {
+		return err
+	}
+	if err = insertAuditEvent(ctx, tx, "SHIPPING_ADDRESS", a.ID.String(), a.CustomerID.String(), "ADDRESS_UPDATE", map[string]any{
+		"customer_id": a.CustomerID.String(), "address_id": a.ID.String(), "new_version": a.Version,
+		"ward_code": a.WardCode, "province_code": a.ProvinceCode,
+	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -138,6 +150,11 @@ func (r *AddressRepository) switchDefault(ctx context.Context, customerID, addre
 		return err
 	}
 	if err = insertEvent(ctx, tx, "Address", customerID.String(), "vn.omama.profile.default_address_switched.v1", map[string]any{"customer_id": customerID, "default_address_id": addressID}); err != nil {
+		return err
+	}
+	if err = insertAuditEvent(ctx, tx, "SHIPPING_ADDRESS", addressID.String(), customerID.String(), "ADDRESS_SET_DEFAULT", map[string]any{
+		"customer_id": customerID.String(), "default_address_id": addressID.String(), "previous_version": currentVersion,
+	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -271,6 +288,13 @@ func (r *AddressRepository) DeleteAddressWithVersion(ctx context.Context, custom
 		}
 	}
 	if err = insertEvent(ctx, tx, "Address", customerID.String(), "vn.omama.profile.address_deleted.v1", map[string]any{"customer_id": customerID, "address_id": addressID, "default_address_id": replacement}); err != nil {
+		return err
+	}
+	details := map[string]any{"customer_id": customerID.String(), "address_id": addressID.String()}
+	if replacement != uuid.Nil {
+		details["default_address_id"] = replacement.String()
+	}
+	if err = insertAuditEvent(ctx, tx, "SHIPPING_ADDRESS", addressID.String(), customerID.String(), "ADDRESS_DELETE", details); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
