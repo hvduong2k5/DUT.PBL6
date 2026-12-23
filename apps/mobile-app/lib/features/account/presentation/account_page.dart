@@ -140,7 +140,7 @@ class AccountPage extends StatelessWidget {
                   _MenuRow(
                     icon: Icons.help_outline,
                     label: 'Hỗ trợ',
-                    onTap: () => context.push(AppRoutes.supportRequest),
+                    onTap: () => context.push(AppRoutes.supportTickets),
                   ),
                 if (AppFeatures.current.enabled(AppFeature.trace))
                   _MenuRow(

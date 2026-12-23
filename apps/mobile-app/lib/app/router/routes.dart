@@ -25,6 +25,7 @@ abstract final class AppRoutes {
   static const loyalty = '/account/loyalty';
   static const guestOrderLookup = '/track-order';
   static const supportRequest = '/support/request';
+  static const supportTickets = '/support/tickets';
   static const supportTicket = '/support/tickets/:id';
   static const trace = '/trace';
   static const traceDetail = '/trace/:code';

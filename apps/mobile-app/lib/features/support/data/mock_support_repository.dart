@@ -15,6 +15,24 @@ class MockSupportRepository implements SupportRepository {
   final Map<String, SupportMessage> _replies = {};
   String get _owner => currentUser()?.id ?? 'local-guest-session';
   @override
+  bool get requiresLogin => false;
+  @override
+  Future<SupportTicketPageData> tickets({String? cursor}) async =>
+      SupportTicketPageData(
+        items: [
+          for (final ticket in _tickets.values)
+            if (_owners[ticket.id] == _owner)
+              SupportTicketSummary(
+                id: ticket.id,
+                number: ticket.number,
+                title: ticket.title,
+                subject: ticket.subject,
+                status: ticket.status,
+                updatedAt: ticket.messages.last.time,
+              ),
+        ]..sort((a, b) => b.updatedAt.compareTo(a.updatedAt)),
+      );
+  @override
   Future<SupportContext> context() async {
     final user = currentUser();
     final linked = user == null

@@ -181,6 +181,13 @@ abstract final class RepositoryFactory {
         : RestCartRepository(client);
     final checkout = RestCheckoutRepository(client);
     final capabilities = RestCustomerCapabilitiesRepository(client);
+    final AuthRepository auth = identity ?? RestAuthRepository(client, tokens);
+    final MvpOrdersRepository? mvpOrders = identity == null
+        ? null
+        : IdentityMvpOrdersGuard(
+            RestMvpOrdersRepository(client),
+            () => identity.currentUser,
+          );
     return AppDependencies(
       catalogRepository: RestCatalogRepository(
         RestCatalogRemoteDataSource(client),
@@ -208,26 +215,30 @@ abstract final class RepositoryFactory {
               store: const SecureMvpCheckoutStore(),
               scope: 'identity-mvp:$baseUrl',
             ),
-      mvpOrdersRuntime: identity == null
+      mvpOrdersRuntime: mvpOrders == null
           ? null
           : MvpOrdersRuntime(
-              repository: IdentityMvpOrdersGuard(
-                RestMvpOrdersRepository(client),
-                () => identity.currentUser,
-              ),
+              repository: mvpOrders,
               cancellations: const SecureMvpCancellationStore(),
               scope: 'identity-mvp:$baseUrl',
             ),
       addressRepository: useIdentity
           ? ProfileAddressRepository(client)
           : RestAddressRepository(client),
-      authRepository: identity ?? RestAuthRepository(client, tokens),
+      authRepository: auth,
       // No notification endpoint exists in the supplied contracts.
       notificationsRepository: const EmptyNotificationsRepository(),
       promotionsRepository: RestPromotionsRepository(client),
       customerAccountRepository: RestCustomerAccountRepository(client),
       guestOrdersRepository: RestGuestOrdersRepository(client),
-      supportRepository: RestSupportRepository(client),
+      supportRepository: RestSupportRepository(
+        client,
+        currentUser: () => identity?.currentUser,
+        linkableOrders: () async => [
+          for (final order in (await mvpOrders?.firstPage())?.items ?? const [])
+            SupportLinkedOrder(order.id, order.code, order.statusLabel, ''),
+        ],
+      ),
       capabilitiesRepository: identity == null
           ? capabilities
           : IdentityCapabilitiesGuard(capabilities, () => identity.currentUser),

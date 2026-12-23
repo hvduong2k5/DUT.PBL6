@@ -211,21 +211,40 @@ GoRouter createAppRouter({
     GoRoute(
       path: AppRoutes.supportRequest,
       builder: (context, state) => SafeBackScope(
-        child: BlocProvider(
-          create: (_) =>
-              SupportCubit(context.read<SupportRepository>())..loadContext(),
-          child: const SupportRequestPage(),
+        child: _SupportGate(
+          returnLocation: AppRoutes.supportRequest,
+          child: BlocProvider(
+            create: (_) =>
+                SupportCubit(context.read<SupportRepository>())..loadContext(),
+            child: const SupportRequestPage(),
+          ),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.supportTickets,
+      builder: (context, state) => SafeBackScope(
+        child: _SupportGate(
+          returnLocation: AppRoutes.supportTickets,
+          child: BlocProvider(
+            create: (_) =>
+                SupportTicketsCubit(context.read<SupportRepository>())..load(),
+            child: const SupportTicketsPage(),
+          ),
         ),
       ),
     ),
     GoRoute(
       path: AppRoutes.supportTicket,
       builder: (context, state) => SafeBackScope(
-        child: BlocProvider(
-          create: (_) =>
-              SupportCubit(context.read<SupportRepository>())
-                ..loadTicket(state.pathParameters['id']!),
-          child: SupportTicketPage(ticketId: state.pathParameters['id']!),
+        child: _SupportGate(
+          returnLocation: state.uri.toString(),
+          child: BlocProvider(
+            create: (_) =>
+                SupportCubit(context.read<SupportRepository>())
+                  ..loadTicket(state.pathParameters['id']!),
+            child: SupportTicketPage(ticketId: state.pathParameters['id']!),
+          ),
         ),
       ),
     ),
@@ -616,4 +635,20 @@ bool _useMvpOrder(BuildContext context, String? id) {
   // This exception is local-only; it never downgrades a real MVP request.
   final uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
   return runtime != null && !(runtime.local && !uuid.hasMatch(id ?? ''));
+}
+
+/// Real tickets need a customer session; local mode also serves guests.
+class _SupportGate extends StatelessWidget {
+  const _SupportGate({required this.returnLocation, required this.child});
+  final String returnLocation;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      context.read<SupportRepository>().requiresLogin
+      ? CustomerAccountGate(
+          capability: 'SUPPORT_CREATE',
+          returnLocation: returnLocation,
+          child: child,
+        )
+      : child;
 }
