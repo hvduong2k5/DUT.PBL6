@@ -1,0 +1,31 @@
+name: Care production ledger audit
+on:
+  push:
+    branches: [codex/care-ledger-audit-218-20261223]
+permissions:
+  contents: read
+jobs:
+  ledger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5c7524f9618b41a31e419d2b6d410f1019d4ba3f
+          path: verifier
+          persist-credentials: false
+          sparse-checkout: scripts
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 9ddb6c98c5d0c2de0313532b4c5d55510977b4bb
+          path: candidate
+          persist-credentials: false
+          sparse-checkout: services/care-service/migrations
+      - name: Compare read-only Care ledger to pinned candidate
+        working-directory: candidate
+        env:
+          CANDIDATE: 9ddb6c98c5d0c2de0313532b4c5d55510977b4bb
+          VPS_IP: 150.230.104.168
+          CARE_LEDGER_KEY: ${{ secrets.CARE_LEDGER_SSH_KEY }}
+          CARE_LEDGER_HOST_KEY: ${{ vars.CARE_LEDGER_HOST_KEY }}
+        run: python3 -I ../verifier/scripts/check_care_schema.py
