@@ -1,5 +1,29 @@
 # MS-06 Care Service
 
+### Verified reviews under development
+
+The `internal/reviews` service and PostgreSQL repository implement verified
+line purchases, ratings, optional comments, seller replies, moderation and
+public read models. They are not wired to public HTTP routes. Keep customer
+writes disabled until authenticated adapters, Profile capabilities and real
+Catalog lookups are connected. Never populate `Author` or `Staff` from client
+fields. Use the authenticated principal for Order's private
+`POST /api/v1/internal/care/review-lines` and check Catalog visibility on reads.
+
+Migration 17 requires a paired binary and schema rollout. The previous
+binary rejects newer ledgers. Test both directions in isolation before
+deployment. Downgrade refuses to discard reviews or totals. Never change
+the shared ledger by hand. Provision the configured rating topic before
+enabling writes. Consumers of `rating.updated.v1` compare versions for each
+(product_id, sku_code) independently. Empty SKU represents the whole
+product. Divide star_sum by review_count only when the latter is positive.
+
+With `CARE_TEST_DATABASE_URL` pointing to isolated PostgreSQL, run
+`go test ./...` from this directory. `TestVerifiedReviews` uses a local
+Order HTTP fixture and a Catalog stub, exercises concurrent submissions,
+edits, moderation, failed event writes and rollback retention. Customer
+forms, photo approval, mobile adapters and summaries are still pending.
+
 Review fixes (2026-12-06): customer Web Ticket now requires explicit
 `CARE_TICKETS_ENABLED=true` after Care/Identity/storage/scanner acceptance. Default
 preserves the legacy support request/detail surface; no Care CD rollout is added.
