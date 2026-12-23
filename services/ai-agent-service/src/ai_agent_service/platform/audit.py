@@ -45,18 +45,38 @@ class PostgresRunRecorder:
     def record_tool(self, record: dict) -> None:
         try:
             with self._conn() as conn:
-                conn.execute(
-                    "INSERT INTO tool_calls "
-                    "(run_id, tool_name, args, status, latency_ms) "
-                    "VALUES (%s, %s, %s, %s, %s)",
-                    (
-                        record.get("run_id"),
-                        record.get("tool_name"),
-                        json.dumps(record.get("args") or {}),
-                        record.get("status", "error"),
-                        record.get("latency_ms"),
-                    ),
-                )
+                with conn.transaction():
+                    conn.execute(
+                        "INSERT INTO tool_calls "
+                        "(run_id, tool_name, args, status, latency_ms) "
+                        "VALUES (%s, %s, %s, %s, %s)",
+                        (
+                            record.get("run_id"),
+                            record.get("tool_name"),
+                            json.dumps(record.get("args") or {}),
+                            record.get("status", "error"),
+                            record.get("latency_ms"),
+                        ),
+                    )
+                    from . import audit_events
+
+                    audit_events.record(
+                        conn,
+                        audit_events.Entry(
+                            entity_type="AI_AGENT_RUN",
+                            entity_id=str(record.get("run_id") or "unknown"),
+                            actor_id="ai-agent-service",
+                            action="AI_TOOL_CALL",
+                            outcome="SUCCESS"
+                            if record.get("status") == "success"
+                            else "FAILED",
+                            details={
+                                "tool": record.get("tool_name"),
+                                "status": record.get("status", "error"),
+                                "latency_ms": record.get("latency_ms"),
+                            },
+                        ),
+                    )
         except Exception:
             logger.exception("failed to persist tool call audit")
 

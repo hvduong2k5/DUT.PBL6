@@ -223,12 +223,26 @@ class PostgresConversationStore:
 
     def set_history_consent(self, customer_id, allowed):
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO consent_records (customer_id, history_use) VALUES (%s, %s) "
-                "ON CONFLICT (customer_id) DO UPDATE SET history_use = EXCLUDED.history_use, "
-                "version = consent_records.version + 1, updated_at = now()",
-                (customer_id, allowed),
-            )
+            with conn.transaction():
+                row = conn.execute(
+                    "INSERT INTO consent_records (customer_id, history_use) VALUES (%s, %s) "
+                    "ON CONFLICT (customer_id) DO UPDATE SET history_use = EXCLUDED.history_use, "
+                    "version = consent_records.version + 1, updated_at = now() "
+                    "RETURNING version",
+                    (customer_id, allowed),
+                ).fetchone()
+                from . import audit_events
+
+                audit_events.record(
+                    conn,
+                    audit_events.Entry(
+                        entity_type="AI_CONSENT",
+                        entity_id=str(customer_id),
+                        actor_id=str(customer_id),
+                        action="AI_HISTORY_CONSENT_UPDATED",
+                        details={"history_use": bool(allowed), "version": int(row[0])},
+                    ),
+                )
 
     def cleanup_expired(self, now):
         with self._conn() as conn:
