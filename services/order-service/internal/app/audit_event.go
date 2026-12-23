@@ -113,17 +113,17 @@ func buildAuditEvent(id uuid.UUID, entityType, entityID, actor, action string, d
 		}
 	}
 	data := map[string]any{
-		"actor_id":           actor,
-		"actor_role":         actorRole,
-		"ip_address":         "",
-		"action":             action,
-		"entity_type":        entityType,
-		"entity_id":          entityID,
-		"before_state":       map[string]any{},
-		"after_state":        map[string]any{},
-		"outcome":            outcome,
-		"sequence":           sequence,
-		"prev_entity_hash":   prevHash,
+		"actor_id":            actor,
+		"actor_role":          actorRole,
+		"ip_address":          "",
+		"action":              action,
+		"entity_type":         entityType,
+		"entity_id":           entityID,
+		"before_state":        map[string]any{},
+		"after_state":         map[string]any{},
+		"outcome":             outcome,
+		"sequence":            sequence,
+		"prev_entity_hash":    prevHash,
 		"current_entity_hash": currentHash,
 	}
 	if redacted, ok := redactAuditValue(details, 0).(map[string]any); ok {
