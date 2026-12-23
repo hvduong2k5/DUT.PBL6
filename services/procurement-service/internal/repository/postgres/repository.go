@@ -523,7 +523,28 @@ func insertPurchaseOrder(ctx context.Context, tx pgx.Tx, order *domain.PurchaseO
 	if order.SourceSupplyPlanID != nil {
 		action = "CREATED_FROM_SUPPLY_PLAN"
 	}
-	return insertPurchaseOrderHistory(ctx, tx, order.ID, "", string(order.Status), action, order.CreatedBy, "")
+	if err := insertPurchaseOrderHistory(ctx, tx, order.ID, "", string(order.Status), action, order.CreatedBy, ""); err != nil {
+		return err
+	}
+	details := map[string]any{
+		"purchase_order_number": order.Number,
+		"supplier_id":           order.SupplierID.String(),
+		"status":                string(order.Status),
+		"currency":              order.Currency,
+		"total_amount_minor":    order.TotalAmountMinor,
+		"line_count":            len(order.Lines),
+		"revision":              order.Revision,
+	}
+	if order.SourceSupplyPlanID != nil {
+		details["supply_plan_id"] = order.SourceSupplyPlanID.String()
+	}
+	return recordAuditEvent(ctx, tx, auditEntry{
+		EntityType: "PURCHASE_ORDER",
+		EntityID:   order.ID.String(),
+		ActorID:    order.CreatedBy,
+		Action:     "PURCHASE_ORDER_CREATED",
+		Details:    details,
+	})
 }
 
 func (r *Repository) GetPurchaseOrder(ctx context.Context, id uuid.UUID) (domain.PurchaseOrder, error) {
@@ -689,6 +710,21 @@ func (r *Repository) savePurchaseOrder(ctx context.Context, order domain.Purchas
 		if _, err := tx.Exec(ctx, `INSERT INTO purchase_order_action_results (actor_id,idempotency_key,purchase_order_id,revision,action,expected_version,request_hash,result_snapshot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, command.Actor, command.Key, order.ID, order.Revision, command.Kind, command.ExpectedVersion, command.RequestHash, snapshot); err != nil {
 			return domain.PurchaseOrder{}, mapError(err)
 		}
+	}
+	if err := recordAuditEvent(ctx, tx, auditEntry{
+		EntityType: "PURCHASE_ORDER",
+		EntityID:   order.ID.String(),
+		ActorID:    actor,
+		Action:     "PURCHASE_ORDER_" + action,
+		Reason:     reason,
+		Details: map[string]any{
+			"from_status": string(previousStatus),
+			"to_status":   string(order.Status),
+			"version":     order.Version,
+			"revision":    order.Revision,
+		},
+	}); err != nil {
+		return domain.PurchaseOrder{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.PurchaseOrder{}, err
@@ -1086,6 +1122,21 @@ func (r *Repository) CreateGoodsReceipt(ctx context.Context, receipt domain.Good
 	if _, err := tx.Exec(ctx, `INSERT INTO goods_receipt_status_history (id,goods_receipt_id,to_status,action,actor_id) VALUES ($1,$2,$3,'CREATED',$4)`, uuid.New(), receipt.ID, receipt.Status, receipt.ReceivedBy); err != nil {
 		return domain.GoodsReceipt{}, err
 	}
+	if err := recordAuditEvent(ctx, tx, auditEntry{
+		EntityType: "GOODS_RECEIPT",
+		EntityID:   receipt.ID.String(),
+		ActorID:    receipt.ReceivedBy,
+		Action:     "GOODS_RECEIPT_CREATED",
+		Details: map[string]any{
+			"purchase_order_id": receipt.PurchaseOrderID.String(),
+			"warehouse_code":    receipt.WarehouseCode,
+			"status":            string(receipt.Status),
+			"line_count":        len(receipt.Lines),
+			"version":           receipt.Version,
+		},
+	}); err != nil {
+		return domain.GoodsReceipt{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.GoodsReceipt{}, err
 	}
@@ -1369,6 +1420,33 @@ func (r *Repository) InspectGoodsReceipt(ctx context.Context, receipt domain.Goo
 			VALUES ($1,$2,$3,$4) ON CONFLICT (event_id) DO NOTHING`, event.ID, domain.GoodsReceivedEventTopic, event.Data.SKUCode, payload); err != nil {
 			return domain.GoodsReceipt{}, err
 		}
+	}
+	acceptedTotal, rejectedTotal := new(big.Rat), new(big.Rat)
+	for _, line := range receipt.Lines {
+		if value, ok := new(big.Rat).SetString(line.QuantityAccepted); ok {
+			acceptedTotal.Add(acceptedTotal, value)
+		}
+		if value, ok := new(big.Rat).SetString(line.QuantityRejected); ok {
+			rejectedTotal.Add(rejectedTotal, value)
+		}
+	}
+	if err := recordAuditEvent(ctx, tx, auditEntry{
+		EntityType: "GOODS_RECEIPT",
+		EntityID:   receipt.ID.String(),
+		ActorID:    actor,
+		Action:     "GOODS_RECEIPT_INSPECTED",
+		Details: map[string]any{
+			"purchase_order_id":          receipt.PurchaseOrderID.String(),
+			"receipt_status":             string(receipt.Status),
+			"purchase_order_from_status": string(poStatus),
+			"purchase_order_to_status":   string(nextPOStatus),
+			"accepted_quantity":          acceptedTotal.FloatString(6),
+			"rejected_quantity":          rejectedTotal.FloatString(6),
+			"variance_count":             len(receipt.Variances),
+			"version":                    receipt.Version,
+		},
+	}); err != nil {
+		return domain.GoodsReceipt{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.GoodsReceipt{}, err
