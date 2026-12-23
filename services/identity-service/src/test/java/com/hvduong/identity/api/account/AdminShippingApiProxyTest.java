@@ -44,6 +44,18 @@ class AdminShippingApiProxyTest {
         request.setContent("{\"expected_version\":1}".getBytes(StandardCharsets.UTF_8));
         return request;
     }
+    @Test void warehouseHandoverRequiresBothGlobalPermissionsAndRejectsActorOverrides() throws Exception {
+        employee("EMPLOYEE", "ACTIVE");
+        var handover = request("POST", "/shipments/" + id + "/handover");
+        assertThat(controller.forward(token("SHIPMENT_ASSIGN#GLOBAL", "USER_VIEW#GLOBAL"), handover)
+                .getStatusCode().value()).isEqualTo(403);
+        assertThat(controller.forward(token("SHIPMENT_ASSIGN#GLOBAL", "FULFILLMENT_TASK_SEAL#WAREHOUSE#WH-1"), handover)
+                .getStatusCode().value()).isEqualTo(403);
+        handover.setContent("{\"actor_id\":\"override\"}".getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.forward(token("SHIPMENT_ASSIGN#GLOBAL", "FULFILLMENT_TASK_SEAL#GLOBAL"), handover)
+                .getStatusCode().value()).isEqualTo(400);
+    }
+
     @Test void forwardsOnlyServerBearerAndActionKeyWithoutCookiesOrOverrides() throws Exception {
         employee("EMPLOYEE", "ACTIVE");
         var received = new AtomicReference<Headers>(); var body = new AtomicReference<String>();

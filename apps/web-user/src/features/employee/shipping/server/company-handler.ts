@@ -30,7 +30,7 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
   const detail = path.length === 2 && path[0] === "shipments" && uuid.test(path[1]);
   const assignment=path.length===3&&path[0]==="shipments"&&uuid.test(path[1])&&path[2]==="assignment";
   const history=path.length===4&&path[0]==="shipments"&&uuid.test(path[1])&&path[2]==="assignment"&&path[3]==="history";
-  const action = (path.length === 3 && path[0] === "shipments" && uuid.test(path[1]) && ["accept", "progress"].includes(path[2])) || (assignment&&request.method==="POST");
+  const action = (path.length === 3 && path[0] === "shipments" && uuid.test(path[1]) && ["accept", "progress", "handover"].includes(path[2])) || (assignment&&request.method==="POST");
   if (!list && !detail && !action&&!assignment&&!history) return error(404, "NOT_FOUND", "Unknown company delivery route.");
   if (request.method !== (action ? "POST" : "GET")) return error(405, "METHOD_NOT_ALLOWED", "Method not allowed.");
   const sessionMode=usesIdentityBff();
@@ -62,7 +62,7 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
     const bytes=new Uint8Array(size);let position=0;for(const chunk of chunks){bytes.set(chunk,position);position+=chunk.length;}body=new TextDecoder().decode(bytes);
     let value: unknown;
     try { value = JSON.parse(body); } catch { return error(400, "INVALID_JSON", "Invalid JSON."); }
-    const allowed = assignment ? ["driver_id","expected_version","reason"] : path[2] === "accept" ? ["expected_version"] : ["assignment_version", "expected_revision", "status", "reason"];
+    const allowed = path[2] === "handover" ? ["assignment_version","expected_revision","seal_code"] : assignment ? ["driver_id","expected_version","reason"] : path[2] === "accept" ? ["expected_version"] : ["assignment_version", "expected_revision", "status", "reason"];
     if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some(key => !allowed.includes(key))) return error(400, "INVALID_REQUEST", "Unknown action fields.");
     headers.set("Content-Type", "application/json"); headers.set("Idempotency-Key", key);
   }
@@ -84,7 +84,11 @@ export async function handleCompanyShipping(request: NextRequest, path: string[]
     }
     try{
       let result:unknown;
-      if(assignment)result=assignmentProjection(payload);
+      if(assignment){
+        const current=assignmentProjection(payload);
+        result=request.method==="GET" && record(payload) && typeof payload.accepted==="boolean"
+          ? {...current,...fields(payload,[],["shipment_revision"],["accepted"])} : current;
+      }
       else if(history){if(!record(payload)||!Array.isArray(payload.items))throw new Error("invalid history");result={...fields(payload,[],["total"]),items:payload.items.map(item=>{const out=assignmentProjection(item);if(!record(item)||(item.previous_driver_id!==null&&typeof item.previous_driver_id!=="string"))throw new Error("invalid previous driver");return {...out,...fields(item,["event_id"],[]),previous_driver_id:item.previous_driver_id};})};}
       else result=projection(payload,list,detail,path[2]==="accept");
       return NextResponse.json(result, { headers: { "Cache-Control": "private, no-store" } });}

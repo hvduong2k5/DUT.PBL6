@@ -8,6 +8,22 @@ function request(method="GET",body?:string,origin="http://localhost:3000"){
 describe("company Shipping BFF",()=>{
   beforeEach(()=>{vi.stubEnv("WEB_AUTH_MODE","oidc");vi.stubEnv("SHIPPING_COMPANY_BFF_ENABLED","true");vi.stubEnv("SHIPPING_COMPANY_UPSTREAM_URL","http://127.0.0.1:8012");});
   afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs();});
+  it("relays warehouse handover and strips the seal from the receipt", async () => {
+    vi.stubEnv("SHIPPING_COMPANY_UPSTREAM_URL", undefined);
+    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://identity.test/api/v1");
+    const receipt = {shipment_id:id,actor_id:id,assignment_version:2,revision:3,status:"HANDED_OVER",event_id:id,occurred_at:"2026-12-23T01:02:03Z"};
+    const send = vi.fn().mockResolvedValue(Response.json({...receipt,seal_code:"private"}));
+    vi.stubGlobal("fetch",send);
+    const path=["shipments",id,"handover"];
+    const body={assignment_version:2,expected_revision:2,seal_code:"QA-882"};
+    expect((await handleCompanyShipping(request("POST",JSON.stringify({...body,actor_id:id})),path)).status).toBe(400);
+    expect((await handleCompanyShipping(request("GET"),path)).status).toBe(405);
+    const res=await handleCompanyShipping(request("POST",JSON.stringify(body)),path);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(receipt);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toBe("https://identity.test/api/v1/admin/shipping-api/shipments/"+id+"/handover");
+  });
   it("uses the Identity relay with OIDC when no direct shipping provider is configured",async()=>{
     vi.stubEnv("SHIPPING_COMPANY_UPSTREAM_URL",undefined);
     vi.stubEnv("IDENTITY_UPSTREAM_URL","https://identity.test/api/v1");

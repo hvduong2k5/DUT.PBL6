@@ -1487,3 +1487,15 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
+
+## UC-SHIP-03 · Bàn giao tại kho
+
+POST /api/admin/shipping/company/shipments/{shipmentId}/handover → Identity /api/v1/admin/shipping-api/shipments/{shipmentId}/handover → Shipping /api/v2/admin/shipping/shipments/{shipmentId}/handover. Cả SHIPMENT_ASSIGN#GLOBAL và FULFILLMENT_TASK_SEAL#GLOBAL đều bắt buộc. Nhân viên bàn giao phải khác tài xế.
+
+| Trạng thái | Giao diện |
+| --- | --- |
+| Đang tải | Khóa thao tác trong lúc đọc phân công hoặc gửi bàn giao. |
+| Chưa sẵn sàng | Chờ tài xế nhận đúng phiên bản. GET assignment trả accepted và shipment_revision. Ẩn thao tác khi thiếu quyền hoặc đã qua bước bàn giao. |
+| Thành công | Hiện đã bàn giao, khóa đổi tài xế và tải lại vận đơn. Tài xế có thể bắt đầu vận chuyển. |
+| Lỗi | Sai niêm phong hoặc chưa nhận chuyến thì kiểm tra lại kiện. Xung đột 409 yêu cầu làm mới. Mất kết nối thì thử lại với cùng dữ liệu và Idempotency-Key. |
+| Xác thực | 401 đăng nhập lại. 403 từ chối khi thiếu một trong hai quyền hoặc tự bàn giao. |

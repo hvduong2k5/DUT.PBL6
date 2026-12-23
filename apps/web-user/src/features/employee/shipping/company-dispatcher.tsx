@@ -135,6 +135,8 @@ function DispatchBoard({ busy, setBusy }: { busy: boolean; setBusy: (value: bool
         <Assignment
           key={id}
           id={id}
+          canHandover={!!global("FULFILLMENT_TASK_SEAL") && !!global("SHIPMENT_ASSIGN")}
+          operator={employee.principalId}
           number={item?.shipmentNumber}
           status={item?.status}
           people={team.data}
@@ -152,6 +154,8 @@ function DispatchBoard({ busy, setBusy }: { busy: boolean; setBusy: (value: bool
 }
 
 function Assignment({
+  canHandover,
+  operator,
   id,
   number,
   status,
@@ -160,6 +164,8 @@ function Assignment({
   busy,
   setBusy,
 }: {
+  canHandover: boolean;
+  operator: string;
   id: string;
   number?: string;
   status?: string;
@@ -181,7 +187,8 @@ function Assignment({
   const current = data?.current;
   const name = (personId: string) => employeeName(people?.find((p) => p.accountId === personId));
   const choices = driverChoices(people ?? [], current?.driver_id);
-  const editable = !status || beforeHandover(status);
+  const [handed, setHanded] = useState(false);
+  const editable = !handed && (!status || beforeHandover(status));
   const valid =
     choices.some((p) => p.id === driver) &&
     !!reason.trim() &&
@@ -226,7 +233,7 @@ function Assignment({
             <small>Vận đơn</small>
             <h2>{number || "Giao nội bộ"}</h2>
           </div>
-          {status && <TripStatus status={status} />}
+          {status && <TripStatus status={handed ? "HANDED_OVER" : status} />}
         </div>
         {snapshot.error && (
           <p className={s.error} role="alert">
@@ -250,6 +257,24 @@ function Assignment({
               <p className={s.success} role="status">
                 {notice}
               </p>
+            )}
+            {editable && current && canHandover && current.shipment_revision && (
+              <WarehouseHandover
+                key={current.version}
+                id={id}
+                version={current.version}
+                revision={current.shipment_revision}
+                accepted={current.accepted === true}
+                self={current.driver_id === operator}
+                busy={busy || locked}
+                setBusy={setBusy}
+                conflict={() => lock(true)}
+                done={() => {
+                  setHanded(true);
+                  fail("");
+                  announce("Đã bàn giao kiện hàng. Tài xế có thể bắt đầu vận chuyển.");
+                }}
+              />
             )}
             {!editable ? (
               <p>Chuyến này không còn trong thời gian phân công.</p>
@@ -335,5 +360,73 @@ function Assignment({
         </section>
       )}
     </div>
+  );
+}
+
+function WarehouseHandover({
+  id, version, revision, accepted, self, busy, setBusy, conflict, done,
+}: {
+  id: string;
+  version: number;
+  revision: number;
+  accepted: boolean;
+  self: boolean;
+  busy: boolean;
+  setBusy: (value: boolean) => void;
+  conflict: () => void;
+  done: () => void;
+}) {
+  const [seal, setSeal] = useState("");
+  const [error, setError] = useState("");
+  const pending = useRef<{ seal: string; key: string } | null>(null);
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const code = seal.trim();
+    if (!accepted || self || busy || !code) return;
+    if (pending.current?.seal !== code) pending.current = { seal: code, key: crypto.randomUUID() };
+    setBusy(true);
+    setError("");
+    try {
+      const result = await companyRequest<{ shipment_id: string; status: string; assignment_version: number }>(
+        `/${id}/handover`,
+        { assignment_version: version, expected_revision: revision, seal_code: code },
+        pending.current.key,
+      );
+      if (result.shipment_id !== id || result.assignment_version !== version || result.status !== "HANDED_OVER") {
+        throw new Error("Unexpected handover response");
+      }
+      pending.current = null;
+      done();
+    } catch (cause) {
+      if (cause instanceof CompanyApiError && cause.status === 409) {
+        conflict();
+        setError("Phân công hoặc vận đơn đã thay đổi. Hãy làm mới trước khi bàn giao.");
+      } else if (cause instanceof CompanyApiError && cause.status === 422) {
+        setError("Hãy kiểm tra mã niêm phong và điều kiện bàn giao của kiện hàng.");
+      } else {
+        setError(publicError(cause, "Chưa xác nhận được kết quả. Thử lại với cùng mã niêm phong."));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className={s.handover} aria-label="Bàn giao tại kho">
+      <h3>Bàn giao tại kho</h3>
+      {!accepted ? (
+        <p>Chờ tài xế nhận chuyến. Bấm “Làm mới” để kiểm tra lại.</p>
+      ) : self ? (
+        <p>Cần một nhân viên kho khác xác nhận bàn giao cho bạn.</p>
+      ) : (
+        <form onSubmit={submit}>
+          <label>Mã niêm phong
+            <input value={seal} autoComplete="off" maxLength={128} required disabled={busy}
+              placeholder="Nhập mã trên kiện hàng" onChange={(event) => setSeal(event.target.value)} />
+          </label>
+          <button type="submit" className={s.primary} disabled={busy || !seal.trim()}>Xác nhận bàn giao</button>
+        </form>
+      )}
+      {error && <p role="alert" className={s.error}>{error}</p>}
+    </section>
   );
 }

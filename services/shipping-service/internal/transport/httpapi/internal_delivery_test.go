@@ -245,8 +245,24 @@ func TestPostgresAssignmentHTTPAndSignedJWT(t *testing.T) {
 	if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: f.driverID, ExpectedVersion: 1, IdempotencyKey: "accept-before-handover-001"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ConfirmHandover(ctx, s.ID, "handover-after-assign-001"); err != nil {
+	handoverPath := strings.TrimSuffix(path, "/assignment") + "/handover"
+	warehouse := f.token(t, "SHIPMENT_ASSIGN#GLOBAL", "FULFILLMENT_TASK_SEAL#GLOBAL")
+	if _, err := pool.Exec(ctx, `UPDATE shipments SET seal_code='QA-SEAL' WHERE id=$1`, s.ID); err != nil {
 		t.Fatal(err)
+	}
+	handoverBody := `{"assignment_version":1,"expected_revision":` + fmt.Sprint(s.Revision) + `,"seal_code":"QA-SEAL"}`
+	key := "warehouse-handover-0001"
+	call("POST", handoverPath, "", key, handoverBody, 401)
+	call("POST", handoverPath, full, key, handoverBody, 403)
+	call("POST", handoverPath, f.token(t, "SHIPMENT_ASSIGN#GLOBAL", "FULFILLMENT_TASK_SEAL#WAREHOUSE#WH-1"), key, handoverBody, 403)
+	call("POST", handoverPath, warehouse, key, strings.Replace(handoverBody, "QA-SEAL", "INVALID", 1), 422)
+	call("POST", handoverPath, warehouse, key, strings.TrimSuffix(handoverBody, "}")+`,"actor_id":"override"}`, 400)
+	proof := call("POST", handoverPath, warehouse, key, handoverBody, 200)
+	if strings.Contains(proof.Body.String(), "QA-SEAL") || !strings.Contains(proof.Body.String(), "HANDED_OVER") {
+		t.Fatal("invalid handover projection")
+	}
+	if retry := call("POST", handoverPath, warehouse, key, handoverBody, 200); retry.Body.String() != proof.Body.String() {
+		t.Fatal("handover replay changed")
 	}
 	call("POST", path, full, "assignment-key-0001", body, 200)
 	call("POST", path, full, "assignment-late-0001", strings.Replace(body, `"expected_version":0`, `"expected_version":1`, 1), 409)

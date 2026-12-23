@@ -115,3 +115,11 @@
   .summary h2 { font-size: 18px; }
   .secondary { padding-inline: 12px; }
 }
+
+.handover { background: #f8f3e9; padding: 18px; border: 1px solid var(--rule); border-radius: 14px; margin-block: 18px; }
+.handover h3 { font-size: 1.05rem; margin: 0; }
+.handover p { margin: 8px 0 0; }
+.handover form { display: flex; align-items: end; gap: 14px; flex-wrap: wrap; margin-top: 12px; }
+.handover label { display: grid; gap: 6px; flex: 1 1 220px; min-width: 0; }
+.handover input { width: 100%; min-width: 0; }
+@media (max-width: 640px) { .handover button { width: 100%; } }

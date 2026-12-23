@@ -4406,6 +4406,40 @@ paths:
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
         '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /api/v1/admin/shipping-api/shipments/{shipmentId}/handover:
+    post:
+      operationId: relayCompanyHandover
+      x-lifecycle: stable
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      security: [{adminSession: []}, {bearerAuth: []}]
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-required-grant-scope: GLOBAL
+      x-feature-flag: IDENTITY_SHIPPING_API_ENABLED
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/requestBody'}
+      responses:
+        '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/responses/200'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+        '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
   /api/v1/admin/shipping-api/shipments/{shipmentId}/progress:
     post:
       operationId: identityShippingRelay7post
@@ -4502,6 +4536,39 @@ paths:
       requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1accept/post/requestBody'}
       responses:
         '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1accept/post/responses/200'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/shipping/company/shipments/{shipmentId}/handover:
+    post:
+      operationId: bffCompanyHandover
+      x-lifecycle: stable
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      security: [{companyOidcCookie: []}, {adminSession: []}]
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-feature-flag: SHIPPING_COMPANY_BFF_ENABLED
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/requestBody'}
+      responses:
+        '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/responses/200'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -4632,6 +4699,74 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v2/admin/shipping/shipments/{shipmentId}/handover:
+    post:
+      operationId: handoverCompanyShipment
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      x-lifecycle: stable
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-required-grant-scope: GLOBAL
+      x-feature-flag: SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED
+      security: [{bearerAuth: []}]
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [assignment_version, expected_revision, seal_code]
+              properties:
+                assignment_version: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775806}
+                expected_revision: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775806}
+                seal_code: {type: string, minLength: 1, maxLength: 128, writeOnly: true}
+            example: {assignment_version: 1, expected_revision: 2, seal_code: QA-SEAL-01}
+      responses:
+        '200':
+          description: Committed handover receipt or immutable original replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shipment_id, actor_id, assignment_version, revision, status, event_id, occurred_at]
+                properties:
+                  shipment_id: {type: string, format: uuid}
+                  actor_id: {type: string, format: uuid}
+                  assignment_version: {type: integer, minimum: 1}
+                  revision: {type: integer, minimum: 1}
+                  status: {type: string, enum: [HANDED_OVER]}
+                  event_id: {type: string, format: uuid}
+                  occurred_at: {type: string, format: date-time}
+              example: {shipment_id: a0000000-0000-0000-0000-000000000001, actor_id: a0000000-0000-0000-0000-000000000002, assignment_version: 1, revision: 5, status: HANDED_OVER, event_id: a0000000-0000-0000-0000-000000000003, occurred_at: '2026-11-20T10:00:00Z'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Body exceeds 1 MiB
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '415':
+          description: application/json required
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
         '500': {$ref: '#/components/responses/InternalError'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v2/admin/shipping/shipments/{shipmentId}/progress:
@@ -22418,6 +22553,8 @@ components:
         version: {type: integer, format: int64, minimum: 1}
         reason: {type: string, minLength: 1, maxLength: 500}
         assigned_at: {type: string, format: date-time}
+        accepted: {type: boolean, description: Current assignment GET only. True for acceptance of this exact version by its driver.}
+        shipment_revision: {type: integer, minimum: 1, description: Current assignment GET only. Used for warehouse handover.}
     ShippingProviderShipment:
       type: object
       description: Raw Shipping read model; recipient fields require the same GLOBAL staff grant

@@ -1,7 +1,7 @@
 import {companyRequest,CompanyApiError} from "./company-delivery";
 
 export interface CompanyAssignment {
-  shipment_id:string;driver_id:string;assigned_by:string;version:number;reason:string;assigned_at:string;
+  shipment_id:string;driver_id:string;assigned_by:string;version:number;reason:string;assigned_at:string;accepted?:boolean;shipment_revision?:number;
 }
 export interface CompanyAssignmentEvent extends CompanyAssignment {event_id:string;previous_driver_id:string|null}
 export interface CompanyAssignmentHistory {items:CompanyAssignmentEvent[];total:number}
