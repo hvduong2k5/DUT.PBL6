@@ -1461,3 +1461,11 @@ Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn 
 ## Verified purchase evidence for Care
 
 Private `POST /api/v1/internal/care/review-lines` uses the Care service token. No staff or customer browser can invoke it directly. Only the registered owner's delivered D2C_WEB lines are eligible. Show no actions for an empty list. Disable submit during verification. Reject invalid input (400/413), reject missing service authorization (401) and preserve the draft for retry if proof cannot be verified (503). A return, refund or expired return window does not revoke delivery evidence.
+
+## EPIC 15 · Kiểm duyệt đánh giá
+
+- webListReviewInbox — REVIEW_VIEW global. Page 1 by default. Filter by visibility, unanswered reviews, low stars and pending photos.
+- webModerateReview — REVIEW_VIEW plus global REVIEW_REPLY for a reply, REVIEW_MODERATE for hide or restore, REVIEW_PHOTO_MODERATE for individual images. Nonempty reasons required for moderation.
+- webInspectReviewPhoto — REVIEW_VIEW and REVIEW_PHOTO_MODERATE globally. Private sanitized preview.
+
+Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.

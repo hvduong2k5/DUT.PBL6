@@ -47,7 +47,19 @@ func (r *ReviewRepository) CreateReview(ctx context.Context, in reviews.Verified
 		if err == nil && row.RowsAffected() == 0 {
 			return d, domain.ErrConflict
 		}
-		return d, err
+		if err != nil {
+			return d, err
+		}
+		for _, id := range in.FileIDs {
+			tag, e := tx.Exec(ctx, "UPDATE product_review_photos SET review_id=$1,status='PENDING' WHERE id=$2 AND owner_id=$3 AND status='CLEAN' AND expires_at>now()", d.id, id, in.AuthorID)
+			if e != nil {
+				return d, e
+			}
+			if tag.RowsAffected() != 1 {
+				return d, domain.ErrMediaNotReady
+			}
+		}
+		return d, nil
 	})
 }
 

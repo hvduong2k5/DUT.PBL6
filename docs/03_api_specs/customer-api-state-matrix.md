@@ -684,3 +684,16 @@ Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 l�
 ## Xác minh dòng hàng cho đánh giá đã mua
 
 Care dùng `listCareVerifiedReviewLines` nội bộ với danh tính từ phiên. Khách không gửi mã người mua. Hiển thị lựa chọn theo từng dòng đã giao, không nhân theo số lượng. Khi chưa xác minh xong, khóa gửi. Danh sách trống không cho phép tạo bài. Nếu Order lỗi, giữ bản nháp và cho thử lại. Đổi trả, hoàn tiền hoặc quá hạn 48 giờ không làm mất quyền đánh giá. Thao tác này chưa mở trực tiếp cho trình duyệt.
+
+Khách ACTIVE nhận REVIEW_CREATE. Phiên hết hạn yêu cầu đăng nhập lại. Thiếu quyền trả 403, chưa xác minh được phiên hoặc dòng hàng trả 503.
+
+## EPIC 15 · Đánh giá đã mua
+
+- webReadVerifiedReviews — Public verified ratings. Unrated products have null average. AI topics reference public source reviews only.
+- webReadReviewPhoto — Public only for listed products with a visible review and individually approved photo.
+- webGetMyReviewLines — REVIEW_CREATE and original owner. Empty for ineligible orders.
+- webPrepareReviewPhoto — REVIEW_CREATE. Private signed storage PUT for up to 10 MiB per photo. SHA-256 hex required.
+- webSubmitVerifiedReview — REVIEW_CREATE. One review per verified delivered line. Text and photos are optional.
+- webEditVerifiedReview — REVIEW_CREATE and review owner within 30 days. Editing does not restore hidden reviews.
+
+Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.

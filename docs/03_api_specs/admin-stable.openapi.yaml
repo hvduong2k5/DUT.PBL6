@@ -1346,6 +1346,82 @@ paths:
         '400': {description: Invalid IDs or body}
         '401': {description: Dedicated service token absent or invalid}
         '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/admin/reviews/inbox:
+    get:
+      tags: [Customer support]
+      operationId: webListReviewInbox
+      summary: REVIEW_VIEW global. Page 1 by default. Filter by visibility, unanswered reviews, low stars and pending photos.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"query","name":"page","schema":{"type":"integer"}},{"in":"query","name":"filter","schema":{"type":"string"}},{"in":"query","name":"sku","schema":{"type":"string"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false}},"count":{"type":"integer"},"low":{"type":"integer"},"pending":{"type":"integer"},"unanswered":{"type":"integer"}},"required":["items","count","low","pending","unanswered"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/actions:
+    post:
+      tags: [Customer support]
+      operationId: webModerateReview
+      summary: REVIEW_VIEW plus global REVIEW_REPLY for a reply, REVIEW_MODERATE for hide or restore, REVIEW_PHOTO_MODERATE for individual images. Nonempty reasons required for moderation.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"action":{"enum":["REPLY","HIDE","RESTORE","APPROVE_PHOTO","REJECT_PHOTO"]},"text":{"type":"string"},"photo_id":{"type":"string","format":"uuid"}},"required":["id","version","action","text"],"additionalProperties":false}}}}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"}},"required":["id","version"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/photos/{fileId}:
+    get:
+      tags: [Customer support]
+      operationId: webInspectReviewPhoto
+      summary: REVIEW_VIEW and REVIEW_PHOTO_MODERATE globally. Private sanitized preview.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"path","name":"fileId","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            image/jpeg:
+              schema: {"type":"string","format":"binary"}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
   /api/v1/internal/care/review-lines:
     post:
       tags: [Customer support]

@@ -160,6 +160,7 @@ var requiredColumns = map[string]string{
 	"return_examination_inbox":        "event_id payload_hash payload status attempts next_attempt_at failure_code received_at processed_at",
 	"return_examination_rejections":   "topic partition_id offset_id content_hash failure_code received_at",
 	"return_examination_observations": "inspection_id case_id decision_id request_id receipt_id event_id payload recorded_at projected_at",
+	"product_review_photos":           "id owner_id upload_key size_bytes mime sha256 created_at expires_at status preview review_id moderator_id reason decision_key decision_hash decided_at",
 	"product_reviews":                 "id principal_id order_id order_line_id product_id sku_code rating comment visibility seller_reply version created_at updated_at",
 	"product_review_history":          "review_id version actor_id action reason rating comment seller_reply visibility idempotency_key request_hash recorded_at",
 	"product_rating_totals":           "product_id sku_code version review_count star_sum",

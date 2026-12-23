@@ -37,10 +37,11 @@ type Author struct {
 }
 
 type Submission struct {
-	OrderID uuid.UUID `json:"order_id"`
-	LineID  uuid.UUID `json:"order_line_id"`
-	Stars   int       `json:"rating"`
-	Comment string    `json:"comment"`
+	OrderID uuid.UUID   `json:"order_id"`
+	FileIDs []uuid.UUID `json:"file_ids,omitempty"`
+	LineID  uuid.UUID   `json:"order_line_id"`
+	Stars   int         `json:"rating"`
+	Comment string      `json:"comment"`
 }
 
 type Verified struct {
@@ -83,7 +84,7 @@ func (s Service) Create(ctx context.Context, actor Author, key string, in Submis
 		return Receipt{}, domain.ErrForbidden
 	}
 	in.Comment = strings.TrimSpace(in.Comment)
-	if in.OrderID == uuid.Nil || in.LineID == uuid.Nil || !keyPattern.MatchString(key) || in.Stars < 1 || in.Stars > 5 || !ValidText(in.Comment) {
+	if len(in.FileIDs) > 5 || in.OrderID == uuid.Nil || in.LineID == uuid.Nil || !keyPattern.MatchString(key) || in.Stars < 1 || in.Stars > 5 || !ValidText(in.Comment) {
 		return Receipt{}, domain.ErrInvalidArgument
 	}
 	if s.Orders == nil || s.Catalog == nil || s.Store == nil {
