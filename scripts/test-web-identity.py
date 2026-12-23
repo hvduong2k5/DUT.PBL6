@@ -207,6 +207,8 @@ def main():
 
     last_gateway_request = 0.0
 
+    checkout_samples = []
+
     def request(
         url, data=None, token=None, method=None, opener=None, headers=None, form=False
     ):
@@ -226,6 +228,7 @@ def main():
             )
             data = (urllib.parse.urlencode(data) if form else json.dumps(data)).encode()
         req = urllib.request.Request(url, data=data, headers=actual, method=method)
+        started = time.monotonic()
         try:
             response = (opener.open if opener else urllib.request.urlopen)(
                 req, timeout=10, **({"context": tls_context} if not opener and tls_context else {})
@@ -234,6 +237,11 @@ def main():
             response = error
         with response:
             raw = response.read()
+            if url == web + "/api/checkout" and req.get_method() == "POST":
+                checkout_samples.append({
+                    "http": response.status,
+                    "accept_ms": round((time.monotonic() - started) * 1000, 2),
+                })
             body = (
                 json.loads(raw)
                 if raw
@@ -1798,6 +1806,16 @@ def main():
                 *( ["guest-COD-and-VietQR-order-grant-TEST-settlement", "OIDC-Customer-cart-merge-replay-revocation-dropped-SKU", "registered-Customer-COD"] if args.guest_checkout else [] ),
             ],
         }
+        if args.guest_checkout and os.environ.get("READINESS_LAB") == "true":
+            # Measure HTTP acceptance separately from async processing and TEST settlement.
+            (folder / "checkout-timing.json").write_text(json.dumps(checkout_samples))
+            if sum(sample["http"] in (201, 202) for sample in checkout_samples) < 3:
+                raise RuntimeError("Missing guest COD, VietQR or registered checkout samples")
+            subprocess.run(
+                ["node", Path(os.environ["RUNNER_TEMP"]) / "readiness/readiness-lab.mjs",
+                 web, folder / "readiness.json"],
+                check=True, timeout=360,
+            )
         (folder / "result.json").write_text(json.dumps(result, indent=2))
         print(
             "PASS: no browser identity-header bypass; no Web token JSON exposure; missing session and invalid callback rejected",
