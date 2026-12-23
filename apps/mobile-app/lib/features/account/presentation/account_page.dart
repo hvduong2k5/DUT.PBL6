@@ -58,7 +58,13 @@ class AccountPage extends StatelessWidget {
                   _ProfileCard(user: authState.user!),
                 if (!isGuest) ...[
                   const SizedBox(height: AppSpacing.lg),
-                  if (context.read<AuthCubit>().usesBrowserIdentity)
+                  const _SectionLabel('TÀI KHOẢN'),
+                  _MenuRow(
+                    icon: Icons.person_outline,
+                    label: 'Hồ sơ cá nhân',
+                    onTap: () => context.push(AppRoutes.profile),
+                  ),
+                  if (context.read<AuthCubit>().canChangePassword)
                     _MenuRow(
                       icon: Icons.lock_outline,
                       label: 'Đổi mật khẩu',
@@ -71,12 +77,6 @@ class AccountPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                  const _SectionLabel('TÀI KHOẢN'),
-                  _MenuRow(
-                    icon: Icons.person_outline,
-                    label: 'Hồ sơ cá nhân',
-                    onTap: () => context.push(AppRoutes.profile),
-                  ),
                   if (AppFeatures.current.enabled(AppFeature.loyalty) &&
                       context.select(
                         (CapabilitiesCubit cubit) =>

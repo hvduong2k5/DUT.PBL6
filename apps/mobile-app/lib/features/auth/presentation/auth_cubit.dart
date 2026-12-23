@@ -49,6 +49,7 @@ class AuthCubit extends Cubit<AuthState> {
   final AuthRepository _repository;
   int _sessionRevision = 0;
   bool get usesBrowserIdentity => _repository is BrowserAuthRepository;
+  bool get canChangePassword => _repository is PasswordChangeRepository;
   Set<String> get identityProviders => _repository is BrowserAuthRepository
       ? (_repository as BrowserAuthRepository).providers
       : const {};
@@ -124,17 +125,17 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> changeIdentityPassword(String current, String next) async {
-    if (!usesBrowserIdentity || state.pending || state.user == null) {
-      throw StateError('Identity session unavailable');
+  Future<void> changePassword(String current, String next) async {
+    if (!canChangePassword || state.pending || state.user == null) {
+      throw StateError('Account session unavailable');
     }
     final revision = _sessionRevision;
-    await (_repository as BrowserAuthRepository).changePassword(
+    await (_repository as PasswordChangeRepository).changePassword(
       currentPassword: current,
       newPassword: next,
     );
     if (revision != _sessionRevision || state.user == null) {
-      throw StateError('Identity session changed');
+      throw StateError('Account session changed');
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/auth/data/mock_auth_repository.dart';
 import 'package:mobile_app/features/auth/data/local_account_store.dart';
 import 'package:mobile_app/features/auth/data/local_password_hasher.dart';
+import 'package:mobile_app/features/auth/domain/browser_auth_repository.dart';
 import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/domain/auth_validation.dart';
 import 'package:mobile_app/features/auth/domain/recovery_verification.dart';
@@ -94,7 +95,8 @@ class _Database {
 }
 
 // Strict offline QA accounts; never used by REST/Identity authentication.
-class LocalAuthRepository extends MockAuthRepository {
+class LocalAuthRepository extends MockAuthRepository
+    implements PasswordChangeRepository {
   LocalAuthRepository({
     LocalAccountStore? store,
     LocalPasswordHasher? hasher,
@@ -292,6 +294,32 @@ class LocalAuthRepository extends MockAuthRepository {
     db.accounts[index] = _Account(updated, db.accounts[index].verifier);
     await _store.write(db.encode());
     currentUser = updated;
+  });
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) => _store.exclusive(() async {
+    final db = await _load();
+    final index = db.accounts.indexWhere((a) => a.user.id == currentUser?.id);
+    if (index < 0) {
+      throw _failure(FailureKind.unauthenticated, 'Vui lòng đăng nhập lại.');
+    }
+    if (!AuthValidation.password(newPassword)) {
+      throw _failure(
+        FailureKind.validation,
+        'Mật khẩu mới chưa đáp ứng đầy đủ điều kiện.',
+      );
+    }
+    final account = db.accounts[index];
+    if (!await _hasher.verify(currentPassword, account.verifier)) {
+      throw _failure(FailureKind.validation, 'Mật khẩu hiện tại không đúng.');
+    }
+    db.accounts[index] = _Account(
+      account.user,
+      await _hasher.hash(newPassword),
+    );
+    await _store.write(db.encode());
   });
   @override
   Future<void> requestRecovery(
