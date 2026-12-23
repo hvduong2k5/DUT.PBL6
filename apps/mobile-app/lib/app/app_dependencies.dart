@@ -346,6 +346,7 @@ abstract final class RepositoryFactory {
       returnsRepository: MockReturnsRepository(
         orders,
         () => auth.currentUser?.id,
+        mvpOrders: localMvpCheckout ? mvpOrders : null,
       ),
       capabilitiesRepository: MockCustomerCapabilitiesRepository(
         () => auth.currentUser,

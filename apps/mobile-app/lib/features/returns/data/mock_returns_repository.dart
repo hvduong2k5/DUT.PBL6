@@ -2,13 +2,17 @@ import 'package:uuid/uuid.dart';
 import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/models/money.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
+import 'package:mobile_app/features/orders/data/local_mvp_orders_repository.dart';
 import 'package:mobile_app/features/orders/domain/order_models.dart';
 import 'package:mobile_app/features/orders/domain/orders_repository.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 
 class MockReturnsRepository implements ReturnsRepository {
-  MockReturnsRepository(this._orders, this._customerId);
+  MockReturnsRepository(this._orders, this._customerId, {this.mvpOrders});
   final OrdersRepository _orders;
+
+  /// Orders placed through the MVP checkout; they use the Care-style form.
+  final LocalMvpOrdersRepository? mvpOrders;
   final String? Function() _customerId;
   final Map<String, ReturnCase> _cases = {};
   final Map<String, String> _owners = {}, _requests = {};
@@ -31,24 +35,27 @@ class MockReturnsRepository implements ReturnsRepository {
   /// Two sample cases per customer so local mode can show progress states.
   void _seed(String owner) {
     if (_cases.containsKey('LOCAL-RET-$owner-1')) return;
+    final orderId = mvpOrders == null
+        ? 'OM-8874'
+        : LocalMvpOrdersRepository.sampleOrderId(owner);
     for (final sample in [
       ReturnCase(
         id: 'LOCAL-RET-$owner-1',
         number: 'RT-MAU-0001',
-        orderId: 'OM-8874',
+        orderId: orderId,
         status: 'NEEDS_INFORMATION',
         reason: 'Hộp bánh bị ẩm ở một góc khi nhận hàng.',
-        refund: ReturnRefund('PENDING_APPROVAL', Money.vnd(125000)),
+        refund: ReturnRefund('PENDING_APPROVAL', Money.vnd(110000)),
         lines: const [ReturnCaseLine('Kẹo Mè Xửng Dẻo', 1)],
         createdAt: DateTime.now().subtract(const Duration(days: 1)),
       ),
       ReturnCase(
         id: 'LOCAL-RET-$owner-2',
         number: 'RT-MAU-0002',
-        orderId: 'OM-8874',
+        orderId: orderId,
         status: 'COMPLETED',
         reason: 'Giao nhầm quy cách so với đơn đã đặt.',
-        refund: ReturnRefund('SUCCEEDED', Money.vnd(125000)),
+        refund: ReturnRefund('SUCCEEDED', Money.vnd(110000)),
         lines: const [ReturnCaseLine('Kẹo Mè Xửng Dẻo', 1)],
         createdAt: DateTime.now().subtract(const Duration(days: 12)),
       ),
@@ -60,10 +67,15 @@ class MockReturnsRepository implements ReturnsRepository {
 
   @override
   Future<ReturnFormContext> context(String orderId) async {
-    final owner = _owner(), order = await _orders.order(orderId);
+    final owner = _owner();
+    final mvp = Uuid.isValidUUID(fromString: orderId) ? mvpOrders : null;
+    final order = mvp == null
+        ? await _orders.order(orderId)
+        : await _mvpOrder(mvp, orderId);
     if (order.status != OrderStatus.delivered) {
       return ReturnFormContext(
         orderId: order.id,
+        collectsEvidenceAndBank: mvp == null,
         blockingMessage:
             'Đơn chưa đủ điều kiện tạo yêu cầu đổi trả. Vui lòng liên hệ hỗ trợ.',
       );
@@ -85,6 +97,7 @@ class MockReturnsRepository implements ReturnsRepository {
     );
     return ReturnFormContext(
       orderId: orderId,
+      collectsEvidenceAndBank: mvp == null,
       address: order.address,
       lines: lines
           .map(
@@ -98,6 +111,33 @@ class MockReturnsRepository implements ReturnsRepository {
           )
           .where((l) => l.maximum > 0)
           .toList(),
+    );
+  }
+
+  static Future<CustomerOrder> _mvpOrder(
+    LocalMvpOrdersRepository orders,
+    String id,
+  ) async {
+    final order = await orders.order(id);
+    final items = order.snapshot?.items ?? const [];
+    return CustomerOrder(
+      id: order.id,
+      status: const {'DELIVERED', 'COMPLETED'}.contains(order.status)
+          ? OrderStatus.delivered
+          : OrderStatus.confirmed,
+      totalItems: items.fold(0, (sum, item) => sum + item.quantity),
+      total: order.total,
+      createdAt: order.createdAt,
+      address: order.snapshot?.address.street ?? '',
+      items: [
+        for (final item in items)
+          OrderItem(
+            name: item.name ?? item.sku,
+            variantName: item.sku,
+            quantity: item.quantity,
+            price: item.unitPrice ?? Money.vnd(0),
+          ),
+      ],
     );
   }
 

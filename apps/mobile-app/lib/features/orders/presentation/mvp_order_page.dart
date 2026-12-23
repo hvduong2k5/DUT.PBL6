@@ -152,8 +152,7 @@ class MvpOrderPage extends StatelessWidget {
                     if (order.shipmentId != null)
                       Text('Mã tham chiếu vận chuyển: ${order.shipmentId}'),
                   ],
-                  if (!local &&
-                      AppFeatures.current.enabled(AppFeature.returns) &&
+                  if (AppFeatures.current.enabled(AppFeature.returns) &&
                       const {'DELIVERED', 'COMPLETED'}.contains(order.status))
                     TextButton.icon(
                       onPressed: () => context.push(
