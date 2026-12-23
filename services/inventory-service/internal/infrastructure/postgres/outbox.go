@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"dut-pbl6/inventory-service/internal/application/audit"
 	"dut-pbl6/inventory-service/internal/application/port"
 	"dut-pbl6/inventory-service/internal/domain/entity"
 	"github.com/google/uuid"
@@ -52,6 +53,12 @@ func (r *PostgresOutboxRepository) SaveEvent(ctx context.Context, tx port.Transa
 		createdAt,
 	)
 	return err
+}
+
+// RecordAudit appends a shared audit event to outbox_events inside the caller's
+// transaction. The local inventory audit journals are not modified.
+func (r *PostgresOutboxRepository) RecordAudit(ctx context.Context, tx port.Transaction, entry entity.AuditEntry) error {
+	return audit.Record(ctx, r.getExecutor(tx), entry)
 }
 
 // GetPendingEvents retrieves up to batchSize PENDING outbox events ordered by created_at ASC.

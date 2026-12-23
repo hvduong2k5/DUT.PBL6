@@ -90,6 +90,10 @@ func TestDisposalAPIStoreFrozenReplayAndIndependentDecision(t *testing.T) {
 	for _, table := range []string{"inventory_return_disposal_completions", "inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		var n int
 		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM "+table).Scan(&n))
+		if table == "outbox_events" {
+			require.Zero(t, nonAuditOutbox(t, s.DB), table)
+			continue
+		}
 		require.Zero(t, n, table)
 	}
 }
@@ -436,6 +440,10 @@ func TestDisposalCompletionRecordsResultAtomicallyAndReplaysFrozenReceipt(t *tes
 	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		var n int
 		require.NoError(t, s.DB.QueryRow("SELECT count(*) FROM "+table).Scan(&n))
+		if table == "outbox_events" {
+			require.Zero(t, nonAuditOutbox(t, s.DB), table+" must stay untouched by physical disposal records")
+			continue
+		}
 		require.Zero(t, n, table+" must stay untouched by physical disposal records")
 	}
 }

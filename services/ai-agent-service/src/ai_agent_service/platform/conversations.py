@@ -24,7 +24,10 @@ class StoredMessage:
 
 class ConversationStore(Protocol):
     def create(
-        self, owner_type: str, customer_id: str | None, retention_days: int,
+        self,
+        owner_type: str,
+        customer_id: str | None,
+        retention_days: int,
         guest_token_hash: str | None = None,
         idempotency_key: str | None = None,
         idempotency_owner: str | None = None,
@@ -64,8 +67,13 @@ class MemoryConversationStore:
         self._idempotent_conversations: dict[tuple[str, str], str] = {}
 
     def create(
-        self, owner_type, customer_id, retention_days, guest_token_hash=None,
-        idempotency_key=None, idempotency_owner=None,
+        self,
+        owner_type,
+        customer_id,
+        retention_days,
+        guest_token_hash=None,
+        idempotency_key=None,
+        idempotency_owner=None,
     ):
         identity = (idempotency_owner, idempotency_key)
         if all(identity) and identity in self._idempotent_conversations:
@@ -136,8 +144,13 @@ class PostgresConversationStore:
         return connect(self.database_url)
 
     def create(
-        self, owner_type, customer_id, retention_days, guest_token_hash=None,
-        idempotency_key=None, idempotency_owner=None,
+        self,
+        owner_type,
+        customer_id,
+        retention_days,
+        guest_token_hash=None,
+        idempotency_key=None,
+        idempotency_owner=None,
     ):
         expires = _now() + timedelta(days=retention_days)
         with self._conn() as conn:
@@ -150,8 +163,12 @@ class PostgresConversationStore:
                 "SET idempotency_key = EXCLUDED.idempotency_key "
                 "RETURNING id, owner_type, customer_id, expires_at, guest_token_hash",
                 (
-                    owner_type, customer_id, expires, guest_token_hash,
-                    idempotency_key, idempotency_owner,
+                    owner_type,
+                    customer_id,
+                    expires,
+                    guest_token_hash,
+                    idempotency_key,
+                    idempotency_owner,
                 ),
             ).fetchone()
             conv_id = str(row[0])
@@ -223,12 +240,26 @@ class PostgresConversationStore:
 
     def set_history_consent(self, customer_id, allowed):
         with self._conn() as conn:
-            conn.execute(
-                "INSERT INTO consent_records (customer_id, history_use) VALUES (%s, %s) "
-                "ON CONFLICT (customer_id) DO UPDATE SET history_use = EXCLUDED.history_use, "
-                "version = consent_records.version + 1, updated_at = now()",
-                (customer_id, allowed),
-            )
+            with conn.transaction():
+                row = conn.execute(
+                    "INSERT INTO consent_records (customer_id, history_use) VALUES (%s, %s) "
+                    "ON CONFLICT (customer_id) DO UPDATE SET history_use = EXCLUDED.history_use, "
+                    "version = consent_records.version + 1, updated_at = now() "
+                    "RETURNING version",
+                    (customer_id, allowed),
+                ).fetchone()
+                from . import audit_events
+
+                audit_events.record(
+                    conn,
+                    audit_events.Entry(
+                        entity_type="AI_CONSENT",
+                        entity_id=str(customer_id),
+                        actor_id=str(customer_id),
+                        action="AI_HISTORY_CONSENT_UPDATED",
+                        details={"history_use": bool(allowed), "version": int(row[0])},
+                    ),
+                )
 
     def cleanup_expired(self, now):
         with self._conn() as conn:

@@ -217,7 +217,7 @@ func TestIntegrationMigrationsAndTicketCreateReplay(t *testing.T) {
 		SELECT COUNT(*) FROM outbox_events WHERE correlation_id = 'correlation-integration'
 	`).Scan(&correlatedOutboxCount)
 	require.NoError(t, err)
-	require.Equal(t, 2, correlatedOutboxCount)
+	require.Equal(t, 3, correlatedOutboxCount)
 
 	// Release returns the ticket to the queue: only the assignee may do it, once, with full audit.
 	// Exercise the service-generated digest against the real CHAR(64) column.
@@ -469,7 +469,12 @@ func assertRowCount(t *testing.T, ctx context.Context, pool *pgxpool.Pool, table
 		t.Fatalf("table %q is not allowed", table)
 	}
 	var actual int
-	err := pool.QueryRow(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s", table)).Scan(&actual)
+	query := fmt.Sprintf("SELECT COUNT(*) FROM %s", table)
+	if table == "outbox_events" {
+		// Audit evidence rows are asserted separately by audit_event_test.go.
+		query += " WHERE aggregate_type <> 'AUDIT'"
+	}
+	err := pool.QueryRow(ctx, query).Scan(&actual)
 	require.NoError(t, err)
 	require.Equal(t, expected, actual, table)
 }

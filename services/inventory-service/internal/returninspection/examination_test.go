@@ -69,6 +69,9 @@ func TestExaminationAtomicJournalReplayAndNoStockOrFinancialEffects(t *testing.T
 	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events", "inventory_return_goods_receipts", "inventory_return_goods_access"} {
 		var count int
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			count = nonAuditOutbox(t, db)
+		}
 		baseline[table] = count
 	}
 	before, err := s.ReadExamination(ctx, registration.ID, g.WarehouseID, actor, uuid.NewString())
@@ -135,8 +138,14 @@ func TestExaminationAtomicJournalReplayAndNoStockOrFinancialEffects(t *testing.T
 	}
 	for table, want := range baseline {
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Equal(t, want, nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Equal(t, want, count, table)
 	}
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM outbox_events WHERE event_type='vn.omama.audit.record.v1' AND aggregate_id=$1`, a.r.ID).Scan(&count))
+	require.Equal(t, 1, count, "exactly one audit event for the examination")
 	var physical, reserved int
 	require.NoError(t, db.QueryRow(`SELECT physical_qty,reserved_qty FROM inventory_items WHERE sku='examination-stock-probe'`).Scan(&physical, &reserved))
 	require.Equal(t, 17, physical)

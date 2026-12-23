@@ -188,7 +188,11 @@ func (w *OutboxPublisherWorker) ProcessBatch(ctx context.Context) (int, error) {
 		partitionKey := ev.AggregateID
 
 		var lp lightPayload
-		if ev.EventType == "inventory.stock-changed.v1" {
+		if ev.EventType == entity.EventTypeAuditRecord {
+			// Shared audit events are partitioned by entity_id on the Audit Plane topic.
+			topic = entity.TopicAuditEvents
+			partitionKey = ev.AggregateID
+		} else if ev.EventType == "inventory.stock-changed.v1" {
 			// Catalog consumes a flat JSON snapshot, not a CloudEvent envelope.
 			topic = "inventory.stock-changed.v1"
 			partitionKey = ev.AggregateID

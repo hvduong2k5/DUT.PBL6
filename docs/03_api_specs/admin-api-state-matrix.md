@@ -1499,3 +1499,24 @@ POST /api/admin/shipping/company/shipments/{shipmentId}/handover → Identity /a
 | Thành công | Hiện đã bàn giao, khóa đổi tài xế và tải lại vận đơn. Tài xế có thể bắt đầu vận chuyển. |
 | Lỗi | Sai niêm phong hoặc chưa nhận chuyến thì kiểm tra lại kiện. Xung đột 409 yêu cầu làm mới. Mất kết nối thì thử lại với cùng dữ liệu và Idempotency-Key. |
 | Xác thực | 401 đăng nhập lại. 403 từ chối khi thiếu một trong hai quyền hoặc tự bàn giao. |
+\n## Nhật ký kiểm toán trên Web (`/admin/audit`)
+
+Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ. Cờ `ADMIN_AUDIT_ENABLED`
+mặc định tắt (404 khi tắt). Cần `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403. Chỉ
+cookie `oma_access_token` (HttpOnly) được chuyển thành bearer tới upstream; header
+`Authorization` hoặc `X-User-*` do client gửi bị bỏ qua. Không có token thì 503
+`AUDIT_AUTH_UNAVAILABLE`, không tự tạo danh tính. Phản hồi upstream giới hạn 1 MiB và
+chiếu sang schema đóng; `raw_event` và trường lạ không bao giờ trả về trình duyệt.
+
+| State | Required behavior |
+|---|---|
+| Success | Danh sách 200 `{items, limit, offset, hasMore}` sắp xếp `occurred_at` giảm dần; chi tiết 200 `{item}`; lịch sử đối tượng sắp xếp `sequence` tăng dần; kiểm tra chuỗi 200 `{ok:true}` hoặc `{ok:false, brokenAtSequence, expectedPrevHash, actualPrevHash}` do PostgreSQL tính. |
+| Loading | Khóa nút gửi lọc, hiển thị skeleton; phản hồi cũ bị bỏ khi bộ lọc/trang đổi (request sequence). Không tự thử lại. |
+| Empty | Danh sách rỗng hiển thị "Không có bản ghi phù hợp" và gợi ý nới bộ lọc; không suy ra là không có hành động nào ngoài phạm vi đã lọc. |
+| Error | 400 tham số không hợp lệ/trùng; 404 đường dẫn hoặc event không tồn tại; 502 upstream chuyển hướng, không JSON, sai schema hoặc quá lớn; 503 upstream không cấu hình/không kết nối/timeout. Không có fallback dữ liệu cũ. |
+| Auth | 401 chưa đăng nhập hoặc phiên hết hạn → đăng nhập lại. 403 thiếu `AUDIT_VIEW#GLOBAL` hoặc chỉ có grant kho. 503 `AUDIT_AUTH_UNAVAILABLE` khi phiên Identity-BFF không có `oma_access_token`. |
+
+Bộ lọc đồng bộ URL: `from`, `to`, `actor`, `action`, `outcome`, `entityType`,
+`entityId`, `source`, `requestId`, `offset`. Trang chi tiết `/admin/audit/{eventId}`
+hiển thị đầy đủ trường, JSON trước/sau, lý do, requestId, sequence và hash; nút
+"Kiểm tra chuỗi" gọi BFF integrity, trình duyệt không băm.

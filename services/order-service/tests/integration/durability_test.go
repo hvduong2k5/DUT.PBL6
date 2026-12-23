@@ -14,6 +14,9 @@ import (
 func TestV10OutboxCrashWindowPublishesStableEventID(t *testing.T) {
 	h := newHarness(t)
 	o := h.place("VIETQR")
+	// Business-stream mechanics only: drop the shared audit export rows so the
+	// first outbox row is the Order event this test replays.
+	h.exec("DELETE FROM outbox WHERE event_type='vn.omama.audit.record.v1'")
 	if h.Config.Kafka == "" {
 		t.Fatal("Kafka is required for this release gate")
 	}

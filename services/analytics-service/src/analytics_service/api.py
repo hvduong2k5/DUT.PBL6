@@ -17,7 +17,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel, ValidationError
 from starlette.exceptions import HTTPException
 
-from . import db, report, snapshots, supply
+from . import audit, db, report, snapshots, supply
 from .config import JWT_CLOCK_SKEW_SECONDS, AuthSettings, Settings, setting
 from .metrics import QUERY_SECONDS
 from .migrate import clickhouse
@@ -275,13 +275,30 @@ def create_app(settings=None, auth=None):
         return JSONResponse(status_code=error.status_code, content={"detail": error.detail})
 
     def authorize(request, *, permission, allow_session=False):
-        limiter.admit(
-            auth.authorize(
-                request.headers.get("Authorization", ""),
-                request.cookies.get("OMAMA_SESSION") if allow_session else None,
-                permission,
-            )
+        actor = auth.authorize(
+            request.headers.get("Authorization", ""),
+            request.cookies.get("OMAMA_SESSION") if allow_session else None,
+            permission,
         )
+        limiter.admit(actor)
+        return actor
+
+    def record_access(request, actor, action, **details):
+        """Audits a sensitive dashboard/report read, failing closed on error."""
+        entry = audit.Entry(
+            entity_type="ANALYTICS_SCOPE",
+            entity_id=settings.scope,
+            actor_id=actor,
+            action=action,
+            request_id=getattr(request.state, "request_id", ""),
+            details={key: value for key, value in details.items() if value is not None},
+        )
+        try:
+            with db.connect(settings) as conn:
+                audit.record(conn, entry)
+        except BACKEND_ERRORS as exc:
+            log.warning("Audit write failure: %s", type(exc).__name__)
+            raise unavailable() from exc
 
     def load(start, end, snapshot_id=None):
         try:
@@ -383,7 +400,7 @@ def create_app(settings=None, auth=None):
 
     @app.get(PREFIX + "/dashboard")
     def dashboard(request: Request):
-        authorize(
+        actor = authorize(
             request,
             permission="ANALYTICS_DASHBOARD_VIEW",
             allow_session=auth.settings.mode == "scoped",
@@ -394,11 +411,19 @@ def create_app(settings=None, auth=None):
             raise APIError(400, "INVALID_QUERY", "Kỳ so sánh không hợp lệ.")
         start, end = date_range(args.get("from", ""), args.get("to", ""), compare)
         snapshot, counts = load(start - (end - start) if compare else start, end)
+        record_access(
+            request,
+            actor,
+            "ANALYTICS_DASHBOARD_VIEWED",
+            from_date=str(start),
+            to_date=str(end),
+            comparison=compare,
+        )
         return report.dashboard(snapshot, start, end, compare, counts, datetime.now(UTC), freshness)
 
     @app.get(PREFIX + "/metrics/{metric_id}/series")
     def series(request: Request, metric_id: str):
-        authorize(
+        actor = authorize(
             request,
             permission="ANALYTICS_DASHBOARD_VIEW",
             allow_session=auth.settings.mode == "scoped",
@@ -412,6 +437,15 @@ def create_app(settings=None, auth=None):
             raise APIError(400, "INVALID_QUERY", "snapshotId không hợp lệ.") from exc
         start, end = date_range(args.get("from", ""), args.get("to", ""))
         snapshot, counts = load(start, end, snapshot_id)
+        record_access(
+            request,
+            actor,
+            "ANALYTICS_METRIC_SERIES_VIEWED",
+            metric_id=metric_id,
+            snapshot_id=str(snapshot_id),
+            from_date=str(start),
+            to_date=str(end),
+        )
         return report.series(snapshot, metric_id, start, end, counts, datetime.now(UTC), freshness)
 
     if settings.supply_enabled:
@@ -437,7 +471,7 @@ def create_app(settings=None, auth=None):
 
         @app.get(PREFIX + "/supply/workbench")
         def workbench(request: Request):
-            authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
+            actor = authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
             warehouse = supply_warehouse(request)
             args = request.query_params
             start, end = date_range(args.get("from", ""), args.get("to", ""))
@@ -445,7 +479,7 @@ def create_app(settings=None, auth=None):
             try:
                 with db.connect(settings) as conn:
                     conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-                    return supply.workbench(
+                    result = supply.workbench(
                         conn,
                         settings,
                         warehouse,
@@ -457,10 +491,20 @@ def create_app(settings=None, auth=None):
                     )
             except BACKEND_ERRORS as exc:
                 raise unavailable() from exc
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_WORKBENCH_VIEWED",
+                warehouse_id=warehouse,
+                from_date=str(start),
+                to_date=str(end),
+                horizon_days=horizon,
+            )
+            return result
 
         @app.get(PREFIX + "/supply/velocity")
         def velocity(request: Request):
-            authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
+            actor = authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
             sku, warehouse = supply_scope(request)
             args = request.query_params
             compare = args.get("comparison")
@@ -482,6 +526,16 @@ def create_app(settings=None, auth=None):
                     if result["status"] == prior["status"] == "READY"
                     else None
                 )
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_VELOCITY_VIEWED",
+                sku_code=sku,
+                warehouse_id=warehouse,
+                from_date=str(start),
+                to_date=str(end),
+                comparison=compare,
+            )
             return {
                 "skuCode": sku,
                 "warehouseId": warehouse,
@@ -492,7 +546,7 @@ def create_app(settings=None, auth=None):
 
         @app.get(PREFIX + "/supply/expiry-risk")
         def expiry_risk(request: Request):
-            authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
+            actor = authorize(request, permission="ANALYTICS_SUPPLY_VIEW", allow_session=True)
             sku, warehouse = supply_scope(request)
             horizon = supply_horizon(request)
             try:
@@ -512,6 +566,14 @@ def create_app(settings=None, auth=None):
                         )
             except BACKEND_ERRORS as exc:
                 raise unavailable() from exc
+            record_access(
+                request,
+                actor,
+                "ANALYTICS_SUPPLY_EXPIRY_RISK_VIEWED",
+                sku_code=sku,
+                warehouse_id=warehouse,
+                horizon_days=horizon,
+            )
             return {
                 "skuCode": sku,
                 "warehouseId": warehouse,

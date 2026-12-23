@@ -8,6 +8,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -22,10 +23,12 @@ class ReviewStore {
 
     private final JdbcClient jdbc;
     private final ObjectMapper json;
+    private final AuditEventWriter auditEvents;
 
-    ReviewStore(JdbcClient jdbc, ObjectMapper json) {
+    ReviewStore(JdbcClient jdbc, ObjectMapper json, AuditEventWriter auditEvents) {
         this.jdbc = jdbc;
         this.json = json;
+        this.auditEvents = auditEvents;
     }
 
     Request openRequest(UUID revision) {
@@ -118,6 +121,18 @@ class ReviewStore {
                 .param("department", campaign.departmentId()).param("request", requestId)
                 .param("previous", previous).param("next", next).param("version", version)
                 .param("reason", reason).param("changed", encode(changed)).update();
+        Map<String, Object> after = new java.util.LinkedHashMap<>();
+        after.put("campaign_id", campaign.id().toString());
+        after.put("revision_id", revision.toString());
+        if (approval != null) {
+            after.put("approval_request_id", approval.toString());
+        }
+        after.put("from_state", previous);
+        after.put("to_state", next);
+        after.put("revision_version", version);
+        after.put("changed_fields", changed);
+        auditEvents.record(new AuditEventWriter.Entry(campaign.id(), "MARKETING_CAMPAIGN", actor,
+                "MARKETING_" + action, requestId, "SUCCESS", reason, after, Instant.now()));
     }
 
     void lockKey(UUID actor, String department, String action, String key) {

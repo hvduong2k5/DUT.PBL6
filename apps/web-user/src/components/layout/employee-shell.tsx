@@ -6,9 +6,10 @@ import { useState, type ReactNode } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { EMPLOYEE_NAVIGATION } from "@/features/employee/shared/navigation";
 import { canUseFulfillment } from "@/features/employee/packing/fulfillment-types";
+import { canViewGlobalAudit } from "@/features/employee/audit/access";
 import { GridIcon, SearchIcon } from "@/components/layout/icons";
 
-export function EmployeeShell({ children, companyEnabled = false, receivingEnabled = false, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; companyEnabled?: boolean; receivingEnabled?: boolean; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
+export function EmployeeShell({ children, auditEnabled = false, companyEnabled = false, receivingEnabled = false, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; auditEnabled?: boolean; companyEnabled?: boolean; receivingEnabled?: boolean; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
   const pathname = usePathname() ?? "/admin";
   const { session, employee, hasPermission, logout } = useEmployeeSession();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -34,6 +35,7 @@ export function EmployeeShell({ children, companyEnabled = false, receivingEnabl
       <div className="admin-scope"><small>Không gian làm việc</small><strong>{session.employee.department}</strong><span>Đang hoạt động</span></div>
       <nav>{employee.permissionGrants?.some(g=>g.permissionCode.startsWith("qa.aftersales."))&&<section><h2>Hậu mãi</h2><Link className={pathname==="/admin/care/returns"?"active":""} href="/admin/care/returns">Đổi trả và hoàn tiền</Link></section>}{EMPLOYEE_NAVIGATION.map((section) => {
         const visible = section.items.filter((item) => {
+          if (item.href === "/admin/audit") return auditEnabled && canViewGlobalAudit(session);
           if (item.href === "/admin/care/returns" && !careReturnsEnabled) return false;
           if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);
           if (item.href === "/admin/work/warehouse/returns") return receivingEnabled && (hasPermission("RETURN_GOODS_VIEW") || hasPermission("RETURN_GOODS_INSPECTION_VIEW"));

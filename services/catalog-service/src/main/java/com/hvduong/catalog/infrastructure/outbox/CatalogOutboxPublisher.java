@@ -40,6 +40,9 @@ public class CatalogOutboxPublisher {
   @Value("${catalog.events.topic:catalog.events.v1}")
   private String catalogEventsTopic;
 
+  @Value("${catalog.events.audit-topic:audit.events.v1}")
+  private String auditEventsTopic;
+
   @Value("${catalog.events.source:" + DEFAULT_SOURCE + "}")
   private String eventSource = DEFAULT_SOURCE;
 
@@ -61,7 +64,11 @@ public class CatalogOutboxPublisher {
   private void publish(OutboxRow row, UUID claimToken) {
     try {
       String event = serializeCloudEvent(row);
-      kafkaTemplate.send(catalogEventsTopic, row.aggregateId(), event).get(10, TimeUnit.SECONDS);
+      String topic =
+          CatalogAuditEventWriter.EVENT_TYPE.equals(row.eventType())
+              ? auditEventsTopic
+              : catalogEventsTopic;
+      kafkaTemplate.send(topic, row.aggregateId(), event).get(10, TimeUnit.SECONDS);
       outboxEventMapper.markPublished(row.id(), claimToken);
     } catch (Exception exception) {
       int delaySeconds = Math.min(3600, 1 << Math.min(12, Math.max(0, retryAttempt(row.id()) - 1)));
@@ -75,7 +82,7 @@ public class CatalogOutboxPublisher {
     }
   }
 
-  private String serializeCloudEvent(OutboxRow row) throws Exception {
+  String serializeCloudEvent(OutboxRow row) throws Exception {
     JsonNode data = objectMapper.readTree(row.payload());
     String traceId = UUID.randomUUID().toString().replace("-", "");
     String spanId = UUID.randomUUID().toString().replace("-", "").substring(0, 16);

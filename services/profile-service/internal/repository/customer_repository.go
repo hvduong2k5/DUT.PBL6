@@ -198,6 +198,11 @@ func (r *CustomerRepository) UpdateProfileWithOptimisticLock(
 	if err := insertEvent(ctx, tx, "CustomerProfile", id.String(), "vn.omama.profile.updated.v1", map[string]any{"customer_id": id, "new_version": updated.Version}); err != nil {
 		return nil, err
 	}
+	if err := insertAuditEvent(ctx, tx, "CUSTOMER_PROFILE", id.String(), id.String(), "PROFILE_UPDATE", map[string]any{
+		"customer_id": id.String(), "new_version": updated.Version, "status": updated.Status,
+	}); err != nil {
+		return nil, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}

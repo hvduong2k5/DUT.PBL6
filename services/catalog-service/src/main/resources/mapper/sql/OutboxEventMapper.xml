@@ -66,5 +66,14 @@
         SELECT attempts FROM outbox_events WHERE id = #{id}
     </select>
 
+    <select id="findLatestAuditPayload" resultType="java.lang.String">
+        SELECT payload::text
+        FROM outbox_events
+        WHERE aggregate_type = 'AUDIT'
+          AND aggregate_id = #{aggregateId}
+        ORDER BY occurred_at DESC, id DESC
+        LIMIT 1
+    </select>
+
 </mapper>
 

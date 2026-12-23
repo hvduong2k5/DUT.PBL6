@@ -93,6 +93,7 @@ export const ADMIN_PERMISSIONS = [
   "PERMISSION_MANAGE",
   "ROLE_ASSIGN",
   "ACCESS_REVIEW_VIEW",
+  "AUDIT_VIEW",
   "USER_PASSWORD_RESET",
   "USER_SESSION_REVOKE",
   "EMPLOYEE_INVITE",
@@ -136,8 +137,12 @@ export function toEmployeeSession(profile: IdentityProfile): EmployeeSession | u
   if (profile.principalType !== "EMPLOYEE") return undefined;
   const traceGrants = (profile.permissionGrants ?? []).filter((grant) => grant.permissionCode.startsWith("traceability.") && (grant.scopeType === "GLOBAL" && !grant.scopeId || grant.scopeType === "WAREHOUSE" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(grant.scopeId ?? "")));
   const grantedTracePermissions = new Set(traceGrants.map((grant) => grant.permissionCode));
+  // AUDIT_VIEW is scope-required: only valid GLOBAL/WAREHOUSE grants count, and
+  // a WAREHOUSE grant must never be projected as a global audit scope.
+  const auditGrants = (profile.permissionGrants ?? []).filter((grant) => grant.permissionCode === "AUDIT_VIEW" && (grant.scopeType === "GLOBAL" && !grant.scopeId || grant.scopeType === "WAREHOUSE" && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u.test(grant.scopeId ?? "")));
   const permissions = profile.permissions
     .filter((permission) => !permission.startsWith("traceability.") || grantedTracePermissions.has(permission))
+    .filter((permission) => permission !== "AUDIT_VIEW" || auditGrants.length > 0)
     .filter((permission) => permission !== "FULFILLMENT_TASK_READ" || canUseFulfillment(profile))
     .flatMap((item) => IAM_GRANT_ALIASES[item] ?? [item])
     .filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission));
@@ -163,6 +168,7 @@ export function toEmployeeSession(profile: IdentityProfile): EmployeeSession | u
     permissions: [...new Set(permissions)],
     scopes: [
       ...[...resources].map((resource) => ({ resource, level: global ? "ALL" as const : "ASSIGNED_ONLY" as const })),
+      ...(auditGrants.length ? [{ resource: "AUDIT", level: auditGrants.some((grant) => grant.scopeType === "GLOBAL" && !grant.scopeId) ? "ALL" as const : "ASSIGNED_ONLY" as const }] : []),
       ...(traceGrants.some((grant) => grant.permissionCode === "traceability.read_internal") ? [{ resource: "TRACEABILITY", level: traceGrants.some((grant) => grant.permissionCode === "traceability.read_internal" && grant.scopeType === "GLOBAL") ? "ALL" as const : "ASSIGNED_ONLY" as const }] : [])
     ],
     version: 1

@@ -10,7 +10,7 @@ from uuid import UUID
 import uvicorn
 from prometheus_client import start_http_server
 
-from . import db, kafka, snapshots, supply, supply_sync
+from . import audit, db, kafka, snapshots, supply, supply_sync
 from .config import Settings, setting
 from .events import OrderAdapter
 from .migrate import migrate
@@ -55,6 +55,36 @@ def worker(settings, name):
             stop.wait(3)
 
 
+def audit_relay(settings):
+    """Delivers committed audit_outbox rows to audit.events.v1."""
+    from confluent_kafka import Producer
+
+    producer = Producer(settings.kafka())
+    stop = Event()
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(signum, lambda *_: stop.set())
+    while not stop.is_set():
+        try:
+            with db.connect(settings) as conn:
+                rows = audit.claim(conn)
+            for row in rows:
+                try:
+                    producer.produce(
+                        row["topic"],
+                        key=row["partition_key"].encode(),
+                        value=row["payload"].encode(),
+                    )
+                    producer.flush(5)
+                    with db.connect(settings) as conn:
+                        audit.published(conn, row["id"])
+                except Exception as exc:  # noqa: BLE001 - one row must not stop the relay
+                    with db.connect(settings) as conn:
+                        audit.retry(conn, row["id"], f"{type(exc).__name__}: {exc}")
+        except Exception as exc:  # noqa: BLE001 - broker/database outages are retried
+            log.warning("audit relay cycle failed: %s", type(exc).__name__)
+        stop.wait(2)
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
@@ -63,6 +93,7 @@ def parse_args():
         "collector",
         "builder",
         "supply-sync",
+        "audit-relay",
         "migrate",
         "status",
         "topic",
@@ -108,6 +139,8 @@ def main():
         )
     elif command in ("collector", "builder", "supply-sync"):
         worker(settings, command)
+    elif command == "audit-relay":
+        audit_relay(settings)
     elif command == "migrate":
         migrate(settings)
     elif command == "topic":

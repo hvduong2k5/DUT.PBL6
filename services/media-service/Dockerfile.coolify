@@ -6,6 +6,7 @@ WORKDIR /workspace
 RUN apk add --no-cache openssl python3 make g++ vips-dev
 
 COPY packages/proto ./packages/proto
+COPY packages/events ./packages/events
 COPY services/media-service/package*.json ./services/media-service/
 
 WORKDIR /workspace/services/media-service

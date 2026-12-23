@@ -42,6 +42,11 @@ func (m *MockOutboxRepository) MarkFailed(ctx context.Context, id uuid.UUID, ret
 	return args.Error(0)
 }
 
+func (m *MockOutboxRepository) RecordAudit(ctx context.Context, tx port.Transaction, entry entity.AuditEntry) error {
+	args := m.Called(ctx, tx, entry)
+	return args.Error(0)
+}
+
 type MockEventPublisher struct {
 	mock.Mock
 }
@@ -54,6 +59,33 @@ func (m *MockEventPublisher) Publish(ctx context.Context, topic string, key stri
 func (m *MockEventPublisher) Close() error {
 	args := m.Called()
 	return args.Error(0)
+}
+
+func TestOutboxPublisherWorker_AuditEvent_PublishesToAuditTopicByEntityID(t *testing.T) {
+	mockRepo := new(MockOutboxRepository)
+	mockPub := new(MockEventPublisher)
+	ctx := context.Background()
+
+	entry := entity.AuditEntry{
+		EntityType: "INVENTORY_ITEM",
+		EntityID:   "SKU-GION-500G",
+		ActorID:    uuid.NewString(),
+		Action:     "INVENTORY_RECEIPT",
+	}
+	ev, err := entity.NewAuditOutboxEvent(entry, 1, entity.AuditZeroHash)
+	require.NoError(t, err)
+
+	mockRepo.On("GetPendingEvents", ctx, 50).Return([]*entity.OutboxEvent{ev}, nil)
+	mockPub.On("Publish", ctx, entity.TopicAuditEvents, entry.EntityID, []byte(ev.Payload)).Return(nil)
+	mockRepo.On("MarkPublished", ctx, ev.ID, mock.AnythingOfType("time.Time")).Return(nil)
+
+	w := worker.NewOutboxPublisherWorker(mockRepo, mockPub)
+	n, err := w.ProcessBatch(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, n)
+
+	mockPub.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
 }
 
 func TestOutboxPublisherWorker_HappyPath(t *testing.T) {

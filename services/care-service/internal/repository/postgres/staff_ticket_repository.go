@@ -251,7 +251,7 @@ func (r *TicketRepository) ClaimForStaff(ctx context.Context, record domain.Clai
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := auditLog(ctx, tx, `
 		INSERT INTO audit_logs (
 			id, actor_id, action, resource_type, resource_id, reason,
 			before_state, after_state, request_id, trace_id, correlation_id
@@ -345,7 +345,7 @@ func (r *TicketRepository) AddInternalNote(ctx context.Context, record domain.Ad
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := auditLog(ctx, tx, `
 		INSERT INTO audit_logs (
 			id, actor_id, action, resource_type, resource_id,
 			after_state, request_id, trace_id, correlation_id
@@ -464,7 +464,7 @@ func (r *TicketRepository) AddStaffReply(ctx context.Context, record domain.AddS
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := auditLog(ctx, tx, `
 		INSERT INTO audit_logs (
 			id, actor_id, action, resource_type, resource_id,
 			after_state, request_id, trace_id, correlation_id
@@ -617,7 +617,7 @@ func (r *TicketRepository) TransitionForStaff(ctx context.Context, record domain
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	if _, err := tx.Exec(ctx, `
+	if err := auditLog(ctx, tx, `
 		INSERT INTO audit_logs (
 			id, actor_id, action, resource_type, resource_id, reason,
 			before_state, after_state, request_id, trace_id, correlation_id
@@ -782,7 +782,7 @@ func insertTicketAccessAudit(ctx context.Context, tx pgx.Tx, access domain.Staff
 	if spanContext := trace.SpanContextFromContext(ctx); spanContext.IsValid() {
 		traceID = spanContext.TraceID().String()
 	}
-	_, err := tx.Exec(ctx, `
+	err := auditLog(ctx, tx, `
 		INSERT INTO audit_logs (
 			id, actor_id, action, resource_type, resource_id, request_id, trace_id, correlation_id
 		) VALUES ($1,$2,'TICKET_CONTEXT_VIEWED','SUPPORT_TICKET',$3,NULLIF($4,''),NULLIF($5,''),NULLIF($6,''))

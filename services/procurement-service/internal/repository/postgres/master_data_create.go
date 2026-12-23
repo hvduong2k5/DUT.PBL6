@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
+
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/omamx/procurement-service/internal/domain"
@@ -78,6 +80,29 @@ func (r *Repository) CreateMasterDataCommand(ctx context.Context, cmd domain.Mas
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO master_data_create_results(actor_id,idempotency_key,kind,resource_id,request_hash,result_snapshot) VALUES($1,$2,$3,$4,$5,$6)`, cmd.Actor, cmd.Key, cmd.Kind, id, cmd.RequestHash, snapshot); err != nil {
 		return domain.MasterDataCreateResult{}, mapError(err)
+	}
+	if cmd.Kind == "OFFER" && cmd.Offer != nil {
+		offer := *cmd.Offer
+		if err := recordAuditEvent(ctx, tx, auditEntry{
+			EntityType: "SUPPLIER_OFFER",
+			EntityID:   id.String(),
+			ActorID:    cmd.Actor,
+			Action:     "SUPPLIER_OFFER_CREATED",
+			Details: map[string]any{
+				"supplier_id":      offer.SupplierID.String(),
+				"material_id":      offer.MaterialID.String(),
+				"unit":             offer.Unit,
+				"currency":         offer.Currency,
+				"unit_price_minor": offer.UnitPriceMinor,
+				"minimum_quantity": offer.MinimumQty,
+				"lead_time_days":   offer.LeadTimeDays,
+				"active":           offer.Active,
+				"version":          offer.Version,
+				"effective_from":   offer.EffectiveFrom.UTC().Format(time.RFC3339),
+			},
+		}); err != nil {
+			return domain.MasterDataCreateResult{}, err
+		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return domain.MasterDataCreateResult{}, err

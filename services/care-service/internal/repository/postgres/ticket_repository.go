@@ -218,7 +218,7 @@ func (r *TicketRepository) AddCustomerMessage(ctx context.Context, record domain
 		if _, err = tx.Exec(ctx, `INSERT INTO ticket_status_history(id,ticket_id,from_status,to_status,actor_id,reason,created_at) VALUES($1,$2,$3,$4,$5,'CUSTOMER_REPLIED',$6)`, idgen.New(), message.TicketID, status, nextStatus, record.CustomerID, message.CreatedAt); err != nil {
 			return domain.TicketMessage{}, false, err
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO audit_logs(id,actor_id,action,resource_type,resource_id,reason,request_id,correlation_id) VALUES($1,$2,'TICKET_CUSTOMER_RESUMED','SUPPORT_TICKET',$3,'CUSTOMER_REPLIED',$4,$5)`, idgen.New(), record.CustomerID, message.TicketID.String(), requestcontext.RequestID(ctx), requestcontext.CorrelationID(ctx)); err != nil {
+		if err = auditLog(ctx, tx, `INSERT INTO audit_logs(id,actor_id,action,resource_type,resource_id,reason,request_id,correlation_id) VALUES($1,$2,'TICKET_CUSTOMER_RESUMED','SUPPORT_TICKET',$3,'CUSTOMER_REPLIED',$4,$5)`, idgen.New(), record.CustomerID, message.TicketID.String(), requestcontext.RequestID(ctx), requestcontext.CorrelationID(ctx)); err != nil {
 			return domain.TicketMessage{}, false, err
 		}
 		change, _ := json.Marshal(map[string]any{"ticket_id": message.TicketID, "from_status": status, "to_status": nextStatus, "actor_id": record.CustomerID, "reason": "CUSTOMER_REPLIED", "version": currentVersion + 1, "changed_at": message.CreatedAt})

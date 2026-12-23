@@ -5,6 +5,8 @@ spring:
     url: ${MARKETING_DB_URL}
     username: ${MARKETING_DB_USER}
     password: ${MARKETING_DB_PASSWORD}
+  kafka:
+    bootstrap-servers: ${MARKETING_KAFKA_BROKERS:}
 server:
   port: ${MARKETING_PORT:8014}
 
@@ -16,3 +18,5 @@ marketing:
   order-attribution-enabled: ${MARKETING_ORDER_ATTRIBUTION_ENABLED:false}
   admin-origin: ${MARKETING_ADMIN_ORIGIN:}
   budget-ceiling-vnd: ${MARKETING_BUDGET_CEILING_VND:}
+  audit-relay-enabled: ${MARKETING_AUDIT_RELAY_ENABLED:false}
+  audit-relay-poll-ms: ${MARKETING_AUDIT_RELAY_POLL_MS:2000}

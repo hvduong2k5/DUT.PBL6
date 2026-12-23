@@ -61,6 +61,10 @@ func TestCustodyReadOnlyProjectionAndGate(t *testing.T) {
 	require.Equal(t, 1, count) // only the actual employee receive audit, no fabricated staff read
 	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Zero(t, nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Zero(t, count, table)
 	}
 }

@@ -277,6 +277,10 @@ func TestExaminationHTTPRetainedReadLostAckReplayAndNoStockEffects(t *testing.T)
 	for _, table := range []string{"inventory_items", "batches", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		var count int
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Zero(t, nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Zero(t, count, table)
 	}
 	var count int

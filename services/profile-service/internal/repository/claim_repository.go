@@ -46,6 +46,11 @@ func (r *ClaimRepository) CreateClaim(ctx context.Context, customerID uuid.UUID,
 	if err = insertEvent(ctx, tx, "GuestOrderClaim", customerID.String(), "vn.omama.profile.guest_order_claimed.v1", map[string]any{"customer_id": customerID, "order_id": orderID}); err != nil {
 		return err
 	}
+	if err = insertAuditEvent(ctx, tx, "GUEST_ORDER_CLAIM", orderID, customerID.String(), "GUEST_ORDER_CLAIM", map[string]any{
+		"customer_id": customerID.String(), "order_id": orderID,
+	}); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 

@@ -16,6 +16,9 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/lib/pq"
+
+	"dut-pbl6/inventory-service/internal/application/audit"
+	"dut-pbl6/inventory-service/internal/domain/entity"
 )
 
 const ReceiptPath = "/api/v1/admin/inventory/workbench/receipts"
@@ -125,7 +128,7 @@ func (h ReceiptHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		req.Reference = "legacy:" + actor.String() + ":" + key
 	}
 	req.Key = ""
-	result, err := h.receive(r.Context(), actor, global, warehouses, key, req)
+	result, err := h.receive(r.Context(), actor, global, warehouses, key, req, requestID)
 	if err != nil {
 		var problem receiptError
 		var dbError *pq.Error
@@ -172,7 +175,7 @@ func (r receiptRequest) valid() bool {
 	}
 }
 
-func (h ReceiptHandler) receive(ctx context.Context, actor uuid.UUID, global bool, warehouses map[string]bool, key string, req receiptRequest) (result receiptResult, err error) {
+func (h ReceiptHandler) receive(ctx context.Context, actor uuid.UUID, global bool, warehouses map[string]bool, key string, req receiptRequest, requestID string) (result receiptResult, err error) {
 	tx, err := h.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return result, err
@@ -263,6 +266,30 @@ func (h ReceiptHandler) receive(ctx context.Context, actor uuid.UUID, global boo
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO stock_receipts(actor_id,idem_key,sku,source_reference,request,response)
 		VALUES($1,$2,$3,$4,$5,$6)`, actor, key, req.SKU, req.Reference, string(raw), string(response)); err != nil {
+		return result, err
+	}
+	// Export the manual stock adjustment to the Audit Plane in the same transaction.
+	if err = audit.Record(ctx, tx, entity.AuditEntry{
+		EntityType:   "INVENTORY_ITEM",
+		EntityID:     req.SKU,
+		ActorID:      actor.String(),
+		ActorRole:    "STAFF",
+		Action:       "INVENTORY_RECEIPT",
+		Outcome:      "SUCCESS",
+		ChangeReason: req.Reason,
+		RequestID:    requestID,
+		Details: map[string]any{
+			"sku":             req.SKU,
+			"warehouse_id":    warehouse,
+			"batch_id":        batchID,
+			"batch_code":      result.BatchCode,
+			"adjustment_type": "RECEIPT",
+			"quantity_delta":  req.Quantity,
+			"reason_code":     req.Reason,
+			"revision_after":  result.Revision,
+			"operation_id":    result.ID,
+		},
+	}); err != nil {
 		return result, err
 	}
 	return result, tx.Commit()

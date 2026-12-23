@@ -401,7 +401,10 @@ func (s *Service) Audit(ctx context.Context, tx pgx.Tx, orderID, actor, action s
 	mac := hmac.New(sha256.New, []byte(s.C.CallbackSecret))
 	fmt.Fprintf(mac, "%s|%s|%s|%s|%s|%s", prev, id, orderID, actor, action, b)
 	_, e = tx.Exec(ctx, "INSERT INTO audit_records(id,order_id,actor,action,details,prev_hash,hash) VALUES($1,NULLIF($2,'')::uuid,$3,$4,$5,$6,$7)", id, orderID, actor, action, b, prev, hex.EncodeToString(mac.Sum(nil)))
-	return e
+	if e != nil {
+		return e
+	}
+	return s.emitAuditEvent(ctx, tx, uuid.MustParse(id), orderID, actor, action, b, time.Now().UTC())
 }
 func (s *Service) Emit(ctx context.Context, tx pgx.Tx, id, aggregate string, version int64, ordinal int, kind, status, payment, stock string, generation int64) error {
 	eid := uuid.NewString()

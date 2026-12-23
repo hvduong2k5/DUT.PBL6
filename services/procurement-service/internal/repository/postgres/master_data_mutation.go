@@ -81,6 +81,24 @@ func (r *Repository) MutateMasterData(ctx context.Context, cmd domain.MasterData
 	if _, err = tx.Exec(ctx, `INSERT INTO master_data_mutation_results(actor_id,idempotency_key,action,resource_id,parent_supplier_id,expected_updated_at,request_hash,result_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, cmd.Actor, cmd.Key, cmd.Action, cmd.ResourceID, parent, cmd.ExpectedUpdatedAt, cmd.RequestHash, snapshot); err != nil {
 		return domain.MasterDataMutationResult{}, mapError(err)
 	}
+	if cmd.Action == "OFFER_STATUS" {
+		details := map[string]any{"active": cmd.Active != nil && *cmd.Active}
+		if offer, ok := resource.(domain.SupplierMaterialOffer); ok {
+			details["supplier_id"] = offer.SupplierID.String()
+			details["material_id"] = offer.MaterialID.String()
+			details["active"] = offer.Active
+			details["version"] = offer.Version
+		}
+		if err := recordAuditEvent(ctx, tx, auditEntry{
+			EntityType: "SUPPLIER_OFFER",
+			EntityID:   cmd.ResourceID.String(),
+			ActorID:    cmd.Actor,
+			Action:     "SUPPLIER_OFFER_STATUS_CHANGED",
+			Details:    details,
+		}); err != nil {
+			return domain.MasterDataMutationResult{}, err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return domain.MasterDataMutationResult{}, err
 	}
