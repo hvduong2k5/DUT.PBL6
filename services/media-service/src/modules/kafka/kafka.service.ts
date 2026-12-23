@@ -41,7 +41,12 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async emitEvent(eventType: string, key: string, data: Record<string, unknown>): Promise<void> {
+  async emitEvent(
+    eventType: string,
+    key: string,
+    data: Record<string, unknown>,
+    topic?: string,
+  ): Promise<void> {
     const envelope = {
       specversion: '1.0',
       id: crypto.randomUUID(),
@@ -57,7 +62,7 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
     }
 
     await this.producer.send({
-      topic: this.topic,
+      topic: topic ?? this.topic,
       messages: [
         {
           key,
