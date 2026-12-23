@@ -139,7 +139,9 @@ Contract công khai chuẩn là `docs/03_api_specs/mvp-customer.openapi.yaml` (x
 | Truy xuất nguồn gốc | `/api/v2/trace/{code}` (công khai) | Tắt, bật bằng `FEATURE_TRACE` |
 | Gợi ý sản phẩm | `/ai/recommendations`, ảnh lấy từ `/products/{id}` | Tắt, bật bằng `FEATURE_RECOMMENDATIONS` |
 | Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Tắt, bật bằng `FEATURE_AI_CHAT` |
-| Ưu đãi, ví điểm, đánh giá, B2B, tra cứu đơn khách | Chỉ có trong contract stable, Gateway chưa route | Tắt: ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng" |
+| Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Tắt, bật bằng `FEATURE_PROMOTIONS` |
+| Ví điểm | `/loyalty/points` (cần đăng nhập) | Tắt, bật bằng `FEATURE_LOYALTY` |
+| Đánh giá, B2B, tra cứu đơn khách | Chỉ có trong contract stable, Gateway chưa route | Tắt: ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng" |
 
 Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
 
@@ -193,6 +195,16 @@ flutter analyze
 
 ```bash
 dart format .
+```
+
+Hai bản APK release cài song song được trên cùng một máy (khác mã ứng dụng và tên hiển thị):
+
+```powershell
+# "Gói Huế": gọi gateway thật của nhóm
+flutter build apk --release --target-platform android-arm64 --dart-define-from-file=config/team-gateway.json
+
+# "Gói Huế (mẫu)": dữ liệu mẫu, không cần server
+flutter build apk --release --target-platform android-arm64 --dart-define-from-file=config/mock.json -P sampleBuild=true
 ```
 
 Build APK debug:
