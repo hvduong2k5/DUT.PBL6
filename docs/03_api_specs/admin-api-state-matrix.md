@@ -1501,3 +1501,8 @@ Contract nằm trong `admin-stable.openapi.yaml` (`/audit_entries`, `/rpc/integr
 | Empty | Không có bản ghi khớp: 200 `[]`; không suy diễn là không có hành động ngoài phạm vi đã lọc. |
 | Error | 400 filter/parameter sai; 503 DB hoặc PostgREST không sẵn sàng. |
 | Auth | 401 thiếu/sai JWT; 403 JWT hợp lệ nhưng role không phải `audit_reader`. Request ẩn danh dùng `audit_anon` với 0 quyền. |
+
+### EPIC-15 · Review operations
+
+- GET /api/admin/reviews/trends requires GLOBAL REVIEW_VIEW. Show loading, seven calendar buckets (current period incomplete), counts, histogram, reply time and linked ticket count. Show a dash for missing averages and no AI group below the evidence threshold. Retry on failure.
+- The inbox exposes linked tickets only with GLOBAL TICKET_QUEUE_VIEW. POST /api/admin/reviews/tickets additionally requires GLOBAL TICKET_CLAIM and REVIEW_REPLY plus REVIEW_VIEW. Disable duplicate submissions. Open the existing ticket on replay. Reject unrelated orders or owners without disclosing private detail. Refresh on conflict, retain the key for a retry and reauthenticate on 401. Show access denied on 403.

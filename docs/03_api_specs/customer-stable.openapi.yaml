@@ -7817,6 +7817,31 @@ paths:
         schema:
           type: string
           minLength: 1
+  /api/reviews/ratings:
+    get:
+      tags: [Reviews]
+      operationId: webCatalogRatings
+      summary: Latest public product scores delivered through Kafka. Omit missing, stale and unrated products.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: []
+      parameters: [{"in":"query","name":"ids","required":true,"schema":{"type":"string","description":"One to sixty comma-separated product UUIDs.","maxLength":2220}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"ratings":{"type":"object","additionalProperties":{"type":"object","properties":{"count":{"type":"integer"},"average":{"type":"number"}},"required":["count","average"],"additionalProperties":false}}},"required":["ratings"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
   /api/reviews/products/{productId}:
     get:
       tags: [Reviews]

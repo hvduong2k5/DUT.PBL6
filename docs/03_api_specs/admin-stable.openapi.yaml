@@ -1348,6 +1348,61 @@ paths:
         '400': {description: Invalid IDs or body}
         '401': {description: Dedicated service token absent or invalid}
         '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/admin/reviews/trends:
+    get:
+      tags: [Customer support]
+      operationId: webReviewTrends
+      summary: REVIEW_VIEW global. Seven Asia/Ho_Chi_Minh calendar periods for published reviews by creation date. Latest bucket is partial. Minutes to first reply and averages can be null. Topic counts reflect up to 100 recent comments per period.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"query","name":"period","required":true,"schema":{"type":"string","enum":["day","week","month"]}},{"in":"query","name":"sku","required":false,"schema":{"type":"string","maxLength":64}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"series":{"type":"array","items":{"type":"object","properties":{"start":{"type":"string","format":"date"},"count":{"type":"integer"},"low":{"type":"integer"},"replied":{"type":"integer"},"tickets":{"type":"integer"},"histogram":{"type":"array","items":{"type":"integer"}},"minutes":{"type":["number","null"]},"average":{"type":["number","null"]}},"required":["start","count","low","replied","tickets","histogram","minutes","average"],"additionalProperties":false}},"topics":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"people":{"type":"integer"},"sources":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":["title","detail","people","sources"],"additionalProperties":false}},"previous":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"people":{"type":"integer"},"sources":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":["title","detail","people","sources"],"additionalProperties":false}},"updated":{"type":"string","format":"date-time"}},"required":["series","topics","previous","updated"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/tickets:
+    post:
+      tags: [Customer support]
+      operationId: webLinkReviewTicket
+      summary: REVIEW_VIEW, REVIEW_REPLY, TICKET_QUEUE_VIEW and TICKET_CLAIM globally. Empty code creates support for a verified line. Existing tickets must match buyer and order. One durable target per review.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"code":{"type":"string","maxLength":40}},"required":["id","version","code"],"additionalProperties":false}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"ticketId":{"type":"string","format":"uuid"},"code":{"type":"string"}},"required":["ticketId","code"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
   /api/admin/reviews/inbox:
     get:
       tags: [Customer support]
@@ -1364,7 +1419,7 @@ paths:
           description: Successful review operation
           content:
             application/json:
-              schema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false}},"count":{"type":"integer"},"low":{"type":"integer"},"pending":{"type":"integer"},"unanswered":{"type":"integer"}},"required":["items","count","low","pending","unanswered"],"additionalProperties":false}
+              schema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"},"ticket":{"type":"object","properties":{"ticketId":{"type":"string","format":"uuid"},"code":{"type":"string"}},"required":["ticketId","code"],"additionalProperties":false}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false}},"count":{"type":"integer"},"low":{"type":"integer"},"pending":{"type":"integer"},"unanswered":{"type":"integer"}},"required":["items","count","low","pending","unanswered"],"additionalProperties":false}
         '400': {description: Invalid input}
         '401': {description: Login required}
         '403': {description: Permission denied}

@@ -697,3 +697,7 @@ Khách ACTIVE nhận REVIEW_CREATE. Phiên hết hạn yêu cầu đăng nhập 
 - webEditVerifiedReview — REVIEW_CREATE and review owner within 30 days. Editing does not restore hidden reviews.
 
 Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.
+
+### EPIC-15 · Review operations
+
+- GET /api/reviews/ratings is public. Load product scores in one batch for the catalog page. Render a star and count only for current nonzero Kafka projections. During loading, on missing data or error, retain shopping and hide unavailable ratings. No login required.
