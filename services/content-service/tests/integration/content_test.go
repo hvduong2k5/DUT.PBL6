@@ -95,7 +95,7 @@ func TestMigrationUpDownUpAndConstraints(t *testing.T) {
 	require.Empty(t, done, "a second run applies nothing")
 	v, err := migrate.Down(ctx, p, migrations.FS)
 	require.NoError(t, err)
-	require.EqualValues(t, 3, v, "down reverts one step at a time")
+	require.EqualValues(t, 4, v, "down reverts one step at a time")
 	require.NoError(t, postgres.Ready(ctx, p), "reverting the publication/history migration keeps the core tables")
 	applyMigrations(t, p, "down")
 	require.Equal(t, 1, tableCount(t, p), "only schema_migrations remains")
