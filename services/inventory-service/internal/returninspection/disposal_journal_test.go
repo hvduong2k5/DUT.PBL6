@@ -97,6 +97,9 @@ func TestDisposalJournalSeparatesProposalApprovalAndPhysicalCompletion(t *testin
 	for _, table := range []string{"batches", "inventory_items", "stock_receipts", "stock_adjustments", "stock_reservations", "outbox_events", "inventory_return_inspection_outbox"} {
 		var n int
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&n))
+		if table == "outbox_events" {
+			n = nonAuditOutbox(t, db)
+		}
 		baseline[table] = n
 	}
 	var examinationBefore string
@@ -131,6 +134,10 @@ func TestDisposalJournalSeparatesProposalApprovalAndPhysicalCompletion(t *testin
 	for table, n := range baseline {
 		var got int
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&got))
+		if table == "outbox_events" {
+			require.Equal(t, n, nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Equal(t, n, got, table)
 	}
 	var physical, reserved int

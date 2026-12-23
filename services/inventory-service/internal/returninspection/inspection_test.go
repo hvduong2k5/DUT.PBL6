@@ -24,6 +24,15 @@ import (
 func scopeFixture() Request {
 	return Request{"inventory-return-inspection-request.v1", uuid.NewString(), uuid.NewString(), 1, uuid.NewString(), uuid.NewString(), []Line{{uuid.NewString(), "line-1", "retail-label", 2}}}
 }
+// nonAuditOutbox counts outbox rows other than the shared audit export, which
+// is the only allowed new row from these flows; stock/financial rows must stay
+// untouched.
+func nonAuditOutbox(t *testing.T, db *sql.DB) int {
+	t.Helper()
+	var n int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM outbox_events WHERE event_type <> 'vn.omama.audit.record.v1'`).Scan(&n))
+	return n
+}
 func inspectionDB(t *testing.T) *sql.DB {
 	t.Helper()
 	dsn := os.Getenv("INVENTORY_TEST_DB_URL")
@@ -238,6 +247,10 @@ func TestCareInspectionConsumerContract(t *testing.T) {
 	require.Equal(t, 1, count)
 	for _, table := range []string{"inventory_items", "batches", "stock_adjustments", "stock_reservations", "outbox_events"} {
 		require.NoError(t, db.QueryRow("SELECT count(*) FROM "+table).Scan(&count))
+		if table == "outbox_events" {
+			require.Zero(t, nonAuditOutbox(t, db), table)
+			continue
+		}
 		require.Zero(t, count, table)
 	}
 }
