@@ -179,3 +179,34 @@ units, precision and bounds. Other Procurement CloudEvent types on this shared
 topic are ignored by the Inventory receipt handler; invalid GoodsReceived still
 uses the documented retry/DLQ policy. Numeric replay hashes use exact values,
 independent of spelling. Permanent event evidence survives inbox retention.
+
+---
+
+## 3. Supplemental event contracts (2026-12-23)
+
+New CloudEvents 1.0 JSON Schemas (draft-07) under [`packages/events/schemas/`](../../packages/events/schemas/) for event types that services already emit in code but that had no shared schema. Every file is validated by `python packages/contracts/mvp/verify.py`; no existing schema was changed.
+
+| Service | Event type | Schema | Topic / partition key |
+| :--- | :--- | :--- | :--- |
+| profile-service | `vn.omama.profile.updated.v1` | [`profile_updated`](../../packages/events/schemas/profile/v1/profile_updated.event.json) | `profile.events.v1` / `customer_id` |
+| profile-service | `vn.omama.profile.address_created.v1` | [`address_created`](../../packages/events/schemas/profile/v1/address_created.event.json) | `profile.events.v1` / `customer_id` |
+| profile-service | `vn.omama.profile.address_updated.v1` | [`address_updated`](../../packages/events/schemas/profile/v1/address_updated.event.json) | `profile.events.v1` / `customer_id` |
+| profile-service | `vn.omama.profile.address_deleted.v1` | [`address_deleted`](../../packages/events/schemas/profile/v1/address_deleted.event.json) | `profile.events.v1` / `customer_id` |
+| profile-service | `vn.omama.profile.default_address_switched.v1` | [`default_address_switched`](../../packages/events/schemas/profile/v1/default_address_switched.event.json) | `profile.events.v1` / `customer_id` |
+| profile-service | `vn.omama.profile.guest_order_claimed.v1` | [`guest_order_claimed`](../../packages/events/schemas/profile/v1/guest_order_claimed.event.json) | `profile.events.v1` / `customer_id` |
+| media-service | `vn.omama.media.file.uploaded.v1` | [`file_uploaded`](../../packages/events/schemas/media/v1/file_uploaded.event.json) | `media.events.v1` / `objectKey` |
+| media-service | `vn.omama.media.file.derivatives_ready.v1` | [`file_derivatives_ready`](../../packages/events/schemas/media/v1/file_derivatives_ready.event.json) | `media.events.v1` / `objectKey` |
+| order-service | `vn.omama.payment.receipt_recorded.v1` | [`receipt_recorded`](../../packages/events/schemas/payment/v1/receipt_recorded.event.json) | `payment.events.v1` / `receipt_id` |
+| order-service | `vn.omama.payment.refund_settled.v1` | [`refund_settled`](../../packages/events/schemas/payment/v1/refund_settled.event.json) | `payment.events.v1` / `refund_id` |
+| care-service | `vn.omama.care.ticket.assigned.v1` | [`ticket_assigned`](../../packages/events/schemas/care/v1/ticket_assigned.event.json) | `care.events.v1` / `ticket_id` |
+| care-service | `vn.omama.care.ticket.released.v1` | [`ticket_released`](../../packages/events/schemas/care/v1/ticket_released.event.json) | `care.events.v1` / `ticket_id` |
+| traceability-service | `vn.omama.traceability.profile.published.v1` | [`profile_published`](../../packages/events/schemas/traceability/v1/profile_published.event.json) | `traceability.events.v1` / `profile_id` |
+| traceability-service | `vn.omama.traceability.profile.suspended.v1` | [`profile_suspended`](../../packages/events/schemas/traceability/v1/profile_suspended.event.json) | `traceability.events.v1` / `profile_id` |
+| traceability-service | `vn.omama.traceability.profile.archived.v1` | [`profile_archived`](../../packages/events/schemas/traceability/v1/profile_archived.event.json) | `traceability.events.v1` / `profile_id` |
+| traceability-service | `vn.omama.traceability.certification.status.changed.v1` | [`certification_status_changed`](../../packages/events/schemas/traceability/v1/certification_status_changed.event.json) | `traceability.events.v1` / `profile_id` |
+| fulfillment-service | `vn.omama.fulfillment.task.accepted.v1` | [`task_accepted`](../../packages/events/schemas/fulfillment/v1/task_accepted.event.json) | `fulfillment.task.events.v1` / `order_id` |
+
+Notes:
+- Envelope contents differ by producer. Profile events carry `aggregate_type`/`aggregate_id` and no `subject` or `traceparent`; Media events carry no `datacontenttype`; Care, Traceability, Fulfillment and Order payment events carry `subject`, and Traceability/Fulfillment always carry `traceparent`.
+- `task_accepted` is copied from the discovery candidate `docs/03_api_specs/fulfillment-service/task_accepted.v1.candidate.schema.json`, which is kept unchanged.
+- The Order payment schemas describe the shape the Order Service producer writes; the service-local candidate `services/order-service/docs/contracts/order-payment-events.candidate.schema.json` remains unactivated.
