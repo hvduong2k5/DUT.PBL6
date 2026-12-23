@@ -62,7 +62,7 @@ void main() {
     },
   );
   testWidgets(
-    'single variant still requires explicit choice; cart action adds chosen SKU',
+    'the only variant is ready at once; quantity and cart action work directly',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -77,24 +77,17 @@ void main() {
       await tester.pumpAndSettle();
       AppPrimaryButton action() =>
           tester.widget<AppPrimaryButton>(find.byType(AppPrimaryButton).first);
-      expect(action().onPressed, isNull);
-      final chip = find.byType(ChoiceChip).first;
-      await tester.scrollUntilVisible(
-        chip,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await Scrollable.ensureVisible(tester.element(chip), alignment: .3);
-      await tester.pumpAndSettle();
-      await tester.tap(chip);
-      await tester.pumpAndSettle();
       expect(action().onPressed, isNotNull);
+      final increase = find.byTooltip('Tăng số lượng');
+      await tester.ensureVisible(increase);
+      await tester.pumpAndSettle();
+      await tester.tap(increase);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Thêm vào giỏ'));
       await tester.pumpAndSettle();
-      expect(
-        (await deps.cartRepository.getCart()).items.single.variant.sku,
-        'MX-GION-500G',
-      );
+      final line = (await deps.cartRepository.getCart()).items.single;
+      expect(line.variant.sku, 'MX-GION-500G');
+      expect(line.quantity, 2);
       expect(tester.takeException(), isNull);
     },
   );

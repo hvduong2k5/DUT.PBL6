@@ -17,6 +17,7 @@ import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/domain/auth_repository.dart';
 import 'package:mobile_app/features/auth/domain/identity_persona.dart';
 import 'package:mobile_app/features/cart/data/mvp_cart_repository.dart';
+import 'package:mobile_app/features/catalog/domain/catalog_repository.dart';
 import '../auth/identity_foundations_test.dart' as identity;
 
 class _Auth extends Mock implements AuthRepository {}
@@ -29,6 +30,10 @@ class LiveServer implements HttpClientAdapter {
   int version = 1;
   bool signedIn = true;
   Set<String> removedSkus = {};
+
+  /// SKU to stock, in the order the product lists its variants.
+  Map<String, int?> stock = {'OM-MX-01': 73};
+  Map<String, dynamic>? added;
   final requests = <RequestOptions>[];
 
   Map<String, dynamic> get profile => {
@@ -59,6 +64,13 @@ class LiveServer implements HttpClientAdapter {
     'message': 'The guest request could not be completed.',
     'requestId': 'r-1',
   });
+
+  /// The Order service checks the session, then the account status.
+  ResponseBody? _refusal() => !signedIn
+      ? _orderError(401, 'UNAUTHENTICATED')
+      : status != 'ACTIVE'
+      ? _orderError(403, 'CUSTOMER_VERIFICATION_REQUIRED')
+      : null;
 
   @override
   Future<ResponseBody> fetch(
@@ -111,10 +123,7 @@ class LiveServer implements HttpClientAdapter {
               : ['PROFILE_MANAGE'],
         });
       case 'GET /api/v1/cart':
-        if (!signedIn) return _orderError(401, 'UNAUTHENTICATED');
-        if (status != 'ACTIVE') {
-          return _orderError(403, 'CUSTOMER_VERIFICATION_REQUIRED');
-        }
+        if (_refusal() case final refusal?) return refusal;
         return _json(200, {
           'revision': 3,
           'items': [
@@ -125,6 +134,43 @@ class LiveServer implements HttpClientAdapter {
               'unit_price': 25000,
               'product_name': 'Mè xửng giòn · 150 g',
             },
+          ],
+        });
+      case 'POST /api/v1/cart/items':
+        if (_refusal() case final refusal?) return refusal;
+        added = Map<String, dynamic>.from(options.data as Map);
+        return _json(200, {
+          'revision': 4,
+          'items': [
+            {
+              'item_id': 'line-1',
+              'sku_code': 'OM-MX-01',
+              'quantity': added!['quantity'],
+              'product_name': 'Mè xửng giòn · 150 g',
+            },
+          ],
+        });
+      case 'GET /api/v1/products/P-1':
+        return _json(200, {
+          'product_id': 'P-1',
+          'name': 'Mè xửng giòn',
+          'slug': 'me-xung-gion',
+          'description': 'Mô tả',
+          'images': <String>[],
+          'variants': [
+            for (final (index, MapEntry(:key, :value)) in stock.entries.indexed)
+              {
+                'variant_id': 'v-$index',
+                'sku_code': key,
+                'name': 'Gói ${index + 1}',
+                'price': {
+                  'currency_code': 'VND',
+                  'units': 25000 * (index + 1),
+                  'nanos': 0,
+                },
+                'stock_status': 'UNKNOWN',
+                'stock_available': value,
+              },
           ],
         });
       case 'GET /api/v1/products/variants/OM-MX-01':
@@ -156,7 +202,10 @@ ApiClient clientOf(LiveServer server) => ApiClient(
   accessTokenReader: () async => 'synthetic-fixture',
 );
 
-AppDependencies liveDependencies(LiveServer server) {
+AppDependencies liveDependencies(
+  LiveServer server, {
+  CatalogRepository? catalog,
+}) {
   final auth = _Auth(), client = clientOf(server);
   final user = AuthUser(
     id: 'principal-1',
@@ -169,7 +218,7 @@ AppDependencies liveDependencies(LiveServer server) {
   ).thenAnswer((_) async => server.signedIn ? user : null);
   final d = RepositoryFactory.create(mode: DataSourceMode.mock);
   return AppDependencies(
-    catalogRepository: d.catalogRepository,
+    catalogRepository: catalog ?? d.catalogRepository,
     cartRepository: MvpCartRepository(client),
     checkoutRepository: d.checkoutRepository,
     ordersRepository: d.ordersRepository,

@@ -23,7 +23,7 @@ class CartState extends Equatable {
   final Cart cart;
   final String? message;
 
-  /// Why the cart could not be opened, when the service gave a reason.
+  /// Why the last load or change was refused, when the service gave a reason.
   final Failure? failure;
   final Set<String>? selectedItemIds;
   final bool pending;
@@ -217,12 +217,14 @@ class CartCubit extends Cubit<CartState> {
       return true;
     } catch (error) {
       if (_current(generation, owner)) {
+        final failure = error is ApiException ? error.failure : null;
         emit(
+          // The status stays: a cart that never opened is not an empty cart.
           state.copyWith(
-            status: CartStatus.success,
-            message: error is ApiException
-                ? error.failure.message
-                : 'Chưa thể cập nhật giỏ hàng. Vui lòng thử lại.',
+            message:
+                failure?.message ??
+                'Chưa thể cập nhật giỏ hàng. Vui lòng thử lại.',
+            failure: failure,
           ),
         );
       }
