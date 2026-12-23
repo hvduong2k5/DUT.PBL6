@@ -8,9 +8,9 @@ type Line={order_line_id:string;sku_code:string;review:Review|null};
 const moods=["Chọn số sao","Rất thất vọng","Chưa hài lòng","Bình thường","Hài lòng","Rất hài lòng"];
 const root="/api/reviews/";
 function FileCard({file,remove,disabled}:{file:File;remove:()=>void;disabled:boolean}){
- const [src,set]=useState("");
- useEffect(()=>{const url=URL.createObjectURL(file);set(url);return()=>URL.revokeObjectURL(url)},[file]);
- return <div>{src&&<img src={src} alt={file.name}/>}<button type="button" disabled={disabled} aria-label={"Bỏ ảnh "+file.name} onClick={remove}>×</button></div>
+ const preview=useRef<HTMLImageElement>(null);
+ useEffect(()=>{const url=URL.createObjectURL(file);if(preview.current)preview.current.src=url;return()=>URL.revokeObjectURL(url)},[file]);
+ return <div><img ref={preview} alt={file.name}/><button type="button" disabled={disabled} aria-label={"Bỏ ảnh "+file.name} onClick={remove}>×</button></div>
 }
 function Composer({line,name,orderId,done}:{line:Line;name:string;orderId:string;done:()=>void}){
  const review=line.review;
@@ -18,7 +18,8 @@ function Composer({line,name,orderId,done}:{line:Line;name:string;orderId:string
  const [files,attach]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,warn]=useState("");
  const send=useWriter();
  const saved=useRef(new Map<string,string>());
- const canEdit=!review||Date.now()-Date.parse(review.created)<30*86400000;
+ const [openedAt]=useState(()=>Date.now());
+ const canEdit=!review||openedAt-Date.parse(review.created)<30*86400000;
  function choose(next:File[]){
  if(next.length+files.length>5||next.some(f=>!["image/jpeg","image/png","image/webp"].includes(f.type)||!f.size||f.size>10485760)){warn("Chọn tối đa 5 ảnh JPG, PNG hoặc WebP, mỗi ảnh không quá 10 MiB.");return}
  warn("");attach([...files,...next]);
@@ -85,7 +86,7 @@ export function ProductReviews({product,sku}:{product:string;sku?:string|null}){
  {!data?<Retry error={error} reload={reload}/>:!data.total?<p className={s.note}>Chưa có đánh giá{sku?" cho quy cách này":""}. Sau khi nhận hàng, bạn có thể chia sẻ cảm nhận trong chi tiết đơn.</p>:<>
  <div className={s.overview}><div className={s.score}><b>{data.average?.toFixed(1).replace(".",",")}</b> / 5<Stars value={Math.round(data.average??0)}/></div>
  <div>{[5,4,3,2,1].map(n=><button className={s.bar} key={n} aria-pressed={filter==="rating="+n} onClick={()=>choose("rating="+n)}><span>{n} ★</span><span><i style={{width:(100*data.histogram[n-1]/data.total)+"%"}}/></span><span>{data.histogram[n-1]}</span></button>)}</div>
- {data.topics.length>0&&<aside className={s.summary}><h3>✧ Tóm tắt đánh giá</h3><small>AI nhóm các nhận xét cùng chủ đề. Chọn một ý để đọc bài gốc.</small>{data.topics.map(t=>{const k="topic="+encodeURIComponent(t.title);return <button key={k} aria-pressed={filter===k} onClick={()=>choose(filter===k?"":k)}><strong>{t.title}</strong> · {t.people} người<p>{t.detail} ↗</p></button>})}</aside>}</div>
+ {data.topics.length>0&&<aside className={s.summary}><h3>✧ Tóm tắt đánh giá</h3><small>AI nhóm tối đa 100 nhận xét mới nhất cùng chủ đề. Chọn một ý để đọc bài gốc.</small>{data.topics.map(t=>{const k="topic="+encodeURIComponent(t.title);return <button key={k} aria-pressed={filter===k} onClick={()=>choose(filter===k?"":k)}><strong>{t.title}</strong> · {t.people} người<p>{t.detail} ↗</p></button>})}</aside>}</div>
  <div className={s.filters}>{chip("","Tất cả")}{chip("photos=true","Có ảnh")}{[5,4,3,2,1].map(n=>chip("rating="+n,n+" sao"))}</div>
  {data.items.length?data.items.map(item=><article className={s.entry} key={item.id}><Body item={item}/></article>):<p className={s.note}>Không có đánh giá khớp bộ lọc.</p>}
  <Pager page={page} set={setPage} size={data.items.length}/></>}
