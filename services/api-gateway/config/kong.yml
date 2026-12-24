@@ -573,7 +573,6 @@ services:
       - name: catalog-api
         paths: [/]
         strip_path: false
-        methods: [GET, PUT, POST, PATCH, DELETE]
 
   # ----------------------------------------------------------------------------
   # AUDIT SERVICE (PostgREST read API, internal upstream)
