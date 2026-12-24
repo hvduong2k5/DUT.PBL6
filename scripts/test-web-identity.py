@@ -1792,14 +1792,33 @@ def main():
             ],
         }
         assert args.guest_checkout and args.fulfillment and not args.traceability
-        counts=run(["docker","exec",db_container,"psql","-U","peer","-d","fulfillment_test","-At","-v","ON_ERROR_STOP=1","-c",
-            """SELECT count(*) FILTER (WHERE disposition='IGNORED' AND reason_code='ORDER_PLACED'),
-                      count(*) FILTER (WHERE disposition='ACCEPTED'),
-                      count(*) FILTER (WHERE disposition='QUARANTINED' AND convert_from(payload,'UTF8')::jsonb->>'type'='vn.omama.order.placed.v3')
-               FROM fulfillment.inbox WHERE topic='order.events.v3'"""],text=True,capture_output=True).stdout.strip()
-        placed,ready,bad=map(int,counts.split("|"))
-        print(f"Guest mTLS lab Order placed ignored={placed} ready accepted={ready} quarantined placements={bad}",flush=True)
-        assert placed>=5 and ready>=1 and bad==0
+        # Check the full shared stream, including the native client's cancellation.
+        # Only aggregate counts are printed. Never log the envelopes or identities.
+        from collections import Counter
+        for _ in range(45):
+            source = sql("""SELECT e.event_id, e.event_type, encode(sha256(e.payload_bytes),'hex'),e.publish_status
+                          FROM orders.outbox_events e JOIN orders.event_streams s ON e.stream_id=s.id
+                          WHERE s.topic='order.events.v3'""",tuples=True)
+            target = run(["docker","exec",db_container,"psql","-U","peer","-d","fulfillment_test","-At","-v","ON_ERROR_STOP=1","-c",
+                """SELECT event_id,encode(sha256(payload),'hex'),disposition,coalesce(reason_code,'')
+                   FROM fulfillment.inbox WHERE topic='order.events.v3'"""],text=True,capture_output=True).stdout
+            sent = [row.split("|") for row in source.strip().splitlines()]
+            received = [row.split("|") for row in target.strip().splitlines()]
+            counts = Counter(kind.split(".")[-2] for _,kind,_,_ in sent)
+            expected = {}
+            for event_id,kind,digest,state in sent:
+                fact = kind.split(".")[-2]
+                assert fact in ("placed","paid","cancelled","completed","fulfillment_ready")
+                expected[event_id] = (digest,"ACCEPTED","") if fact=="fulfillment_ready" else (digest,"IGNORED","ORDER_"+fact.upper())
+            actual = {event_id:(digest,disposition,reason) for event_id,digest,disposition,reason in received}
+            if (counts["placed"]>=6 and min(counts[k] for k in ("paid","cancelled","fulfillment_ready"))>0
+                    and all(row[-1]=="PUBLISHED" for row in sent) and len(received)==len(sent)==len(expected)
+                    and expected==actual):
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError(("Order/Fulfillment mismatch",dict(counts),len(received),dict(Counter(r[2] for r in received))))
+        print("PASS: Kafka mTLS shared Order stream IDs, SHA-256 and dispositions match",dict(counts),flush=True)
         (folder / "result.json").write_text(json.dumps(result, indent=2))
         print(
             "PASS: no browser identity-header bypass; no Web token JSON exposure; missing session and invalid callback rejected",
