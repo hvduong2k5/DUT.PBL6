@@ -1,0 +1,21 @@
+name: Verify shipping navigation
+on:
+  push:
+    branches: [codex/shipping-menu-2412]
+permissions:
+  contents: read
+jobs:
+  navigation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web-user
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --reporter=verbose src/components/layout/shipping-menu.test.tsx src/features/employee/shipping src/features/employee/audit
+      - run: npm run typecheck
