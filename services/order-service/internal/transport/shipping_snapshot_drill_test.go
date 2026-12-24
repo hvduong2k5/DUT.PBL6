@@ -5,6 +5,8 @@ package transport
 import (
 	"bytes"
 	"context"
+	"github.com/omamx/order-service/internal/fulfillmentprovider"
+	packing "github.com/omamx/order-service/internal/gen/packing/v1"
 	"net"
 	"os"
 	"os/exec"
@@ -23,7 +25,9 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func TestOrderSnapshotTLS(t *testing.T) {
+func TestOrderPermitTLS(t *testing.T)   { runOrderTLS(t, true) }
+func TestOrderSnapshotTLS(t *testing.T) { runOrderTLS(t, false) }
+func runOrderTLS(t *testing.T, permit bool) {
 	ctx := context.Background()
 	schema := os.Getenv("DRILL_ORDER_SCHEMA")
 	if !strings.HasPrefix(schema, "core_pr2_") {
@@ -61,19 +65,32 @@ func TestOrderSnapshotTLS(t *testing.T) {
 	}
 	var calls atomic.Int32
 	server := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
-		if calls.Add(1) == 1 {
+		if calls.Add(1) == 1 && !permit {
 			return nil, status.Error(codes.Unavailable, "temporary fixture outage")
 		}
 		return handler(ctx, req)
 	}))
-	order.RegisterOrderServiceServer(server, &RPC{S: service})
+	rpc := &RPC{S: service}
+	order.RegisterOrderServiceServer(server, rpc)
+	if permit {
+		service.Payment = &persistence.Payment{Store: store}
+		service.Fulfillment = &fulfillmentprovider.Adapter{CallerToken: "fixture-fulfillment-peer-only-000000000000", Policy: &packing.PackingPolicy{PolicyVersion: "packing-fixture-v1", EvidenceMode: "VIDEO_REQUIRED", MaximumWeightGrams: 10000, MaximumDimensionCm: 100, MaximumVideoBytes: 10485760, MaximumVideoSeconds: 120, Checklist: []*packing.ChecklistDefinition{{ItemCode: "CHECK", Definition: "Check parcel", Required: true}}}}
+		packing.RegisterOrderPackingInputsCandidateServer(server, &PackingRPC{S: rpc})
+	}
 	go server.Serve(listener)
 	defer server.Stop()
 	cmd := exec.Command(filepath.Join(dir, "shipping.test"), "-test.v", "-test.run=^TestPackingKafkaReplay$", "-test.timeout=110s")
+	if permit {
+		cmd = exec.Command(filepath.Join(dir, "packing.test"), "-test.v", "-test.run=^TestMediaBindingAndRequiredEvidence$", "-test.timeout=100s")
+	}
 	cmd.Env = append(os.Environ(), "DRILL_ORDER_ENDPOINT="+listener.Addr().String())
 	out, err := cmd.CombinedOutput()
 	t.Log(string(out))
-	if err != nil || !strings.Contains(string(out), "--- PASS: TestPackingKafkaReplay ") || calls.Load() != 3 {
+	expected := "--- PASS: TestPackingKafkaReplay "
+	if permit {
+		expected = "--- PASS: TestMediaBindingAndRequiredEvidence "
+	}
+	if err != nil || !strings.Contains(string(out), expected) || calls.Load() != 3 {
 		t.Fatalf("snapshot calls=%d err=%v", calls.Load(), err)
 	}
 }

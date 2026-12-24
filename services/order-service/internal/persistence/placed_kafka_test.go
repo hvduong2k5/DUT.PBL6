@@ -56,7 +56,7 @@ func TestPlacedOrderKafkaReplay(t *testing.T) {
 		t.Fatal("not authorized for fulfillment")
 	}
 	run("order-revision", "order-service/internal/app", "TestPublishOrderReady")
-	run("packing", "fulfillment-service/tests", "TestMediaBindingAndRequiredEvidence")
+	run("order-snapshot", "fulfillment-service/tests", "TestOrderPermitTLS")
 	raw, err := os.ReadFile(filepath.Join(root, "fulfillment-service/tests/results/packing-event.json"))
 	if err != nil {
 		t.Fatal(err)

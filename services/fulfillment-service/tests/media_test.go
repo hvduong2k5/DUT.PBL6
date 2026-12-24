@@ -3,10 +3,16 @@ package tests
 import (
 	"context"
 	"github.com/google/uuid"
+	"github.com/omamx/fulfillment-service/internal/adapters"
+	"github.com/omamx/fulfillment-service/internal/application"
 	d "github.com/omamx/fulfillment-service/internal/domain"
+	packing "github.com/omamx/fulfillment-service/internal/gen/packing"
 	"github.com/omamx/fulfillment-service/internal/worker"
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc"
+	"google.golang.org/protobuf/types/known/timestamppb"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -39,7 +45,20 @@ func TestRejectedMediaNeverHasVerifiedTimestamp(t *testing.T) {
 	}
 }
 
+type fixtureStock struct {
+	packing.InventoryPackingInputsCandidateClient
+}
+
+func (fixtureStock) GetCommittedPackingAllocation(ctx context.Context, in *packing.GetCommittedPackingAllocationRequest, opts ...grpc.CallOption) (*packing.CommittedPackingAllocation, error) {
+	out := &packing.CommittedPackingAllocation{ContractVersion: in.ContractVersion, OrderId: in.OrderId, ReservationId: in.ReservationId, State: "COMMITTED", AllocationVersion: 1, ItemsDigest: in.ItemsDigest, WarehouseId: in.WarehouseId, OriginalCommitDecisionId: uuid.NewString(), ReadyGeneration: in.ReadyGeneration, ObservedAt: timestamppb.Now()}
+	for _, l := range in.Lines {
+		out.Slots = append(out.Slots, &packing.BatchSlot{AllocationId: uuid.NewString(), OrderLineId: l.OrderLineId, SkuCode: l.SkuCode, BatchId: uuid.NewString(), BatchCode: "BATCH-" + uuid.NewString(), AllocatedQuantity: l.Quantity, EligibilityRevision: 1, CurrentlyEligible: true, BatchValidUntil: timestamppb.New(time.Now().Add(time.Hour))})
+	}
+	return out, nil
+}
+
 func TestMediaBindingAndRequiredEvidence(t *testing.T) {
+	var task d.Task
 	s, in := fixture(t)
 	if os.Getenv("SHIPPING_KAFKA_DRILL") == "1" {
 		cfg, err := worker.LoadKafkaConfig()
@@ -71,10 +90,29 @@ func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 		if err = pool.QueryRow(ctx, `SELECT count(*) FROM fulfillment.jobs WHERE kind='READY_ADMISSION' AND order_id=$1`, in.Inputs.OrderID).Scan(&n); err != nil || n != 1 || placed != "IGNORED" || ready != "ACCEPTED" {
 			t.Fatal("invalid admission", n, err)
 		}
+		conn, err := adapters.DialPeer(os.Getenv("DRILL_ORDER_ENDPOINT"), filepath.Join(os.Getenv("RUNNER_TEMP"), "order.crt"), "order.test", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		peers := adapters.NewPeers(conn, nil, "fixture-fulfillment-peer-only-000000000000")
+		peers.Inventory = fixtureStock{}
+		admission := worker.Runtime{Store: s, Owner: uuid.NewString(), Service: &application.Service{Store: s, Authority: peers, AdmissionEnabled: true, Integrated: true}}
+		admission.ReadyStep(ctx)
+		var taskID string
+		if err = pool.QueryRow(ctx, `SELECT task_id FROM fulfillment.tasks WHERE order_id=$1`, in.Inputs.OrderID).Scan(&taskID); err != nil {
+			t.Fatal("expected admitted task", err)
+		}
+		task, err = s.Task(ctx, taskID)
+		if err != nil || task.Cohort != "INTEGRATED_V2" {
+			t.Fatal("missing integrated task", err)
+		}
+		t.Log("ReadyStep admitted integrated task via Order permit, validation and packing snapshot over TLS")
+	} else {
+		in.Inputs.Policy.Evidence = "VIDEO_REQUIRED"
+		in.Integrated = true
+		task = mustTask(t, s, in)
 	}
-	in.Inputs.Policy.Evidence = "VIDEO_REQUIRED"
-	in.Integrated = true
-	task := mustTask(t, s, in)
 	p := principal(task)
 	task = change(t, s, p, task, d.Mutation{Action: "AssignTask"})
 	task = change(t, s, p, task, d.Mutation{Action: "StartTask"})

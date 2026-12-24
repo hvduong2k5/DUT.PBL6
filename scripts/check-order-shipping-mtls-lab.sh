@@ -75,6 +75,6 @@ export KAFKA_BROKERS=127.0.0.1:9095 SHIPPING_KAFKA_BROKERS=127.0.0.1:9095
 export FULFILLMENT_KAFKA_BROKERS=127.0.0.1:9095 FULFILLMENT_KAFKA_TLS_ENABLED=true
 export FULFILLMENT_KAFKA_CERT_FILE="$dir/client.pem" FULFILLMENT_KAFKA_KEY_FILE="$dir/client.key" FULFILLMENT_KAFKA_CA_FILE="$dir/ca.pem"
 go test -tags shippingdrill -race -v -count=1 -timeout 3m ./internal/persistence -run '^Test(PlacedOrderKafkaReplay|VerifiedShipmentBindsPackedOrderAndHandoff)$' | tee "$RUNNER_TEMP/order.log"
-for test in PublishOrderReady OrderSnapshotTLS PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
+for test in OrderPermitTLS PublishOrderReady OrderSnapshotTLS PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
   grep -q -- "--- PASS: Test$test " "$RUNNER_TEMP/order.log"
 done
