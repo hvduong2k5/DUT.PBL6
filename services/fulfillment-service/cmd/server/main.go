@@ -13,7 +13,6 @@ import (
 	"github.com/omamx/fulfillment-service/internal/worker"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/segmentio/kafka-go"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"log"
@@ -161,11 +160,16 @@ func main() {
 		log.Fatal("integrated-v2 requires admission/seal/verified-media capabilities")
 	}
 	runtime := &worker.Runtime{Store: store, Media: media, Service: svc}
-	if brokers := os.Getenv("FULFILLMENT_KAFKA_BROKERS"); brokers != "" {
-		runtime.Kafka = &kafka.Writer{Addr: kafka.TCP(strings.Split(brokers, ",")...), Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll, Async: false, WriteTimeout: 5 * time.Second}
+	broker, err := worker.LoadKafkaConfig()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if len(broker.Brokers) > 0 {
+		runtime.Kafka = broker.Writer()
+		defer broker.CloseIdleConnections()
 		defer runtime.Kafka.Close()
 		if svc.AdmissionEnabled {
-			go runtime.ConsumeReady(ctx, kafka.NewReader(kafka.ReaderConfig{Brokers: strings.Split(brokers, ","), Topic: "order.events.v3", GroupID: "fulfillment-ready-v1", StartOffset: kafka.FirstOffset, CommitInterval: 0, MaxBytes: 1048576}))
+			go runtime.ConsumeReady(ctx, broker.ReadyReader())
 		}
 	}
 	go runtime.Run(ctx)
