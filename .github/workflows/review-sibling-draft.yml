@@ -1,0 +1,21 @@
+name: Review draft browser regression
+on:
+  push:
+    branches: [codex/review-sibling-draft-2412]
+permissions:
+  contents: read
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bundle only the review components and exercise Chrome
+        run: |
+          set -eu
+          export CHROME="$(command -v google-chrome)"
+          cp apps/web-user/scripts/review-sibling-draft.mjs "$RUNNER_TEMP/"
+          cp apps/web-user/src/features/reviews/{customer.tsx,common.tsx,reviews.module.css} "$RUNNER_TEMP/"
+          cd "$RUNNER_TEMP"
+          npm install --no-audit --no-fund --no-save react@19.3.0 react-dom@19.3.0 esbuild@0.25.12 playwright-core@1.56.1
+          node review-sibling-draft.mjs
