@@ -6,9 +6,8 @@ workspace is read-only: no screen can change or delete an audit record.
 ## Access
 
 - An active employee account with `AUDIT_VIEW` granted at **GLOBAL** scope.
-  A grant scoped to one warehouse does not open the ledger (403).
-- The `ADMIN_AUDIT_ENABLED` feature flag must be on for your deployment; when
-  it is off the page answers 404.
+  A grant scoped to one warehouse does not open the ledger (403). The menu and
+  page appear only when that grant exists; there is no separate feature flag.
 - A normal SSO session. The BFF needs the HttpOnly `oma_access_token` cookie to
   call the internal read API. If your session is opaque (Identity-BFF only),
   the page shows `AUDIT_AUTH_UNAVAILABLE`; sign in again through SSO.

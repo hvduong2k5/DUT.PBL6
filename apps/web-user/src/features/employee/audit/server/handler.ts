@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
 import { readAccessTokenCookie } from "@/lib/auth/access-token-cookie";
 import { readBoundedText } from "@/lib/server/read-bounded-text";
+import { gatewayUpstreamUrl } from "@/lib/upstream";
 import { canViewGlobalAudit } from "@/features/employee/audit/access";
 import type { AuditEntryDetail, AuditEntrySummary, AuditIntegrityResult, AuditListResult, AuditOutcome } from "@/features/employee/audit/types";
 
@@ -154,8 +155,9 @@ export function parseAuditQuery(route: AuditRoute, params: URLSearchParams): Aud
 }
 
 function auditReadApiUrl(): string | undefined {
-  const raw = process.env.AUDIT_READ_API_URL?.trim();
-  if (!raw) return undefined;
+  // One shared gateway env configures the whole web app: the audit mount is
+  // derived from the gateway root (no audit-specific upstream variable).
+  const raw = `${gatewayUpstreamUrl()}/audit`;
   try {
     const url = new URL(raw);
     if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || url.search || url.hash) return undefined;

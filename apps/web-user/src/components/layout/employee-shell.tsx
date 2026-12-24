@@ -9,7 +9,7 @@ import { canUseFulfillment } from "@/features/employee/packing/fulfillment-types
 import { canViewGlobalAudit } from "@/features/employee/audit/access";
 import { GridIcon, SearchIcon } from "@/components/layout/icons";
 
-export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false, auditEnabled = false }: { children: ReactNode; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean; auditEnabled?: boolean }) {
+export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
   const pathname = usePathname() ?? "/admin";
   const { session, employee, hasPermission, logout } = useEmployeeSession();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -35,7 +35,7 @@ export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentE
       <div className="admin-scope"><small>Không gian làm việc</small><strong>{session.employee.department}</strong><span>Đang hoạt động</span></div>
       <nav>{employee.permissionGrants?.some(g=>g.permissionCode.startsWith("qa.aftersales."))&&<section><h2>Hậu mãi</h2><Link className={pathname==="/admin/care/returns"?"active":""} href="/admin/care/returns">Đổi trả và hoàn tiền</Link></section>}{EMPLOYEE_NAVIGATION.map((section) => {
         const visible = section.items.filter((item) => {
-          if (item.href === "/admin/audit") return auditEnabled && canViewGlobalAudit(session);
+          if (item.href === "/admin/audit") return canViewGlobalAudit(session);
           if (item.href === "/admin/care/returns" && !careReturnsEnabled) return false;
           if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);
           const analyticsVisible = item.href !== "/admin/analytics" || (analyticsEnabled && hasPermission("BATCH_VIEW"));
