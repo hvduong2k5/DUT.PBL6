@@ -181,27 +181,35 @@ export async function handleLiveAdminAccessWrite(request: NextRequest, path: str
         const body: Rec = await readBody(request).catch((): Rec => ({}));
         const validDays = typeof body.validDays === "number" && Number.isFinite(body.validDays) ? Math.trunc(body.validDays) : 7;
         if (validDays < 1 || validDays > 30) throw invalid("Số ngày hiệu lực của thư mời phải từ 1 đến 30.");
-        const result = await client.request("POST", "/admin/employee-invitations", { validDays });
+        const email = str(body.email).trim().toLocaleLowerCase("en");
+        const result = await client.request("POST", "/admin/employee-invitations", email ? { validDays, email } : { validDays });
         const data = rec(result.data);
         return ok(result.status, {
           invitationId: str(data.invitationId),
           principalId: str(data.principalId),
           status: str(data.status),
           expiresAt: str(data.expiresAt),
+          email: str(data.email) || undefined,
+          emailDeliveryStatus: str(data.emailDeliveryStatus) || undefined,
         });
       }
-      case "promote-employee": {
+      case "create-employee": {
         const body = await readBody(request);
         const email = textField(body, "email", 254).toLocaleLowerCase("en");
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw invalid("Email không hợp lệ.");
-        const page = rec(await client.get(`/admin/users?type=CUSTOMER&search=${encodeURIComponent(email)}&size=20`));
-        const items = Array.isArray(page.items) ? page.items.map((item) => rec(item)) : [];
-        const match = items.find((item) => str(item.email).toLocaleLowerCase("en") === email);
-        if (!match || !str(match.principalId)) {
-          throw new UpstreamWriteError(404, "NOT_FOUND", "Không tìm thấy tài khoản khách hàng với email này. Tài khoản phải đăng ký trước.");
+        const payload: Rec = { email };
+        for (const field of ["firstName", "lastName", "temporaryPassword", "roleCode", "scopeType", "scopeId"]) {
+          const value = str(body[field]).trim();
+          if (value) payload[field] = value;
         }
-        const result = await client.request("POST", `/admin/users/${encodeURIComponent(str(match.principalId))}/promote-employee`);
-        return ok(result.status, { promoted: true, principalId: str(match.principalId), email });
+        const result = await client.request("POST", "/admin/users/employee", payload);
+        const data = rec(result.data);
+        return ok(result.status, {
+          principalId: str(data.principalId), email: str(data.email),
+          created: data.created === true, reusedExistingAccount: data.reusedExistingAccount === true,
+          temporaryPassword: str(data.temporaryPassword) || undefined,
+          roleCode: str(data.roleCode) || undefined, scopeType: str(data.scopeType) || undefined,
+        });
       }
       case "revoke-invitation": {
         const result = await client.request("DELETE", `/admin/employee-invitations/${encodeURIComponent(route.invitationId)}`);

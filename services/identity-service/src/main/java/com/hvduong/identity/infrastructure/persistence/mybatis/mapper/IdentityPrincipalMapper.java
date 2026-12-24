@@ -25,7 +25,7 @@ public interface IdentityPrincipalMapper {
         @Param("expectedVersion") Long expectedVersion
     );
 
-    int promoteToEmployee(
+    int reuseAsEmployee(
         @Param("principalId") UUID principalId,
         @Param("expectedVersion") Long expectedVersion
     );

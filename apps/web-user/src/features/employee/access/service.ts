@@ -36,7 +36,7 @@ export const adminAccessService = {
   revokeAssignment(employeeId: string, assignmentId: string) { return send<{ revoked: boolean }>("DELETE", `/employees/${encodeURIComponent(employeeId)}/assignments/${encodeURIComponent(assignmentId)}`); },
   resetPassword(employeeId: string, input: ResetPasswordInput) { return send<{ reset: boolean }>("POST", `/employees/${encodeURIComponent(employeeId)}/password-reset`, input); },
   revokeSessions(employeeId: string) { return send<{ revoked: boolean }>("POST", `/employees/${encodeURIComponent(employeeId)}/sessions-revoke`); },
-  promoteEmployee(email: string) { return send<{ promoted: boolean; principalId: string; email: string }>("POST", "/promote-employee", { email }); },
-  createInvitation(validDays: number) { return send<InvitationCreated>("POST", "/invitations", { validDays }); },
+  createEmployee(input: { email: string; firstName?: string; lastName?: string; temporaryPassword?: string; roleCode?: string; scopeType?: string; scopeId?: string }) { return send<{ principalId: string; email: string; created: boolean; reusedExistingAccount: boolean; temporaryPassword?: string; roleCode?: string; scopeType?: string }>("POST", "/create-employee", input); },
+  createInvitation(validDays: number, email?: string) { return send<InvitationCreated>("POST", "/invitations", email ? { validDays, email } : { validDays }); },
   revokeInvitation(invitationId: string) { return send<{ revoked: boolean }>("DELETE", `/invitations/${encodeURIComponent(invitationId)}`); }
 };

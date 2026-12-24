@@ -10,6 +10,18 @@
   "resetPasswordAllowed": true,
   "rememberMe": true,
   "verifyEmail": false,
+  "smtpServer": {
+    "host": "${KEYCLOAK_SMTP_HOST}",
+    "port": "${KEYCLOAK_SMTP_PORT}",
+    "from": "${KEYCLOAK_SMTP_FROM}",
+    "fromDisplayName": "Omama",
+    "replyTo": "${KEYCLOAK_SMTP_FROM}",
+    "ssl": "${KEYCLOAK_SMTP_SSL}",
+    "starttls": "${KEYCLOAK_SMTP_STARTTLS}",
+    "auth": "true",
+    "user": "${KEYCLOAK_SMTP_USERNAME}",
+    "password": "${KEYCLOAK_SMTP_PASSWORD}"
+  },
   "internationalizationEnabled": true,
   "supportedLocales": [
     "vi"

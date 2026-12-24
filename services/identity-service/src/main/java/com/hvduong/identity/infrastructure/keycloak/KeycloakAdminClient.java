@@ -173,6 +173,16 @@ public class KeycloakAdminClient {
         }
     }
 
+    /**
+     * Sends a Keycloak execute-actions email (for example UPDATE_PASSWORD).
+     * Delivery uses the realm SMTP settings configured in Keycloak Admin
+     * Console > Realm settings > Email; throws when SMTP is not configured.
+     */
+    public void executeActionsEmail(String keycloakUserId, java.util.List<String> actions, int lifespanSeconds) {
+        keycloak.realm(realm).users().get(keycloakUserId)
+                .executeActionsEmail(actions, lifespanSeconds);
+    }
+
     public void resetUserPassword(String keycloakUserId, String newPassword, boolean temporary) {
         CredentialRepresentation credential = new CredentialRepresentation();
         credential.setType(CredentialRepresentation.PASSWORD);

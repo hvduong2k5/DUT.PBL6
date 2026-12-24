@@ -2,7 +2,9 @@ package com.hvduong.identity.api.admin;
 
 import com.hvduong.identity.common.response.ApiResponse;
 import com.hvduong.identity.common.response.PageResponse;
+import com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest;
 import com.hvduong.identity.application.dto.request.ResetPasswordRequest;
+import com.hvduong.identity.application.dto.response.CreateEmployeeAccountResponse;
 import com.hvduong.identity.application.dto.response.AdminUserDetailResponse;
 import com.hvduong.identity.application.dto.response.AdminUserItemResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,11 +49,11 @@ public interface AdminUserApi {
             @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
     );
 
-    @Operation(summary = "Chuyển tài khoản khách hàng thành nhân viên", description = "ADMIN chuyển principal CUSTOMER đã đăng ký thành EMPLOYEE ACTIVE để gán role qua luồng role assignment. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.")
+    @Operation(summary = "Tạo tài khoản nhân viên trực tiếp", description = "Tạo Keycloak user + principal EMPLOYEE ACTIVE và gán role/scope tùy chọn. Email đã tồn tại dạng CUSTOMER sẽ được chuyển thành EMPLOYEE thay vì tạo trùng. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.")
     @SecurityRequirement(name = "bearerAuth")
-    @PostMapping("/{principalId}/promote-employee")
-    ResponseEntity<ApiResponse<Void>> promoteCustomerToEmployee(
-            @Parameter(description = "ID người dùng", required = true) @PathVariable UUID principalId,
+    @PostMapping("/employee")
+    ResponseEntity<ApiResponse<CreateEmployeeAccountResponse>> createEmployeeAccount(
+            @Valid @RequestBody CreateEmployeeAccountRequest request,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
     );

@@ -5361,14 +5361,17 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
-  /api/v1/admin/users/{principalId}/promote-employee:
+  /api/v1/admin/users/employee:
     post:
-      operationId: postAdminUsersPrincipalIdPromoteEmployee
-      summary: Chuyển tài khoản khách hàng thành nhân viên (Admin)
-      description: Chuyển principal CUSTOMER đã đăng ký thành EMPLOYEE ACTIVE, đồng bộ
-        principal_type sang Keycloak và ghi audit. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.
-        Idempotent khi principal đã là EMPLOYEE ACTIVE. Gán role thực hiện qua
-        luồng role assignment sẵn có; người dùng đăng nhập lại để nhận quyền mới.
+      operationId: postAdminUsersEmployee
+      summary: Tạo tài khoản nhân viên trực tiếp (Admin)
+      description: Tạo Keycloak user và principal EMPLOYEE ACTIVE, gán role/scope tùy chọn
+        và đồng bộ permission. Email đã có tài khoản đăng nhập được tái sử dụng cho
+        principal EMPLOYEE, không tạo Keycloak user trùng và không có luồng nâng cấp
+        customer riêng. Cần EMPLOYEE_INVITE và ROLE_ASSIGN. Mật khẩu tạm trả một lần
+        khi hệ thống sinh; người dùng đổi mật khẩu khi đăng nhập đầu và đăng nhập lại
+        để nhận quyền mới. Thư mời email gửi qua Keycloak execute-actions
+        UPDATE_PASSWORD bằng SMTP của realm.
       tags:
       - Access management
       x-backlog:
@@ -5387,7 +5390,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: Đã chuyển tài khoản thành nhân viên
+          description: Đã tạo tài khoản nhân viên
           content:
             application/json:
               schema:
@@ -5398,7 +5401,7 @@ paths:
                     example: true
                   message:
                     type: string
-                    example: Đã chuyển tài khoản thành nhân viên
+                    example: Đã tạo tài khoản nhân viên
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

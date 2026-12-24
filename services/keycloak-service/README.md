@@ -111,6 +111,15 @@ Sao chép các biến sau vào mục **Environment Variables** của Application
 | `KC_PROXY_HEADERS` | `xforwarded` | Bắt buộc khi chạy sau reverse proxy Traefik của Coolify |
 | `KC_HTTP_ENABLED` | `true` | Bật HTTP listener cho kết nối nội bộ từ reverse proxy |
 | `KC_HOSTNAME_STRICT_BACKCHANNEL` | `false` | Cho phép backend services gọi Keycloak qua mạng nội bộ |
+| `KEYCLOAK_SMTP_HOST` | `smtp.gmail.com` | SMTP host cho email realm (thư mời nhân viên, đặt lại mật khẩu) |
+| `KEYCLOAK_SMTP_PORT` | `587` | SMTP port (587 STARTTLS hoặc 465 SSL) |
+| `KEYCLOAK_SMTP_FROM` | `no-reply@example.com` | Địa chỉ người gửi |
+| `KEYCLOAK_SMTP_USERNAME` | `no-reply@example.com` | Tài khoản SMTP |
+| `KEYCLOAK_SMTP_PASSWORD` | `<app_password>` | Mật khẩu/app password SMTP, chỉ đặt trong Coolify env |
+| `KEYCLOAK_SMTP_SSL` | `false` | `true` khi dùng port 465 |
+| `KEYCLOAK_SMTP_STARTTLS` | `true` | `true` khi dùng port 587 |
+
+> Email thư mời nhân viên gửi qua Keycloak execute-actions (UPDATE_PASSWORD) bằng SMTP của realm `omama`. Template realm chỉ nạp khi realm chưa tồn tại; realm production đã có thì điền trực tiếp trong Keycloak Admin Console > Realm settings > Email (Host, Port, From, Username, Password, SSL/StartTLS) rồi bấm Test connection. Chưa cấu hình SMTP thì API thư mời trả `emailDeliveryStatus=FAILED_SMTP_NOT_CONFIGURED_OR_REJECTED`, không giả vờ đã gửi.
 
 > [!IMPORTANT]
 > - Các biến build-time (`KC_DB=postgres`, `KC_HEALTH_ENABLED=true`, `KC_METRICS_ENABLED=true`) đã được đóng gói cố định trong image, không cần và không thể ghi đè lúc runtime.

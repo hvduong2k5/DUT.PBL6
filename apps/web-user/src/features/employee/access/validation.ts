@@ -18,7 +18,7 @@ export type AdminAccessWriteRoute =
   | { kind: "reset-password"; employeeId: string }
   | { kind: "revoke-sessions"; employeeId: string }
   | { kind: "create-invitation" }
-  | { kind: "promote-employee" }
+  | { kind: "create-employee" }
   | { kind: "revoke-invitation"; invitationId: string }
   | { kind: "invalid" };
 
@@ -34,7 +34,7 @@ export function parseAdminAccessWritePath(path: string[], method: string): Admin
   if (method === "POST" && path.length === 3 && path[0] === "employees" && path[1] && path[2] === "password-reset") return { kind: "reset-password", employeeId: path[1] };
   if (method === "POST" && path.length === 3 && path[0] === "employees" && path[1] && path[2] === "sessions-revoke") return { kind: "revoke-sessions", employeeId: path[1] };
   if (method === "POST" && path.length === 1 && path[0] === "invitations") return { kind: "create-invitation" };
-  if (method === "POST" && path.length === 1 && path[0] === "promote-employee") return { kind: "promote-employee" };
+  if (method === "POST" && path.length === 1 && path[0] === "create-employee") return { kind: "create-employee" };
   if (method === "DELETE" && path.length === 2 && path[0] === "invitations" && path[1]) return { kind: "revoke-invitation", invitationId: path[1] };
   return { kind: "invalid" };
 }

@@ -3,6 +3,8 @@ package com.hvduong.identity.application.account;
 import com.hvduong.identity.common.response.PageResponse;
 import com.hvduong.identity.application.dto.response.AdminUserDetailResponse;
 import com.hvduong.identity.application.dto.response.AdminUserItemResponse;
+import com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest;
+import com.hvduong.identity.application.dto.response.CreateEmployeeAccountResponse;
 import com.hvduong.identity.application.dto.response.UserProfileResponse;
 
 import java.util.Optional;
@@ -34,7 +36,7 @@ public interface UserLifecycleService {
 
     AdminUserDetailResponse getUserDetail(UUID principalId, UUID actorId);
 
-    void promoteCustomerToEmployee(UUID principalId, UUID actorId);
+    CreateEmployeeAccountResponse createEmployeeAccount(CreateEmployeeAccountRequest request, UUID actorId);
 
     void adminResetPassword(UUID principalId, String newPassword, boolean temporary, UUID actorId);
 

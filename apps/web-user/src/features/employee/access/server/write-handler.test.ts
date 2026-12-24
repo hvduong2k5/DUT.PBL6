@@ -125,15 +125,14 @@ describe("live IAM write forwarding (F-47)", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("promotes a registered customer to employee by exact email", async () => {
+  it("creates an employee account directly with role and scope", async () => {
     const { fetcher } = router({
-      [`GET ${BASE}/admin/users?type=CUSTOMER&search=admin%40local.com&size=20`]: { status: 200, payload: { success: true, data: { items: [{ principalId: EMPLOYEE_ID, email: "admin@local.com", principalType: "CUSTOMER" }] } } },
-      [`POST ${BASE}/admin/users/${EMPLOYEE_ID}/promote-employee`]: { status: 200, payload: { success: true, data: null } },
+      [`POST ${BASE}/admin/users/employee`]: { status: 200, payload: { success: true, data: { principalId: EMPLOYEE_ID, email: "admin@local.com", created: false, reusedExistingAccount: true, roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" } } },
     });
     vi.stubGlobal("fetch", fetcher);
-    const response = await handleLiveAdminAccess(writeRequest("POST", "promote-employee", { email: "Admin@Local.com" }), ["promote-employee"]);
+    const response = await handleLiveAdminAccess(writeRequest("POST", "create-employee", { email: "Admin@Local.com", roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" }), ["create-employee"]);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ promoted: true, principalId: EMPLOYEE_ID, email: "admin@local.com" });
+    expect(await response.json()).toEqual({ principalId: EMPLOYEE_ID, email: "admin@local.com", created: false, reusedExistingAccount: true, temporaryPassword: undefined, roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" });
   });
 
   it("creates an invitation and returns its tracking fields", async () => {
