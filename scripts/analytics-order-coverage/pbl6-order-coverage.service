@@ -1,0 +1,14 @@
+[Unit]
+Description=Check Order v3 outbox, Kafka and Analytics journal before publishing coverage
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pbl6/order-coverage/run.sh --apply
+WorkingDirectory=/opt/pbl6/order-coverage
+UMask=0077
+TimeoutStartSec=180
+NoNewPrivileges=yes
+PrivateTmp=yes
+StandardError=append:/opt/pbl6/order-coverage/reconcile.err

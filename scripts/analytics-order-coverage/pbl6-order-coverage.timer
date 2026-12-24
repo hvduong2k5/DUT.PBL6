@@ -1,0 +1,11 @@
+[Unit]
+Description=Reconcile closed Order v3 business days with Analytics
+
+[Timer]
+OnCalendar=*-*-* 00,08,16:20:00 Asia/Ho_Chi_Minh
+Persistent=true
+RandomizedDelaySec=90
+Unit=pbl6-order-coverage.service
+
+[Install]
+WantedBy=timers.target
