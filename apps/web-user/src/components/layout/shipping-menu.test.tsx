@@ -16,7 +16,21 @@ const view = "SHIPMENT_VIEW";
 const assign = "SHIPMENT_ASSIGN";
 
 describe("Shipping menu follows the two independent page gates", () => {
-  afterEach(() => vi.unstubAllEnvs());
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    { enabled: true, scope: "GLOBAL", visible: true },
+    { enabled: false, scope: "GLOBAL", visible: false },
+    { enabled: true, scope: "WAREHOUSE", visible: false },
+  ])("company driver link with enabled=$enabled and scope=$scope", ({ enabled, scope, visible }) => {
+    const permissions = ["SHIPMENT_EXECUTE"];
+    const permissionGrants = [{ permissionCode: "SHIPMENT_EXECUTE", scopeType: scope, scopeId: scope === "GLOBAL" ? null : "fixture" }];
+    const employee = { displayName: "Driver", permissionGrants };
+    const session = { employee, permissions, permissionGrants, roles: [] };
+    useEmployeeSession.mockReturnValue({ employee, session, hasPermission: (code: string) => permissions.includes(code) });
+    const html = renderToStaticMarkup(<EmployeeShell companyEnabled={enabled}>Test</EmployeeShell>);
+    expect(html.includes('href="/admin/work/delivery"')).toBe(visible);
+  });
 
   it.each([
     { name: "management only", global: [management, view], enabled: true, list: true, dispatch: false },

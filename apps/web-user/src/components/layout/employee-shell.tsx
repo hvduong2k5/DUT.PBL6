@@ -12,6 +12,9 @@ import { GridIcon, SearchIcon } from "@/components/layout/icons";
 export function EmployeeShell({ children, auditEnabled = false, companyEnabled = false, receivingEnabled = false, analyticsEnabled = false, fulfillmentEnabled = false, careReturnsEnabled = false, procurementEnabled = false }: { children: ReactNode; auditEnabled?: boolean; companyEnabled?: boolean; receivingEnabled?: boolean; analyticsEnabled?: boolean; fulfillmentEnabled?: boolean; careReturnsEnabled?: boolean; procurementEnabled?: boolean }) {
   const pathname = usePathname() ?? "/admin";
   const { session, employee, hasPermission, logout } = useEmployeeSession();
+  const hasGlobalGrant = (code: string) => employee.permissionGrants?.some(
+    (grant) => grant.permissionCode === code && grant.scopeType === "GLOBAL" && !grant.scopeId,
+  );
   const [mobileOpen, setMobileOpen] = useState(false);
   const initials = session.employee.displayName.split(" ").slice(-2).map((part) => part[0]).join("").toLocaleUpperCase("vi") || "NV";
 
@@ -40,14 +43,9 @@ export function EmployeeShell({ children, auditEnabled = false, companyEnabled =
           if (item.href === "/admin/procurement") return procurementEnabled && ["PROCUREMENT_VIEW", "PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE", "PROCUREMENT_RECEIVE", "PROCUREMENT_VARIANCE_RESOLVE"].some(hasPermission);
           if (item.href === "/admin/work/warehouse/returns") return receivingEnabled && (hasPermission("RETURN_GOODS_VIEW") || hasPermission("RETURN_GOODS_INSPECTION_VIEW"));
           if (item.href === "/admin/inventory" && !(hasPermission("INVENTORY_VIEW") && hasPermission("BATCH_VIEW"))) return false;
-          if (item.href === "/admin/work/delivery" && (!companyEnabled || !employee.permissionGrants?.some(
-            (grant) => grant.permissionCode === "SHIPMENT_EXECUTE" && grant.scopeType === "GLOBAL" && !grant.scopeId,
-          ))) return false;
-          if (item.href.startsWith("/admin/shipping")) {
-            if (item.href.endsWith("/dispatch") && !companyEnabled) return false;
-            if (!employee.permissionGrants?.some((grant) => grant.permissionCode === "SHIPMENT_ASSIGN" && grant.scopeType === "GLOBAL" && !grant.scopeId)) return false;
-            if (item.href === "/admin/shipping" && !hasPermission("SHIPMENT_VIEW")) return false;
-          }
+          if (item.href === "/admin/work/delivery" && (!companyEnabled || !hasGlobalGrant("SHIPMENT_EXECUTE"))) return false;
+          if (item.href === "/admin/shipping" && (!hasPermission("SHIPMENT_VIEW") || !hasGlobalGrant("SHIPMENT_VIEW"))) return false;
+          if (item.href === "/admin/shipping/dispatch" && (!companyEnabled || !hasGlobalGrant("SHIPMENT_ASSIGN"))) return false;
           const analyticsVisible = item.href !== "/admin/analytics" || (analyticsEnabled && hasPermission("BATCH_VIEW") && hasPermission("INVENTORY_MANAGEMENT_VIEW"));
           const baseVisible = (!item.permission || hasPermission(item.permission)) && analyticsVisible;
           const fulfillmentVisible = fulfillmentEnabled && ["/admin/packing", "/admin/work/packing"].includes(item.href) && canUseFulfillment(employee);
