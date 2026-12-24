@@ -3,8 +3,10 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"github.com/omamx/fulfillment-service/internal/application"
 	d "github.com/omamx/fulfillment-service/internal/domain"
 	f "github.com/omamx/fulfillment-service/internal/gen/fulfillment/v1"
+	"github.com/omamx/fulfillment-service/internal/persistence"
 	"github.com/segmentio/kafka-go"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -49,6 +51,15 @@ func (r *Runtime) ReadyStep(ctx context.Context) {
 	if e != nil || !found {
 		return
 	}
+	if j.Reconcile {
+		ok := r.confirmAdmission(ctx, j)
+		code := ""
+		if !ok {
+			code = "ADMISSION_RECONCILIATION_PENDING"
+		}
+		_ = r.Store.FinishJob(ctx, r.Owner, j, ok, code)
+		return
+	}
 	var request f.AcceptTaskRequest
 	if len(j.Original) == 0 {
 		var ready d.Ready
@@ -88,4 +99,26 @@ func (r *Runtime) ReadyStep(ctx context.Context) {
 		log.Printf("ready admission pending job=%s: %v", j.ID, e)
 	}
 	_ = r.Store.FinishJob(ctx, r.Owner, j, e == nil, code)
+}
+
+// An admission accepted by another command is not proof of this job's outcome.
+func (r *Runtime) confirmAdmission(ctx context.Context, j persistence.Job) bool {
+	var ready d.Ready
+	var req f.AcceptTaskRequest
+	if json.Unmarshal(j.Input, &ready) != nil || protojson.Unmarshal(j.Original, &req) != nil ||
+		req.ContractVersion != d.Contract || req.OrderId != j.OrderID || req.OrderId != ready.Data.Order || req.Generation != ready.Data.Generation ||
+		j.CommandKey == "" || req.IdempotencyKey != j.CommandKey {
+		return false
+	}
+	hash, err := application.ProtoHash(&req)
+	if err != nil || hash != req.RequestHash {
+		return false
+	}
+	decision, err := r.Store.Decision(ctx, req.OrderId, req.Generation, j.CommandKey, "AcceptTask")
+	if err != nil || decision.State != "ACCEPTED" || decision.TaskID == nil || decision.Digest != ready.Data.Digest {
+		return false
+	}
+	cmd := decision.Command
+	return cmd != nil && cmd.Key == j.CommandKey && cmd.Action == "AcceptTask" && cmd.Hash == hash &&
+		(cmd.Result == "APPLIED" || cmd.Result == "ALREADY_APPLIED")
 }
