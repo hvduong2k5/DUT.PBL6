@@ -93,7 +93,7 @@ public below if the service uses a different schema.
 
 ```sh
 PGOPTIONS='-c default_transaction_read_only=on -c search_path=public -c statement_timeout=5000 -c lock_timeout=1000' \
-  psql -X -v ON_ERROR_STOP=1 -f services/order-service/migrations/testdata/order_history_check.sql
+  psql -X -v ON_ERROR_STOP=1 -f services/order-service/scripts/order_history_check.sql
 ```
 
 The single query reports missing versions, unexpected or repeated versions,

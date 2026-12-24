@@ -51,7 +51,7 @@ db createdb -U order_test -T template0 "$target"
 trap 'db dropdb -U order_test "$target"; db dropdb -U order_test "$source_db"' EXIT
 copy_db "$source_db" "$target"
 
-probe=services/order-service/migrations/testdata/order_history_check.sql
+probe=services/order-service/scripts/order_history_check.sql
 markers=$(query "$target" < "$probe")
 if [[ "$markers" != '{}|{}|{}' ]]; then
   echo "Unexpected restored schema markers: $markers" >&2

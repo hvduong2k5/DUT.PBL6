@@ -73,7 +73,7 @@ func TestPreMergeCODRecoveryRehearsal(t *testing.T) {
 	if err := Apply(ctx, db); err == nil || !strings.Contains(err.Error(), "conflict with the schema") {
 		t.Fatalf("startup must reject the legacy ledger: %v", err)
 	}
-	probe, err := os.ReadFile("testdata/order_history_check.sql")
+	probe, err := os.ReadFile("../scripts/order_history_check.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
