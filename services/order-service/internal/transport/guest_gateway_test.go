@@ -37,6 +37,9 @@ func TestGuestAnonymousGatewayIssuanceAUTH11(t *testing.T) {
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
 	config := strings.ReplaceAll(string(source), "http://order-svc:8014", fmt.Sprintf("http://host.docker.internal:%d", port))
+	// Live routes are host-restricted to the public API host; the fixture
+	// gateway is reached via 127.0.0.1.
+	config = strings.ReplaceAll(config, "hosts: [api-pbl6.hvduong.qzz.io]", "hosts: [127.0.0.1]")
 	folder := t.TempDir()
 	if e = os.WriteFile(filepath.Join(folder, "kong.yml"), []byte(config), 0600); e != nil {
 		t.Fatal(e)

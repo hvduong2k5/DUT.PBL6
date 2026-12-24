@@ -1075,12 +1075,16 @@ def main():
             ("http://shipping-svc:8015", "shipping"),
         ]:
             kong = kong.replace(old, f"http://host.docker.internal:{ports[key]}")
-        if args.fulfillment:
-            import yaml
-            config=yaml.safe_load(kong)
-            for service in config['services']:
-                if service['name']=='fulfillment-service':service['url']=f"http://codex-web-fulfillment-{suffix}:8002"
-            kong=yaml.safe_dump(config,sort_keys=False)
+        # Live routes are host-restricted to the public API host; the fixture
+        # gateway is reached via 127.0.0.1, so drop host matching in the copy.
+        import yaml
+        config=yaml.safe_load(kong)
+        for service in config['services']:
+            for route in service.get('routes',[]):
+                route.pop('hosts',None)
+            if args.fulfillment and service['name']=='fulfillment-service':
+                service['url']=f"http://codex-web-fulfillment-{suffix}:8002"
+        kong=yaml.safe_dump(config,sort_keys=False)
         if trace:
             kong = kong.replace("http://traceability-svc:8020", f"http://host.docker.internal:{ports['trace_http']}")
             kong = kong.replace("http://inventory-svc:8021", f"http://host.docker.internal:{ports['trace_inventory']}")
