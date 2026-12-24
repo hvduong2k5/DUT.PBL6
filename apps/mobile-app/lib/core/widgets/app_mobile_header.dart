@@ -15,6 +15,7 @@ class AppMobileHeader extends StatelessWidget implements PreferredSizeWidget {
     this.onSearch,
     this.showCart = false,
     this.showNotifications = false,
+    this.actions = const [],
   });
   final String title;
   final bool showBack;
@@ -26,6 +27,7 @@ class AppMobileHeader extends StatelessWidget implements PreferredSizeWidget {
   /// Shared top-bar shortcuts (cart badge from CartCubit, notifications).
   final bool showCart;
   final bool showNotifications;
+  final List<Widget> actions;
 
   @override
   Size get preferredSize => const Size.fromHeight(56);
@@ -82,6 +84,7 @@ class AppMobileHeader extends StatelessWidget implements PreferredSizeWidget {
           ),
         if (showCart || onCart != null) const HeaderCartAction(),
         if (showNotifications) const HeaderNotificationsAction(),
+        ...actions,
         const SizedBox(width: 8),
       ],
     );

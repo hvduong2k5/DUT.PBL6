@@ -1348,6 +1348,180 @@ paths:
         '400': {description: Invalid IDs or body}
         '401': {description: Dedicated service token absent or invalid}
         '503': {description: Ownership dependency unavailable; never interpreted as owned=false}
+  /api/admin/reviews/trends:
+    get:
+      tags: [Customer support]
+      operationId: webReviewTrends
+      summary: REVIEW_VIEW global. Seven Asia/Ho_Chi_Minh calendar periods for published reviews by creation date. Latest bucket is partial. Minutes to first reply and averages can be null. Topic counts reflect up to 100 recent comments per period.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"query","name":"period","required":true,"schema":{"type":"string","enum":["day","week","month"]}},{"in":"query","name":"sku","required":false,"schema":{"type":"string","maxLength":64}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"series":{"type":"array","items":{"type":"object","properties":{"start":{"type":"string","format":"date"},"count":{"type":"integer"},"low":{"type":"integer"},"replied":{"type":"integer"},"tickets":{"type":"integer"},"histogram":{"type":"array","items":{"type":"integer"}},"minutes":{"type":["number","null"]},"average":{"type":["number","null"]}},"required":["start","count","low","replied","tickets","histogram","minutes","average"],"additionalProperties":false}},"topics":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"people":{"type":"integer"},"sources":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":["title","detail","people","sources"],"additionalProperties":false}},"previous":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"people":{"type":"integer"},"sources":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":["title","detail","people","sources"],"additionalProperties":false}},"updated":{"type":"string","format":"date-time"}},"required":["series","topics","previous","updated"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/tickets:
+    post:
+      tags: [Customer support]
+      operationId: webLinkReviewTicket
+      summary: REVIEW_VIEW, REVIEW_REPLY, TICKET_QUEUE_VIEW and TICKET_CLAIM globally. Empty code creates support for a verified line. Existing tickets must match buyer and order. One durable target per review.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"code":{"type":"string","maxLength":40}},"required":["id","version","code"],"additionalProperties":false}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"ticketId":{"type":"string","format":"uuid"},"code":{"type":"string"}},"required":["ticketId","code"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/inbox:
+    get:
+      tags: [Customer support]
+      operationId: webListReviewInbox
+      summary: REVIEW_VIEW global. Page 1 by default. Filter by visibility, unanswered reviews, low stars and pending photos.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"query","name":"page","schema":{"type":"integer"}},{"in":"query","name":"filter","schema":{"type":"string"}},{"in":"query","name":"sku","schema":{"type":"string"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"},"ticket":{"type":"object","properties":{"ticketId":{"type":"string","format":"uuid"},"code":{"type":"string"}},"required":["ticketId","code"],"additionalProperties":false}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false}},"count":{"type":"integer"},"low":{"type":"integer"},"pending":{"type":"integer"},"unanswered":{"type":"integer"}},"required":["items","count","low","pending","unanswered"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/actions:
+    post:
+      tags: [Customer support]
+      operationId: webModerateReview
+      summary: REVIEW_VIEW plus global REVIEW_REPLY for a reply, REVIEW_MODERATE for hide or restore, REVIEW_PHOTO_MODERATE for individual images. Nonempty reasons required for moderation.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"action":{"enum":["REPLY","HIDE","RESTORE","APPROVE_PHOTO","REJECT_PHOTO"]},"text":{"type":"string"},"photo_id":{"type":"string","format":"uuid"}},"required":["id","version","action","text"],"additionalProperties":false}}}}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"}},"required":["id","version"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/admin/reviews/photos/{fileId}:
+    get:
+      tags: [Customer support]
+      operationId: webInspectReviewPhoto
+      summary: REVIEW_VIEW and REVIEW_PHOTO_MODERATE globally. Private sanitized preview.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{employeeIdentitySession: []}]
+      parameters: [{"in":"path","name":"fileId","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            image/jpeg:
+              schema: {"type":"string","format":"binary"}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/v1/internal/care/review-lines:
+    post:
+      tags: [Customer support]
+      operationId: listCareVerifiedReviewLines
+      summary: Resolve delivered order lines eligible for verified customer reviews
+      description: Private read by Care with ORDER_CARE_CALLER_TOKEN. Uses the authenticated customer principal, immutable D2C_WEB purchase snapshot and original delivery evidence. No payment, address, return window or refund filter. No browser access. Cache-Control no-store.
+      servers: [{url: 'https://order.internal'}]
+      security: [{careServiceToken: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [order_id, principal_id]
+              additionalProperties: false
+              properties:
+                order_id: {type: string, format: uuid}
+                principal_id: {type: string, format: uuid}
+      responses:
+        '200':
+          description: Original line IDs and SKUs. Empty for missing, foreign, guest or undelivered orders.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lines]
+                additionalProperties: false
+                properties:
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [order_line_id, sku_code]
+                      properties:
+                        order_line_id: {type: string, format: uuid}
+                        sku_code: {type: string, minLength: 1}
+              example: {lines: []}
+        '400': {description: Invalid request or invalid identifiers}
+        '401': {description: Missing or invalid Care service token}
+        '413': {description: Request body exceeds Order size limit}
+        '503': {description: REVIEW_PROOF_UNAVAILABLE. Retry without writing a review.}
   /api/admin/support/tickets:
     get:
       operationId: webGetCareTicketQueue
@@ -4408,6 +4582,40 @@ paths:
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
         '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
         '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  /api/v1/admin/shipping-api/shipments/{shipmentId}/handover:
+    post:
+      operationId: relayCompanyHandover
+      x-lifecycle: stable
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      security: [{adminSession: []}, {bearerAuth: []}]
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-required-grant-scope: GLOBAL
+      x-feature-flag: IDENTITY_SHIPPING_API_ENABLED
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/requestBody'}
+      responses:
+        '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/responses/200'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+        '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
   /api/v1/admin/shipping-api/shipments/{shipmentId}/progress:
     post:
       operationId: identityShippingRelay7post
@@ -4504,6 +4712,39 @@ paths:
       requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1accept/post/requestBody'}
       responses:
         '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1accept/post/responses/200'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413': {description: Action body exceeds 4 KiB, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '415': {description: JSON required, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
+        '502': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/admin/shipping/company/shipments/{shipmentId}/handover:
+    post:
+      operationId: bffCompanyHandover
+      x-lifecycle: stable
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      security: [{companyOidcCookie: []}, {adminSession: []}]
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-feature-flag: SHIPPING_COMPANY_BFF_ENABLED
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}}
+      requestBody: {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/requestBody'}
+      responses:
+        '200': {$ref: '#/paths/~1api~1v2~1admin~1shipping~1shipments~1{shipmentId}~1handover/post/responses/200'}
         '400': {$ref: '#/components/responses/BadRequest'}
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
@@ -4634,6 +4875,74 @@ paths:
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+        '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  /api/v2/admin/shipping/shipments/{shipmentId}/handover:
+    post:
+      operationId: handoverCompanyShipment
+      tags: [Shipping]
+      summary: Confirm warehouse handover to the accepted company driver
+      x-lifecycle: stable
+      x-required-permissions: [SHIPMENT_ASSIGN, FULFILLMENT_TASK_SEAL]
+      x-required-grant-scope: GLOBAL
+      x-feature-flag: SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED
+      security: [{bearerAuth: []}]
+      description: >-
+        Active employee with both GLOBAL grants, distinct from the driver. Prepaid INTERNAL
+        shipment in CREATED or READY_FOR_HANDOVER with a matching seal, accepted current
+        assignment and matching revision. Records the actor, event and revision atomically.
+        Retry the exact payload and key on uncertain outcomes. Refresh on conflict. The Web
+        adapter requires same-origin writes. Web and Identity cap JSON at 4 KiB.
+      x-backlog: [UC-SHIP-03]
+      x-ui-states: [loading, success, empty, error, auth]
+      parameters:
+        - {name: shipmentId, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [assignment_version, expected_revision, seal_code]
+              properties:
+                assignment_version: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775806}
+                expected_revision: {type: integer, format: int64, minimum: 1, maximum: 9223372036854775806}
+                seal_code: {type: string, minLength: 1, maxLength: 128, writeOnly: true}
+            example: {assignment_version: 1, expected_revision: 2, seal_code: QA-SEAL-01}
+      responses:
+        '200':
+          description: Committed handover receipt or immutable original replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [shipment_id, actor_id, assignment_version, revision, status, event_id, occurred_at]
+                properties:
+                  shipment_id: {type: string, format: uuid}
+                  actor_id: {type: string, format: uuid}
+                  assignment_version: {type: integer, minimum: 1}
+                  revision: {type: integer, minimum: 1}
+                  status: {type: string, enum: [HANDED_OVER]}
+                  event_id: {type: string, format: uuid}
+                  occurred_at: {type: string, format: date-time}
+              example: {shipment_id: a0000000-0000-0000-0000-000000000001, actor_id: a0000000-0000-0000-0000-000000000002, assignment_version: 1, revision: 5, status: HANDED_OVER, event_id: a0000000-0000-0000-0000-000000000003, occurred_at: '2026-11-20T10:00:00Z'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '413':
+          description: Body exceeds 1 MiB
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '415':
+          description: application/json required
+          content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}
+        '422': {$ref: '#/components/responses/UnprocessableEntity'}
         '500': {$ref: '#/components/responses/InternalError'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
   /api/v2/admin/shipping/shipments/{shipmentId}/progress:
@@ -10132,6 +10441,16 @@ paths:
         projection is available. Quarantined batches and batches without authoritative
         dates are excluded from receipt selection. Recent movements are the latest 100.
         pendingApprovalCount is zero for this direct-apply receipt workflow.
+        The optional management projection intersects INVENTORY_VIEW, INVENTORY_MANAGEMENT_VIEW
+        and BATCH_VIEW instead. It excludes movement history and grants no receipt capabilities.
+      parameters:
+      - in: query
+        name: view
+        required: false
+        schema:
+          type: string
+          enum: [workbench, management]
+          default: workbench
       x-lifecycle: stable
       x-backlog:
       - EPIC_09
@@ -22648,6 +22967,8 @@ components:
         version: {type: integer, format: int64, minimum: 1}
         reason: {type: string, minLength: 1, maxLength: 500}
         assigned_at: {type: string, format: date-time}
+        accepted: {type: boolean, description: Current assignment GET only. True for acceptance of this exact version by its driver.}
+        shipment_revision: {type: integer, minimum: 1, description: Current assignment GET only. Used for warehouse handover.}
     ShippingProviderShipment:
       type: object
       description: Raw Shipping read model; recipient fields require the same GLOBAL staff grant

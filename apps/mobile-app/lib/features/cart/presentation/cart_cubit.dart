@@ -1,9 +1,11 @@
 import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
+import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 
 enum CartStatus { initial, loading, success, failure }
@@ -13,6 +15,7 @@ class CartState extends Equatable {
     this.status = CartStatus.initial,
     this.cart = const Cart(),
     this.message,
+    this.failure,
     this.selectedItemIds,
     this.pending = false,
     this.cleanupFailed = false,
@@ -20,15 +23,27 @@ class CartState extends Equatable {
   final CartStatus status;
   final Cart cart;
   final String? message;
+
+  /// Why the last load or change was refused, when the service gave a reason.
+  final Failure? failure;
   final Set<String>? selectedItemIds;
   final bool pending;
   final bool cleanupFailed;
   Set<String> get availableIds => cart.items
-      .where((line) => line.product.inStock && line.variant.stock > 0)
+      .where(
+        (line) =>
+            !line.variant.stockKnown ||
+            (line.product.inStock &&
+                line.quantity <= purchaseLimit(line.variant)),
+      )
       .map((line) => line.itemId)
       .toSet();
   Set<String> get selectedIds =>
       (selectedItemIds ?? availableIds).intersection(availableIds);
+
+  /// Lines that ask for more than the stock; the order would be refused.
+  bool exceedsStock(Cart cart) =>
+      cart.items.any((line) => line.quantity > purchaseLimit(line.variant));
   Cart get selectedCart => Cart(
     id: cart.id,
     items: cart.items
@@ -39,6 +54,7 @@ class CartState extends Equatable {
     CartStatus? status,
     Cart? cart,
     String? message,
+    Failure? failure,
     Set<String>? selectedItemIds,
     bool pending = false,
     bool cleanupFailed = false,
@@ -46,6 +62,7 @@ class CartState extends Equatable {
     status: status ?? this.status,
     cart: cart ?? this.cart,
     message: message,
+    failure: failure,
     selectedItemIds: selectedItemIds ?? this.selectedItemIds,
     pending: pending,
     cleanupFailed: cleanupFailed,
@@ -55,6 +72,7 @@ class CartState extends Equatable {
     status,
     cart,
     message,
+    failure,
     selectedItemIds,
     pending,
     cleanupFailed,
@@ -101,12 +119,14 @@ class CartCubit extends Cubit<CartState> {
       final cart = await _repository.getCart();
       if (!_current(generation, owner)) return;
       emit(state.copyWith(status: CartStatus.success, cart: cart));
-    } catch (_) {
+    } catch (error) {
       if (!_current(generation, owner)) return;
+      final failure = error is ApiException ? error.failure : null;
       emit(
         state.copyWith(
           status: CartStatus.failure,
-          message: 'Không thể tải giỏ hàng.',
+          message: failure?.message ?? 'Không thể tải giỏ hàng.',
+          failure: failure,
         ),
       );
     }
@@ -124,14 +144,18 @@ class CartCubit extends Cubit<CartState> {
             .firstOrNull
             ?.quantity ??
         0;
+    final limit = cartQuantityLimit(variant);
     if (quantity < 1 ||
-        quantity + existing > maxCartItemQuantity ||
         !product.inStock ||
-        variant.stock < 1) {
+        limit == null ||
+        quantity + existing > limit) {
       emit(
         state.copyWith(
-          message:
-              'Chỉ có thể chọn từ 1 đến $maxCartItemQuantity sản phẩm cho mỗi quy cách khả dụng.',
+          message: limit == null
+              ? 'Tồn kho đang được đồng bộ. Vui lòng thử lại sau.'
+              : !product.inStock || limit == 0
+              ? 'Quy cách hiện không khả dụng.'
+              : 'Giỏ đã có $existing sản phẩm loại này. Số lượng tối đa hiện tại là $limit.',
         ),
       );
       return false;
@@ -144,6 +168,15 @@ class CartCubit extends Cubit<CartState> {
 
   Future<bool> update(String itemId, int quantity) async {
     if (quantity < 1 || quantity > maxCartItemQuantity) return false;
+    final line = state.cart.items
+        .where((item) => item.itemId == itemId)
+        .firstOrNull;
+    if (line == null) return false;
+    // A stock decrease must not prevent the customer from reducing a line.
+    if (quantity > line.quantity &&
+        (!line.canIncrease || quantity > line.quantityLimit!)) {
+      return false;
+    }
     return _mutate(() => _repository.update(itemId, quantity));
   }
 
@@ -180,7 +213,10 @@ class CartCubit extends Cubit<CartState> {
   }) async {
     if (isClosed || state.pending) return false;
     final generation = ++_generation, owner = _principal?.call();
-    final selected = state.selectedIds;
+    // Preserve implicit selection while an over-stock line is reduced.
+    final selected =
+        state.selectedItemIds ??
+        state.cart.items.map((line) => line.itemId).toSet();
     final previousIds = state.cart.items.map((line) => line.itemId).toSet();
     emit(state.copyWith(pending: true));
     try {
@@ -202,12 +238,14 @@ class CartCubit extends Cubit<CartState> {
       return true;
     } catch (error) {
       if (_current(generation, owner)) {
+        final failure = error is ApiException ? error.failure : null;
         emit(
+          // The status stays: a cart that never opened is not an empty cart.
           state.copyWith(
-            status: CartStatus.success,
-            message: error is ApiException
-                ? error.failure.message
-                : 'Chưa thể cập nhật giỏ hàng. Vui lòng thử lại.',
+            message:
+                failure?.message ??
+                'Chưa thể cập nhật giỏ hàng. Vui lòng thử lại.',
+            failure: failure,
           ),
         );
       }

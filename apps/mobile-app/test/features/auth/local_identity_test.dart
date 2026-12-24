@@ -346,7 +346,12 @@ void main() {
       expect((await d.cartRepository.getCart()).items, isEmpty);
       expect(await d.addressRepository.addresses(), isEmpty);
       expect(await d.ordersRepository.orders(), isEmpty);
-      expect((await d.mvpOrdersRuntime!.repository.firstPage()).items, isEmpty);
+      expect(
+        (await d.mvpOrdersRuntime!.repository.firstPage()).items.map(
+          (order) => order.code,
+        ),
+        ['LOCAL-MAU-0001'],
+      );
       await expectLater(
         d.mvpOrdersRuntime!.repository.order(complete.orderId!),
         throwsA(isA<ApiException>()),
@@ -361,7 +366,7 @@ void main() {
       expect((await d.cartRepository.getCart()).totalItems, 1);
       expect((await d.addressRepository.addresses()).single.id, 'a-address');
       expect(
-        (await d.mvpOrdersRuntime!.repository.firstPage()).items.single.id,
+        (await d.mvpOrdersRuntime!.repository.firstPage()).items.first.id,
         complete.orderId,
       );
     },

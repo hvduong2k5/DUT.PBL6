@@ -4,6 +4,9 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// `-P sampleBuild=true` builds the sample-data app, which installs beside the real one.
+val sampleBuild = providers.gradleProperty("sampleBuild").orNull == "true"
+
 android {
     namespace = "com.example.mobile_app"
     compileSdk = flutter.compileSdkVersion
@@ -23,6 +26,10 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (sampleBuild) applicationIdSuffix = ".sample"
+        manifestPlaceholders["appLabel"] = if (sampleBuild) "Gói Huế (mẫu)" else "Gói Huế"
+        // Only one installed app may answer the Identity sign-in callback.
+        manifestPlaceholders["authScheme"] = if (sampleBuild) "omama-sample" else "omama"
     }
 
     buildTypes {

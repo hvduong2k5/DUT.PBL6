@@ -61,10 +61,13 @@ public class AdminShippingApiProxyController {
         boolean post = "POST".equals(request.getMethod());
         String permission;
         boolean list;
+        boolean handover = post && path.matches("/shipments/" + ID + "/handover");
         if (get && path.matches("/workbench/shipments(?:/" + ID + ")?")) {
             permission = "SHIPMENT_EXECUTE"; list = path.equals("/workbench/shipments");
         } else if (post && path.matches("/shipments/" + ID + "/(?:accept|progress)")) {
             permission = "SHIPMENT_EXECUTE"; list = false;
+        } else if (handover) {
+            permission = "SHIPMENT_ASSIGN"; list = false;
         } else if ((get && path.matches("/shipments/" + ID + "/assignment(?:/history)?"))
                 || (post && path.matches("/shipments/" + ID + "/assignment"))) {
             permission = "SHIPMENT_ASSIGN"; list = false;
@@ -73,7 +76,8 @@ public class AdminShippingApiProxyController {
         } else return denied(404);
         List<String> grants = jwt.getClaimAsStringList("permission_grants");
         if (grants == null || !grants.contains(permission + "#GLOBAL")
-                || (post && permission.equals("SHIPMENT_ASSIGN") && !grants.contains("USER_VIEW#GLOBAL"))) return denied(403);
+                || (post && permission.equals("SHIPMENT_ASSIGN")
+                    && !grants.contains(handover ? "FULFILLMENT_TASK_SEAL#GLOBAL" : "USER_VIEW#GLOBAL"))) return denied(403);
 
         StringBuilder query = new StringBuilder();
         for (var entry : request.getParameterMap().entrySet()) {
@@ -92,7 +96,8 @@ public class AdminShippingApiProxyController {
             if (body.length > 4096) return denied(413);
             JsonNode value;
             try { value = json.readTree(body); } catch (IOException ex) { return denied(400); }
-            Set<String> fields = path.endsWith("/accept") ? Set.of("expected_version")
+            Set<String> fields = handover ? Set.of("assignment_version", "expected_revision", "seal_code")
+                    : path.endsWith("/accept") ? Set.of("expected_version")
                     : path.endsWith("/progress") ? Set.of("assignment_version", "expected_revision", "status", "reason")
                     : Set.of("driver_id", "expected_version", "reason");
             if (value == null || !value.isObject()) return denied(400);

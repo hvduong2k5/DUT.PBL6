@@ -1,8 +1,23 @@
 # Customer API State Matrix
 
+Product detail quantity (2026-12-23). Show the available SKU count up to the
+20-unit line limit. Disable increment at the lower of available stock and 20,
+validate typed quantities before adding and reset to one when switching SKU.
+Product and advisor additions include units of the same SKU already in the
+current cart revision. Disable advisor additions until stock is known.
+Zero stock is unavailable. Unknown stock remains pending synchronization
+and cannot be selected. The displayed count does not reserve inventory.
+
 Catalog routing (2026-12-20). Use `/api/v1/products` without a trailing slash. Treat
 `CATALOG_ROUTE_NOT_FOUND` (404) as an invalid link and offer the canonical product list.
 Only display an empty list for successful searches with zero matches.
+
+Mobile cart (2026-12-23). Check the combined SKU quantity against available
+stock and the Order limit of 999 per line. Disable increases and new adds
+during stock synchronization. Existing lines with unknown stock still require
+server-side checkout validation. Exclude known over-stock lines from selection.
+Allow reductions when a stock change leaves a line over the current limit.
+An availability flag alone gives no numeric quantity.
 
 US-AI-01 (draft, 2026-12-17). While the shopping advisor checks Catalog, disable
 duplicate submissions. Render verified SKU cards with price, available quantity,
@@ -680,3 +695,24 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 lượt/phút/IP. Các yêu cầu tra cứu quyền khách hàng vẫn dùng hạn mức chung. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
+
+## Xác minh dòng hàng cho đánh giá đã mua
+
+Care dùng `listCareVerifiedReviewLines` nội bộ với danh tính từ phiên. Khách không gửi mã người mua. Hiển thị lựa chọn theo từng dòng đã giao, không nhân theo số lượng. Khi chưa xác minh xong, khóa gửi. Danh sách trống không cho phép tạo bài. Nếu Order lỗi, giữ bản nháp và cho thử lại. Đổi trả, hoàn tiền hoặc quá hạn 48 giờ không làm mất quyền đánh giá. Thao tác này chưa mở trực tiếp cho trình duyệt.
+
+Khách ACTIVE nhận REVIEW_CREATE. Phiên hết hạn yêu cầu đăng nhập lại. Thiếu quyền trả 403, chưa xác minh được phiên hoặc dòng hàng trả 503.
+
+## EPIC 15 · Đánh giá đã mua
+
+- webReadVerifiedReviews — Public verified ratings. Unrated products have null average. AI topics reference public source reviews only.
+- webReadReviewPhoto — Public only for listed products with a visible review and individually approved photo.
+- webGetMyReviewLines — REVIEW_CREATE and original owner. Empty for ineligible orders.
+- webPrepareReviewPhoto — REVIEW_CREATE. Private signed storage PUT for up to 10 MiB per photo. SHA-256 hex required.
+- webSubmitVerifiedReview — REVIEW_CREATE. One review per verified delivered line. Text and photos are optional.
+- webEditVerifiedReview — REVIEW_CREATE and review owner within 30 days. Editing does not restore hidden reviews.
+
+Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.
+
+### EPIC-15 · Review operations
+
+- GET /api/reviews/ratings is public. Load product scores in one batch for the catalog page. Render a star and count only for current nonzero Kafka projections. During loading, on missing data or error, retain shopping and hide unavailable ratings. No login required.

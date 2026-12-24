@@ -31,13 +31,13 @@ const assignmentsPayload = [
 const envelope = (data: unknown) => ({ success: true, code: "OK", message: "", timestamp: T0, data });
 const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
 
-function stubUpstream() {
+function stubUpstream(roles = rolesPayload) {
   const fetcher = vi.fn(async (input: unknown) => {
     const url = String(input);
     if (url === `${BASE}/admin/users?type=EMPLOYEE&size=100`) return json(envelope({ items: [adminItem, limitedItem], page: 0, size: 100, totalItems: 2, totalPages: 1 }));
     if (url === `${BASE}/admin/users/p-admin`) return json(envelope(adminDetail));
     if (url === `${BASE}/admin/users/p-limited`) return json(envelope(limitedDetail));
-    if (url === `${BASE}/admin/roles`) return json(envelope(rolesPayload));
+    if (url === `${BASE}/admin/roles`) return json(envelope(roles));
     if (url === `${BASE}/admin/roles/r-admin/permissions`) return json(envelope(["USER_VIEW", "ROLE_VIEW"]));
     if (url === `${BASE}/admin/roles/r-limited/permissions`) return json(envelope(["USER_VIEW"]));
     if (url === `${BASE}/admin/role-assignments?size=200`) return json(envelope(assignmentsPayload));
@@ -96,6 +96,17 @@ describe("composeAccessProjection (F-37B administration composition)", () => {
     const limited = data.items.find((r) => r.roleCode === "F01_LIMITED")!;
     expect(limited.kind).toBe("CUSTOM");
     expect(limited.employeeCount).toBe(1);
+  });
+
+  it("keeps disabled roles visible without requesting inaccessible grants", async () => {
+    const fetcher = stubUpstream([...rolesPayload, { ...rolesPayload[1], roleId: "inactive", roleCode: "OLD", isEnabled: false }]);
+    for (const kind of ["list", "role-list", "permission-list"] as const) {
+      const data = decodeAccessProjection(kind, await composeAccessProjection(kind, undefined, BASE, "token"));
+      if (kind === "role-list") expect((data as AdminRoleList).items).toContainEqual(
+        expect.objectContaining({ roleCode: "OLD", status: "INACTIVE", permissionCount: 0 }),
+      );
+    }
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes("/inactive/permissions"))).toBe(false);
   });
 
   it("composes the role detail with its permissions and impact", async () => {

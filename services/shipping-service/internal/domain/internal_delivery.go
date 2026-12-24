@@ -49,12 +49,14 @@ func (c AssignInternalDelivery) RequestHash() string {
 }
 
 type InternalDeliveryAssignment struct {
-	ShipmentID uuid.UUID `json:"shipment_id"`
-	DriverID   uuid.UUID `json:"driver_id"`
-	ActorID    uuid.UUID `json:"assigned_by"`
-	Version    int64     `json:"version"`
-	Reason     string    `json:"reason"`
-	AssignedAt time.Time `json:"assigned_at"`
+	ShipmentID       uuid.UUID `json:"shipment_id"`
+	DriverID         uuid.UUID `json:"driver_id"`
+	ActorID          uuid.UUID `json:"assigned_by"`
+	Version          int64     `json:"version"`
+	Reason           string    `json:"reason"`
+	AssignedAt       time.Time `json:"assigned_at"`
+	Accepted         *bool     `json:"accepted,omitempty"`
+	ShipmentRevision int64     `json:"shipment_revision,omitempty"`
 }
 
 type InternalDeliveryAssignmentEvent struct {

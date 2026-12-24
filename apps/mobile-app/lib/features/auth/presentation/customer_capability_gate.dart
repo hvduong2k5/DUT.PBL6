@@ -5,6 +5,7 @@ import 'package:mobile_app/core/widgets/app_empty_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
+import 'package:mobile_app/features/account/presentation/account_activation_view.dart';
 import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
 
 class CustomerCapabilityGate extends StatelessWidget {
@@ -32,6 +33,8 @@ class CustomerCapabilityGate extends StatelessWidget {
         body: HeritageSurface(
           child: state.loading
               ? const AppLoadingView()
+              : state.projection?.needsActivation == true
+              ? const AccountActivationView()
               : state.error != null
               ? AppErrorView(
                   message: state.error!,

@@ -43,6 +43,12 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
     });
   }
 
+  Future<void> _addAddress() async {
+    final cubit = context.read<MvpQuoteCubit>();
+    final saved = await context.push<bool>(AppRoutes.addressForm);
+    if (saved == true && !cubit.isClosed) await cubit.load(chooseNew: true);
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -82,12 +88,22 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
             }
             if (state.status == MvpQuoteStatus.noAddress) {
               return AppEmptyView(
-                title: 'Chưa có địa chỉ phù hợp',
+                title: 'Chưa có địa chỉ giao hàng',
                 message:
-                    'Chưa thể tiếp tục khi chưa có địa chỉ giao hàng hợp lệ. Giỏ hàng của bạn vẫn được giữ lại.',
-                action: OutlinedButton(
-                  onPressed: cubit.load,
-                  child: const Text('Tải lại địa chỉ'),
+                    'Thêm địa chỉ nhận hàng để xem phí giao và tổng tiền. Giỏ hàng của bạn vẫn được giữ lại.',
+                icon: Icons.location_on_outlined,
+                action: Column(
+                  children: [
+                    AppPrimaryButton(
+                      label: 'Thêm địa chỉ',
+                      icon: Icons.add,
+                      onPressed: _addAddress,
+                    ),
+                    TextButton(
+                      onPressed: cubit.load,
+                      child: const Text('Tải lại địa chỉ'),
+                    ),
+                  ],
                 ),
               );
             }
@@ -181,6 +197,16 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                     ),
                   ),
                 ),
+                // Sample quotes always use their own fixed address.
+                if (!widget.localPreview)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: pending ? null : _addAddress,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Thêm địa chỉ khác'),
+                    ),
+                  ),
                 const SizedBox(height: 16),
                 Text(
                   'Toàn bộ sản phẩm (${items.length} dòng)',

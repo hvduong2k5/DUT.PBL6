@@ -90,6 +90,57 @@ func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 		return domain.AssignInternalDelivery{ShipmentID: s.ID, DriverID: uuid.New(), ActorID: uuid.New(), Reason: "Initial dispatch", IdempotencyKey: "assign-" + uuid.NewString()}
 	}
 
+	t.Run("staff handover binds seal assignment and revision and replays once", func(t *testing.T) {
+		s := create(carrier.InternalCode)
+		if _, err := pool.Exec(ctx, `UPDATE shipments SET event_version=2,ready_generation=1,seal_code='QA-SEALED' WHERE id=$1`, s.ID); err != nil {
+			t.Fatal(err)
+		}
+		a := command(s)
+		if _, err := svc.AssignInternalDelivery(ctx, a); err != nil {
+			t.Fatal(err)
+		}
+		c := domain.WarehouseHandover{ShipmentID: s.ID, ActorID: a.ActorID, SealCode: "QA-SEALED", AssignmentVersion: 1, ExpectedRevision: s.Revision, IdempotencyKey: uuid.NewString()}
+		if _, err := svc.HandoverInternalDelivery(ctx, c); !errors.Is(err, domain.ErrConcurrentUpdate) {
+			t.Fatal(err)
+		}
+		if _, err := svc.AcceptInternalDelivery(ctx, domain.AcceptInternalDelivery{ShipmentID: s.ID, ActorID: a.DriverID, ExpectedVersion: 1, IdempotencyKey: uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+		current, err := svc.GetInternalDeliveryAssignment(ctx, s.ID)
+		if err != nil || current.Accepted == nil || !*current.Accepted || current.ShipmentRevision != s.Revision {
+			t.Fatal(current, err)
+		}
+		bad := c
+		bad.ActorID = a.DriverID
+		if _, err := svc.HandoverInternalDelivery(ctx, bad); !errors.Is(err, domain.ErrSelfHandover) {
+			t.Fatal(err)
+		}
+		bad = c
+		bad.SealCode = "OTHER"
+		if _, err := svc.HandoverInternalDelivery(ctx, bad); !errors.Is(err, domain.ErrInvalidShipment) {
+			t.Fatal(err)
+		}
+		bad = c
+		bad.AssignmentVersion++
+		if _, err := svc.HandoverInternalDelivery(ctx, bad); !errors.Is(err, domain.ErrConcurrentUpdate) {
+			t.Fatal(err)
+		}
+		first, err := svc.HandoverInternalDelivery(ctx, c)
+		if err != nil || first.Status != domain.StatusHandedOver || first.Revision != s.Revision+1 {
+			t.Fatal(first, err)
+		}
+		again, err := svc.HandoverInternalDelivery(ctx, c)
+		if err != nil || first.EventID != again.EventID {
+			t.Fatal(again, err)
+		}
+		if _, err := svc.HandoverInternalDelivery(ctx, bad); !errors.Is(err, domain.ErrIdempotencyConflict) {
+			t.Fatal(err)
+		}
+		var count int
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM internal_delivery_handovers h JOIN outbox_events e ON e.id=h.event_id WHERE h.shipment_id=$1 AND e.event_type='vn.omama.shipping.shipment.handed-over.v2'`, s.ID).Scan(&count); err != nil || count != 1 {
+			t.Fatal(count, err)
+		}
+	})
 	t.Run("handover requires acceptance of current assignment", func(t *testing.T) {
 		s := create(carrier.InternalCode)
 		key := "handover-" + uuid.NewString()
@@ -432,7 +483,12 @@ func TestPostgresInternalDeliveryAssignments(t *testing.T) {
 			t.Fatalf("replay changed original: %+v %v", replay, err)
 		}
 		current, err := svc.GetInternalDeliveryAssignment(ctx, s.ID)
-		if err != nil || *current != *second {
+		if err != nil || current.Accepted == nil || *current.Accepted || current.ShipmentRevision != s.Revision {
+			t.Fatalf("live assignment fields: %+v %v", current, err)
+		}
+		// Only the current GET carries mutable handover state.
+		current.Accepted, current.ShipmentRevision = nil, 0
+		if *current != *second {
 			t.Fatalf("current: %+v %v", current, err)
 		}
 		changed := c

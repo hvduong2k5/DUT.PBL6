@@ -52,7 +52,7 @@ func TestWalletCapabilityOnlyForActiveCustomer(t *testing.T) {
 			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 				t.Fatal(err)
 			}
-			if w.Code != tc.code || slices.Contains(body.Capabilities, "LOYALTY_VIEW") != tc.wallet {
+			if w.Code != tc.code || slices.Contains(body.Capabilities, "LOYALTY_VIEW") != tc.wallet || slices.Contains(body.Capabilities, "REVIEW_CREATE") != tc.wallet {
 				t.Fatal(w.Code, body)
 			}
 		})

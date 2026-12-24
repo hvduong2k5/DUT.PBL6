@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useCartSummary } from "@/components/cart/cart-summary-provider";
-import { cartService } from "@/services/cart-service";
+import { CartQuantityError, cartService } from "@/services/cart-service";
 import { AiChatError, aiChatEnabled, aiChatService, clearStoredConversation, loadStoredConversation } from "@/services/ai-chat-service";
 import { normalizeAiProductCard } from "@/lib/ai-chat/types";
 import type { AiProductCard, StoredAiConversation } from "@/lib/ai-chat/types";
@@ -400,7 +400,7 @@ export function AiChatWidget() {
 
 function ChatProductCard({ card, conv, onNavigate }: { card: AiProductCard; conv: StoredAiConversation; onNavigate: () => void }) {
   const cart = useCartSummary();
-  const [addState, setAddState] = useState<"idle" | "adding" | "added" | "error">("idle");
+  const [addState, setAddState] = useState<"idle" | "adding" | "added" | "limit" | "error">("idle");
   const [feedback, setFeedback] = useState<"helpful" | "not_helpful" | null>(null);
   const soldOut = card.stock === 0;
 
@@ -408,10 +408,10 @@ function ChatProductCard({ card, conv, onNavigate }: { card: AiProductCard; conv
     if (!card.sku || addState === "adding" || addState === "added") return;
     setAddState("adding");
     try {
-      const updated = await cartService.addItem({ skuId: card.sku, quantity: 1 });
+      const updated = await cartService.addItem({ skuId: card.sku, quantity: 1, stockAvailable: card.stock });
       cart.updateFromCart(updated);
       setAddState("added");
-    } catch { setAddState("error"); }
+    } catch (cause) { setAddState(cause instanceof CartQuantityError ? "limit" : "error"); }
   };
 
   const sendFeedback = (signal: "helpful" | "not_helpful" | "clicked") => {
@@ -426,15 +426,17 @@ function ChatProductCard({ card, conv, onNavigate }: { card: AiProductCard; conv
         {card.description && <span className={styles.cardDesc}>{card.description}</span>}
         <div className={styles.cardMeta}>
           {card.priceVnd !== null && <span className={styles.cardPrice}>{formatVnd(card.priceVnd)}</span>}
-          {card.stock !== null && (soldOut
+          {card.stock === null ? <span>Tồn kho đang được đồng bộ</span> : (soldOut
             ? <span className={styles.stockOut}>Tạm hết hàng</span>
             : <span className={styles.stockOk}>Còn {card.stock} sản phẩm</span>)}
         </div>
         <div className={styles.cardActions}>
-          {addState === "added" ? (
+          {addState === "limit" ? (
+            <Link className={styles.addedLink} href="/cart" onNavigate={onNavigate}>Đã đạt giới hạn · Xem giỏ hàng</Link>
+          ) : addState === "added" ? (
             <Link className={styles.addedLink} href="/cart" onNavigate={onNavigate}>✓ Đã thêm · Xem giỏ hàng</Link>
           ) : (
-            <button type="button" className={styles.addButton} disabled={soldOut || !card.sku || addState === "adding"}
+            <button type="button" className={styles.addButton} disabled={card.stock === null || soldOut || !card.sku || addState === "adding"}
               onClick={() => { void addToCart(); }}>
               {addState === "adding" ? "Đang thêm…" : addState === "error" ? "Thử thêm lại" : "Thêm vào giỏ"}
             </button>

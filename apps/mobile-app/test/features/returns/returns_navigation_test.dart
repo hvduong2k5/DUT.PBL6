@@ -44,9 +44,8 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(find.byType(DropdownButtonFormField<String>).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Kẹo Mè Xửng Dẻo · Hộp 250g').last);
+      await reveal(find.byTooltip('Tăng Kẹo Mè Xửng Dẻo'));
+      await tester.tap(find.byTooltip('Tăng Kẹo Mè Xửng Dẻo'));
       await tester.pumpAndSettle();
       await reveal(find.text('Lý do yêu cầu'));
       await tester.tap(find.text('Lý do yêu cầu'));

@@ -1,5 +1,59 @@
 # MS-06 Care Service
 
+### Verified product reviews
+
+Build the dedicated private adapter with `go build -o review-server ./cmd/reviews`.
+Use an isolated PostgreSQL database. Run `review-server migrate` with its owner
+connection in `DATABASE_URL`, then start `review-server` with a restricted role.
+Migrations 17–19 require the matching binary. Do not apply them to the
+shared Care ticket and returns database while older binaries use that ledger.
+Keep the service internal on port 8037. Check `/readyz` after Catalog is reachable.
+
+- Configure `ORDER_URL`, `ORDER_TOKEN` and `CATALOG_URL` for purchase proof and
+  public product visibility. Order must expose its private review-lines adapter.
+- Set `REVIEW_GATEWAY_TOKEN` on both the service and Web, and configure
+  `REVIEWS_ENABLED=true` and `REVIEW_SERVICE_URL` on Web. Web resolves customer
+  REVIEW_CREATE through Profile and checks scoped staff grants on each call.
+  Never accept principal IDs or permissions from browser request headers.
+- For optional photos enable `REVIEW_PHOTOS`, configure private S3 endpoints,
+  credentials, bucket, region, TLS trust and `CLAMAV_ADDRESS` (Unix socket).
+  Serve only approved, re-encoded previews to the public.
+- For optional summaries run `ai_agent_service.review_summary:app` internally.
+  Set matching `REVIEW_AI_TOKEN` values and point the adapter's `REVIEW_AI_URL`
+  at the service root. Local extraction works without paid inference. Leave
+  `REVIEW_NOVA_DAILY_CALLS=0` unless an explicit model budget is configured.
+  The sample uses up to 100 recent published comments and requires 10 comments, at least five
+  buyers and at least three distinct buyers per topic (at least 10 percent).
+
+The UI reads PostgreSQL directly through the adapter. Each rating change
+also queues `rating.updated.v1` in the same transaction. Set `REVIEW_KAFKA_BROKERS` and a stable `REVIEW_RATING_GROUP` to run the
+transactional outbox relay and consumer. Provision `REVIEW_RATING_TOPIC`
+(default `care.ratings.v1`) before enabling writes. Keep QA databases,
+topics and groups separate. The review service projects verified snapshots
+into `review_catalog_ratings` for the Web catalog. A stale snapshot is
+omitted until the new version arrives. Product detail uses current reviews.
+Grant the runtime SELECT, INSERT and UPDATE on the two new tables, plus
+SELECT and UPDATE on the dedicated outbox. Back up and test migration 19
+on a copy. Do not roll back a database containing links.
+
+Provide a separate limited Care connection via `REVIEW_TICKET_DATABASE_URL`
+and the existing `REVIEW_TICKET_TOPIC` to enable staff ticket linking.
+The adapter only needs ticket ID, code, order and owner lookups, ticket,
+message, SLA, history and outbox inserts and Care idempotency operations.
+New tickets require a verified delivered order line. Retries resume a
+reserved target. Existing ticket codes must match both buyer and order.
+Keep this connection separate from the database used by the migration job.
+
+ Consumers compare versions for each
+(product_id, sku_code) independently. Empty SKU represents the whole
+product. Divide star_sum by review_count only when the latter is positive.
+
+With `CARE_TEST_DATABASE_URL` pointing to isolated PostgreSQL, run
+`go test ./...` from this directory. `TestVerifiedReviews` uses a local
+Order HTTP fixture and a Catalog stub, exercises concurrent submissions,
+edits, moderation, failed event writes and rollback retention. Customer
+forms, photo approval, mobile adapters and summaries are still pending.
+
 Review fixes (2026-12-06): customer Web Ticket now requires explicit
 `CARE_TICKETS_ENABLED=true` after Care/Identity/storage/scanner acceptance. Default
 preserves the legacy support request/detail surface; no Care CD rollout is added.

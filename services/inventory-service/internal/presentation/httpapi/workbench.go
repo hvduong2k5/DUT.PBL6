@@ -71,9 +71,19 @@ func (h WorkbenchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(403, "PERMISSION_DENIED")
 		return
 	}
+	view := r.URL.Query().Get("view")
+	if len(r.URL.Query()["view"]) > 1 || (view != "" && view != "management" && view != "workbench") {
+		fail(400, "INVALID_ARGUMENT")
+		return
+	}
+	management := view == "management"
+	required := []string{"INVENTORY_VIEW", "WAREHOUSE_WORKBENCH_VIEW"}
+	if management {
+		required = []string{"INVENTORY_VIEW", "INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"}
+	}
 	global := true
 	intersection := map[string]bool{}
-	for index, permission := range []string{"INVENTORY_VIEW", "WAREHOUSE_WORKBENCH_VIEW"} {
+	for index, permission := range required {
 		all := false
 		warehouses := map[string]bool{}
 		for _, grant := range claims.Grants {
@@ -116,7 +126,7 @@ func (h WorkbenchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 	defer cancel()
-	result, err := h.readWorkbench(ctx, global, warehouses)
+	result, err := h.readWorkbench(ctx, global, warehouses, management)
 	if err != nil {
 		fail(503, "INVENTORY_UNAVAILABLE")
 		return
@@ -132,7 +142,7 @@ func balance(onHand, reserved, available int64) workbenchBalance {
 	return workbenchBalance{OnHand: onHand, Reserved: reserved, Available: available, NonSellable: nonSellable}
 }
 
-func (h WorkbenchHandler) readWorkbench(ctx context.Context, global bool, warehouses []string) (map[string]any, error) {
+func (h WorkbenchHandler) readWorkbench(ctx context.Context, global bool, warehouses []string, management bool) (map[string]any, error) {
 	tx, err := h.DB.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 	if err != nil {
 		return nil, err
@@ -200,6 +210,14 @@ func (h WorkbenchHandler) readWorkbench(ctx context.Context, global bool, wareho
 	}
 	if count > 1000 {
 		return nil, receiptError{503, "WORKBENCH_LIMIT"}
+	}
+	if management {
+		if err = tx.Commit(); err != nil {
+			return nil, err
+		}
+		return map[string]any{"skus": skus, "recentMovements": []any{}, "pendingApprovalCount": 0,
+			"calculatedAt": time.Now().UTC().Format(time.RFC3339),
+			"policyNotice": "Chỉ hiển thị số dư theo quyền và các lô có ngày rõ ràng, không cách ly."}, nil
 	}
 	rows, err = tx.QueryContext(ctx, `SELECT a.id::text,a.adjustment_type,a.quantity_delta,a.created_at,a.adjusted_by::text,
  COALESCE(a.reason,''),a.sku,COALESCE(b.batch_code,'') FROM stock_adjustments a LEFT JOIN batches b ON b.id=a.batch_id

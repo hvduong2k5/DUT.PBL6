@@ -34,16 +34,20 @@ class CapabilitiesCubit extends Cubit<CapabilitiesState> {
   final AuthCubit _auth;
   late final StreamSubscription<AuthState> _subscription;
   int _revision = 0;
-  Future<void> load() async {
+
+  /// Reloads without the loading state, which would close the open page.
+  Future<void> refresh() => _load(silent: true);
+  Future<void> load() => _load();
+  Future<void> _load({bool silent = false}) async {
     final revision = ++_revision;
-    emit(const CapabilitiesState(loading: true));
+    if (!silent) emit(const CapabilitiesState(loading: true));
     try {
       final projection = await _repository.load();
       if (!isClosed && revision == _revision) {
         emit(CapabilitiesState(projection: projection));
       }
     } catch (e) {
-      if (!isClosed && revision == _revision) {
+      if (!isClosed && revision == _revision && !silent) {
         emit(
           CapabilitiesState(
             error: e is ApiException

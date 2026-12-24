@@ -93,8 +93,10 @@ func (r *Repository) AssignInternalDelivery(ctx context.Context, c domain.Assign
 
 func (r *Repository) GetInternalDeliveryAssignment(ctx context.Context, id uuid.UUID) (*domain.InternalDeliveryAssignment, error) {
 	result := domain.InternalDeliveryAssignment{}
-	err := r.pool.QueryRow(ctx, `SELECT shipment_id,driver_id,assigned_by,version,reason,assigned_at FROM internal_deliveries WHERE shipment_id=$1`, id).
-		Scan(&result.ShipmentID, &result.DriverID, &result.ActorID, &result.Version, &result.Reason, &result.AssignedAt)
+	err := r.pool.QueryRow(ctx, `SELECT d.shipment_id,d.driver_id,d.assigned_by,d.version,d.reason,d.assigned_at,s.revision,
+ EXISTS (SELECT 1 FROM internal_delivery_acceptances a WHERE a.shipment_id=d.shipment_id AND a.assignment_version=d.version AND a.driver_id=d.driver_id)
+ FROM internal_deliveries d JOIN shipments s ON s.id=d.shipment_id WHERE d.shipment_id=$1`, id).
+		Scan(&result.ShipmentID, &result.DriverID, &result.ActorID, &result.Version, &result.Reason, &result.AssignedAt, &result.ShipmentRevision, &result.Accepted)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrAssignmentNotFound
 	}

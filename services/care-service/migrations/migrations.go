@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/hex"
 	"fmt"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-//go:embed *.up.sql
+//go:embed *.up.sql reviews/*.up.sql
 var files embed.FS
 
 type Applied struct {
@@ -34,7 +35,16 @@ type migration struct {
 // concurrently. A checksum mismatch fails closed instead of silently accepting a
 // modified migration that has already run.
 func Apply(ctx context.Context, pool *pgxpool.Pool) ([]Applied, error) {
-	migrations, err := load()
+	return apply(ctx, pool, false)
+}
+
+// ApplyReviews initializes a dedicated review database, never an existing ticket database.
+func ApplyReviews(ctx context.Context, pool *pgxpool.Pool) ([]Applied, error) {
+	return apply(ctx, pool, true)
+}
+
+func apply(ctx context.Context, pool *pgxpool.Pool, reviewDB bool) ([]Applied, error) {
+	migrations, err := inventory(reviewDB)
 	if err != nil {
 		return nil, err
 	}
@@ -69,6 +79,16 @@ func Apply(ctx context.Context, pool *pgxpool.Pool) ([]Applied, error) {
 		return nil, fmt.Errorf("create migration ledger: %w", err)
 	}
 
+	if ledgerExists {
+		var hasHistory, hasReviews bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM care_schema_migrations),
+ EXISTS(SELECT FROM care_schema_migrations WHERE name='000017_verified_reviews.up.sql')`).Scan(&hasHistory, &hasReviews); err != nil {
+			return nil, fmt.Errorf("inspect migration target: %w", err)
+		}
+		if hasHistory && hasReviews != reviewDB {
+			return nil, fmt.Errorf("wrong database for this migration inventory")
+		}
+	}
 	applied := make([]Applied, 0, len(migrations))
 	for _, item := range migrations {
 		var storedName, storedChecksum string
@@ -106,7 +126,31 @@ func Apply(ctx context.Context, pool *pgxpool.Pool) ([]Applied, error) {
 }
 
 func load() ([]migration, error) {
-	entries, err := files.ReadDir(".")
+	return inventory(false)
+}
+
+func inventory(reviewDB bool) ([]migration, error) {
+	root, err := readInventory(".")
+	if err != nil || !reviewDB {
+		return root, err
+	}
+	// Freeze the common base so later ticket migrations cannot renumber review tables.
+	n := sort.Search(len(root), func(i int) bool { return root[i].version > 16 })
+	if n == 0 || root[n-1].version != 16 {
+		return nil, fmt.Errorf("missing review database baseline")
+	}
+	extra, err := readInventory("reviews")
+	if err != nil {
+		return nil, err
+	}
+	if extra[0].version != 17 {
+		return nil, fmt.Errorf("unexpected review migration baseline")
+	}
+	return append(root[:n:n], extra...), nil
+}
+
+func readInventory(folder string) ([]migration, error) {
+	entries, err := files.ReadDir(folder)
 	if err != nil {
 		return nil, fmt.Errorf("list embedded migrations: %w", err)
 	}
@@ -127,7 +171,7 @@ func load() ([]migration, error) {
 		if err != nil || version <= previous {
 			return nil, fmt.Errorf("invalid or duplicate migration version in %q", name)
 		}
-		contents, err := files.ReadFile(name)
+		contents, err := files.ReadFile(path.Join(folder, name))
 		if err != nil {
 			return nil, fmt.Errorf("read embedded migration %s: %w", name, err)
 		}
