@@ -270,7 +270,10 @@ public class RoleManagementServiceImpl implements RoleManagementService {
     @Override
     @Transactional(readOnly = true)
     public List<String> getPermissionsForRole(UUID roleId) {
-        IamRoleRow existing = roleMapper.findById(roleId);
+        // findAll() lists unarchived roles including disabled ones, so the
+        // permissions read must accept disabled roles too (like getRoleById);
+        // findById() filters is_enabled and would 404 for a disabled role.
+        IamRoleRow existing = roleMapper.findUnarchivedById(roleId);
         if (existing == null) {
             throw new NoSuchElementException("Role not found with id: " + roleId);
         }
