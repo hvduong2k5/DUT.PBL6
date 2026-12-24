@@ -37,7 +37,7 @@ jobs:
           root=services/identity-service/src/main/resources/db/migration
           mkdir -p services/identity-service/{prior,reviews}
           git archive "refs/drill/prior:$root" | tar -C services/identity-service/prior -x
-          git show "refs/drill/reviews:$root/V48__product_review_permissions.sql" >services/identity-service/reviews/V48__product_review_permissions.sql
+          git show "refs/drill/reviews:$root/V47__product_review_permissions.sql" >services/identity-service/reviews/V47__product_review_permissions.sql
           cp scripts/IdentityUpgradeDrillTest.java services/identity-service/src/test/java/com/hvduong/identity/
           cd services/identity-service
           gradle --no-daemon test --tests com.hvduong.identity.IdentityUpgradeDrillTest
