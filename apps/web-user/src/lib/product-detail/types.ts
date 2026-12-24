@@ -32,6 +32,7 @@ export interface ProductSku {
   packageType: string;
   priceVnd: number;
   availability: ProductAvailability;
+  stockAvailable: number | null;
   unavailableReason?: string | null;
   imageUrl?: string | null;
 }
