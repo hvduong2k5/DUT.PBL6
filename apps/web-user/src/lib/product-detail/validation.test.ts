@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { cartQuantityLimit } from "../cart/validation";
 import { parseProductDetailRequest, toProductDetailUpstreamPath } from "./validation";
 
 describe("parseProductDetailRequest", () => {
@@ -24,4 +25,12 @@ describe("toProductDetailUpstreamPath", () => {
   it("maps a validated slug to the fixed upstream namespace", () => {
     expect(toProductDetailUpstreamPath("tra-sen-tinh-tam")).toBe("products/tra-sen-tinh-tam");
   });
+});
+
+describe("product quantity limit", () => {
+  it.each([[3, 3], [20, 20], [35, 20], [0, 0], [null, null], [-1, null], [1.5, null]])(
+    "limits a SKU with stock %s to %s", (stock, expected) => {
+      expect(cartQuantityLimit(stock)).toBe(expected);
+    }
+  );
 });
