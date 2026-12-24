@@ -50,6 +50,8 @@ jobs:
           (cd services/fulfillment-service && go test -c -o "$RUNNER_TEMP/packing.test" ./tests)
           (cd services/shipping-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/shipping.test" ./internal/worker)
           (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-revision.test" ./internal/app)
+          (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-snapshot.test" ./internal/transport)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=order.test' -addext 'subjectAltName=DNS:order.test' -keyout "$RUNNER_TEMP/order.key" -out "$RUNNER_TEMP/order.crt"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
       - name: Require durable handoff, replay and recovery
         working-directory: services/order-service
@@ -61,6 +63,6 @@ jobs:
         shell: bash
         run: |
           go test -tags shippingdrill -race -v -count=1 -timeout 3m ./internal/persistence -run '^Test(PlacedOrderKafkaReplay|VerifiedShipmentBindsPackedOrderAndHandoff)$' | tee "$RUNNER_TEMP/order.log"
-          for test in PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
+          for test in OrderSnapshotTLS PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
             grep -q -- "--- PASS: Test$test " "$RUNNER_TEMP/order.log"
           done

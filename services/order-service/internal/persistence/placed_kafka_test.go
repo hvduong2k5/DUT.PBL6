@@ -84,7 +84,7 @@ func TestPlacedOrderKafkaReplay(t *testing.T) {
 	if err != nil || before.State() != core.Packed {
 		t.Fatal("expected packed order", err)
 	}
-	run("shipping", "shipping-service/internal/worker", "TestPackingKafkaReplay")
+	run("order-snapshot", "shipping-service/internal/worker", "TestOrderSnapshotTLS")
 	verify := func() {
 		loaded, err := h.store.LoadOrder(h.ctx, id, ownerScope(order.Owner()))
 		if err != nil || loaded.State() != core.Packed || loaded.Version() != before.Version()+1 {
