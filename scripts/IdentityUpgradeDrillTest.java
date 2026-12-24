@@ -61,17 +61,18 @@ class IdentityUpgradeDrillTest {
         String seed = Files.readString(Path.of("reviews/V47__product_review_permissions.sql"));
         String grants = "SELECT count(*) FROM iam_role_permissions g JOIN iam_roles r USING(role_id) "
                 + "WHERE g.permission_code IN ('REVIEW_VIEW','REVIEW_REPLY','REVIEW_PHOTO_MODERATE','REVIEW_MODERATE')";
-        for (String schema : new String[]{"early", "late"}) {
-            boolean early = schema.equals("early");
+        for (String schema : new String[]{"early", "late", "prior"}) {
+            boolean early = !schema.equals("late");
+            boolean prior = schema.equals("prior");
             try (var db = DriverManager.getConnection(URL, USER, PASSWORD); var s = db.createStatement()) {
                 var before = Flyway.configure().dataSource(URL, USER, PASSWORD).schemas(schema)
                         .locations("classpath:db/migration").target("47").load();
                 assertEquals("47", before.migrate().targetSchemaVersion);
                 s.execute("SET search_path TO " + schema);
                 assertEquals(0, value(s, grants));
-                if (early) {
+                if (early) s.execute(seed);
+                if (prior) {
                     // Synthetic pre-existing grants only. Never register the conflicting file in Flyway.
-                    s.execute(seed);
                     s.execute("INSERT INTO iam_role_permissions(role_id,permission_code) "
                             + "SELECT r.role_id,p.permission_code FROM (SELECT role_id FROM iam_roles "
                             + "WHERE role_code <> 'ADMIN' ORDER BY role_id LIMIT 3) r CROSS JOIN iam_permissions p "
@@ -86,11 +87,30 @@ class IdentityUpgradeDrillTest {
                 verify(s);
                 assertEquals(4, value(s, grants + " AND r.role_code='ADMIN'"));
                 assertEquals(early ? 4 : 0, value(s, grants + " AND r.role_code='SUPER_ADMIN'"));
-                assertEquals(early ? 20 : 4, value(s, grants));
+                assertEquals(prior ? 20 : early ? 8 : 4, value(s, grants));
                 assertEquals(0, fw.migrate().migrationsExecuted);
+                verifyGlobal(s);
                 System.out.println("PASS " + schema + " Reviews seed, stored grants=" + value(s, grants));
             }
         }
+    }
+
+    private void verifyGlobal(Statement s) throws Exception {
+        String principal = "'11111111-1111-4111-8111-111111111111'::uuid";
+        s.execute("INSERT INTO identity_principals(principal_id,idp_issuer,idp_subject,principal_type,provisioning_status) "
+                + "VALUES (" + principal + ",'fixture','fixture','EMPLOYEE','ACTIVE')");
+        String xml = Files.readString(Path.of("src/main/resources/mapper/sql/IamRolePermissionMapper.xml"));
+        String select = xml.split("id=\"findEffectivePermissionGrantsByPrincipal\"")[1].split(">",2)[1]
+                .split("</select>")[0].replace("&lt;", "<").replace("&gt;", ">")
+                .replace("#{principalId}", principal).replace("#{now}", "CURRENT_TIMESTAMP");
+        String count = "SELECT count(*) FROM (" + select + ") t WHERE scopeType='GLOBAL' "
+                + "AND permissionCode IN ('REVIEW_VIEW','REVIEW_REPLY','REVIEW_PHOTO_MODERATE','REVIEW_MODERATE')";
+        assertEquals(0, value(s, count));
+        assertEquals(1, s.executeUpdate("INSERT INTO iam_role_assignments(assignment_id,principal_id,role_id,scope_type) "
+                + "SELECT gen_random_uuid()," + principal + ",role_id,'GLOBAL' FROM iam_roles WHERE role_code='SUPER_ADMIN'"));
+        assertEquals(4, value(s, count));
+        s.execute("UPDATE iam_role_assignments SET valid_until=CURRENT_TIMESTAMP + interval '1 second' WHERE principal_id=" + principal);
+        assertEquals(0, value(s, count.replace("CURRENT_TIMESTAMP", "(CURRENT_TIMESTAMP + interval '1 hour')")));
     }
 
     @Test void duplicateReviewsVersion() {

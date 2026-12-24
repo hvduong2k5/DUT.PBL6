@@ -29,6 +29,9 @@ jobs:
       - name: Rehearse production-tag history, clean install and Reviews collision
         env:
           DRILL_PASSWORD: local-ci-only
+          IDENTITY_TEST_JDBC_URL: jdbc:postgresql://127.0.0.1:5432/identity_drill
+          IDENTITY_TEST_DB_USER: fixture
+          IDENTITY_TEST_DB_PASSWORD: local-ci-only
         run: |
           set -euo pipefail
           git fetch --no-tags --depth=1 origin \
@@ -40,7 +43,8 @@ jobs:
           git show "refs/drill/reviews:$root/V47__product_review_permissions.sql" >services/identity-service/reviews/V47__product_review_permissions.sql
           cp scripts/IdentityUpgradeDrillTest.java services/identity-service/src/test/java/com/hvduong/identity/
           cd services/identity-service
-          gradle --no-daemon test --tests com.hvduong.identity.IdentityUpgradeDrillTest
+          gradle --no-daemon test --tests com.hvduong.identity.IdentityUpgradeDrillTest --tests "*SuperAdminRoleMigrationTest"
+          grep -q 'skipped="0"' build/test-results/test/TEST-*SuperAdminRoleMigrationTest.xml
           report=build/test-results/test/TEST-com.hvduong.identity.IdentityUpgradeDrillTest.xml
           grep 'PASS ' "$report"
-          test "$(grep -c 'PASS ' "$report")" = 5
+          test "$(grep -c 'PASS ' "$report")" = 6
