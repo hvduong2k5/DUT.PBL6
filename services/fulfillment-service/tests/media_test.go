@@ -68,7 +68,7 @@ func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("Order mTLS placed=%s ready=%s", placed, ready)
-		if err = pool.QueryRow(ctx, `SELECT count(*) FROM fulfillment.jobs WHERE kind='READY_ADMISSION' AND order_id=$1`, in.Inputs.OrderID).Scan(&n); err != nil || n != 1 || ready != "ACCEPTED" {
+		if err = pool.QueryRow(ctx, `SELECT count(*) FROM fulfillment.jobs WHERE kind='READY_ADMISSION' AND order_id=$1`, in.Inputs.OrderID).Scan(&n); err != nil || n != 1 || placed != "IGNORED" || ready != "ACCEPTED" {
 			t.Fatal("invalid admission", n, err)
 		}
 	}
