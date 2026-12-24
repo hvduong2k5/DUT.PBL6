@@ -47,6 +47,17 @@ func verifyFixture(t *testing.T, migrated bool) (context.Context, *pgxpool.Pool,
 	return ctx, pool, admin, schema
 }
 
+func TestReviewMigrationCannotUpgradeTicketLedger(t *testing.T) {
+	ctx, pool, _, _ := verifyFixture(t, true)
+	_, err := ApplyReviews(ctx, pool)
+	require.ErrorContains(t, err, "wrong database")
+	require.Error(t, VerifyReviews(ctx, pool))
+	require.NoError(t, Verify(ctx, pool))
+	var absent bool
+	require.NoError(t, pool.QueryRow(ctx, `SELECT to_regclass(current_schema() || '.product_reviews') IS NULL`).Scan(&absent))
+	require.True(t, absent)
+}
+
 func TestVerifyRejectsAbsentHistoryWithoutCreatingAnything(t *testing.T) {
 	ctx, pool, _, schema := verifyFixture(t, false)
 	for _, legacy := range []bool{false, true} {

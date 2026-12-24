@@ -1499,7 +1499,25 @@ POST /api/admin/shipping/company/shipments/{shipmentId}/handover → Identity /a
 | Thành công | Hiện đã bàn giao, khóa đổi tài xế và tải lại vận đơn. Tài xế có thể bắt đầu vận chuyển. |
 | Lỗi | Sai niêm phong hoặc chưa nhận chuyến thì kiểm tra lại kiện. Xung đột 409 yêu cầu làm mới. Mất kết nối thì thử lại với cùng dữ liệu và Idempotency-Key. |
 | Xác thực | 401 đăng nhập lại. 403 từ chối khi thiếu một trong hai quyền hoặc tự bàn giao. |
-\n## Nhật ký kiểm toán trên Web (`/admin/audit`)
+
+## Verified purchase evidence for Care
+
+Private `POST /api/v1/internal/care/review-lines` uses the Care service token. No staff or customer browser can invoke it directly. Only the registered owner's delivered D2C_WEB lines are eligible. Show no actions for an empty list. Disable submit during verification. Reject invalid input (400/413), reject missing service authorization (401) and preserve the draft for retry if proof cannot be verified (503). A return, refund or expired return window does not revoke delivery evidence.
+
+## EPIC 15 · Kiểm duyệt đánh giá
+
+- webListReviewInbox — REVIEW_VIEW global. Page 1 by default. Filter by visibility, unanswered reviews, low stars and pending photos.
+- webModerateReview — REVIEW_VIEW plus global REVIEW_REPLY for a reply, REVIEW_MODERATE for hide or restore, REVIEW_PHOTO_MODERATE for individual images. Nonempty reasons required for moderation.
+- webInspectReviewPhoto — REVIEW_VIEW and REVIEW_PHOTO_MODERATE globally. Private sanitized preview.
+
+Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.
+
+### EPIC-15 · Review operations
+
+- GET /api/admin/reviews/trends requires GLOBAL REVIEW_VIEW. Show loading, seven calendar buckets (current period incomplete), counts, histogram, reply time and linked ticket count. Show a dash for missing averages and no AI group below the evidence threshold. Retry on failure.
+- The inbox exposes linked tickets only with GLOBAL TICKET_QUEUE_VIEW. POST /api/admin/reviews/tickets additionally requires GLOBAL TICKET_CLAIM and REVIEW_REPLY plus REVIEW_VIEW. Disable duplicate submissions. Open the existing ticket on replay. Reject unrelated orders or owners without disclosing private detail. Refresh on conflict, retain the key for a retry and reauthenticate on 401. Show access denied on 403.
+
+## Nhật ký kiểm toán trên Web (`/admin/audit`)
 
 Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ (đường Kong `/api/v1/audit`). Truy cập theo `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403 và menu chỉ hiện khi có quyền. Chỉ
 cookie `oma_access_token` (HttpOnly) được chuyển thành bearer tới upstream; header
