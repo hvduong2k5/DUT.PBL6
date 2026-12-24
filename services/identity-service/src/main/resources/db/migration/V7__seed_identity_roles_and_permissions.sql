@@ -19,7 +19,6 @@ VALUES
     ('USER_SESSION_REVOKE', 'USER', 'REVOKE_SESSION', 'MEDIUM', FALSE, 'Cưỡng chế đăng xuất và thu hồi phiên làm việc'),
     ('EMPLOYEE_INVITE', 'INVITATION', 'INVITE', 'HIGH', FALSE, 'Mời nhân viên mới tham gia hệ thống qua email công vụ'),
     ('EMPLOYEE_INVITATION_REVOKE', 'INVITATION', 'REVOKE', 'MEDIUM', FALSE, 'Thu hồi lời mời nhân viên'),
-    ('EMPLOYEE_ACCOUNT_VIEW', 'EMPLOYEE', 'VIEW', 'MEDIUM', TRUE, 'Xem hồ sơ và danh sách nhân sự'),
 
     -- Nhóm Quản trị Vai trò & Quyền hạn (IAM & RBAC)
     ('ROLE_VIEW', 'ROLE', 'VIEW', 'LOW', FALSE, 'Xem danh mục các vai trò và mô tả chi tiết'),
