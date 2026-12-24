@@ -60,6 +60,18 @@ fix(catalog): escape XML comparison operators in ProductMapper.xml
 - ./gradlew test --offline: PASS
 ```
 
+## Flyway Migration Rules (MANDATORY FOR ALL SERVICES)
+
+Applies to every service using Flyway (`src/main/resources/db/migration/` or `migrations/`). Flyway stores a checksum of each applied migration in `flyway_schema_history`; editing an applied file breaks validation and prevents the service from starting.
+
+1. **Applied migrations are immutable.** Once a migration is merged to `dev`/`main` or applied in any shared environment (dev/staging/prod), NEVER edit, rename, delete, or reorder it — not even comments, whitespace, or seed descriptions. Any content change changes the checksum and fails startup with `Migration checksum mismatch`. Incident: PR #284 edited identity-service `V7` after it was applied (database `-966965660` vs resolved `-433257870`), so identity-service could not start.
+2. **Every later change is a new migration.** Ship it as `V<next>__<snake_case_description>.sql` where `<next>` is the highest existing version for that service + 1. NEVER reuse a version, duplicate a version across branches, or fill a retired/gap number. Before naming, list the migration directory and check in-flight branches/PRs for collisions; if a collision appears after rebase, renumber your NEW file before merge.
+3. **Sole exception:** a migration that exists only locally — never committed, pushed to a shared branch, or applied in a shared environment — may still be edited. The moment it is pushed or applied anywhere shared, it becomes immutable.
+4. **Never use `flyway repair` to bless an edited applied migration.** Repair only rewrites the stored checksum; the edited SQL does NOT re-run on databases that applied the old version, so the intended data silently never arrives while history looks clean. Correct fix: restore the file to the applied content (e.g. `git show <applied-commit>:<path>`) and deliver the change as a new migration. `repair` is a last resort only: database backup first, maintainer approval, documented in the PR/runbook, and the resulting data state verified manually.
+5. **Seed/data migrations must be idempotent.** Use `INSERT ... ON CONFLICT DO NOTHING` (or `DO UPDATE` for deliberate corrections) and `INSERT ... SELECT ... ON CONFLICT DO NOTHING` for grants, so a re-run or a partially seeded database converges instead of failing. Respect unique constraints beyond the primary key (e.g. identity `iam_permissions` has `UNIQUE(resource_code, action_code)`).
+6. **One migration, one purpose.** Keep each file focused on a single schema or seed change. A fresh database applies migrations in version order, so a new migration must stand on the previously applied history — never on edits to it.
+7. **Pre-commit verification (must be stated in the PR description):** `git diff origin/dev --stat` over migration paths must show ONLY added files — zero modifications or deletions of existing migrations. Sole exception: a PR that restores a wrongly edited applied migration to its applied content (checksum repair) while moving the intended change into a new migration; call this out explicitly in the PR. List the new migration versions, and run the service tests / Flyway validation on a fresh database where feasible. Never claim a check passed if it was not run.
+
 ## Contract Docs
 - Admin catalog API contract: `docs/03_api_specs/admin-stable.openapi.yaml`
 - Admin state matrix: `docs/03_api_specs/admin-api-state-matrix.md`
