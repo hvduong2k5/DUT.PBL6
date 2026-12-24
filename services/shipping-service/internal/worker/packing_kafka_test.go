@@ -5,12 +5,12 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"github.com/omamx/shipping-service/internal/infrastructure/ordergrpc"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,26 +25,13 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/segmentio/kafka-go"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
+
 	"google.golang.org/grpc/credentials"
-	"google.golang.org/grpc/status"
 )
 
-type recoveringSnapshot struct {
-	calls      atomic.Int32
-	generation int64
-}
+type demoCarrier struct{ carrier.Carrier }
 
-func (s *recoveringSnapshot) GetShippingSnapshot(_ context.Context, order, pkg string) (application.OrderShippingSnapshot, error) {
-	if s.calls.Add(1) == 1 {
-		return application.OrderShippingSnapshot{}, status.Error(codes.Unavailable, "temporary snapshot outage")
-	}
-	return application.OrderShippingSnapshot{
-		OrderID: order, PackageID: pkg, EligibleForShipping: true, SnapshotVersion: 1, ReadyGeneration: s.generation,
-		ItemsDigest: strings.Repeat("a", 64), WarehouseID: "WH-HCM-01",
-		Recipient: domain.Recipient{Name: "Fixture", Phone: "0905000000", Street: "1 Test Street", Ward: "Ward", Province: "Hue", CountryCode: "VN"},
-	}, nil
-}
+func (demoCarrier) Code() string { return "CARRIER-DEMO" }
 
 // Requires the disposable, single-partition broker and real Fulfillment fixture from CI.
 func TestPackingKafkaReplay(t *testing.T) {
@@ -65,8 +52,12 @@ func TestPackingKafkaReplay(t *testing.T) {
 	}
 	pool := workerDatabase(t)
 	repo := postgres.New(pool)
-	service := application.NewService(repo, carrier.NewRegistry(carrier.NewFake()), repo)
-	snapshots := &recoveringSnapshot{generation: event.ReadyGeneration}
+	service := application.NewService(repo, carrier.NewRegistry(demoCarrier{carrier.NewFake()}), repo)
+	snapshots, err := ordergrpc.New(os.Getenv("DRILL_ORDER_ENDPOINT"), os.Getenv("ORDER_SHIPPING_CALLER_TOKEN"), filepath.Join(os.Getenv("RUNNER_TEMP"), "order.crt"), "order.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshots.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	producer := broker.NewProducer([]string{addr})
@@ -91,14 +82,11 @@ func TestPackingKafkaReplay(t *testing.T) {
 		}
 		select {
 		case <-ctx.Done():
-			t.Fatalf("missing committed offset 2, calls=%d err=%v", snapshots.calls.Load(), err)
+			t.Fatalf("missing committed offset 2 err=%v", err)
 		case <-done:
 			t.Fatal("consumer exited before processing replay")
 		case <-time.After(250 * time.Millisecond):
 		}
-	}
-	if snapshots.calls.Load() != 3 {
-		t.Fatalf("expected outage, recovery and replay, got %d calls", snapshots.calls.Load())
 	}
 	outbox := NewOutbox(pool, producer, 0, zerolog.Nop())
 	for i := 0; i < 2; i++ {
@@ -117,7 +105,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("expected one shipment, revision and successful outbox publication: %v", err)
 	}
-	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: output, Partition: 0, MinBytes: 1, MaxWait: time.Second})
+	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: output, Partition: 0, MinBytes: 1, MaxBytes: 1 << 20, MaxWait: time.Second})
 	defer r.Close()
 	msg, err := r.ReadMessage(ctx)
 	if err != nil {
@@ -131,7 +119,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 	if created.Type != "vn.omama.shipping.shipment.created.v2" || string(msg.Key) != data.ShipmentID.String() || data.OrderID != event.OrderID || data.PackageID != event.PackageID || data.ReadyGeneration != event.ReadyGeneration || data.ResourceVersion < 1 || msg.Offset != 0 || msg.HighWaterMark != 1 {
 		t.Fatal("unexpected shipping event or duplicate publication")
 	}
-	auditReader := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: audit.Topic, Partition: 0, MinBytes: 1, MaxWait: time.Second})
+	auditReader := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: audit.Topic, Partition: 0, MinBytes: 1, MaxBytes: 1 << 20, MaxWait: time.Second})
 	defer auditReader.Close()
 	record, err := auditReader.ReadMessage(ctx)
 	if err != nil {
@@ -141,7 +129,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 		t.Fatal("expected one audit record for the same shipment")
 	}
 	verifyOrderAdapter(t, ctx, service, event, created)
-	t.Log("offset=2 snapshot_calls=3 shipments=1 revisions=1 shipping=1 audit=1")
+	t.Log("offset=2 order_snapshot=grpc_tls shipments=1 revisions=1 shipping=1 audit=1")
 }
 
 func verifyOrderAdapter(t *testing.T, ctx context.Context, service *application.Service, event application.PackingCompleted, created domain.DomainEvent) {

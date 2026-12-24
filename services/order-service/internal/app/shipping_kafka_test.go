@@ -48,7 +48,7 @@ func TestShippingKafkaRevision(t *testing.T) {
 	defer conn.Close()
 	service := &Service{DB: db, CoreCheckout: &persistence.CheckoutRuntime{Store: store}, Payment: &persistence.Payment{Store: store}, Shipping: adapter}
 	service.C.InternalToken = strings.Repeat("t", 40)
-	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{"127.0.0.1:9092"}, Topic: "shipping.events.v2", Partition: 0, MinBytes: 1, MaxWait: time.Second})
+	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{"127.0.0.1:9092"}, Topic: "shipping.events.v2", Partition: 0, MinBytes: 1, MaxBytes: 1 << 20, MaxWait: time.Second})
 	defer r.Close()
 	msg, err := r.ReadMessage(ctx)
 	if err != nil {
