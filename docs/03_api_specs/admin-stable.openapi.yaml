@@ -6067,6 +6067,9 @@ paths:
       description: |
         Tính lại danh sách quyền hiệu lực trực tiếp từ cơ sở dữ liệu IAM
         (`iam_role_assignments` ACTIVE + `iam_roles.is_enabled = TRUE` + `iam_role_permissions`).
+        Principal có assignment `SUPER_ADMIN` ACTIVE scope `GLOBAL` nhận toàn bộ
+        catalogue `iam_permissions` hiện tại dưới dạng `CODE#GLOBAL`, kể cả permission
+        được seed sau V48; ADMIN giữ nguyên các grant tường minh, không bypass.
         Đây là "quyền đang cấu hình", không phải "quyền token đang mang": access token đã phát
         không thể sửa và chỉ nhận thay đổi ở lần refresh kế tiếp.
       x-lifecycle: stable

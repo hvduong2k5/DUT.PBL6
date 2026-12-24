@@ -45,7 +45,7 @@ def main():
     services = [s for s in kong["services"] if s["name"] == "procurement-service"]
     assert len(services) == 1
     service = services[0]
-    assert service["url"] == "http://procurement-service:8008"
+    assert service["url"] == "http://procurement-svc:8023"
     assert service["retries"] == 0, "Do not silently add transport replay"
     assert len(service["routes"]) == 12
     assert "plugins" not in service, "Do not inject user/internal credentials"
