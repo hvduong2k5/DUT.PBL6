@@ -132,15 +132,14 @@ for client in d["clients"]:
         client["directAccessGrantsEnabled"] = False
 call("/admin/realms", d, at)
 profile = call("/admin/realms/" + realm + "/users/profile", token=at)
-profile["attributes"].append(
-    json.loads(
-        (
-            identity
-            / "services/keycloak-service/order-user-profile-attribute.json"
-        ).read_text()
-    )
+attribute = json.loads(
+    (identity / "services/keycloak-service/order-user-profile-attribute.json").read_text()
 )
-call("/admin/realms/" + realm + "/users/profile", profile, at, "PUT")
+# Current realm exports already declare the principal. Keep that declaration
+# intact and support older fixtures without creating a duplicate name.
+if all(item.get("name") != attribute["name"] for item in profile["attributes"]):
+    profile["attributes"].append(attribute)
+    call("/admin/realms/" + realm + "/users/profile", profile, at, "PUT")
 for s in "AB":
     env["KEYCLOAK_TEST_PRINCIPAL_" + s] = str(uuid.uuid4())
     env["KEYCLOAK_TEST_EMAIL_" + s] = "codex-" + s.lower() + "@example.test"
