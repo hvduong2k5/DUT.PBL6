@@ -63,6 +63,18 @@ public class AdminUserController implements AdminUserApi {
     }
 
     @Override
+    @PreAuthorize("hasAuthority('EMPLOYEE_INVITE') and hasAuthority('ROLE_ASSIGN')")
+    public ResponseEntity<ApiResponse<Void>> promoteCustomerToEmployee(
+            @PathVariable UUID principalId,
+            @AuthenticationPrincipal Jwt jwt,
+            String actorHeader
+    ) {
+        UUID actorId = extractActorId(jwt, actorHeader);
+        userLifecycleService.promoteCustomerToEmployee(principalId, actorId);
+        return ResponseEntity.ok(ApiResponse.success("Đã chuyển tài khoản thành nhân viên", null));
+    }
+
+    @Override
     @PreAuthorize("hasAuthority('USER_PASSWORD_RESET')")
     public ResponseEntity<ApiResponse<Void>> resetUserPassword(
             @PathVariable UUID principalId,

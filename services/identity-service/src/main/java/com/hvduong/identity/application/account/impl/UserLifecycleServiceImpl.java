@@ -32,6 +32,7 @@ import com.hvduong.identity.application.dto.response.PermissionGrantResponse;
 import com.hvduong.identity.application.dto.response.UserProfileResponse;
 import com.hvduong.identity.application.dto.response.UserRoleScopeResponse;
 import com.hvduong.identity.application.iam.PermissionSyncService;
+import com.hvduong.identity.common.enums.PrincipalType;
 import com.hvduong.identity.common.enums.ProvisioningStatus;
 import com.hvduong.identity.common.response.PageResponse;
 import com.hvduong.identity.domain.entity.IamRoleAssignmentRow;
@@ -442,6 +443,47 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 .roles(roleDtos)
                 .permissions(new ArrayList<>(effectivePermissions))
                 .build();
+    }
+
+    @Override
+    @Transactional
+    public void promoteCustomerToEmployee(UUID principalId, UUID actorId) {
+        IdentityPrincipalRow principal = principalMapper.findById(principalId);
+        if (principal == null) {
+            throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + principalId);
+        }
+        if (PrincipalType.EMPLOYEE.matches(principal.getPrincipalType())
+                && ProvisioningStatus.ACTIVE.matches(principal.getProvisioningStatus())) {
+            return;
+        }
+        if (!PrincipalType.CUSTOMER.matches(principal.getPrincipalType())) {
+            throw new IllegalStateException("Chỉ tài khoản CUSTOMER mới chuyển thành nhân viên được.");
+        }
+        if (principal.getIdpSubject() == null || principal.getIdpSubject().isBlank()) {
+            throw new IllegalStateException("Tài khoản chưa được liên kết với Identity Provider.");
+        }
+        int updated = principalMapper.promoteToEmployee(principalId, principal.getVersion());
+        if (updated != 1) {
+            throw new IllegalStateException("Tài khoản vừa thay đổi, vui lòng tải lại rồi thử lại.");
+        }
+        var sync = permissionSyncService.syncPrincipal(
+                principalId, false, PermissionSyncService.Trigger.ACCOUNT_STATUS_CHANGE, actorId);
+        if (!sync.success()) {
+            throw new IllegalStateException("Đồng bộ quyền sang Identity Provider thất bại.");
+        }
+        auditService.recordAudit(
+                actorId == null ? "SYSTEM" : "EMPLOYEE",
+                actorId,
+                null,
+                "EMPLOYEE_PROMOTE_FROM_CUSTOMER",
+                "PRINCIPAL",
+                principalId.toString(),
+                "SUCCESS",
+                null,
+                null,
+                null,
+                Map.of("fromPrincipalType", PrincipalType.CUSTOMER.name(),
+                        "toPrincipalType", PrincipalType.EMPLOYEE.name()));
     }
 
     @Override

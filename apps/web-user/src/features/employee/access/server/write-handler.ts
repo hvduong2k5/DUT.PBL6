@@ -190,6 +190,19 @@ export async function handleLiveAdminAccessWrite(request: NextRequest, path: str
           expiresAt: str(data.expiresAt),
         });
       }
+      case "promote-employee": {
+        const body = await readBody(request);
+        const email = textField(body, "email", 254).toLocaleLowerCase("en");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw invalid("Email không hợp lệ.");
+        const page = rec(await client.get(`/admin/users?type=CUSTOMER&search=${encodeURIComponent(email)}&size=20`));
+        const items = Array.isArray(page.items) ? page.items.map((item) => rec(item)) : [];
+        const match = items.find((item) => str(item.email).toLocaleLowerCase("en") === email);
+        if (!match || !str(match.principalId)) {
+          throw new UpstreamWriteError(404, "NOT_FOUND", "Không tìm thấy tài khoản khách hàng với email này. Tài khoản phải đăng ký trước.");
+        }
+        const result = await client.request("POST", `/admin/users/${encodeURIComponent(str(match.principalId))}/promote-employee`);
+        return ok(result.status, { promoted: true, principalId: str(match.principalId), email });
+      }
       case "revoke-invitation": {
         const result = await client.request("DELETE", `/admin/employee-invitations/${encodeURIComponent(route.invitationId)}`);
         return ok(result.status, { revoked: true });

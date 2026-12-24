@@ -5361,6 +5361,56 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/users/{principalId}/promote-employee:
+    post:
+      operationId: postAdminUsersPrincipalIdPromoteEmployee
+      summary: Chuyển tài khoản khách hàng thành nhân viên (Admin)
+      description: Chuyển principal CUSTOMER đã đăng ký thành EMPLOYEE ACTIVE, đồng bộ
+        principal_type sang Keycloak và ghi audit. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.
+        Idempotent khi principal đã là EMPLOYEE ACTIVE. Gán role thực hiện qua
+        luồng role assignment sẵn có; người dùng đăng nhập lại để nhận quyền mới.
+      tags:
+      - Access management
+      x-backlog:
+      - EPIC_22
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - error
+      parameters:
+      - in: path
+        name: principalId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Đã chuyển tài khoản thành nhân viên
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Đã chuyển tài khoản thành nhân viên
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/admin/users/{principalId}/status:
     patch:
       tags: &id001

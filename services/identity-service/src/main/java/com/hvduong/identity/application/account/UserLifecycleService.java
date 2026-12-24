@@ -34,6 +34,8 @@ public interface UserLifecycleService {
 
     AdminUserDetailResponse getUserDetail(UUID principalId, UUID actorId);
 
+    void promoteCustomerToEmployee(UUID principalId, UUID actorId);
+
     void adminResetPassword(UUID principalId, String newPassword, boolean temporary, UUID actorId);
 
     void revokeUserSessions(UUID principalId, UUID actorId);

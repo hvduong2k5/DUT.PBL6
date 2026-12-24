@@ -47,6 +47,15 @@ public interface AdminUserApi {
             @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
     );
 
+    @Operation(summary = "Chuyển tài khoản khách hàng thành nhân viên", description = "ADMIN chuyển principal CUSTOMER đã đăng ký thành EMPLOYEE ACTIVE để gán role qua luồng role assignment. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/{principalId}/promote-employee")
+    ResponseEntity<ApiResponse<Void>> promoteCustomerToEmployee(
+            @Parameter(description = "ID người dùng", required = true) @PathVariable UUID principalId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
+    );
+
     @Operation(summary = "Đặt lại mật khẩu cho người dùng", description = "ADMIN đặt lại mật khẩu mới cho người dùng trên Keycloak IDP.")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/{principalId}/password/reset")

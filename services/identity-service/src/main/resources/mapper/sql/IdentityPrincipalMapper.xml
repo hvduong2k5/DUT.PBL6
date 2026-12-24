@@ -48,6 +48,17 @@
           AND version = #{expectedVersion}
     </update>
 
+    <update id="promoteToEmployee">
+        UPDATE identity_principals
+        SET principal_type = 'EMPLOYEE',
+            provisioning_status = 'ACTIVE',
+            version = version + 1,
+            updated_at = CURRENT_TIMESTAMP
+        WHERE principal_id = #{principalId}
+          AND principal_type = 'CUSTOMER'
+          AND version = #{expectedVersion}
+    </update>
+
     <select id="findPage" resultMap="IdentityPrincipalRowMap">
         SELECT *
         FROM identity_principals

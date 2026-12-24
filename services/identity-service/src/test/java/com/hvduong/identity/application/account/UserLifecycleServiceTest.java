@@ -302,5 +302,43 @@ class UserLifecycleServiceTest {
         );
         verify(outboxEventMapper).insert(any(OutboxEventRow.class));
     }
-}
 
+    @Test
+    void promoteCustomerToEmployeeUpdatesSyncsAndAudits() {
+        UUID principalId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        IdentityPrincipalRow principal = new IdentityPrincipalRow();
+        principal.setPrincipalId(principalId);
+        principal.setPrincipalType("CUSTOMER");
+        principal.setProvisioningStatus("ACTIVE");
+        principal.setIdpSubject("kc-subject-1");
+        principal.setVersion(3L);
+        when(principalMapper.findById(principalId)).thenReturn(principal);
+        when(principalMapper.promoteToEmployee(principalId, 3L)).thenReturn(1);
+        when(permissionSyncService.syncPrincipal(eq(principalId), eq(false), any(), eq(actorId)))
+                .thenReturn(com.hvduong.identity.application.iam.PermissionSyncService.SyncResult.ok(principalId, 0, 0));
+
+        service.promoteCustomerToEmployee(principalId, actorId);
+
+        verify(principalMapper).promoteToEmployee(principalId, 3L);
+        verify(auditService).recordAudit(eq("EMPLOYEE"), eq(actorId), isNull(),
+                eq("EMPLOYEE_PROMOTE_FROM_CUSTOMER"), eq("PRINCIPAL"), eq(principalId.toString()),
+                eq("SUCCESS"), isNull(), isNull(), isNull(), anyMap());
+    }
+
+    @Test
+    void promoteCustomerToEmployeeIsIdempotentForActiveEmployee() {
+        UUID principalId = UUID.randomUUID();
+        IdentityPrincipalRow principal = new IdentityPrincipalRow();
+        principal.setPrincipalId(principalId);
+        principal.setPrincipalType("EMPLOYEE");
+        principal.setProvisioningStatus("ACTIVE");
+        principal.setIdpSubject("kc-subject-2");
+        principal.setVersion(1L);
+        when(principalMapper.findById(principalId)).thenReturn(principal);
+
+        service.promoteCustomerToEmployee(principalId, UUID.randomUUID());
+
+        verify(principalMapper, never()).promoteToEmployee(any(), any());
+    }
+}

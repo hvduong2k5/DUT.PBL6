@@ -44,6 +44,7 @@ export function EmployeeAccessWorkspace() {
   const [sessionsTarget, setSessionsTarget] = useState<EmployeeAccessSummary | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<{ employee: EmployeeAccessSummary; assignment: EmployeeRoleAssignment } | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [promoteOpen, setPromoteOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setLoadError("");
@@ -83,7 +84,7 @@ export function EmployeeAccessWorkspace() {
   if (!data) return <div className="admin-page"><section className="admin-error-state"><span>!</span><h1>Chưa thể tải quản trị tài khoản</h1><p>{loadError}</p><button className="admin-primary-button" onClick={() => void load()}>Thử lại</button></section></div>;
 
   return <div className="admin-page">
-    <header className="admin-page-header"><div><nav>Admin <span>›</span> Quản trị <span>›</span> Nhân viên</nav><h1>Tài khoản và quyền nhân viên</h1><p>Kiểm tra System Access, Role Assignment và quyền hiệu lực. Hồ sơ nhân sự vẫn do EPIC 02 quản lý.</p></div><div className="admin-page-actions">{canInvite ? <button className="admin-primary-button" type="button" onClick={() => { setNotice(""); setInviteOpen(true); }}>Mời nhân viên</button> : null}<button className="admin-secondary-button" type="button" onClick={() => void load()}>Làm mới</button></div></header>
+    <header className="admin-page-header"><div><nav>Admin <span>›</span> Quản trị <span>›</span> Nhân viên</nav><h1>Tài khoản và quyền nhân viên</h1><p>Kiểm tra System Access, Role Assignment và quyền hiệu lực. Hồ sơ nhân sự vẫn do EPIC 02 quản lý.</p></div><div className="admin-page-actions">{canInvite && canAssign ? <button className="admin-secondary-button" type="button" onClick={() => { setNotice(""); setPromoteOpen(true); }}>Chuyển thành nhân viên</button> : null}{canInvite ? <button className="admin-primary-button" type="button" onClick={() => { setNotice(""); setInviteOpen(true); }}>Mời nhân viên</button> : null}<button className="admin-secondary-button" type="button" onClick={() => void load()}>Làm mới</button></div></header>
 
     {notice ? <p className="admin-section-note">✓ {notice}</p> : null}
     <p className="admin-section-note">Đây là cấu hình quyền hiện tại. Phiên đã đăng nhập có thể giữ quyền cũ đến khi token hết hạn.</p>
@@ -101,6 +102,7 @@ export function EmployeeAccessWorkspace() {
     {passwordTarget ? <PasswordResetModal employee={passwordTarget} onClose={() => setPasswordTarget(null)} onSubmit={async (input) => { await adminAccessService.resetPassword(passwordTarget.employeeId, input); await afterEmployeeMutation(`Đã đặt lại mật khẩu cho ${passwordTarget.displayName}.`, passwordTarget.employeeId); }} /> : null}
     {sessionsTarget ? <ConfirmActionModal title={`Thu hồi phiên · ${sessionsTarget.displayName}`} body="Mọi phiên đăng nhập hiện tại của nhân viên này sẽ bị đăng xuất ngay. Nhân viên phải đăng nhập lại để tiếp tục làm việc." confirmLabel="Thu hồi phiên" onClose={() => setSessionsTarget(null)} onConfirm={async () => { await adminAccessService.revokeSessions(sessionsTarget.employeeId); await afterEmployeeMutation(`Đã thu hồi mọi phiên đăng nhập của ${sessionsTarget.displayName}.`, sessionsTarget.employeeId); }} /> : null}
     {revokeTarget ? <ConfirmActionModal title={`Thu hồi Role · ${revokeTarget.assignment.roleName}`} body={`Thu hồi Role ${revokeTarget.assignment.roleCode} (${revokeTarget.assignment.scopeLabel}) khỏi ${revokeTarget.employee.displayName}? Quyền tương ứng sẽ bị gỡ ở lần đăng nhập/refresh token kế tiếp.`} confirmLabel="Thu hồi Role" onClose={() => setRevokeTarget(null)} onConfirm={async () => { await adminAccessService.revokeAssignment(revokeTarget.employee.employeeId, revokeTarget.assignment.assignmentId); await afterEmployeeMutation(`Đã thu hồi Role ${revokeTarget.assignment.roleCode} khỏi ${revokeTarget.employee.displayName}.`, revokeTarget.employee.employeeId); }} /> : null}
+    {promoteOpen ? <PromoteEmployeeModal onClose={() => setPromoteOpen(false)} onDone={() => { setPromoteOpen(false); setNotice("Đã chuyển tài khoản thành nhân viên. Chọn tài khoản trong danh sách để gán Role."); void load(); }} /> : null}
     {inviteOpen ? <InviteEmployeeModal canRevoke={canRevokeInvite} onClose={() => setInviteOpen(false)} /> : null}
   </div>;
 }
@@ -195,6 +197,25 @@ function InviteEmployeeModal({ canRevoke, onClose }: { canRevoke: boolean; onClo
       {error ? <div className="admin-inline-error">{error}</div> : null}
       <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang tạo…" : "Tạo thư mời"}</button></footer>
     </form>}
+  </Modal>;
+}
+
+function PromoteEmployeeModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try { await adminAccessService.promoteEmployee(email.trim()); onDone(); }
+    catch (cause) { setError(cause instanceof AdminAccessApiError ? cause.message : "Không thể chuyển tài khoản thành nhân viên."); }
+    finally { setBusy(false); }
+  }
+  return <Modal title="Chuyển thành nhân viên" subtitle="Tài khoản khách hàng đã đăng ký sẽ thành EMPLOYEE ACTIVE" onClose={onClose}>
+    <form className="admin-action-form" onSubmit={(event) => void submit(event)}>
+      <label><span>Email tài khoản đã đăng ký</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="admin@local.com" /><small>Sau khi chuyển, gán Role (ví dụ SUPER_ADMIN, scope GLOBAL) trong danh sách nhân viên. Người dùng cần đăng nhập lại để nhận quyền mới.</small></label>
+      {error ? <div className="admin-inline-error">{error}</div> : null}
+      <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang chuyển…" : "Chuyển thành nhân viên"}</button></footer>
+    </form>
   </Modal>;
 }
 
