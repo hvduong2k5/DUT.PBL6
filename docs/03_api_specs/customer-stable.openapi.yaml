@@ -5070,7 +5070,7 @@ paths:
       tags:
       - Customer capabilities
       operationId: getCustomerCapabilities
-      description: Active registered customers receive LOYALTY_VIEW for their own wallet. Pending verification does not grant wallet access.
+      description: Active registered customers receive LOYALTY_VIEW for their own wallet and REVIEW_CREATE for independently verified purchases. Pending verification does not grant wallet access.
       summary: Customer actor/capability projection. Actor context is derived server-side
         from the authenticated or guest session.
       x-lifecycle: stable
@@ -7817,6 +7817,184 @@ paths:
         schema:
           type: string
           minLength: 1
+  /api/reviews/ratings:
+    get:
+      tags: [Reviews]
+      operationId: webCatalogRatings
+      summary: Latest public product scores delivered through Kafka. Omit missing, stale and unrated products.
+      description: The Web adapter calls the private Care review service with a service token. The server checks scoped permissions for staff operations. Do not cache responses.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: []
+      parameters: [{"in":"query","name":"ids","required":true,"schema":{"type":"string","description":"One to sixty comma-separated product UUIDs.","maxLength":2220}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"ratings":{"type":"object","additionalProperties":{"type":"object","properties":{"count":{"type":"integer"},"average":{"type":"number"}},"required":["count","average"],"additionalProperties":false}}},"required":["ratings"],"additionalProperties":false}
+        '400': {description: Invalid query or idempotency key}
+        '401': {description: Sign in required}
+        '403': {description: Insufficient permission}
+        '404': {description: Not found or not eligible}
+        '409': {description: Conflicting version or link}
+        '413': {description: Payload too large}
+        '422': {description: Invalid request}
+        '503': {description: Dependency unavailable}
+  /api/reviews/products/{productId}:
+    get:
+      tags: [Reviews]
+      operationId: webReadVerifiedReviews
+      summary: Public verified ratings. Unrated products have null average. AI topics reference public source reviews only.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: []
+      parameters: [{"in":"query","name":"page","schema":{"type":"integer"}},{"in":"query","name":"sku","schema":{"type":"string"}},{"in":"query","name":"slug","schema":{"type":"string"}},{"in":"query","name":"rating","schema":{"type":"integer"}},{"in":"query","name":"photos","schema":{"type":"string"}},{"in":"query","name":"topic","schema":{"type":"string"}},{"in":"path","name":"productId","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"items":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false}},"total":{"type":"integer"},"average":{"type":["number","null"]},"histogram":{"type":"array","items":{"type":"integer"}},"topics":{"type":"array","items":{"type":"object","properties":{"title":{"type":"string"},"detail":{"type":"string"},"people":{"type":"integer"},"sources":{"type":"array","items":{"type":"string","format":"uuid"}}},"required":["title","detail","people","sources"],"additionalProperties":false}}},"required":["items","total","average","histogram","topics"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/reviews/photos/{fileId}:
+    get:
+      tags: [Reviews]
+      operationId: webReadReviewPhoto
+      summary: Public only for listed products with a visible review and individually approved photo.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: []
+      parameters: [{"in":"query","name":"slug","schema":{"type":"string"}},{"in":"path","name":"fileId","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            image/jpeg:
+              schema: {"type":"string","format":"binary"}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/reviews/orders/{orderId}:
+    get:
+      tags: [Reviews]
+      operationId: webGetMyReviewLines
+      summary: REVIEW_CREATE and original owner. Empty for ineligible orders.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{storefrontOidcSession: []}]
+      parameters: [{"in":"path","name":"orderId","required":true,"schema":{"type":"string","format":"uuid"}}]
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"lines":{"type":"array","items":{"type":"object","properties":{"order_line_id":{"type":"string","format":"uuid"},"sku_code":{"type":"string"},"review":{"anyOf":[{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"sku":{"type":"string"},"stars":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"},"reply":{"type":"string"},"created":{"type":"string"},"photos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"status":{"type":"string"}},"required":["id","status"],"additionalProperties":false}},"state":{"type":"string"}},"required":["id","version","sku","stars","comment","reply","created","photos","state"],"additionalProperties":false},{"type":"null"}]}},"required":["order_line_id","sku_code","review"],"additionalProperties":false}}},"required":["lines"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/reviews/uploads:
+    post:
+      tags: [Reviews]
+      operationId: webPrepareReviewPhoto
+      summary: REVIEW_CREATE. Private signed storage PUT for up to 10 MiB per photo. SHA-256 hex required.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{storefrontOidcSession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"type":{"enum":["image/jpeg","image/png","image/webp"]},"size":{"type":"integer"},"checksum":{"type":"string"}},"required":["type","size","checksum"],"additionalProperties":false}}}}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"url":{"type":"string"},"headers":{"type":"object","additionalProperties":{"type":"string"}}},"required":["id","url","headers"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/reviews/submissions:
+    post:
+      tags: [Reviews]
+      operationId: webSubmitVerifiedReview
+      summary: REVIEW_CREATE. One review per verified delivered line. Text and photos are optional.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{storefrontOidcSession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"order_id":{"type":"string","format":"uuid"},"order_line_id":{"type":"string","format":"uuid"},"rating":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string","maxLength":1000},"file_ids":{"type":"array","items":{"type":"string","format":"uuid"},"maxItems":5,"uniqueItems":true}},"required":["order_id","order_line_id","rating"],"additionalProperties":false}}}}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"}},"required":["id","version"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
+  /api/reviews/edits:
+    post:
+      tags: [Reviews]
+      operationId: webEditVerifiedReview
+      summary: REVIEW_CREATE and review owner within 30 days. Editing does not restore hidden reviews.
+      description: Web adapter relays this path privately to Care with server verified identity, permissions and service authentication. Never cache.
+      x-lifecycle: stable
+      x-backlog: [EPIC-15]
+      x-ui-states: [loading, success, empty, error, auth]
+      security: [{storefrontOidcSession: []}]
+      parameters: [{"in":"header","name":"Idempotency-Key","required":true,"schema":{"type":"string","minLength":16,"maxLength":128}}]
+      requestBody: {"required":true,"content":{"application/json":{"schema":{"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"},"rating":{"type":"integer","minimum":1,"maximum":5},"comment":{"type":"string"}},"required":["id","version","rating","comment"],"additionalProperties":false}}}}
+      responses:
+        '200':
+          description: Successful review operation
+          content:
+            application/json:
+              schema: {"type":"object","properties":{"id":{"type":"string","format":"uuid"},"version":{"type":"integer"}},"required":["id","version"],"additionalProperties":false}
+        '400': {description: Invalid input}
+        '401': {description: Login required}
+        '403': {description: Permission denied}
+        '404': {description: Unavailable}
+        '409': {description: Duplicate or changed version}
+        '413': {description: Payload too large}
+        '422': {description: Invalid review or image}
+        '503': {description: Dependency unavailable}
   /api/v1/reviews:
     post:
       tags:

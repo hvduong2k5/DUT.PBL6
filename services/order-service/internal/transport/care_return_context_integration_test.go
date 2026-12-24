@@ -125,6 +125,42 @@ func exerciseCareReturnContext(t *testing.T, approve bool) {
 	t.Setenv("ORDER_CARE_RETURN_WAREHOUSES_JSON", string(destinations))
 	router := chi.NewRouter()
 	registerCareOwnership(router, s)
+	t.Run("verified original purchase", func(t *testing.T) {
+		serviceToken := strings.Repeat("v", 32)
+		t.Setenv("ORDER_CARE_CALLER_TOKEN", serviceToken)
+		for _, tc := range []struct {
+			principal, token string
+			status, count    int
+		}{
+			{input.Owner.PrincipalID, "", 401, 0},
+			{input.Owner.PrincipalID, serviceToken, 200, len(input.Items)},
+			{uuid.NewString(), serviceToken, 200, 0},
+			{"invalid", serviceToken, 400, 0},
+		} {
+			body, _ := json.Marshal(map[string]string{"order_id": input.OrderID, "principal_id": tc.principal})
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/internal/care/review-lines", bytes.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+tc.token)
+			res := httptest.NewRecorder()
+			router.ServeHTTP(res, req)
+			if res.Code != tc.status || res.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("review proof returned %d", res.Code)
+			}
+			if tc.status != 200 {
+				continue
+			}
+			var got struct{ Lines []app.ReviewLine }
+			dec := json.NewDecoder(res.Body)
+			dec.DisallowUnknownFields()
+			if dec.Decode(&got) != nil || got.Lines == nil || len(got.Lines) != tc.count {
+				t.Fatal("invalid review evidence")
+			}
+			for i, line := range got.Lines {
+				if line.ID != input.Items[i].LineID || line.SKU != input.Items[i].SKU {
+					t.Fatal("review proof differs from original purchase")
+				}
+			}
+		}
+	})
 	// Test-only callback: a Care subprocess serves its real immutable proof
 	// endpoint and sends an actual outbox envelope here for verification/application.
 	router.Post("/contract-tests/care-holds", func(w http.ResponseWriter, r *http.Request) {

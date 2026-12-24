@@ -41,6 +41,15 @@ export function SupportTicketWorkspace() {
     }
   }, []);
   useEffect(() => { void Promise.resolve().then(() => load([])); }, [load]);
+  useEffect(() => {
+    const id=new URLSearchParams(window.location.search).get("ticket");
+    if (!id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) return;
+    const generation=++currentDetail.current;
+    adminSupportService.ticket(id).then(ticket=>{
+      if(currentDetail.current===generation){setSelected(ticket);setDetail(ticket);}
+    }).catch(()=>{if(currentDetail.current===generation)setLoadError("Không mở được ticket liên kết. Kiểm tra quyền xem hội thoại.");});
+    return ()=>{currentDetail.current++};
+  }, []);
   const filtered = useMemo(() => { const needle = query.trim().toLocaleLowerCase("vi"); return data?.items.filter((item) => (status === "ALL" || item.status === status) && (priority === "ALL" || item.priority === priority) && (channel === "ALL" || item.channelCode === channel) && (sla === "ALL" || item.firstResponseSla.state === sla || item.resolutionSla.state === sla) && (!needle || [item.ticketNumber, item.title, item.customerLabel, item.subjectLabel].some((value) => value.toLocaleLowerCase("vi").includes(needle)))) ?? []; }, [channel, data, priority, query, sla, status]);
   const active = data?.items.filter((item) => !["RESOLVED", "CLOSED"].includes(item.status)).length ?? 0; const unassigned = data?.items.filter((item) => !item.assigneeLabel && !["RESOLVED", "CLOSED"].includes(item.status)).length ?? 0; const risk = data?.items.filter((item) => [item.firstResponseSla.state, item.resolutionSla.state].some((value) => ["AT_RISK", "OVERDUE"].includes(value))).length ?? 0; const waiting = data?.items.filter((item) => item.status === "WAITING_CUSTOMER").length ?? 0;
   async function openDetail(item: SupportTicketSummary) {

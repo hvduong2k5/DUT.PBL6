@@ -39,7 +39,11 @@ func (r *TicketRepository) Create(ctx context.Context, record domain.CreateTicke
 	}
 	defer tx.Rollback(ctx)
 
-	resourceID, created, err := claimIdempotency(ctx, tx, record.Ticket.CustomerID, "ticket.create", record.IdempotencyKey, record.RequestHash, record.IdempotencyExpiry)
+	actor, operation := record.Ticket.CustomerID, "ticket.create"
+	if record.FirstMessage.SenderType == "SYSTEM" && record.FirstMessage.Direction == "OUTBOUND" {
+		actor, operation = record.FirstMessage.SenderID, "review.ticket"
+	}
+	resourceID, created, err := claimIdempotency(ctx, tx, actor, operation, record.IdempotencyKey, record.RequestHash, record.IdempotencyExpiry)
 	if err != nil {
 		return domain.TicketDetail{}, false, err
 	}
@@ -85,7 +89,7 @@ func (r *TicketRepository) Create(ctx context.Context, record domain.CreateTicke
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO ticket_status_history (id, ticket_id, from_status, to_status, actor_id, reason, created_at)
 		VALUES ($1,$2,NULL,$3,$4,'Ticket created',$5)
-	`, idgen.New(), ticket.ID, ticket.Status, ticket.CustomerID, ticket.CreatedAt); err != nil {
+	`, idgen.New(), ticket.ID, ticket.Status, actor, ticket.CreatedAt); err != nil {
 		return domain.TicketDetail{}, false, fmt.Errorf("insert ticket status history: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
@@ -107,7 +111,7 @@ func (r *TicketRepository) Create(ctx context.Context, record domain.CreateTicke
 	if err := insertOutbox(ctx, tx, ticket.ID, "SUPPORT_TICKET", "vn.omama.care.ticket.created.v1", r.topic, ticket.ID.String(), payload); err != nil {
 		return domain.TicketDetail{}, false, err
 	}
-	if err := completeIdempotency(ctx, tx, ticket.CustomerID, "ticket.create", record.IdempotencyKey, ticket.ID.String(), 201); err != nil {
+	if err := completeIdempotency(ctx, tx, actor, operation, record.IdempotencyKey, ticket.ID.String(), 201); err != nil {
 		return domain.TicketDetail{}, false, err
 	}
 	if err := tx.Commit(ctx); err != nil {

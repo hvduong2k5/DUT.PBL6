@@ -1458,7 +1458,18 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 
 Kong tách GET /api/v1/admin/payments và các đường dẫn con khỏi hạn mức thao tác thanh toán, tối đa 90 lượt/phút/IP. Các thao tác ghi vẫn chịu giới hạn 30 lượt/phút/IP của route hiện hành. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
 
-## Nhật ký kiểm toán trên Web (`/admin/audit`)
+## Verified purchase evidence for Care
+
+Private `POST /api/v1/internal/care/review-lines` uses the Care service token. No staff or customer browser can invoke it directly. Only the registered owner's delivered D2C_WEB lines are eligible. Show no actions for an empty list. Disable submit during verification. Reject invalid input (400/413), reject missing service authorization (401) and preserve the draft for retry if proof cannot be verified (503). A return, refund or expired return window does not revoke delivery evidence.
+
+## EPIC 15 · Kiểm duyệt đánh giá
+
+- webListReviewInbox — REVIEW_VIEW global. Page 1 by default. Filter by visibility, unanswered reviews, low stars and pending photos.
+- webModerateReview — REVIEW_VIEW plus global REVIEW_REPLY for a reply, REVIEW_MODERATE for hide or restore, REVIEW_PHOTO_MODERATE for individual images. Nonempty reasons required for moderation.
+- webInspectReviewPhoto — REVIEW_VIEW and REVIEW_PHOTO_MODERATE globally. Private sanitized preview.
+
+Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.
+\n## Nhật ký kiểm toán trên Web (`/admin/audit`)
 
 Web BFF `/api/admin/audit` chỉ đọc sổ cái qua PostgREST nội bộ (đường Kong `/api/v1/audit`). Truy cập theo `AUDIT_VIEW#GLOBAL`; grant `WAREHOUSE` bị 403 và menu chỉ hiện khi có quyền. Chỉ
 cookie `oma_access_token` (HttpOnly) được chuyển thành bearer tới upstream; header
@@ -1489,3 +1500,8 @@ Contract nằm trong `admin-stable.openapi.yaml` (`/audit_entries`, `/rpc/integr
 | Empty | Không có bản ghi khớp: 200 `[]`; không suy diễn là không có hành động ngoài phạm vi đã lọc. |
 | Error | 400 filter/parameter sai; 503 DB hoặc PostgREST không sẵn sàng. |
 | Auth | 401 thiếu/sai JWT; 403 JWT hợp lệ nhưng role không phải `audit_reader`. Request ẩn danh dùng `audit_anon` với 0 quyền. |
+
+### EPIC-15 · Review operations
+
+- GET /api/admin/reviews/trends requires GLOBAL REVIEW_VIEW. Show loading, seven calendar buckets (current period incomplete), counts, histogram, reply time and linked ticket count. Show a dash for missing averages and no AI group below the evidence threshold. Retry on failure.
+- The inbox exposes linked tickets only with GLOBAL TICKET_QUEUE_VIEW. POST /api/admin/reviews/tickets additionally requires GLOBAL TICKET_CLAIM and REVIEW_REPLY plus REVIEW_VIEW. Disable duplicate submissions. Open the existing ticket on replay. Reject unrelated orders or owners without disclosing private detail. Refresh on conflict, retain the key for a retry and reauthenticate on 401. Show access denied on 403.
