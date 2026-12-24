@@ -1,0 +1,64 @@
+name: Shipping Kafka replay
+on:
+  push:
+    branches: [codex/shipping-kafka-2512]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fulfillment_test
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U fixture -d fulfillment_test" --health-interval=3s --health-timeout=5s --health-retries=10
+      kafka:
+        image: apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837
+        ports: ['9092:9092']
+        env:
+          KAFKA_NODE_ID: '1'
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://127.0.0.1:9092
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+          KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+        options: --health-cmd="/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list" --health-interval=5s --health-timeout=10s --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: |
+            services/fulfillment-service/go.sum
+            services/shipping-service/go.sum
+      - name: Create isolated single-partition topics
+        run: |
+          for topic in fulfillment.events.v2 shipping.events.v2; do
+            docker exec ${{ job.services.kafka.id }} /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
+          done
+      - name: Generate the packing event from the Fulfillment outbox
+        working-directory: services/fulfillment-service
+        env:
+          FULFILLMENT_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+        run: |
+          go test -count=1 -v ./tests -run '^TestMediaBindingAndRequiredEvidence$' | tee "$RUNNER_TEMP/packing.log"
+          grep -q '^--- PASS: TestMediaBindingAndRequiredEvidence ' "$RUNNER_TEMP/packing.log"
+          test -s tests/results/packing-event.json
+      - name: Require real broker replay and outbox recovery
+        working-directory: services/shipping-service
+        env:
+          SHIPPING_TEST_DATABASE_URL: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+          SHIPPING_KAFKA_DRILL: '1'
+        shell: bash
+        run: |
+          go test -race -count=1 -v -timeout 2m ./internal/worker | tee "$RUNNER_TEMP/shipping.log"
+          grep -q '^--- PASS: TestPackingKafkaReplay ' "$RUNNER_TEMP/shipping.log"
+          grep -q '^--- PASS: TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable ' "$RUNNER_TEMP/shipping.log"
