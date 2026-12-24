@@ -1,6 +1,12 @@
 package app
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"encoding/pem"
+	"net/http/httptest"
 	"os"
 	"testing"
 )
@@ -39,5 +45,40 @@ func TestKafkaTLSConfiguration(t *testing.T) {
 	t.Setenv("ORDER_KAFKA_KEY_FILE", "")
 	if _, err := loadKafkaTLS(); err == nil {
 		t.Fatal("accepted malformed CA")
+	}
+}
+
+// Use an unrelated key with a valid certificate so failure cannot come from CA parsing.
+func TestKafkaTLSMismatchedClientKey(t *testing.T) {
+	server := httptest.NewTLSServer(nil)
+	defer server.Close()
+	dir := t.TempDir()
+	cert := dir + "/certificate.pem"
+	if err := os.WriteFile(cert, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	private, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := x509.MarshalPKCS8PrivateKey(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := dir + "/key.pem"
+	if err = os.WriteFile(key, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: encoded}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("ORDER_KAFKA_TLS_ENABLED", "true")
+	t.Setenv("ORDER_KAFKA_CA_FILE", cert)
+	t.Setenv("ORDER_KAFKA_CERT_FILE", "")
+	t.Setenv("ORDER_KAFKA_KEY_FILE", "")
+	if cfg, err := loadKafkaTLS(); err != nil || cfg == nil {
+		t.Fatal("valid trust bundle rejected", err)
+	}
+	t.Setenv("ORDER_KAFKA_CERT_FILE", cert)
+	t.Setenv("ORDER_KAFKA_KEY_FILE", key)
+	if _, err := loadKafkaTLS(); err == nil {
+		t.Fatal("unrelated client key accepted")
 	}
 }
