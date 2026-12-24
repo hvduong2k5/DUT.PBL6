@@ -1,7 +1,17 @@
 name: Shipping Kafka replay
 on:
-  push:
-    branches: [codex/shipping-kafka-2512]
+  pull_request:
+    paths:
+      - '.github/workflows/shipping-kafka-replay.yml'
+      - 'services/fulfillment-service/internal/persistence/task.go'
+      - 'services/fulfillment-service/tests/media_test.go'
+      - 'services/shipping-service/internal/worker/**'
+      - 'services/shipping-service/internal/application/service.go'
+      - 'services/shipping-service/internal/domain/**'
+      - 'services/shipping-service/internal/repository/postgres/repository.go'
+      - 'services/shipping-service/internal/transport/grpcapi/**'
+      - 'services/order-service/internal/shippingprovider/**'
+      - 'packages/proto/**'
 permissions:
   contents: read
 jobs:
@@ -57,7 +67,7 @@ jobs:
       - name: Build the Order adapter test and issue an ephemeral loopback certificate
         working-directory: services/order-service
         run: |
-          go test -c -o "$RUNNER_TEMP/order-revision.test" ./internal/shippingprovider
+          go test -tags shippingdrill -c -o "$RUNNER_TEMP/order-revision.test" ./internal/shippingprovider
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
       - name: Require real broker replay and outbox recovery
         working-directory: services/shipping-service
@@ -66,6 +76,6 @@ jobs:
           SHIPPING_KAFKA_DRILL: '1'
         shell: bash
         run: |
-          go test -race -count=1 -v -timeout 2m ./internal/worker | tee "$RUNNER_TEMP/shipping.log"
+          go test -tags shippingdrill -race -count=1 -v -timeout 2m ./internal/worker | tee "$RUNNER_TEMP/shipping.log"
           grep -q '^--- PASS: TestPackingKafkaReplay ' "$RUNNER_TEMP/shipping.log"
           grep -q '^--- PASS: TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable ' "$RUNNER_TEMP/shipping.log"

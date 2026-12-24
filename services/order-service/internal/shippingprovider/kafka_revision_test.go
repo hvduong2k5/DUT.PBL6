@@ -1,3 +1,5 @@
+//go:build shippingdrill
+
 package shippingprovider
 
 import (
@@ -13,7 +15,7 @@ import (
 func TestShippingKafkaRevision(t *testing.T) {
 	target := os.Getenv("DRILL_SHIPPING_TARGET")
 	if target == "" {
-		t.Skip("requires disposable Shipping provider")
+		t.Fatal("requires disposable Shipping provider")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

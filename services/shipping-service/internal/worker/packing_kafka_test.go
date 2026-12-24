@@ -1,3 +1,5 @@
+//go:build shippingdrill
+
 package worker
 
 import (
@@ -47,7 +49,7 @@ func (s *recoveringSnapshot) GetShippingSnapshot(_ context.Context, order, pkg s
 // Requires the disposable, single-partition broker and real Fulfillment fixture from CI.
 func TestPackingKafkaReplay(t *testing.T) {
 	if os.Getenv("SHIPPING_KAFKA_DRILL") != "1" {
-		t.Skip("requires isolated Kafka drill")
+		t.Fatal("requires isolated Kafka drill")
 	}
 	const addr = "127.0.0.1:9092"
 	const input = "fulfillment.events.v2"
