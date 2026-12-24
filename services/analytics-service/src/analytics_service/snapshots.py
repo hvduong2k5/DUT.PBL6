@@ -224,6 +224,39 @@ def abandon(settings, generation):
         )
 
 
+def _has_rows(client, table, generation):
+    return bool(
+        client.query(
+            f"SELECT 1 FROM {table} WHERE generation_id={{generation:UUID}} LIMIT 1",
+            parameters={"generation": generation},
+            settings={"max_threads": 1, "max_execution_time": 3},
+        ).result_rows
+    )
+
+
+def purge_generation(client, generation: UUID):
+    for table in (DAILY, FACT):
+        # A timeout can leave server-side work behind even after query_id expires.
+        # Serialize cleanup per table without parsing ClickHouse's formatted SQL.
+        database, name = table.split(".")
+        if client.query(
+            """SELECT 1 FROM system.mutations
+               WHERE database={db:String} AND table={name:String} AND is_done=0 LIMIT 1""",
+            parameters={"db": database, "name": name},
+            settings={"max_threads": 1, "max_execution_time": 3},
+        ).result_rows:
+            return False
+        if _has_rows(client, table, generation):
+            client.command(
+                f"ALTER TABLE {table} DELETE WHERE generation_id=toUUID('{generation}') "
+                "SETTINGS mutations_sync=1",
+                settings={"query_id": f"analytics-purge-{table}-{generation}"},
+            )
+            if _has_rows(client, table, generation):
+                return False
+    return True
+
+
 def purge(settings, client):
     with db.connect(settings) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 12))", (settings.scope,))
@@ -240,20 +273,25 @@ def purge(settings, client):
                  AND NOT EXISTS (SELECT 1 FROM serving_pointer WHERE generation_id=g.generation_id)""",
             (settings.scope,),
         )
+    # Release the publication lock before waiting on ClickHouse. All scopes
+    # share the same two tables, so only one purger should submit mutations.
+    with db.connect(settings) as conn:
+        if not conn.execute(
+            "SELECT pg_try_advisory_xact_lock(hashtextextended('analytics:purge', 13)) AS acquired"
+        ).fetchone()["acquired"]:
+            return
         stale = conn.execute(
             """SELECT generation_id FROM serving_generation AS g WHERE scope_key=%s
                AND state IN ('RETIRED','ABANDONED') AND purged_at IS NULL
-               AND created_at<clock_timestamp()-interval '1 minute' ORDER BY created_at LIMIT 5""",
+               AND NOT EXISTS (SELECT 1 FROM serving_pointer WHERE generation_id=g.generation_id)
+               AND created_at<clock_timestamp()-interval '1 minute'
+               ORDER BY created_at LIMIT 5 FOR UPDATE SKIP LOCKED""",
             (settings.scope,),
         ).fetchall()
-    for row in stale:
-        generation = row["generation_id"]
-        for table in (DAILY, FACT):
-            client.command(
-                f"ALTER TABLE {table} DELETE WHERE generation_id=toUUID('{generation}') "
-                "SETTINGS mutations_sync=1",
-            )
-        with db.connect(settings) as conn:
+        for row in stale:
+            generation = row["generation_id"]
+            if not purge_generation(client, generation):
+                break
             conn.execute(
                 "UPDATE serving_generation SET purged_at=clock_timestamp() WHERE generation_id=%s",
                 (generation,),
