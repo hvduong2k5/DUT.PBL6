@@ -1,0 +1,46 @@
+name: Rehearse Identity V47
+on:
+  push:
+    branches: [codex/identity-291-rehearsal]
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: identity_drill
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U fixture -d identity_drill" --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Rehearse production-tag history, clean install and Reviews collision
+        env:
+          DRILL_PASSWORD: local-ci-only
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin \
+            2fa2ad69a15db5b76b5e16de07ad15fa8035f87b:refs/drill/prior \
+            8400e6dbcff7948693335ebee59ee6e01f5015a9:refs/drill/reviews
+          root=services/identity-service/src/main/resources/db/migration
+          mkdir -p services/identity-service/{prior,reviews}
+          git archive "refs/drill/prior:$root" | tar -C services/identity-service/prior -x
+          git show "refs/drill/reviews:$root/V47__product_review_permissions.sql" >services/identity-service/reviews/V47__product_review_permissions.sql
+          cp scripts/IdentityUpgradeDrillTest.java services/identity-service/src/test/java/com/hvduong/identity/
+          cd services/identity-service
+          gradle --no-daemon test --tests com.hvduong.identity.IdentityUpgradeDrillTest
+          report=build/test-results/test/TEST-com.hvduong.identity.IdentityUpgradeDrillTest.xml
+          grep 'PASS ' "$report"
+          test "$(grep -c 'PASS ' "$report")" = 3
