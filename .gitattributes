@@ -3,3 +3,4 @@ docs/03_api_specs/frontend-contracts/customer-* text eol=lf
 
 # Traceability embeds and hashes the migration bytes at runtime.
 services/traceability-service/migrations/*.sql text eol=lf
+scripts/analytics-order-coverage/* text eol=lf

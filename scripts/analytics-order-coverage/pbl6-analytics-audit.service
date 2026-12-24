@@ -1,0 +1,12 @@
+[Unit]
+Description=Publish Analytics audit rows with Kafka delivery confirmation
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/pbl6/order-coverage/relay.sh
+UMask=0077
+TimeoutStartSec=55
+NoNewPrivileges=yes
+PrivateTmp=yes

@@ -1,0 +1,10 @@
+[Unit]
+Description=Drain the Analytics audit outbox on the main VPS
+
+[Timer]
+OnBootSec=90
+OnUnitInactiveSec=30
+AccuracySec=3
+
+[Install]
+WantedBy=timers.target

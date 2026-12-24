@@ -548,6 +548,17 @@ the owning service's durable idempotency or authorization checks.
 
 Analytics MVP scoped mode: Dashboard and metric series require `ANALYTICS_DASHBOARD_VIEW#GLOBAL`; all Supply reads require `ANALYTICS_SUPPLY_VIEW#GLOBAL`. Bearer JWT takes the grant from `permission_grants`; Identity session takes structured `permissionGrants`. Flat `permissions`, role `ADMIN`, and WAREHOUSE/DEPARTMENT grants do not authorize these routes. Missing token/session → 401; authenticated actor without matching grant or ACTIVE EMPLOYEE state → 403. Pilot UUID allowlist mode remains dev-only.
 
+**Web /admin · Đơn hàng theo kỳ** sử dụng Dashboard của Analytics phía máy chủ. Khoảng lọc gồm 1, 7 hoặc 30 ngày đã kết thúc theo giờ Việt Nam. Chuyển ngày cuối người dùng chọn thành cận trên loại trừ. Chỉ tải qua kết nối nội bộ với thông tin xác thực hiện tại và không lưu đệm.
+
+| Trạng thái | Hiển thị |
+| --- | --- |
+| Đang tải | Giữ các phân hệ khả dụng, báo đang tải số liệu. |
+| FRESH | Hiển thị số mốc PAID và COMPLETED, kể cả giá trị 0 đã xác nhận. |
+| PARTIAL / STALE | Giữ số được trả và nêu rõ thiếu ngày hoặc chậm cập nhật. |
+| UNAVAILABLE | Hiển thị gạch ngang, không chuyển thiếu dữ liệu thành 0. |
+| Lỗi nguồn, dữ liệu sai kỳ hoặc sai định dạng | Thông báo lỗi riêng tại báo cáo, cho phép xem lại. |
+| Chưa cấu hình, 401, 403 hoặc thiếu grant toàn hệ thống | Ẩn báo cáo. Cổng đăng nhập nhân viên vẫn xử lý phiên hết hạn. |
+
 ## Provisional JWT consumer rollout (parts 3–4)
 
 Direct Profile contract is version 2.0.0: staff JWT v1 with GLOBAL HR permission;

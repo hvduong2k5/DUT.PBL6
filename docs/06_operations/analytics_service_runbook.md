@@ -1,5 +1,21 @@
 # MS-11 — Runbook vận hành
 
+## Đối soát Order v3 trên VPS
+
+Thư mục `scripts/analytics-order-coverage/` chứa công cụ đối soát cho một môi trường Coolify. Chỉ dùng với nguồn Order v3 đã giữ đầy đủ lịch sử từ đầu, không có dữ liệu nhập ngoài luồng và một nhật ký đã khởi tạo từ offset 0. Xác nhận lại tên container theo môi trường. Tác vụ cần quyền Docker trên máy chủ. Giữ thư mục thực thi chỉ cho root.
+
+1. Đặt `run.sh`, `source.sql` và `reconcile.py` trong `/opt/pbl6/order-coverage`. Chạy `./run.sh` để kiểm tra trong giao dịch rollback. Lưu bản sao bảng xác nhận và con trỏ đang phục vụ trước khi triển khai lần đầu.
+2. Kiểm tra bằng chứng Order gồm toàn bộ đơn thuộc cohort, sự kiện đặt đơn, chuỗi xuất bản, trạng thái gửi, phiên bản, thời điểm và mã sự kiện. So khớp từng mốc với nhật ký Analytics, topic và checkpoint của tất cả phân vùng. Dừng khi còn cách biệt hoặc bản ghi bị cách ly. Không suy ra mốc PAID từ trạng thái tiền hiện tại.
+3. `./run.sh --apply` xác nhận từng ngày đã đóng trong tối đa 90 ngày, bắt đầu từ tuần khởi tạo nguồn. Các ngày trước lần phát sinh đầu tiên trong tuần khởi tạo chỉ có giá trị 0 khi đã chứng minh toàn bộ vòng đời cohort. Cập nhật đồng thời các ngày, sau đó gọi builder. Kiểm tra các thẻ đơn hàng và thời điểm nguồn tại Dashboard. Nhật ký `proofs.jsonl` chỉ chứa thông tin đối soát tổng hợp.
+4. Cài `pbl6-order-coverage.{service,timer}` trong `/etc/systemd/system`, chạy `systemctl daemon-reload` rồi `systemctl enable --now pbl6-order-coverage.timer`. Kiểm tra lịch ba lần mỗi ngày theo giờ Việt Nam. Nếu lỗi, xem trạng thái service, đối chiếu nguồn và chạy lại. Không gia hạn bằng chứng cũ bằng cách sửa thời gian.
+5. Dừng lịch bằng `systemctl disable --now pbl6-order-coverage.timer`. Nếu có sai lệch, cô lập generation và áp dụng quy trình khôi phục dưới đây. Không xóa lịch sử xác nhận hoặc sửa trực tiếp số của Dashboard.
+
+## Nhật ký đọc Dashboard
+
+Kiểm tra migration PostgreSQL `005_audit_outbox.sql` của chính image đang chạy. Sao lưu trước khi nâng cấp. API cần SELECT và INSERT trên bảng này, worker cần thêm UPDATE. Nếu không ghi được nhật ký thì API trả 503. Không bỏ qua bước ghi nhật ký.
+
+Trên VPS chưa có worker chuyên trách, đặt `relay.sh` ở cùng thư mục với `run.sh`, cho phép root thực thi. Kiểm tra topic `audit.events.v1` đã tồn tại. Cài `pbl6-analytics-audit.{service,timer}` như trên và bật `pbl6-analytics-audit.timer`. Mỗi lượt chuyển tối đa 10 bản ghi, sau đó chờ 30 giây. Chỉ xác nhận PUBLISHED sau khi Kafka phản hồi thành công. Kiểm tra số bản ghi theo status và tuổi bản ghi PENDING lâu nhất. Điều tra FAILED và backlog tăng liên tục. Khi chuyển sang worker chuyên trách, dừng và vô hiệu hóa timer này. Kafka có thể nhận lại cùng sự kiện nếu tiến trình dừng sau khi gửi nhưng trước khi lưu trạng thái.
+
 ## Tín hiệu và xử lý
 
 | Triệu chứng | Kiểm tra | Hành động |

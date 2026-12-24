@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { EMPLOYEE_NAVIGATION } from "./navigation";
 
-export function EmployeeDashboard() {
+export function EmployeeDashboard({ orderSummary }: { orderSummary?: React.ReactNode }) {
   const { session, hasPermission } = useEmployeeSession();
   const groups = EMPLOYEE_NAVIGATION.slice(1).map((section) => ({
     ...section,
@@ -15,6 +15,8 @@ export function EmployeeDashboard() {
 
   return <main className="admin-page">
     <header className="admin-page-header"><div><nav>Nhân viên <span>›</span> Tổng quan</nav><h1>Xin chào, {session.employee.displayName}</h1><p>Các khu vực bên dưới được tạo trực tiếp từ permission hiệu lực của tài khoản.</p></div></header>
+    {session.permissionGrants?.some(grant => grant.permissionCode === "ANALYTICS_DASHBOARD_VIEW"
+      && grant.scopeType === "GLOBAL" && !grant.scopeId) && orderSummary}
     <section className="admin-summary-grid" aria-label="Tổng quan quyền truy cập">
       <article><span>Phân hệ khả dụng</span><strong>{modules.length}</strong><small>Đã lọc theo permission</small></article>
       <article><span>Workbench cá nhân</span><strong>{workbenches.length}</strong><small>Công việc theo phân công</small></article>

@@ -2,7 +2,7 @@ _format_version: "3.0"
 _transform: true
 
 # ==============================================================================
-# 1. UPSTREAMS & SERVICES (18 SERVICES / 56 ROUTES, SYNCED FROM LIVE KONG 2026-12-24)
+# 1. UPSTREAMS & SERVICES (18 SERVICES / 60 ROUTES, SYNCED FROM LIVE KONG 2026-12-24)
 # Live upstreams use Coolify network aliases (*-svc). Global and route plugins
 # below were not audited against live Kong and are preserved from this repo.
 # ==============================================================================
@@ -344,6 +344,60 @@ services:
     write_timeout: 3000
     retries: 2
     routes:
+      # Higher priority header routes keep credentialed traffic out of the anonymous cache.
+      # Products include stock and pricing. The 10 s TTL is for browsing only.
+      - name: catalog-authorization-passthrough
+        hosts: [api-pbl6.hvduong.qzz.io]
+        methods: [GET]
+        paths:
+          - '~/api/v1/(?:categories|products(?:/[a-z0-9][a-z0-9-]*)?)$'
+        regex_priority: 230
+        strip_path: false
+        headers:
+          authorization: ["~*.+"]
+      - name: catalog-cookie-passthrough
+        hosts: [api-pbl6.hvduong.qzz.io]
+        methods: [GET]
+        paths:
+          - '~/api/v1/(?:categories|products(?:/[a-z0-9][a-z0-9-]*)?)$'
+        regex_priority: 229
+        strip_path: false
+        headers:
+          cookie: ["~*.+"]
+      - name: catalog-category-read-cache
+        hosts: [api-pbl6.hvduong.qzz.io]
+        methods: [GET]
+        paths:
+          - '~/api/v1/categories$'
+        regex_priority: 210
+        strip_path: false
+        plugins:
+          - name: proxy-cache
+            config:
+              strategy: memory
+              request_method: [GET]
+              response_code: [200]
+              content_type: ["application/json", "application/json; charset=utf-8"]
+              cache_ttl: 60
+              cache_control: false
+              vary_headers: [origin, accept, accept-encoding, accept-language]
+      - name: catalog-products-read-cache
+        hosts: [api-pbl6.hvduong.qzz.io]
+        methods: [GET]
+        paths:
+          - '~/api/v1/products(?:/[a-z0-9][a-z0-9-]*)?$'
+        regex_priority: 210
+        strip_path: false
+        plugins:
+          - name: proxy-cache
+            config:
+              strategy: memory
+              request_method: [GET]
+              response_code: [200]
+              content_type: ["application/json", "application/json; charset=utf-8"]
+              cache_ttl: 10
+              cache_control: false
+              vary_headers: [origin, accept, accept-encoding, accept-language]
       - name: catalog-public-routes
         hosts: [api-pbl6.hvduong.qzz.io]
         paths:
