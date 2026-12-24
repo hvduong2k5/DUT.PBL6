@@ -208,17 +208,24 @@ def main():
     last_gateway_request = 0.0
 
     checkout_samples = []
+    probe = None
 
     def request(
         url, data=None, token=None, method=None, opener=None, headers=None, form=False
     ):
-        nonlocal last_gateway_request
+        nonlocal last_gateway_request, probe
         # This is a functional acceptance test, not a load test. One BFF call
         # fans out to several Gateway requests, all sharing the fixture IP and
         # its real 300/minute budget. Leave headroom for async work and polling.
         if url.startswith((web + "/", gateway + "/")):
             time.sleep(max(0, 2.0 - (time.monotonic() - last_gateway_request)))
             last_gateway_request = time.monotonic()
+        measuring = (args.guest_checkout and os.environ.get("READINESS_LAB") == "true"
+                     and url == web + "/api/checkout" and data is not None)
+        if measuring and probe is None:
+            from placement_probe import PlacementProbe
+            probe = PlacementProbe(ports["db"], password, folder / "placement.json")
+        payment = data["payment_method"] if measuring else None
         actual = dict(headers or {})
         if token:
             actual["Authorization"] = "Bearer " + token
@@ -248,6 +255,8 @@ def main():
                 and "application/json" in response.headers.get("Content-Type", "")
                 else raw.decode(errors="replace")
             )
+            if measuring:
+                probe.observe(started, actual["Idempotency-Key"], payment, response.status, body)
             return response.status, body, response.headers
 
     def wait_port_free(host, port, timeout=30):
@@ -1814,8 +1823,9 @@ def main():
         if args.guest_checkout and os.environ.get("READINESS_LAB") == "true":
             # Measure HTTP acceptance separately from async processing and TEST settlement.
             (folder / "checkout-timing.json").write_text(json.dumps(checkout_samples))
-            if sum(sample["http"] in (201, 202) for sample in checkout_samples) < 3:
+            if probe is None or len(checkout_samples) != 10:
                 raise RuntimeError("Missing guest COD, VietQR or registered checkout samples")
+            probe.finish()
             subprocess.run(
                 ["node", Path(os.environ["RUNNER_TEMP"]) / "readiness/readiness-lab.mjs",
                  web, folder / "readiness.json"],
