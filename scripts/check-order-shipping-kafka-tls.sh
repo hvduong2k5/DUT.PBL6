@@ -39,13 +39,25 @@ group.initial.rebalance.delay.ms=0
 log.dirs=/tmp/drill-log
 PROPS
 )
-broker=$(docker run -d --rm --user "$(id -u):$(id -g)" --entrypoint /bin/bash \
+broker=$(docker run -d -e LOG_DIR=/tmp/kafka-logs -e KAFKA_HEAP_OPTS="-Xms256m -Xmx512m" --user "$(id -u):$(id -g)" --entrypoint /bin/bash \
   -v "$dir/broker:/fixture:ro" -p 127.0.0.1:9094:9094 -p 127.0.0.1:9095:9095 \
   apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837 \
   -ec 'cd /opt/kafka/bin
   ./kafka-storage.sh format -t "$(./kafka-storage.sh random-uuid)" -c /fixture/server.properties
   exec ./kafka-server-start.sh /fixture/server.properties')
-trap 'docker stop "$broker" >/dev/null || true' EXIT
+cleanup() {
+  if [[ "$?" != 0 ]]; then
+    docker logs --tail 80 "$broker" 2>&1 | grep -Ei 'error|exception|fatal|denied|caused by' | tail -20 || true
+  fi
+  docker rm -f "$broker" >/dev/null
+}
+trap cleanup EXIT
+# Wait for the broker to finish formatting storage and start the internal listener.
+for _ in {1..60}; do
+  [[ $(docker inspect --format '{{.State.Running}}' "$broker") == true ]] || exit 1
+  if docker exec "$broker" /bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9092' 2>/dev/null; then break; fi
+  sleep 1
+done
 for topic in order-tls shipping-tls order-mtls shipping-mtls; do
   docker exec "$broker" /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
 done
