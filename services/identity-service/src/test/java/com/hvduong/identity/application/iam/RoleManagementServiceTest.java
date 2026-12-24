@@ -388,6 +388,28 @@ class RoleManagementServiceTest {
         verify(permissionSyncService, never()).syncPrincipal(any(), eq(true), any(), any());
     }
 
+    @Test
+    void getPermissionsForRole_DisabledUnarchivedRole_ReturnsPermissions() {
+        UUID roleId = UUID.randomUUID();
+        IamRoleRow row = new IamRoleRow();
+        row.setRoleId(roleId);
+        row.setIsEnabled(false);
+
+        when(roleMapper.findUnarchivedById(roleId)).thenReturn(row);
+        when(rolePermissionMapper.findByRoleId(roleId)).thenReturn(List.of(
+                permissionRow(roleId, "ROLE_VIEW")));
+
+        assertEquals(List.of("ROLE_VIEW"), service.getPermissionsForRole(roleId));
+    }
+
+    @Test
+    void getPermissionsForRole_ArchivedOrMissingRole_ThrowsNotFound() {
+        UUID roleId = UUID.randomUUID();
+        when(roleMapper.findUnarchivedById(roleId)).thenReturn(null);
+
+        assertThrows(NoSuchElementException.class, () -> service.getPermissionsForRole(roleId));
+    }
+
     private IamRolePermissionRow permissionRow(UUID roleId, String code) {
         IamRolePermissionRow row = new IamRolePermissionRow();
         row.setRoleId(roleId);
