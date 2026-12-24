@@ -3,20 +3,28 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/omamx/shipping-service/internal/application"
+	"github.com/omamx/shipping-service/internal/audit"
 	"github.com/omamx/shipping-service/internal/carrier"
 	"github.com/omamx/shipping-service/internal/domain"
+	api "github.com/omamx/shipping-service/internal/gen/shipping/v2"
 	broker "github.com/omamx/shipping-service/internal/infrastructure/kafka"
 	"github.com/omamx/shipping-service/internal/repository/postgres"
+	"github.com/omamx/shipping-service/internal/transport/grpcapi"
 	"github.com/rs/zerolog"
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/status"
 )
 
@@ -97,7 +105,13 @@ func TestPackingKafkaReplay(t *testing.T) {
 		}
 	}
 	var ok bool
-	err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM shipments)=1 AND (SELECT count(*) FROM shipment_revisions)=1 AND (SELECT count(*) FROM outbox_events)=1 AND EXISTS(SELECT 1 FROM outbox_events WHERE published_at IS NOT NULL AND attempts=1 AND topic=$1)", output).Scan(&ok)
+	err = pool.QueryRow(ctx, `SELECT
+ (SELECT count(*) FROM shipments)=1 AND
+ (SELECT count(*) FROM shipment_revisions)=1 AND
+ count(*)=2 AND count(*) FILTER (WHERE topic=$1)=1 AND
+ count(*) FILTER (WHERE topic=$2 AND event_type=$3)=1 AND
+ bool_and(published_at IS NOT NULL AND attempts=1)
+ FROM outbox_events`, output, audit.Topic, audit.EventType).Scan(&ok)
 	if err != nil || !ok {
 		t.Fatalf("expected one shipment, revision and successful outbox publication: %v", err)
 	}
@@ -115,5 +129,43 @@ func TestPackingKafkaReplay(t *testing.T) {
 	if created.Type != "vn.omama.shipping.shipment.created.v2" || string(msg.Key) != data.ShipmentID.String() || data.OrderID != event.OrderID || data.PackageID != event.PackageID || data.ReadyGeneration != event.ReadyGeneration || data.ResourceVersion < 1 || msg.Offset != 0 || msg.HighWaterMark != 1 {
 		t.Fatal("unexpected shipping event or duplicate publication")
 	}
-	t.Log("offset=2 snapshot_calls=3 shipments=1 revisions=1 published=1")
+	auditReader := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: audit.Topic, Partition: 0})
+	defer auditReader.Close()
+	record, err := auditReader.ReadMessage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.Offset != 0 || record.HighWaterMark != 1 || string(record.Key) != data.ShipmentID.String() {
+		t.Fatal("expected one audit record for the same shipment")
+	}
+	verifyOrderAdapter(t, ctx, service, event, created)
+	t.Log("offset=2 snapshot_calls=3 shipments=1 revisions=1 shipping=1 audit=1")
+}
+
+func verifyOrderAdapter(t *testing.T, ctx context.Context, service *application.Service, event application.PackingCompleted, created domain.DomainEvent) {
+	t.Helper()
+	dir := os.Getenv("RUNNER_TEMP")
+	if !filepath.IsAbs(dir) {
+		t.Fatal("expected isolated runner directory")
+	}
+	cert := filepath.Join(dir, "shipping.crt")
+	creds, err := credentials.NewServerTLSFromFile(cert, filepath.Join(dir, "shipping.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(grpcapi.AuthUnaryInterceptor("shipping-ci-fixture-only-0000000000")))
+	api.RegisterShippingServiceServer(server, grpcapi.NewV2Server(service))
+	go server.Serve(listener)
+	defer server.Stop()
+	cmd := exec.CommandContext(ctx, filepath.Join(dir, "order-revision.test"), "-test.v", "-test.run=^TestShippingKafkaRevision$")
+	cmd.Env = append(os.Environ(), "DRILL_SHIPPING_TARGET="+listener.Addr().String(), "DRILL_SHIPPING_CERT="+cert, "DRILL_ORDER="+event.OrderID, "DRILL_SEAL="+event.SealCode, "DRILL_EVENT="+created.ID.String())
+	out, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(out), "--- PASS: TestShippingKafkaRevision ") {
+		t.Fatalf("Order revision check failed: %v %s", err, out)
+	}
+	t.Log(string(out))
 }

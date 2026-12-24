@@ -39,12 +39,14 @@ jobs:
           cache-dependency-path: |
             services/fulfillment-service/go.sum
             services/shipping-service/go.sum
+            services/order-service/go.sum
       - name: Create isolated single-partition topics
         run: |
-          for topic in fulfillment.events.v2 shipping.events.v2; do
+          for topic in fulfillment.events.v2 shipping.events.v2 audit.events.v1; do
             docker exec ${{ job.services.kafka.id }} /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
           done
       - name: Generate the packing event from the Fulfillment outbox
+        shell: bash
         working-directory: services/fulfillment-service
         env:
           FULFILLMENT_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
@@ -52,6 +54,11 @@ jobs:
           go test -count=1 -v ./tests -run '^TestMediaBindingAndRequiredEvidence$' | tee "$RUNNER_TEMP/packing.log"
           grep -q '^--- PASS: TestMediaBindingAndRequiredEvidence ' "$RUNNER_TEMP/packing.log"
           test -s tests/results/packing-event.json
+      - name: Build the Order adapter test and issue an ephemeral loopback certificate
+        working-directory: services/order-service
+        run: |
+          go test -c -o "$RUNNER_TEMP/order-revision.test" ./internal/shippingprovider
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
       - name: Require real broker replay and outbox recovery
         working-directory: services/shipping-service
         env:
