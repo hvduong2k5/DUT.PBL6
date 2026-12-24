@@ -21,8 +21,10 @@ class ShippingIntegrationTests(unittest.TestCase):
                 for pattern in route["paths"] if re.match(pattern[1:], path)]
 
     def test_only_employee_reads_and_authenticated_ghn_callback_are_routed(self):
-        self.assertEqual(self.matches("GET", "/api/v2/admin/shipping/shipments"), ["shipping-admin-service"])
-        self.assertEqual(self.matches("GET", "/api/v2/admin/shipping/shipments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), ["shipping-admin-service"])
+        # Live Kong (2026-12-24) routes no shipping-admin service; employee
+        # shipping reads go through the identity BFF shipping-api route.
+        self.assertEqual(self.matches("GET", "/api/v2/admin/shipping/shipments"), [])
+        self.assertEqual(self.matches("GET", "/api/v2/admin/shipping/shipments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"), [])
         self.assertEqual(self.matches("POST", "/api/v1/webhooks/logistics/ghn"), ["shipping-ghn-webhook-service"])
         for method, path in [
             ("POST", "/api/v1/internal/shipments"), ("POST", "/api/v1/internal/return-shipments"),
@@ -41,22 +43,13 @@ class ShippingIntegrationTests(unittest.TestCase):
         ]:
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.matches(method, path), [])
-        for name in ("shipping-admin-service", "shipping-ghn-webhook-service"):
+        for name in ("shipping-ghn-webhook-service",):
             service = self.services[name]
-            self.assertTrue(service["url"].startswith("http://shipping-service:8012"))
+            self.assertTrue(service["url"].startswith("http://shipping-svc:8015"))
             self.assertEqual(service["retries"], 0)
             for route in service["routes"]:
                 self.assertFalse(route["strip_path"])
                 self.assertNotIn("plugins", route)  # Never inject a service token or bypass JWT.
-        # Public v2 aliases are implemented by Shipping: keep the full path unchanged.
-        service = self.services["shipping-admin-service"]
-        for suffix in ("/shipments", "/shipments/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"):
-            path = "/api/v2/admin/shipping" + suffix
-            pattern = next(p for p in service["routes"][0]["paths"] if re.match(p[1:], path))
-            self.assertEqual(re.match(pattern[1:], path).group(0), path)
-            self.assertEqual(service["url"] + path, "http://shipping-service:8012/api/v2/admin/shipping" + suffix)
-            self.assertNotIn("(?", pattern)
-            self.assertNotRegex(pattern, r"\\[1-9]")
         remove = next(p for p in self.kong["plugins"] if p["name"] == "request-transformer")["config"]["remove"]["headers"]
         self.assertIn("X-Internal-Token", remove)
         self.assertNotIn("Authorization", remove)
