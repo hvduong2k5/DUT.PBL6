@@ -49,7 +49,7 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
         if (permissions == null || permissions.isEmpty()) {
             return List.of();
         }
-        return new ArrayList<>(permissions);
+        return new ArrayList<>(new LinkedHashSet<>(permissions));
     }
 
     @Override
@@ -64,9 +64,12 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
         if (rows == null || rows.isEmpty()) {
             return List.of();
         }
+        // SUPER_ADMIN catalogue grants can overlap explicit role grants;
+        // collapse identical (permission, scope) pairs before syncing.
         return rows.stream()
                 .map(r -> new PermissionSyncService.PermissionGrant(
                         r.getPermissionCode(), r.getScopeType(), r.getScopeId()))
+                .distinct()
                 .toList();
     }
 
