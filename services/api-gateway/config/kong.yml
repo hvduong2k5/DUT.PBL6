@@ -2,35 +2,15 @@ _format_version: "3.0"
 _transform: true
 
 # ==============================================================================
-# 1. UPSTREAMS & SERVICES (18 MICROSERVICES ROUTING TABLE)
+# 1. UPSTREAMS & SERVICES (18 SERVICES / 56 ROUTES, SYNCED FROM LIVE KONG 2026-12-24)
+# Live upstreams use Coolify network aliases (*-svc). Global and route plugins
+# below were not audited against live Kong and are preserved from this repo.
 # ==============================================================================
 services:
-  - name: identity-marketing-bff
-    url: http://identity-service:8016
-    connect_timeout: 2000
-    read_timeout: 15000
-    write_timeout: 5000
-    retries: 0
-    routes:
-      - name: marketing-staff-session
-        paths: [/api/v1/admin/marketing-api/campaigns]
-        strip_path: false
-        methods: [GET, POST, PUT, PATCH, OPTIONS]
-  - name: marketing-service
-    url: http://marketing-service:8014
-    connect_timeout: 2000
-    read_timeout: 15000
-    write_timeout: 3000
-    retries: 0
-    routes:
-      - name: marketing-staff
-        paths: [/api/v1/admin/marketing/campaigns]
-        strip_path: false
-        methods: [GET, POST, PUT, PATCH, OPTIONS]
   # Procurement verifies employee JWT and operation/warehouse grants locally.
   # Only contracted reads and durable versioned business operations are exposed.
   - name: procurement-service
-    url: http://procurement-service:8008
+    url: http://procurement-svc:8023
     connect_timeout: 3000
     read_timeout: 10000
     write_timeout: 10000
@@ -105,30 +85,16 @@ services:
           - '~/api/v1/admin/procurement/goods-receipts/[^/]+/variances/[^/]+/resolve$'
         strip_path: false
         methods: [POST, OPTIONS]
-  # MS-12: Shipping verifies employee JWTs itself; no service token injection.
-  # Exact routes deliberately exclude internal commands and delivery workbench.
-  - name: shipping-admin-service
-    url: http://shipping-service:8012
-    connect_timeout: 2000
-    read_timeout: 5000
-    write_timeout: 5000
-    retries: 0
-    routes:
-      - name: shipping-admin-reads
-        paths:
-          # Kong's expression router uses Rust regex: no look-around/backreferences.
-          - '~/api/v2/admin/shipping/shipments$'
-          - '~/api/v2/admin/shipping/shipments/[0-9a-fA-F-]{36}$'
-        strip_path: false
-        methods: [GET, OPTIONS]
+  # MS-12: GHN webhook only on live Kong; no shipping-admin service is routed.
   - name: shipping-ghn-webhook-service
-    url: http://shipping-service:8012
+    url: http://shipping-svc:8015
     connect_timeout: 2000
     read_timeout: 15000
     write_timeout: 5000
     retries: 0
     routes:
       - name: shipping-ghn-webhook
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths: ['~/api/v1/webhooks/logistics/ghn$']
         strip_path: false
         methods: [POST]
@@ -136,7 +102,7 @@ services:
   # MS-07: Promotion HTTP surfaces only. Internal loyalty commands and gRPC
   # remain on the private service network; staff JWTs are verified by Promotion.
   - name: promotion-service
-    url: http://promotion-service:8017
+    url: http://promotion-svc:8024
     connect_timeout: 2000
     read_timeout: 5000
     write_timeout: 5000
@@ -156,16 +122,16 @@ services:
         methods: [GET, POST, PUT, OPTIONS]
 
   - name: traceability-public
-    url: http://traceability-service:8003/api/v1/trace
+    url: http://traceability-svc:8020/api/v1/trace
     routes:
-      - name: traceability-public-v2
+      - name: traceability-public-lookup
         paths: [/api/v2/trace]
         strip_path: true
         methods: [GET]
   - name: traceability-staff
-    url: http://traceability-service:8003
+    url: http://traceability-svc:8020
     routes:
-      - name: traceability-staff-v1
+      - name: traceability-staff-records
         paths: [/api/v1/admin/trace/records]
         strip_path: false
         methods: [GET, POST, PATCH]
@@ -174,50 +140,34 @@ services:
         strip_path: false
         methods: [GET, POST, PATCH]
   - name: inventory-admin-service
-    url: http://inventory-svc:8003
+    url: http://inventory-svc:8021
     routes:
       - name: inventory-workbench
         paths: ["~/api/v1/admin/inventory/workbench$"]
         strip_path: false
         methods: [GET]
       - name: inventory-receipts
-        paths: [/api/v1/admin/inventory/workbench/receipts]
+        paths: ['~/api/v1/admin/inventory/workbench/receipts$']
         strip_path: false
-        methods: [POST, OPTIONS]
+        methods: [POST]
 
   # Fulfillment verifies the signed JWT and scoped grants locally.
   - name: fulfillment-service
-    url: http://fulfillment-service:8002
+    url: http://fulfillment-svc:8013
     routes:
       - name: fulfillment-staff
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths: [/api/v1/admin/fulfillment]
         strip_path: false
         methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
 
-  # ----------------------------------------------------------------------------
-  # MS-00: API GATEWAY ROOT / HEALTH INFO ROUTE
-  # ----------------------------------------------------------------------------
-  - name: gateway-info-service
-    url: http://127.0.0.1:8001/status
-    connect_timeout: 2000
-    read_timeout: 3000
-    write_timeout: 3000
-    retries: 0
-    routes:
-      - name: gateway-root-welcome-route
-        paths:
-          - /
-        strip_path: true
-        methods:
-          - GET
-          - OPTIONS
   # ----------------------------------------------------------------------------
   # MS-16: IDENTITY SERVICE (Auth, JWT Issuance, JWKS)
   # ----------------------------------------------------------------------------
   # Identity authenticates customers and staff. Keep the longer scan timeout
   # on this relay only and never replay a ticket or upload mutation at Kong.
   - name: identity-care-bff
-    url: http://identity-service:8016
+    url: http://identity-svc:8016
     connect_timeout: 3000
     read_timeout: 165000
     write_timeout: 10000
@@ -233,7 +183,7 @@ services:
   # Care Return relay: Identity bounds every upstream call to 10s. No Kong retry:
   # mutations carry Idempotency-Key and must never be replayed by the gateway.
   - name: identity-care-returns-bff
-    url: http://identity-service:8016
+    url: http://identity-care-returns-bff-svc:8017
     connect_timeout: 3000
     read_timeout: 15000
     write_timeout: 10000
@@ -258,19 +208,19 @@ services:
         strip_path: false
         regex_priority: 15
   - name: identity-service
-    url: http://identity-service:8016
+    url: http://identity-svc:8016
     connect_timeout: 3000
     read_timeout: 5000
     write_timeout: 5000
     retries: 2
     routes:
       - name: identity-bff-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/public/auth
           - /api/v1/customer-api
           - /api/v1/admin/packing-api
         strip_path: false
-        methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
       - name: identity-traceability-bff
         paths: [/api/v1/admin/trace-api]
         strip_path: false
@@ -281,6 +231,7 @@ services:
         methods: [GET, POST, OPTIONS]
       # Session checks fan out from the Web and Identity BFF. Keep login and refresh on their existing routes.
       - name: identity-me-read
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths: ['~/api/v1/users/me/?$']
         strip_path: false
         methods: [GET]
@@ -293,6 +244,7 @@ services:
               policy: local
 
       - name: auth-public-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/auth/login
           - /api/v1/auth/register
@@ -301,15 +253,11 @@ services:
           - /api/v1/users/me
           - /.well-known/jwks.json
         strip_path: false
-        methods:
-          - POST
-          - GET
-          - OPTIONS
       - name: customer-registration-route
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/public/customer-registrations
         strip_path: false
-        methods: [POST, OPTIONS]
         plugins:
           - name: rate-limiting
             config:
@@ -326,15 +274,12 @@ services:
           - /api/v1/admin/iam
         strip_path: false
         methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
-      - name: identity-role-list
-        paths: ['~/api/v1/admin/roles$']
-        strip_path: false
-        methods: [GET]
       - name: identity-staff-order-read
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths: [/api/v1/admin/order-api]
         strip_path: false
-        methods: [GET]
       - name: identity-staff-shipping-api
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths: [/api/v1/admin/shipping-api/]
         strip_path: false
         methods: [GET, POST, OPTIONS]
@@ -343,13 +288,14 @@ services:
   # MS-15: PROFILE SERVICE (Profiles, Address Book, Staff)
   # ----------------------------------------------------------------------------
   - name: profile-service
-    url: http://omamx-profile-service:8080
+    url: http://profile-svc:8080
     connect_timeout: 2000
     read_timeout: 5000
     write_timeout: 5000
     retries: 1
     routes:
       - name: profile-customer-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/profile
           - /api/v1/customer/capabilities
@@ -376,6 +322,7 @@ services:
                   - X-User-Permissions
                   - X-Internal-Caller
       - name: profile-admin-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/admin/employees
           - /api/v1/admin/customers
@@ -391,22 +338,25 @@ services:
   # MS-05: CATALOG SERVICE (Products, Categories, Search)
   # ----------------------------------------------------------------------------
   - name: catalog-service
-    url: http://catalog-service:8006
+    url: http://catalog-svc:8012
     connect_timeout: 2000
     read_timeout: 3000
     write_timeout: 3000
     retries: 2
     routes:
       - name: catalog-public-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/products
           - /api/v1/categories
           - /api/v1/search
+          - /api/v1/public/products
         strip_path: false
         methods:
           - GET
           - OPTIONS
       - name: catalog-admin-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/admin/catalog
         strip_path: false
@@ -422,13 +372,14 @@ services:
   # MS-04: ORDER SERVICE (Cart sessions, Checkout Saga, Order Tracking)
   # ----------------------------------------------------------------------------
   - name: order-service
-    url: http://order-service:8004
+    url: http://order-svc:8014
     connect_timeout: 2000
     read_timeout: 5000
     write_timeout: 5000
     retries: 0 # Prohibit retries on mutations/checkout to prevent duplicate orders
     routes:
       - name: cart-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/cart
         strip_path: false
@@ -457,6 +408,7 @@ services:
         regex_priority: 10
         # Order verifies session ownership; payment grants never authorize minting.
       - name: order-checkout-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/orders
           - /api/v1/checkout
@@ -465,10 +417,7 @@ services:
           - /api/v1/admin/payments
           - /api/v1/admin/checkout-operations
         strip_path: false
-        methods:
-          - GET
-          - POST
-          - OPTIONS
+        methods: [GET, POST, OPTIONS, PUT]
         plugins:
           # Order verifies bearer issuer/audience/signature and Guest scope itself.
           - name: rate-limiting
@@ -497,7 +446,7 @@ services:
           - /api/v1/admin/payments
           - /api/v1/admin/checkout-operations
         strip_path: false
-        methods: [GET, POST, OPTIONS]
+        methods: [GET, POST, OPTIONS, PUT]
         plugins:
           - name: rate-limiting
             config:
@@ -508,13 +457,14 @@ services:
   # PARTNER WEBHOOKS: VIETQR CALLBACK
   # ----------------------------------------------------------------------------
   - name: payment-webhook-handler
-    url: http://order-service:8004
+    url: http://payment-svc:8014
     connect_timeout: 3000
     read_timeout: 5000
     write_timeout: 5000
     retries: 1
     routes:
       - name: vietqr-callback-route
+        hosts: [api-pbl6.hvduong.qzz.io]
         paths:
           - /api/v1/payments/vietqr/callback
           - /api/v1/payments/sepay/webhook
@@ -532,7 +482,7 @@ services:
   # Internal knowledge ingestion is intentionally not routed through Kong.
   # ----------------------------------------------------------------------------
   - name: ai-agent-service
-    url: http://ai-agent-service:8019
+    url: http://ai-agent-svc:8018
     connect_timeout: 2000
     read_timeout: 65000
     write_timeout: 5000
@@ -575,7 +525,7 @@ services:
   # for private files and allows only READY + PUBLIC_READ anonymously.
   # ----------------------------------------------------------------------------
   - name: media-service
-    url: http://media-service:8007
+    url: http://media-svc:8022
     connect_timeout: 2000
     read_timeout: 15000
     write_timeout: 30000
@@ -616,16 +566,25 @@ services:
         strip_path: false
         methods: [DELETE, OPTIONS]
 
+  # Catalog gRPC upstream (live Kong protocol: grpc).
+  - name: catalog
+    url: grpc://catalog-svc:8012
+    routes:
+      - name: catalog-api
+        paths: [/]
+        strip_path: false
+        methods: [GET, PUT, POST, PATCH, DELETE]
+
   # ----------------------------------------------------------------------------
   # AUDIT SERVICE (PostgREST read API, internal upstream)
   # Reached only through this gateway path from the Web BFF. PostgREST verifies
   # the forwarded Keycloak Bearer token itself (pg_role claim) and its anonymous
   # role has zero privileges; Kong adds no identity headers (global transformer
   # below strips X-User-*). The PostgREST Coolify resource must be reachable as
-  # audit-postgrest:3000 in the internal network.
+  # audit-svc:8019 in the internal network (live Kong, 2026-12-24).
   # ----------------------------------------------------------------------------
-  - name: audit-postgrest
-    url: http://audit-postgrest:3000
+  - name: audit-service
+    url: http://audit-svc:8019/
     connect_timeout: 2000
     read_timeout: 15000
     write_timeout: 15000
