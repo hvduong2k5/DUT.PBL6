@@ -571,6 +571,7 @@ services:
     url: grpc://catalog-svc:8012
     routes:
       - name: catalog-api
+        protocols: [grpc, grpcs]
         paths: [/]
         strip_path: false
 
