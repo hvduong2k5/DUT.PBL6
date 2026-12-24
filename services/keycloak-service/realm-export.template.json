@@ -11,16 +11,16 @@
   "rememberMe": true,
   "verifyEmail": false,
   "smtpServer": {
-    "host": "${KEYCLOAK_SMTP_HOST}",
-    "port": "${KEYCLOAK_SMTP_PORT}",
-    "from": "${KEYCLOAK_SMTP_FROM}",
+    "host": "localhost",
+    "port": "587",
+    "from": "no-reply@localhost",
     "fromDisplayName": "Omama",
-    "replyTo": "${KEYCLOAK_SMTP_FROM}",
-    "ssl": "${KEYCLOAK_SMTP_SSL}",
-    "starttls": "${KEYCLOAK_SMTP_STARTTLS}",
-    "auth": "true",
-    "user": "${KEYCLOAK_SMTP_USERNAME}",
-    "password": "${KEYCLOAK_SMTP_PASSWORD}"
+    "replyTo": "no-reply@localhost",
+    "ssl": "false",
+    "starttls": "true",
+    "auth": "false",
+    "user": "",
+    "password": ""
   },
   "internationalizationEnabled": true,
   "supportedLocales": [
@@ -352,7 +352,10 @@
       "enabled": true,
       "serviceAccountClientId": "identity-service-admin",
       "clientRoles": {
-        "realm-management": ["manage-users", "view-users"]
+        "realm-management": [
+          "manage-users",
+          "view-users"
+        ]
       }
     },
     {
@@ -396,7 +399,7 @@
       }
     ]
   },
-  "components":   {
+  "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
       {
         "providerId": "declarative-user-profile",

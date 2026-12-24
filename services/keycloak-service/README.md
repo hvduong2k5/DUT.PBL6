@@ -119,7 +119,7 @@ Sao chép các biến sau vào mục **Environment Variables** của Application
 | `KEYCLOAK_SMTP_SSL` | `false` | `true` khi dùng port 465 |
 | `KEYCLOAK_SMTP_STARTTLS` | `true` | `true` khi dùng port 587 |
 
-> Email thư mời nhân viên gửi qua Keycloak execute-actions (UPDATE_PASSWORD) bằng SMTP của realm `omama`. Template realm chỉ nạp khi realm chưa tồn tại; realm production đã có thì điền trực tiếp trong Keycloak Admin Console > Realm settings > Email (Host, Port, From, Username, Password, SSL/StartTLS) rồi bấm Test connection. Chưa cấu hình SMTP thì API thư mời trả `emailDeliveryStatus=FAILED_SMTP_NOT_CONFIGURED_OR_REJECTED`, không giả vờ đã gửi.
+> Email thư mời nhân viên gửi qua Keycloak execute-actions (UPDATE_PASSWORD) bằng SMTP của realm `omama`. Template realm chứa smtpServer mặc định localhost (chỉ để import hợp lệ, không gửi được mail thật) và chỉ nạp khi realm chưa tồn tại; realm production đã có thì điền trực tiếp trong Keycloak Admin Console > Realm settings > Email (Host, Port, From, Username, Password, SSL/StartTLS) rồi bấm Test connection. Chưa cấu hình SMTP thì API thư mời trả `emailDeliveryStatus=FAILED_SMTP_NOT_CONFIGURED_OR_REJECTED`, không giả vờ đã gửi.
 
 > [!IMPORTANT]
 > - Các biến build-time (`KC_DB=postgres`, `KC_HEALTH_ENABLED=true`, `KC_METRICS_ENABLED=true`) đã được đóng gói cố định trong image, không cần và không thể ghi đè lúc runtime.
