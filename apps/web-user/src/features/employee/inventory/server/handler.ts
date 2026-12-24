@@ -5,7 +5,7 @@ import { type AdminPermission, type AdminSession } from "@/features/employee/aut
 import type { BatchExpiryState, InventoryBalance, InventoryBatch, InventoryMovement, InventoryMovementType, InventoryOperationResult, InventoryRiskState, InventorySkuDetail, InventorySkuList, InventorySkuSummary, WarehouseWorkbenchBatch, WarehouseWorkbenchContext, WarehouseWorkbenchSku } from "@/features/employee/inventory/types";
 import { parseAdminInventoryPath, validateInventoryAdjustment, validateInventoryIssue, validateInventoryReceipt } from "@/features/employee/inventory/validation";
 
-import { publicWebOrigin, usesIdentityBff } from "@/lib/auth/oidc-config";
+import { publicWebOrigin, usesIdentityBff, usesOidc } from "@/lib/auth/oidc-config";
 
 interface UpstreamError { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 class UpstreamHttpError extends Error { constructor(readonly status: number, readonly body: UpstreamError = {}) { super(body.message || `Admin inventory upstream returned ${status}`); } }
@@ -24,7 +24,7 @@ function mockProfile() { return process.env.NODE_ENV === "production" ? "" : pro
 function headers(request: NextRequest, body = false, idempotencyKey?: string) { const result = new Headers({ Accept: "application/json" }); if (usesIdentityBff()) applyTrustedSessionCookie(result, request); else applyTrustedAuthorization(result, request); const profile = mockProfile(); if (profile) result.set("X-Admin-Profile", profile); if (body) result.set("Content-Type", "application/json"); if (idempotencyKey) result.set("Idempotency-Key", idempotencyKey); return result; }
 async function upstream(request: NextRequest, path: string, method = "GET", body?: object, idempotencyKey?: string) {
   const scopedWorkbench = process.env.WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED === "true" && usesIdentityBff()
-    && (path === "admin/inventory/workbench" || path === "admin/inventory/workbench/receipts");
+    && (path === "admin/inventory/workbench" || path === "admin/inventory/workbench?view=management" || path === "admin/inventory/workbench/receipts");
   const identityBase = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
   const target = scopedWorkbench
     ? `${identityBase}/admin/inventory-api/${path.slice("admin/inventory/".length)}`
@@ -56,6 +56,29 @@ function mapWorkbenchBatch(value: unknown): WarehouseWorkbenchBatch { const item
 function mapWorkbenchSku(value: unknown): WarehouseWorkbenchSku { const item = record(value) ? value : {}; return { skuId: string(item.skuId), skuCode: string(item.skuCode), skuLabel: string(item.skuLabel), productName: string(item.productName), balance: balance(item.balance), batches: array(item.batches).map(mapWorkbenchBatch).filter((batch) => batch.batchId), revision: Math.max(1, number(item.revision, 1)) }; }
 function mapWorkbench(payload: Record<string, unknown>): WarehouseWorkbenchContext { return { skus: array(payload.skus).map(mapWorkbenchSku).filter((item) => item.skuId), recentMovements: array(payload.recentMovements).map((value) => { const item = record(value) ? value : {}; return { ...mapMovement(item), skuCode: string(item.skuCode), batchCode: string(item.batchCode) }; }).filter((item) => item.movementId), pendingApprovalCount: Math.max(0, number(payload.pendingApprovalCount)), calculatedAt: date(payload.calculatedAt), policyNotice: string(payload.policyNotice) }; }
 function mapOperation(payload: Record<string, unknown>): InventoryOperationResult { if ((payload.status !== "APPLIED" && payload.status !== "PENDING_APPROVAL") || typeof payload.operationId !== "string" || !payload.operationId || !Number.isInteger(payload.revision) || number(payload.revision) < 1) throw new UpstreamHttpError(502, {code: "INVALID_UPSTREAM_RESPONSE", message: "Phản hồi nhập kho chưa hợp lệ; không xác nhận lại phiếu khi chưa đối chiếu."}); const status = payload.status === "PENDING_APPROVAL" ? "PENDING_APPROVAL" as const : "APPLIED" as const; return { ...(typeof payload.batchId === "string" ? {batchId: payload.batchId} : {}), ...(typeof payload.batchCode === "string" ? {batchCode: payload.batchCode} : {}), ...(typeof payload.skuCode === "string" ? {skuCode: payload.skuCode} : {}), ...(typeof payload.warehouseId === "string" ? {warehouseId: payload.warehouseId} : {}), operationId: string(payload.operationId), status, statusLabel: string(payload.statusLabel, status === "APPLIED" ? "Đã áp dụng" : "Chờ phê duyệt"), movementId: typeof payload.movementId === "string" && payload.movementId ? payload.movementId : null, approvalRequestId: typeof payload.approvalRequestId === "string" && payload.approvalRequestId ? payload.approvalRequestId : null, occurredAt: date(payload.occurredAt), revision: Math.max(1, number(payload.revision, 1)), message: string(payload.message, status === "APPLIED" ? "Đã ghi nhận biến động kho." : "Yêu cầu đã được chuyển sang chờ phê duyệt.") }; }
+// Inventory verifies the intersection of all three grants for this projection.
+function managementList(context: WarehouseWorkbenchContext): InventorySkuList {
+  const labels = { ALL: "Tất cả", NORMAL: "Chưa có cảnh báo", EXPIRING: "Sắp hết hạn", EXPIRED_ONLY: "Chỉ còn lô hết hạn" };
+  const items = context.skus.map((sku): InventorySkuSummary => {
+    const batches = sku.batches.filter((batch) => batch.balance.onHand > 0);
+    const expiring = batches.filter((batch) => batch.expiryState === "EXPIRING").length;
+    const expired = batches.filter((batch) => batch.expiryState === "EXPIRED").length;
+    const risk = expiring ? "EXPIRING" : expired > 0 && expired === batches.length && !sku.balance.available ? "EXPIRED_ONLY" : "NORMAL";
+    return {
+      skuId: sku.skuId, skuCode: sku.skuCode, skuLabel: sku.skuLabel, productName: sku.productName,
+      categoryId: "", categoryName: "", productId: "", scopeLabel: "Kho được phân quyền",
+      revision: sku.revision, updatedAt: context.calculatedAt, ...sku.balance,
+      riskState: risk, riskLabel: labels[risk], batchCount: batches.length,
+      expiredBatchCount: expired, expiringBatchCount: expiring,
+    };
+  });
+  const states = ["ALL", ...RISK_STATES] as const;
+  return { items, categories: [], calculatedAt: context.calculatedAt,
+    riskCounts: states.map((riskState) => ({ riskState, label: labels[riskState],
+      count: items.filter((item) => riskState === "ALL" || item.riskState === riskState).length })),
+  };
+}
+
 function hasScope(current: AdminSession) { return current.scopes.some((scope) => scope.resource === "INVENTORY" && (scope.level === "ALL" || scope.level === "ASSIGNED_ONLY")); }
 function permissionError(current: AdminSession, permission: AdminPermission, message: string) { return current.permissions.includes(permission) ? null : responseError("PERMISSION_FORBIDDEN", message, 403); }
 
@@ -72,6 +95,20 @@ export async function handleAdminInventory(request: NextRequest, path: string[])
     if (route.kind === "sku-list" || route.kind === "sku-detail") {
       const managementError = permissionError(current, "INVENTORY_MANAGEMENT_VIEW", "Nhân viên không có quyền truy cập trang quản lý tồn kho.");
       if (managementError) return managementError;
+      if (process.env.WAREHOUSE_SCOPED_INVENTORY_BFF_ENABLED === "true" && (usesIdentityBff() || usesOidc())) {
+        if (!current.permissions.includes("BATCH_VIEW") || !hasScope(current)) {
+          return responseError("PERMISSION_FORBIDDEN", "Cần quyền xem lô hàng trong phạm vi kho.", 403);
+        }
+        const raw = await upstream(request, "admin/inventory/workbench?view=management");
+        if (!Array.isArray(raw.skus) || !Array.isArray(raw.recentMovements) || raw.recentMovements.length) {
+          return responseError("INVENTORY_UNAVAILABLE", "Dữ liệu quản lý kho chưa sẵn sàng.", 503);
+        }
+        const context = mapWorkbench(raw);
+        if (route.kind === "sku-list") return NextResponse.json(managementList(context));
+        const sku = context.skus.find((item) => item.skuId === route.skuId);
+        if (!sku) return responseError("NOT_FOUND", "Không tìm thấy SKU trong kho được giao.", 404);
+        return NextResponse.json(mapDetail({ ...sku, scopeLabel: "Kho được phân quyền", calculatedAt: context.calculatedAt }));
+      }
       if (route.kind === "sku-list") return NextResponse.json(mapList(await upstream(request, "admin/inventory/skus")));
       const batchError = permissionError(current, "BATCH_VIEW", "Nhân viên không có quyền xem chi tiết Batch/Lot.");
       if (batchError) return batchError;

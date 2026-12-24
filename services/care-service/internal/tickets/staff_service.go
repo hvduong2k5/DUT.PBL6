@@ -131,7 +131,7 @@ func (s *StaffService) Release(ctx context.Context, input ClaimInput) (domain.Su
 	return s.repository.ReleaseForStaff(ctx, domain.ReleaseTicketRecord{
 		TicketID: input.TicketID, StaffID: input.ActorID, ExpectedVersion: input.ExpectedVersion, Reason: input.Reason,
 		RequestID: input.RequestID, ReleasedAt: now, IdempotencyKey: input.IdempotencyKey,
-		RequestHash: claimRequestDigest(input) + "release", IdempotencyExpiry: now.Add(24 * time.Hour),
+		RequestHash: requestDigest("ticket.release:" + claimRequestDigest(input)), IdempotencyExpiry: now.Add(24 * time.Hour),
 	})
 }
 

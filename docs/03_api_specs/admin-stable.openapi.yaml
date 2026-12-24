@@ -10132,6 +10132,16 @@ paths:
         projection is available. Quarantined batches and batches without authoritative
         dates are excluded from receipt selection. Recent movements are the latest 100.
         pendingApprovalCount is zero for this direct-apply receipt workflow.
+        The optional management projection intersects INVENTORY_VIEW, INVENTORY_MANAGEMENT_VIEW
+        and BATCH_VIEW instead. It excludes movement history and grants no receipt capabilities.
+      parameters:
+      - in: query
+        name: view
+        required: false
+        schema:
+          type: string
+          enum: [workbench, management]
+          default: workbench
       x-lifecycle: stable
       x-backlog:
       - EPIC_09
