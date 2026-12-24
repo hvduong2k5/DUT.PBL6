@@ -106,4 +106,35 @@ func TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable(t *testing.T) {
 	if err = worker.publishBatch(ctx); err != nil || legacyCalls != 1 || len(published) != 2 {
 		t.Fatalf("immediate retry published events again: %v, legacy=%d, QA=%v", err, legacyCalls, published)
 	}
+
+	// A persistent failure must not keep the entire retry cohort on a short timer.
+	if _, err = pool.Exec(ctx, "UPDATE outbox_events SET attempts=9, next_attempt_at=now() WHERE id=$1", legacyHead); err != nil {
+		t.Fatal(err)
+	}
+	if err = worker.publishBatch(ctx); !errors.Is(err, missingTopic) || legacyCalls != 2 {
+		t.Fatalf("retry error=%v, calls=%d", err, legacyCalls)
+	}
+	var backedOff bool
+	if err = pool.QueryRow(ctx, "SELECT attempts=10 AND published_at IS NULL AND next_attempt_at>now()+interval '4 minutes' FROM outbox_events WHERE id=$1", legacyHead).Scan(&backedOff); err != nil || !backedOff {
+		t.Fatal("expected sustained failure to back off", err)
+	}
+	// Simulate broker recovery. Deliver the head first, then the next record.
+	if _, err = pool.Exec(ctx, "UPDATE outbox_events SET next_attempt_at=now() WHERE id=$1", legacyHead); err != nil {
+		t.Fatal(err)
+	}
+	recovered := NewOutbox(pool, outboxPublisherFunc(func(_ context.Context, topic, key string, _ []byte) error {
+		if topic != "shipping.events.v1" || key != legacyHead.String() {
+			t.Fatalf("unexpected replay %s %s", topic, key)
+		}
+		return nil
+	}), 0, zerolog.Nop())
+	for remaining := 1; remaining >= 0; remaining-- {
+		if err = recovered.publishBatch(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err = pool.QueryRow(ctx, "SELECT count(*) FROM outbox_events WHERE published_at IS NULL").Scan(&n); err != nil || n != remaining {
+			t.Fatalf("pending=%d, want %d: %v", n, remaining, err)
+		}
+	}
 }

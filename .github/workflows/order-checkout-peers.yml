@@ -1,0 +1,64 @@
+name: Order checkout peer checks
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/order-checkout-peers.yml'
+      - 'services/order-service/internal/transport/guest_gateway_test.go'
+      - 'services/order-service/internal/transport/identity_live_test.go'
+      - 'services/order-service/scripts/test-keycloak-live.py'
+      - 'services/order-service/tests/integration/promotion_test.go'
+      - 'services/promotion-service/scripts/run-checkout-integration.ps1'
+      - 'services/promotion-service/docker-compose.checkout-test.yml'
+      - 'services/api-gateway/config/kong.yml'
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checkout-peers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            services/order-service/go.sum
+            services/promotion-service/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Anonymous guest issuance through real Kong and PostgreSQL
+        shell: bash
+        env:
+          ORDER_GUEST_TEST_KONG: 'true'
+          ORDER_CORE_TEST_DATABASE: postgres://checkout_test:checkout_test@127.0.0.1:15447/promotion_checkout_test?sslmode=disable
+        run: |
+          compose() { docker compose -p guest-check -f services/promotion-service/docker-compose.checkout-test.yml "$@"; }
+          trap 'compose down --volumes' EXIT
+          compose up -d --wait --wait-timeout 90 checkout-postgres
+          docker pull kong:3.9
+          go -C services/order-service test -count=1 -v ./internal/transport -run '^TestGuestAnonymousGatewayIssuanceAUTH11$' | tee "$RUNNER_TEMP/guest.log"
+          grep -q '^--- PASS: TestGuestAnonymousGatewayIssuanceAUTH11 ' "$RUNNER_TEMP/guest.log"
+      - name: Promotion payment, cancellation and rejected finalization
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          pwsh -NoProfile -File services/promotion-service/scripts/run-checkout-integration.ps1 -SkipOrderRegressions | tee "$RUNNER_TEMP/promotion.log"
+          for test in PaidKafka UnpaidCancellation RejectedFinalizationBlocksFulfillment; do
+            grep -q "^--- PASS: TestPromotionCheckout$test " "$RUNNER_TEMP/promotion.log"
+          done
+      - name: Live Identity adapter, Keycloak and Redis cart
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          python3 services/order-service/scripts/test-keycloak-live.py --identity-repo . | tee "$RUNNER_TEMP/identity.log"
+          grep -q '^--- PASS: TestKeycloakLiveCart ' "$RUNNER_TEMP/identity.log"

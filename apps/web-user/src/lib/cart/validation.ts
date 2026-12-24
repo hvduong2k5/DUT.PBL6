@@ -2,6 +2,11 @@ import type { AddCartItemInput, UpdateCartItemInput } from "./types";
 
 export const MAX_CART_ITEM_QUANTITY = 20;
 
+export function cartQuantityLimit(stock: number | null): number | null {
+  if (stock === null || !Number.isSafeInteger(stock) || stock < 0) return null;
+  return Math.min(stock, MAX_CART_ITEM_QUANTITY);
+}
+
 const SKU_ID_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,63}$/u;
 const ITEM_ID_PATTERN = /^[A-Za-z0-9-]{1,80}$/u;
 const SCENARIO_PATTERN = /^[a-z0-9-]+$/u;

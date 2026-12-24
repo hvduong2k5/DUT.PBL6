@@ -106,7 +106,21 @@ jobs:
         run: flutter pub get
       - name: Web regression and production build
         working-directory: apps/web-user
-        run: npm ci && npm run verify:mvp && npm run test:care-intake-http && npm run build && npm run test:care-return-create-fixture
+        run: |
+          npm ci
+          npm run verify:mvp
+          npm run test:care-intake-http
+          if [[ "${{ inputs.guest_checkout }}" == "true" ]]; then
+            NEXT_PUBLIC_MVP_GUEST_ORDER_ENABLED=true NEXT_PUBLIC_MVP_COD_ENABLED=true npm run build
+            # Match the web image layout without publishing or starting a deployment.
+            cp -a .next/standalone "$RUNNER_TEMP/guest-web"
+            cp -a .next/static "$RUNNER_TEMP/guest-web/.next/static"
+            cp -a public "$RUNNER_TEMP/guest-web/public"
+            test -f "$RUNNER_TEMP/guest-web/server.js"
+          else
+            npm run build
+          fi
+          npm run test:care-return-create-fixture
       - name: Profile regression including JWT and forwarded identity rejection
         working-directory: services/profile-service
         run: go vet ./... && go test -race -count=1 ./...
@@ -120,6 +134,13 @@ jobs:
       - name: Build the canonical Media provider for Traceability
         if: inputs.traceability_focused
         run: docker build -f services/media-service/Dockerfile.coolify -t omamx/media-service:traceability-test .
+      - name: Stage loopback performance tools on the guest runner
+        if: inputs.guest_checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/readiness"
+          cp scripts/readiness-lab.mjs "$RUNNER_TEMP/readiness/"
+          npm install --prefix "$RUNNER_TEMP/readiness" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 web-vitals@5.1.0
+          echo "READINESS_LAB=true" >> "$GITHUB_ENV"
       - name: Real Web, Identity, Order, Inventory, Fulfillment video and Shipping
         run: |
           python -m pip install -r packages/contracts/mvp/requirements.txt
@@ -136,6 +157,8 @@ jobs:
           name: web-identity-evidence
           path: |
             .system_generated/web-identity/result.json
+            .system_generated/web-identity/readiness.json
+            .system_generated/web-identity/checkout-timing.json
             .system_generated/web-identity/traceability-result.json
             .system_generated/web-identity/failure.json
             .system_generated/web-identity/gateway.log

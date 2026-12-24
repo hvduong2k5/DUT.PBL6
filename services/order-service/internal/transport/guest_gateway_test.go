@@ -38,7 +38,9 @@ func TestGuestAnonymousGatewayIssuanceAUTH11(t *testing.T) {
 	port := listener.Addr().(*net.TCPAddr).Port
 	config := strings.ReplaceAll(string(source), "http://order-service:8004", fmt.Sprintf("http://host.docker.internal:%d", port))
 	folder := t.TempDir()
-	if e = os.WriteFile(filepath.Join(folder, "kong.yml"), []byte(config), 0600); e != nil {
+	// Kong runs under a different UID on Linux. Mount only the public test config.
+	file := filepath.Join(folder, "kong.yml")
+	if e = os.WriteFile(file, []byte(config), 0644); e != nil {
 		t.Fatal(e)
 	}
 	spare, e := net.Listen("tcp", "127.0.0.1:0")
@@ -49,7 +51,7 @@ func TestGuestAnonymousGatewayIssuanceAUTH11(t *testing.T) {
 	spare.Close()
 	name := "f53-guest-gateway-" + uuid.NewString()
 	t.Cleanup(func() { exec.Command("docker", "rm", "-f", name).Run() })
-	args := []string{"run", "-d", "--name", name, "--add-host", "host.docker.internal:host-gateway", "-p", fmt.Sprintf("127.0.0.1:%d:8000", gatewayPort), "-e", "KONG_DATABASE=off", "-e", "KONG_DECLARATIVE_CONFIG=/config/kong.yml", "-e", "KONG_NGINX_WORKER_PROCESSES=1", "--mount", "type=bind,source=" + folder + ",target=/config,readonly", "kong:3.9"}
+	args := []string{"run", "-d", "--name", name, "--add-host", "host.docker.internal:host-gateway", "-p", fmt.Sprintf("127.0.0.1:%d:8000", gatewayPort), "-e", "KONG_DATABASE=off", "-e", "KONG_DECLARATIVE_CONFIG=/config/kong.yml", "-e", "KONG_NGINX_WORKER_PROCESSES=1", "--mount", "type=bind,source=" + file + ",target=/config/kong.yml,readonly", "kong:3.9"}
 	if raw, e := exec.Command("docker", args...).CombinedOutput(); e != nil {
 		t.Fatalf("Kong start: %v %s", e, raw)
 	}
