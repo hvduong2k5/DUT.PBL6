@@ -1068,11 +1068,11 @@ def main():
             encoding="utf-8"
         )
         for old, key in [
-            ("http://identity-service:8016", "identity"),
-            ("http://omamx-profile-service:8080", "profile"),
-            ("http://catalog-service:8006", "catalog"),
-            ("http://order-service:8004", "order"),
-            ("http://shipping-service:8012", "shipping"),
+            ("http://identity-svc:8016", "identity"),
+            ("http://profile-svc:8080", "profile"),
+            ("http://catalog-svc:8012", "catalog"),
+            ("http://order-svc:8014", "order"),
+            ("http://shipping-svc:8015", "shipping"),
         ]:
             kong = kong.replace(old, f"http://host.docker.internal:{ports[key]}")
         if args.fulfillment:
@@ -1082,8 +1082,8 @@ def main():
                 if service['name']=='fulfillment-service':service['url']=f"http://codex-web-fulfillment-{suffix}:8002"
             kong=yaml.safe_dump(config,sort_keys=False)
         if trace:
-            kong = kong.replace("http://traceability-service:8003", f"http://host.docker.internal:{ports['trace_http']}")
-            kong = kong.replace("http://inventory-svc:8003", f"http://host.docker.internal:{ports['trace_inventory']}")
+            kong = kong.replace("http://traceability-svc:8020", f"http://host.docker.internal:{ports['trace_http']}")
+            kong = kong.replace("http://inventory-svc:8021", f"http://host.docker.internal:{ports['trace_inventory']}")
         kong_file = folder / "kong.yml"
         kong_file.write_text(kong, encoding="utf-8")
         gateway_container = "codex-web-gateway-" + suffix

@@ -120,7 +120,7 @@ class PromotionCheckoutContracts(unittest.TestCase):
     def test_gateway_exposes_only_the_intended_promotion_surfaces(self):
         gateway = yaml.safe_load((ROOT / "services/api-gateway/config/kong.yml").read_text(encoding="utf-8"))
         service = next(s for s in gateway["services"] if s["name"] == "promotion-service")
-        self.assertEqual(service["url"], "http://promotion-service:8017")
+        self.assertEqual(service["url"], "http://promotion-svc:8024")
         self.assertEqual(service["retries"], 0)
         routes = service["routes"]
         for path, method in [("/api/v1/promotions/vouchers", "GET"), ("/api/v1/loyalty/points", "GET"),

@@ -36,7 +36,7 @@ func TestGuestAnonymousGatewayIssuanceAUTH11(t *testing.T) {
 		t.Fatal(e)
 	}
 	port := listener.Addr().(*net.TCPAddr).Port
-	config := strings.ReplaceAll(string(source), "http://order-service:8004", fmt.Sprintf("http://host.docker.internal:%d", port))
+	config := strings.ReplaceAll(string(source), "http://order-svc:8014", fmt.Sprintf("http://host.docker.internal:%d", port))
 	folder := t.TempDir()
 	if e = os.WriteFile(filepath.Join(folder, "kong.yml"), []byte(config), 0600); e != nil {
 		t.Fatal(e)
