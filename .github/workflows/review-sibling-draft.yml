@@ -2,6 +2,12 @@ name: Review draft browser regression
 on:
   push:
     branches: [codex/review-sibling-draft-2412]
+  pull_request:
+    branches: [dev]
+    paths:
+      - 'apps/web-user/src/features/reviews/**'
+      - 'apps/web-user/scripts/review-sibling-draft.mjs'
+      - '.github/workflows/review-sibling-draft.yml'
 permissions:
   contents: read
 jobs:
