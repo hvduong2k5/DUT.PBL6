@@ -9,7 +9,8 @@ export async function loadDispatchSnapshot(id:string){
   const history=await companyRequest<CompanyAssignmentHistory>(`/${id}/assignment/history`);
   let current:CompanyAssignment|null=null;
   try{current=await companyRequest<CompanyAssignment>(`/${id}/assignment`);}catch(e){if(!(e instanceof CompanyApiError)||e.status!==404)throw e;}
-  if(!current&&history.total>0)throw new Error("Dữ liệu phân công chưa nhất quán. Hãy tải lại.");
+  if((!current && (history.total > 0 || history.items.length > 0)) ||
+    (current && current.shipment_id !== id) || history.items.some(item => item.shipment_id !== id))throw new Error("Dữ liệu phân công chưa nhất quán. Hãy tải lại.");
   return {current,history};
 }
 export function validDispatchUuid(value:string){return /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu.test(value)&&value!=="00000000-0000-0000-0000-000000000000";}
