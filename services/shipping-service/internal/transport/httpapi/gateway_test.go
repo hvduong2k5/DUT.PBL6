@@ -63,9 +63,12 @@ func TestShippingGatewayRegexUsesPortableSubset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Live Kong routes no shipping-admin service; employee shipping reads go
+	// through the identity BFF shipping-api route, so no regex shipping
+	// routes remain in kong.yml.
 	patterns := regexp.MustCompile(`'(~[^']*/api/v2/admin/shipping[^']*)'`).FindAllStringSubmatch(string(config), -1)
-	if len(patterns) != 2 {
-		t.Fatalf("expected two exact Shipping routes, got %d", len(patterns))
+	if len(patterns) != 0 {
+		t.Fatalf("expected no shipping-admin regex routes, got %d", len(patterns))
 	}
 	for _, pattern := range patterns {
 		if _, err := regexp.Compile("^" + strings.TrimPrefix(pattern[1], "~")); err != nil {
