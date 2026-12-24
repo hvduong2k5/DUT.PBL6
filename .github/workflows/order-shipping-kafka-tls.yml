@@ -1,7 +1,16 @@
 name: Order and Shipping Kafka TLS
 on:
-  push:
-    branches: [codex/order-shipping-kafka-tls-2512]
+  pull_request:
+    paths:
+      - '.github/workflows/order-shipping-kafka-tls.yml'
+      - 'scripts/check-order-shipping-kafka-tls.sh'
+      - 'services/order-service/internal/app/**'
+      - 'services/order-service/go.*'
+      - 'services/shipping-service/internal/config/**'
+      - 'services/shipping-service/internal/infrastructure/kafka/**'
+      - 'services/shipping-service/internal/worker/**'
+      - 'services/shipping-service/cmd/server/**'
+      - 'services/shipping-service/go.*'
 permissions:
   contents: read
 jobs:
@@ -18,7 +27,7 @@ jobs:
             services/shipping-service/go.sum
       - name: Verify configuration and build service entry points
         run: |
-          (cd services/order-service && go test -v ./internal/app -run '^TestKafkaTLSConfiguration$' && go build ./cmd/...)
-          (cd services/shipping-service && go test -v ./internal/config -run '^TestKafkaTLSConfiguration$' && go build ./cmd/...)
+          (cd services/order-service && go test -v ./internal/app -run '^TestKafkaTLS(Configuration|MismatchedClientKey)$' && go build ./cmd/...)
+          (cd services/shipping-service && go test -v ./internal/config -run '^TestKafkaTLS(Configuration|MismatchedClientKey)$' && go build ./cmd/...)
       - name: Exercise authenticated Kafka listeners
         run: bash scripts/check-order-shipping-kafka-tls.sh
