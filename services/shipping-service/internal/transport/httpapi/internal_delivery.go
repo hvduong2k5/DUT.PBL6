@@ -240,3 +240,46 @@ func (h *Router) internalAssignmentHistory(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, 200, map[string]any{"items": result, "total": len(result)})
 }
+
+func (h *Router) warehouseHandover(w http.ResponseWriter, r *http.Request) {
+	p, ok := h.assignmentActor(w, r, false)
+	if !ok {
+		return
+	}
+	for _, grant := range p.PermissionGrants {
+		if grant == "FULFILLMENT_TASK_SEAL#GLOBAL" {
+			h.recordWarehouseHandover(w, r, p)
+			return
+		}
+	}
+	writeError(w, 403, "FORBIDDEN", "global warehouse sealing permission required")
+}
+func (h *Router) recordWarehouseHandover(w http.ResponseWriter, r *http.Request, p StaffPrincipal) {
+	id, ok := h.internalAssignmentTarget(w, r)
+	if !ok {
+		return
+	}
+	key, ok := requireIdempotencyKey(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		AssignmentVersion int64  `json:"assignment_version"`
+		ExpectedRevision  int64  `json:"expected_revision"`
+		SealCode          string `json:"seal_code"`
+	}
+	if !decodeJSON(w, r, &body) {
+		return
+	}
+	actor, _ := uuid.Parse(p.UserID)
+	result, err := h.service.HandoverInternalDelivery(r.Context(), domain.WarehouseHandover{ShipmentID: id, ActorID: actor, AssignmentVersion: body.AssignmentVersion, ExpectedRevision: body.ExpectedRevision, SealCode: body.SealCode, IdempotencyKey: key})
+	if errors.Is(err, domain.ErrSelfHandover) {
+		writeError(w, 403, "FORBIDDEN", "driver cannot perform warehouse handover")
+		return
+	}
+	if err != nil {
+		h.assignmentError(w, err)
+		return
+	}
+	writeJSON(w, 200, result)
+}
