@@ -7,14 +7,107 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	api "github.com/omamx/order-service/internal/gen/shipping/v2"
 	"github.com/omamx/order-service/internal/persistence"
 	"github.com/omamx/order-service/internal/shippingprovider"
 	"github.com/segmentio/kafka-go"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
+
+// Lose the second lookup, after the adapter has verified the initial notification.
+// Pause the next delivery at the RPC boundary while the test reads the group offset.
+type proofOutage struct {
+	api.ShippingServiceClient
+	calls  atomic.Int32
+	retry  chan struct{}
+	resume chan struct{}
+}
+
+func (p *proofOutage) GetShipmentRevision(ctx context.Context, req *api.GetShipmentRevisionRequest, opts ...grpc.CallOption) (*api.ShipmentRevision, error) {
+	switch p.calls.Add(1) {
+	case 2:
+		return nil, status.Error(codes.Unavailable, "temporary proof outage")
+	case 3:
+		close(p.retry)
+		select {
+		case <-p.resume:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	return p.ShippingServiceClient.GetShipmentRevision(ctx, req, opts...)
+}
+
+func verifyShippingCommit(t *testing.T, ctx context.Context, s *Service, db *pgxpool.Pool) {
+	t.Helper()
+	const topic = "shipping.events.v2"
+	s.C.Kafka = "127.0.0.1:9092"
+	s.C.ConsumerGroup = "order-drill"
+	group := consumerGroup(s.C) + "-shipping-v2"
+	peer := &proofOutage{ShippingServiceClient: s.Shipping.Client, retry: make(chan struct{}), resume: make(chan struct{})}
+	s.Shipping.Client = peer
+	client := kafka.Client{Addr: kafka.TCP(s.C.Kafka), Timeout: 2 * time.Second}
+	offset := func() int64 {
+		resp, err := client.OffsetFetch(ctx, &kafka.OffsetFetchRequest{GroupID: group, Topics: map[string][]int{topic: {0}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts := resp.Topics[topic]
+		if resp.Error != nil || len(parts) != 1 || parts[0].Error != nil {
+			t.Fatalf("cannot verify group offset: %+v", resp)
+		}
+		return parts[0].CommittedOffset
+	}
+	checkState := func(applied bool) {
+		t.Helper()
+		var orderLinked, handoffLinked, inbox, history bool
+		err := db.QueryRow(ctx, `SELECT o.shipment_id IS NOT NULL,
+ h.shipment_id IS NOT NULL AND h.shipment_id::text=o.shipment_id,
+ EXISTS (SELECT 1 FROM inbox WHERE source='core:shipping' AND event_id=$2 AND status='APPLIED'),
+ EXISTS (SELECT 1 FROM order_history WHERE order_id=o.id AND reason='SHIPMENT_CREATED')
+ FROM orders o JOIN fulfillment_shipping_handoffs h ON o.id=h.order_id WHERE o.id=$1`, os.Getenv("DRILL_PLACED_ORDER"), os.Getenv("DRILL_EVENT")).Scan(&orderLinked, &handoffLinked, &inbox, &history)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if orderLinked != applied || handoffLinked != applied || inbox != applied || history != applied {
+			t.Fatalf("expected applied=%t, got order=%t handoff=%t inbox=%t history=%t", applied, orderLinked, handoffLinked, inbox, history)
+		}
+	}
+	run, cancel := context.WithCancel(ctx)
+	s.stop.Add(1)
+	go s.consumeShipping(run)
+	defer func() { cancel(); s.stop.Wait(); s.Shipping.Client = peer.ShippingServiceClient }()
+	select {
+	case <-peer.retry:
+	case <-ctx.Done():
+		t.Fatal("no retry after failed proof lookup")
+	}
+	before := offset()
+	checkState(false)
+	if before > 0 {
+		t.Fatalf("premature commit or application at offset %d", before)
+	}
+	close(peer.resume)
+	for offset() != 1 {
+		select {
+		case <-ctx.Done():
+			t.Fatal("consumer did not commit after recovery")
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+	checkState(true)
+	if peer.calls.Load() != 4 {
+		t.Fatalf("unexpected durable state or lookup count %d", peer.calls.Load())
+	}
+	t.Logf("Order Kafka offset before recovery=%d after=1 proof_calls=4 durable_link=true", before)
+}
 
 func TestShippingKafkaRevision(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -48,6 +141,7 @@ func TestShippingKafkaRevision(t *testing.T) {
 	defer conn.Close()
 	service := &Service{DB: db, CoreCheckout: &persistence.CheckoutRuntime{Store: store}, Payment: &persistence.Payment{Store: store}, Shipping: adapter}
 	service.C.InternalToken = strings.Repeat("t", 40)
+	verifyShippingCommit(t, ctx, service, db)
 	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{"127.0.0.1:9092"}, Topic: "shipping.events.v2", Partition: 0, MinBytes: 1, MaxBytes: 1 << 20, MaxWait: time.Second})
 	defer r.Close()
 	msg, err := r.ReadMessage(ctx)
