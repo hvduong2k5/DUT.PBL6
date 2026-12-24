@@ -77,3 +77,83 @@ func TestPlacedDispositionOnSharedOrderTopic(t *testing.T) {
 		t.Fatalf("unexpected admissions %d: %v", jobs, err)
 	}
 }
+
+func TestOrderFactDispositions(t *testing.T) {
+	s, in := fixture(t)
+	ctx := context.Background()
+	order := in.Inputs.OrderID
+	for _, tc := range []struct{ name, kind, reason string }{
+		{"paid", "paid", "ORDER_PAID"},
+		{"voucher", "paid", "ORDER_PAID"},
+		{"bad-voucher", "paid", ""},
+		{"missing-voucher", "paid", ""},
+		{"bad-stock-decision", "paid", ""},
+		{"cancelled", "cancelled", "ORDER_CANCELLED"},
+		{"bad-compensation", "cancelled", ""},
+		{"bad-cancellation-id", "cancelled", ""},
+		{"completed", "completed", "ORDER_COMPLETED"},
+		{"bad-completion", "completed", ""},
+		{"unknown-field", "completed", ""},
+		{"unsupported-version", "cancelled", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := os.ReadFile("../../../packages/events/examples/order/v3/" + tc.kind + ".json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			var event map[string]any
+			if err = json.Unmarshal(raw, &event); err != nil {
+				t.Fatal(err)
+			}
+			id := uuid.NewString()
+			event["id"] = id
+			event["subject"] = "order:" + order
+			data := event["data"].(map[string]any)
+			data["aggregate_id"] = order
+			switch tc.name {
+			case "voucher":
+				data["voucher_finalization"] = map[string]string{"hold_id": uuid.NewString(), "decision_id": "fixture"}
+			case "bad-voucher":
+				data["voucher_finalization"] = map[string]string{"hold_id": uuid.NewString()}
+			case "missing-voucher":
+				delete(data, "voucher_finalization")
+			case "bad-stock-decision":
+				data["stock_decision_id"] = ""
+			case "bad-compensation":
+				data["compensation_status"] = "INVALID"
+			case "bad-cancellation-id":
+				data["cancellation_id"] = "invalid"
+			case "bad-completion":
+				data["completion_decision_id"] = nil
+			case "unknown-field":
+				data["ready_generation"] = 1
+			case "unsupported-version":
+				event["type"] = "vn.omama.order.cancelled.v2"
+			}
+			b, err := json.Marshal(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for n := 0; n < 2; n++ {
+				if err = s.IngestReady(ctx, b, []byte(order), "order.events.v3", 0, int64(n)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var state, reason string
+			if err = pool.QueryRow(ctx, "SELECT disposition,reason_code FROM fulfillment.inbox WHERE source=$1 AND event_id=$2", event["source"], id).Scan(&state, &reason); err != nil {
+				t.Fatal(err)
+			}
+			if tc.reason == "" {
+				if state != "QUARANTINED" || reason != "INVALID_READY_EVENT" {
+					t.Fatal(state, reason)
+				}
+			} else if state != "IGNORED" || reason != tc.reason {
+				t.Fatal(state, reason)
+			}
+		})
+	}
+	var jobs int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM fulfillment.jobs WHERE order_id=$1", order).Scan(&jobs); err != nil || jobs != 0 {
+		t.Fatal("unexpected jobs", jobs, err)
+	}
+}

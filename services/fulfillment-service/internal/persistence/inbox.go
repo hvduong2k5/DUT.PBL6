@@ -20,12 +20,16 @@ func (s *Store) IngestReady(ctx context.Context, raw, key []byte, topic string, 
 	}
 	disposition := "ACCEPTED"
 	reason := ""
-	if invalid != nil && topic == "order.events.v3" && event.Type == "vn.omama.order.placed.v3" && d.ValidPlaced(raw, key) {
-		disposition = "IGNORED"
-		reason = "ORDER_PLACED"
-	} else if invalid != nil {
-		disposition = "QUARANTINED"
-		reason = "INVALID_READY_EVENT"
+	if invalid != nil {
+		if topic == "order.events.v3" {
+			reason = d.OrderFactReason(raw, key)
+		}
+		if reason != "" {
+			disposition = "IGNORED"
+		} else {
+			disposition = "QUARANTINED"
+			reason = "INVALID_READY_EVENT"
+		}
 	}
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
