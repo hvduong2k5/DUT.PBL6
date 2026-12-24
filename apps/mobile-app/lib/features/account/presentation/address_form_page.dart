@@ -134,7 +134,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
       await context.read<AddressRepository>().save(address);
       if (mounted) {
         if (context.canPop()) {
-          context.pop();
+          context.pop(true);
         } else {
           context.go(AppRoutes.addresses);
         }

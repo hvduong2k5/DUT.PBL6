@@ -63,5 +63,11 @@ Assets are copied, never redrawn: web `public/images/heritage/`, mobile `assets/
 | Quote review | done (functional totals frame, one primary action) |
 | Order request, order detail, payment, notifications, support, B2B gate | done, checked on device (functional frames, amount panel, form sections) |
 | Returns form, recovery, addresses, profile, guest lookup, trace detail | kit controls and form sections; not checked on device |
+| Support ticket list, return case list and detail | kit controls, same Care routes as web; not checked on device |
+| Change password | kit controls; not checked on device |
+| Suggestion rails (home, product, cart) | same placements as web; not checked on device |
+| Shopping assistant | full screen instead of the web panel, opened from Home and Account; not checked on device |
+
+Still web only: evidence photo upload, exchange requests and "replacement received" on return cases.
 
 Verification per change: `flutter analyze`, `flutter test`, a real-device screenshot compared with the web at 375px.

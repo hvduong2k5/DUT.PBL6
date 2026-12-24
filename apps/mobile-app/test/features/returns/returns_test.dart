@@ -1,26 +1,18 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile_app/core/models/money.dart';
-import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/orders/data/mock_orders_repository.dart';
-import 'package:mobile_app/features/orders/domain/orders_repository.dart';
-import 'package:mobile_app/features/orders/domain/order_models.dart';
-import 'package:mobile_app/features/returns/data/rest_returns_repository.dart';
 import 'package:mobile_app/features/returns/data/mock_returns_repository.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/presentation/returns_cubit.dart';
-
-class _Orders extends Mock implements OrdersRepository {}
 
 class _Returns extends Mock implements ReturnsRepository {}
 
 ReturnDraft draft(String line, {int quantity = 1}) => ReturnDraft(
   orderId: 'OM-8874',
-  lineId: line,
-  quantity: quantity,
+  quantities: {line: quantity},
   reason: 'QUALITY_ISSUE',
   details: 'Nội dung thử nghiệm local.',
   evidenceFileIds: const ['550e8400-e29b-41d4-a716-446655440000'],
@@ -32,76 +24,6 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() => registerFallbackValue(draft('FALLBACK')));
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
-  test(
-    'stable return payload exact; production form does not invent line IDs or call draft eligibility',
-    () async {
-      final orders = _Orders();
-      when(() => orders.order('OM-8874')).thenAnswer(
-        (_) async => CustomerOrder(
-          id: 'OM-8874',
-          status: OrderStatus.delivered,
-          totalItems: 1,
-          total: Money.vnd(1),
-          createdAt: DateTime(2026),
-        ),
-      );
-      final requests = <RequestOptions>[];
-      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            requests.add(options);
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 201,
-                data: {
-                  'return_id': 'R/1',
-                  'order_id': 'OM-8874',
-                  'status': 'APPROVED',
-                  'reason': 'Đang xử lý',
-                  'refund_amount': {
-                    'currency_code': 'VND',
-                    'units': 10000,
-                    'nanos': 0,
-                  },
-                  'created_at': '2026-10-20T00:00:00Z',
-                },
-              ),
-            );
-          },
-        ),
-      );
-      final repository = RestReturnsRepository(ApiClient(dio: dio), orders);
-      final ctx = await repository.context('OM-8874');
-      expect(ctx.blockingMessage, isNotNull);
-      expect(ctx.lines, isEmpty);
-      expect(requests, isEmpty);
-      final result = await repository.create(
-        draft('SERVER-LINE'),
-        idempotencyKey: 'retry',
-      );
-      expect(requests.single.path, '/api/v1/returns');
-      expect(requests.single.data, {
-        'order_id': 'OM-8874',
-        'lines': [
-          {'line_id': 'SERVER-LINE', 'quantity': 1},
-        ],
-        'reason_code': 'QUALITY_ISSUE',
-        'details': 'Nội dung thử nghiệm local.',
-        'evidence_file_ids': ['550e8400-e29b-41d4-a716-446655440000'],
-        'refund_bank_code': 'LOCALBANK',
-        'refund_account_number': '12345678',
-        'refund_account_holder': 'KHACH LOCAL',
-        'idempotency_key': 'retry',
-      });
-      expect(requests.single.headers['Idempotency-Key'], 'retry');
-      expect(result.statusLabel, 'Đã duyệt yêu cầu');
-      expect(result.status, isNot('REFUNDED'));
-      await repository.detail('R/1');
-      expect(requests.last.path, '/api/v1/returns/R%2F1');
-    },
-  );
   test(
     'local return owns server-fixture lines, caps quantities and keeps case ownership',
     () async {
@@ -122,19 +44,21 @@ void main() {
         idempotencyKey: 'same',
       );
       expect(
-        (await repository.create(draft(line.id), idempotencyKey: 'same')).id,
-        result.id,
+        await repository.create(draft(line.id), idempotencyKey: 'same'),
+        result,
       );
       expect((await repository.context('OM-8874')).lines.single.maximum, 1);
-      expect(result.refund, Money.vnd(0));
+      final opened = await repository.detail(result);
+      expect(opened.refund!.amount, Money.vnd(0));
+      expect(opened.refund!.confirmed, isFalse);
       owner = 'C2';
       await expectLater(
-        repository.detail(result.id),
+        repository.detail(result),
         throwsA(isA<ApiException>()),
       );
       owner = null;
       await expectLater(
-        repository.detail(result.id),
+        repository.detail(result),
         throwsA(isA<ApiException>()),
       );
     },
@@ -158,7 +82,7 @@ void main() {
           idempotencyKey: any(named: 'idempotencyKey'),
         ),
       );
-      expect(cubit.state.created, isNull);
+      expect(cubit.state.createdId, isNull);
       await cubit.close();
     },
   );

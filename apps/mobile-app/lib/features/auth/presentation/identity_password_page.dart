@@ -45,10 +45,7 @@ class _IdentityPasswordPageState extends State<IdentityPasswordPage> {
       _message = null;
     });
     try {
-      await context.read<AuthCubit>().changeIdentityPassword(
-        _current.text,
-        _next.text,
-      );
+      await context.read<AuthCubit>().changePassword(_current.text, _next.text);
       if (!mounted) return;
       _current.clear();
       _next.clear();

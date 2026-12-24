@@ -46,8 +46,10 @@ class _PromotionsPageState extends State<PromotionsPage> {
                 title: 'Ưu đãi dành cho những cuộc sum vầy',
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Khám phá mã đang phát hành và kiểm tra điều kiện trước khi đặt hàng.',
+              Text(
+                cubit.canValidate
+                    ? 'Khám phá mã đang phát hành và kiểm tra điều kiện trước khi đặt hàng.'
+                    : 'Khám phá các mã ưu đãi đang phát hành.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -96,95 +98,100 @@ class _PromotionsPageState extends State<PromotionsPage> {
                         Text(
                           'Đơn tối thiểu: ${Money.vnd(voucher.minimum).format()}',
                         ),
-                        Text(
-                          'Giảm tối đa: ${Money.vnd(voucher.maximum).format()}',
-                        ),
+                        if (voucher.maximum case final maximum?)
+                          Text('Giảm tối đa: ${Money.vnd(maximum).format()}'),
                         Text(
                           'Hết hạn: ${DateFormat('dd/MM/yyyy').format(voucher.expiresAt.toLocal())}',
                         ),
-                        TextButton(
-                          onPressed: voucher.expiresAt.isAfter(DateTime.now())
-                              ? () {
-                                  _code.text = voucher.code;
-                                  cubit.setCode(voucher.code);
-                                  final checkerContext =
-                                      _checker.currentContext;
-                                  if (checkerContext != null) {
-                                    Scrollable.ensureVisible(
-                                      checkerContext,
-                                      duration: const Duration(
-                                        milliseconds: 200,
-                                      ),
-                                    );
+                        if (cubit.canValidate)
+                          TextButton(
+                            onPressed: voucher.expiresAt.isAfter(DateTime.now())
+                                ? () {
+                                    _code.text = voucher.code;
+                                    cubit.setCode(voucher.code);
+                                    final checkerContext =
+                                        _checker.currentContext;
+                                    if (checkerContext != null) {
+                                      Scrollable.ensureVisible(
+                                        checkerContext,
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
+                                      );
+                                    }
                                   }
-                                }
-                              : null,
-                          child: Text(
-                            voucher.expiresAt.isAfter(DateTime.now())
-                                ? 'Kiểm tra mã này'
-                                : 'Đã hết hạn',
+                                : null,
+                            child: Text(
+                              voucher.expiresAt.isAfter(DateTime.now())
+                                  ? 'Kiểm tra mã này'
+                                  : 'Đã hết hạn',
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
                 ),
-              const SizedBox(height: 24),
+              if (cubit.canValidate) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Kiểm tra điều kiện mã',
+                  key: _checker,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  controller: _code,
+                  label: 'Mã ưu đãi',
+                  onChanged: cubit.setCode,
+                ),
+                const SizedBox(height: 12),
+                AppTextField(
+                  controller: _amount,
+                  label: widget.checkoutSubtotal == null
+                      ? 'Giá trị hàng (đ)'
+                      : 'Giá trị hàng đã chọn (đ)',
+                  keyboardType: TextInputType.number,
+                  enabled: widget.checkoutSubtotal == null,
+                  onChanged: cubit.setSubtotal,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => cubit.validate(),
+                ),
+                const SizedBox(height: 16),
+                AppPrimaryButton(
+                  label: 'Kiểm tra mã',
+                  loading: state.validating,
+                  onPressed: cubit.validate,
+                ),
+                if (state.validationError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        state.validationError!,
+                        style: const TextStyle(color: AppColors.darkRed),
+                      ),
+                    ),
+                  ),
+                if (state.result?.valid == true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        '${state.result!.message}\nGiá trị ưu đãi dự kiến: ${state.result!.discount.format()}',
+                        style: const TextStyle(color: AppColors.success),
+                      ),
+                    ),
+                  ),
+              ],
+              const SizedBox(height: 16),
               Text(
-                'Kiểm tra điều kiện mã',
-                key: _checker,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                controller: _code,
-                label: 'Mã ưu đãi',
-                onChanged: cubit.setCode,
-              ),
-              const SizedBox(height: 12),
-              AppTextField(
-                controller: _amount,
-                label: widget.checkoutSubtotal == null
-                    ? 'Giá trị hàng (đ)'
-                    : 'Giá trị hàng đã chọn (đ)',
-                keyboardType: TextInputType.number,
-                enabled: widget.checkoutSubtotal == null,
-                onChanged: cubit.setSubtotal,
-                textInputAction: TextInputAction.done,
-                onSubmitted: (_) => cubit.validate(),
-              ),
-              const SizedBox(height: 16),
-              AppPrimaryButton(
-                label: 'Kiểm tra mã',
-                loading: state.validating,
-                onPressed: cubit.validate,
-              ),
-              if (state.validationError != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      state.validationError!,
-                      style: const TextStyle(color: AppColors.darkRed),
-                    ),
-                  ),
+                '${cubit.canValidate ? 'Kiểm tra mã chưa áp dụng ưu đãi vào đơn. ' : ''}Tính năng áp mã khi đặt hàng hiện chưa khả dụng.',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.textMuted,
                 ),
-              if (state.result?.valid == true)
-                Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      '${state.result!.message}\nGiá trị ưu đãi dự kiến: ${state.result!.discount.format()}',
-                      style: const TextStyle(color: AppColors.success),
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              const Text(
-                'Kiểm tra mã chưa áp dụng ưu đãi vào đơn. Tính năng áp mã khi đặt hàng hiện chưa khả dụng.',
-                style: TextStyle(fontSize: 13, color: AppColors.textMuted),
               ),
             ],
           );

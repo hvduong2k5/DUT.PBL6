@@ -138,6 +138,8 @@ class _TracePageState extends State<TracePage> {
                       'Mã truy xuất': record.code,
                       'OCOP': '${record.stars} sao',
                       'Số chứng nhận': record.certificate,
+                      'Đơn vị sản xuất': record.producer,
+                      'Ngày xác minh': _date(record.verifiedAt),
                     },
                   ),
                   _RecordCard(
@@ -151,13 +153,17 @@ class _TracePageState extends State<TracePage> {
                     },
                   ),
                   _RecordCard(
-                    title: 'Nguồn nguyên liệu',
-                    values: {'Xuất xứ': record.origin},
+                    title: 'Nguyên liệu và quy trình',
+                    values: {
+                      'Xuất xứ': record.origin,
+                      'Quy trình chế tác': record.process,
+                    },
                   ),
-                  _RecordCard(
-                    title: 'An toàn thực phẩm',
-                    values: {'Chứng nhận kiểm định': record.safety},
-                  ),
+                  if (record.safety.isNotEmpty)
+                    _RecordCard(
+                      title: 'An toàn thực phẩm',
+                      values: {'Chứng nhận kiểm định': record.safety},
+                    ),
                   if (record.video.isNotEmpty)
                     PublicHttpsButton(
                       url: record.video,
@@ -197,23 +203,24 @@ class _RecordCard extends StatelessWidget {
           Text(title, style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 16),
           for (final entry in values.entries)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.key,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.textMuted,
+            if (entry.value.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.key,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textMuted,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 4),
-                  SelectableText(entry.value),
-                ],
+                    const SizedBox(height: 4),
+                    SelectableText(entry.value),
+                  ],
+                ),
               ),
-            ),
         ],
       ),
     ),

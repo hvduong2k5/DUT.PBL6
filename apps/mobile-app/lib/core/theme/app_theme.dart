@@ -117,6 +117,14 @@ abstract final class AppTheme {
           shape: _rect,
         ),
       ),
+      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+        backgroundColor: HeritageColors.nauDam,
+        foregroundColor: HeritageColors.kem,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: HeritageColors.mat),
+          borderRadius: BorderRadius.all(Radius.circular(2)),
+        ),
+      ),
       chipTheme: ChipThemeData(
         selectedColor: AppColors.headingBrown,
         backgroundColor: AppColors.surface,

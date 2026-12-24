@@ -58,7 +58,13 @@ class AccountPage extends StatelessWidget {
                   _ProfileCard(user: authState.user!),
                 if (!isGuest) ...[
                   const SizedBox(height: AppSpacing.lg),
-                  if (context.read<AuthCubit>().usesBrowserIdentity)
+                  const _SectionLabel('TÀI KHOẢN'),
+                  _MenuRow(
+                    icon: Icons.person_outline,
+                    label: 'Hồ sơ cá nhân',
+                    onTap: () => context.push(AppRoutes.profile),
+                  ),
+                  if (context.read<AuthCubit>().canChangePassword)
                     _MenuRow(
                       icon: Icons.lock_outline,
                       label: 'Đổi mật khẩu',
@@ -71,12 +77,6 @@ class AccountPage extends StatelessWidget {
                         ),
                       ),
                     ),
-                  const _SectionLabel('TÀI KHOẢN'),
-                  _MenuRow(
-                    icon: Icons.person_outline,
-                    label: 'Hồ sơ cá nhân',
-                    onTap: () => context.push(AppRoutes.profile),
-                  ),
                   if (AppFeatures.current.enabled(AppFeature.loyalty) &&
                       context.select(
                         (CapabilitiesCubit cubit) =>
@@ -96,7 +96,7 @@ class AccountPage extends StatelessWidget {
                     _MenuRow(
                       icon: Icons.assignment_return_outlined,
                       label: 'Hồ sơ hậu mãi',
-                      onTap: () => context.push(AppRoutes.returnLookup),
+                      onTap: () => context.push(AppRoutes.returnCases),
                     ),
                   _MenuRow(
                     icon: Icons.location_on_outlined,
@@ -113,6 +113,7 @@ class AccountPage extends StatelessWidget {
                       AppFeature.promotions,
                       AppFeature.support,
                       AppFeature.trace,
+                      AppFeature.aiChat,
                     ].any(AppFeatures.current.enabled)) ...[
                   const SizedBox(height: AppSpacing.md),
                   const _SectionLabel('MUA SẮM & HỖ TRỢ'),
@@ -136,11 +137,17 @@ class AccountPage extends StatelessWidget {
                     label: 'Ưu đãi Tri Kỷ',
                     onTap: () => context.push(AppRoutes.promotions),
                   ),
+                if (AppFeatures.current.enabled(AppFeature.aiChat))
+                  _MenuRow(
+                    icon: Icons.chat_bubble_outline,
+                    label: 'Trợ lý Gói Huế',
+                    onTap: () => context.push(AppRoutes.assistant),
+                  ),
                 if (AppFeatures.current.enabled(AppFeature.support))
                   _MenuRow(
                     icon: Icons.help_outline,
                     label: 'Hỗ trợ',
-                    onTap: () => context.push(AppRoutes.supportRequest),
+                    onTap: () => context.push(AppRoutes.supportTickets),
                   ),
                 if (AppFeatures.current.enabled(AppFeature.trace))
                   _MenuRow(

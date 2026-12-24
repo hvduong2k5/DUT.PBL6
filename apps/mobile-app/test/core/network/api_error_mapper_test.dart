@@ -53,6 +53,43 @@ void main() {
     expect(failure.kind, FailureKind.conflict);
     expect(failure.code, 'ERR_INVENTORY_INSUFFICIENT_STOCK');
   });
+  Failure mapped(int status, Object body) {
+    final request = RequestOptions(path: '/api/v1/cart');
+    return ApiErrorMapper.fromDio(
+      DioException(
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: status,
+          data: body,
+        ),
+      ),
+    );
+  }
+
+  test('customers never see the generic English sentences of the services', () {
+    final pending = mapped(403, {
+      'code': 'CUSTOMER_VERIFICATION_REQUIRED',
+      'message': 'The guest request could not be completed.',
+    });
+    expect(pending.code, 'CUSTOMER_VERIFICATION_REQUIRED');
+    expect(pending.message, contains('lưu số điện thoại'));
+    expect(
+      mapped(401, {
+        'code': 'UNAUTHENTICATED',
+        'error': 'access denied',
+        'message': 'Access denied',
+      }).message,
+      'Phiên đăng nhập đã hết hạn.',
+    );
+  });
+  test('keeps the code of the nested error envelope', () {
+    final failure = mapped(503, {
+      'error': {'code': 'LOYALTY_POLICY_UNAVAILABLE', 'message': 'down'},
+    });
+    expect(failure.code, 'LOYALTY_POLICY_UNAVAILABLE');
+    expect(failure.message, 'Hệ thống đang bận. Vui lòng thử lại sau.');
+  });
   test(
     'maps transport error separately',
     () => expect(

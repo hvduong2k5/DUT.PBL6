@@ -60,6 +60,7 @@ class PromotionsCubit extends Cubit<PromotionsState> {
   PromotionsCubit(this._repository, {int subtotal = 0})
     : super(PromotionsState(subtotal: subtotal));
   final PromotionsRepository _repository;
+  bool get canValidate => _repository.canValidate;
   int _revision = 0;
   Future<void> load() async {
     emit(state.copyWith(loading: true, keepResult: true, clearError: true));

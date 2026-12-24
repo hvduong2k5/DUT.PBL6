@@ -30,8 +30,10 @@ String safeAuthReturnLocation(String? value) {
     '/track-order',
     '/after-sales',
     '/support/request',
+    '/support/tickets',
     '/trace',
     '/b2b',
+    '/assistant',
   };
   final path = uri.path;
   if (!routes.contains(path) &&

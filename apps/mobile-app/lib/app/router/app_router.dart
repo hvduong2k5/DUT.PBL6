@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_app/core/config/app_features.dart';
+import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/feature_unavailable_page.dart';
 import 'package:mobile_app/features/catalog/presentation/search_page.dart';
 import 'package:mobile_app/core/widgets/app_empty_view.dart';
@@ -81,6 +82,9 @@ import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_cubits.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_pages.dart';
 import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/presentation/ai_chat_cubit.dart';
+import 'package:mobile_app/features/assistant/presentation/ai_chat_page.dart';
 
 GoRouter createAppRouter({
   required OnboardingStore onboardingStore,
@@ -162,12 +166,16 @@ GoRouter createAppRouter({
       ),
     ),
     GoRoute(
-      path: AppRoutes.returnLookup,
-      builder: (context, state) => const SafeBackScope(
+      path: AppRoutes.returnCases,
+      builder: (context, state) => SafeBackScope(
         child: CustomerAccountGate(
           capability: 'ORDER_HISTORY_VIEW',
-          returnLocation: AppRoutes.returnLookup,
-          child: ReturnLookupPage(),
+          returnLocation: AppRoutes.returnCases,
+          child: BlocProvider(
+            create: (_) =>
+                ReturnCasesCubit(context.read<ReturnsRepository>())..load(),
+            child: const ReturnCasesPage(),
+          ),
         ),
       ),
     ),
@@ -185,6 +193,17 @@ GoRouter createAppRouter({
       path: AppRoutes.orderTracking,
       builder: (context, state) => SafeBackScope(
         child: OrderTrackingPage(orderId: state.pathParameters['id']!),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.assistant,
+      builder: (context, state) => SafeBackScope(
+        // Each owner has their own conversation, so a new user rebuilds it.
+        child: BlocProvider(
+          key: ValueKey(context.watch<AuthCubit>().state.user?.id),
+          create: (_) => AiChatCubit(context.read<AiChatRepository>())..open(),
+          child: const AiChatPage(),
+        ),
       ),
     ),
     GoRoute(
@@ -211,21 +230,40 @@ GoRouter createAppRouter({
     GoRoute(
       path: AppRoutes.supportRequest,
       builder: (context, state) => SafeBackScope(
-        child: BlocProvider(
-          create: (_) =>
-              SupportCubit(context.read<SupportRepository>())..loadContext(),
-          child: const SupportRequestPage(),
+        child: _SupportGate(
+          returnLocation: AppRoutes.supportRequest,
+          child: BlocProvider(
+            create: (_) =>
+                SupportCubit(context.read<SupportRepository>())..loadContext(),
+            child: const SupportRequestPage(),
+          ),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.supportTickets,
+      builder: (context, state) => SafeBackScope(
+        child: _SupportGate(
+          returnLocation: AppRoutes.supportTickets,
+          child: BlocProvider(
+            create: (_) =>
+                SupportTicketsCubit(context.read<SupportRepository>())..load(),
+            child: const SupportTicketsPage(),
+          ),
         ),
       ),
     ),
     GoRoute(
       path: AppRoutes.supportTicket,
       builder: (context, state) => SafeBackScope(
-        child: BlocProvider(
-          create: (_) =>
-              SupportCubit(context.read<SupportRepository>())
-                ..loadTicket(state.pathParameters['id']!),
-          child: SupportTicketPage(ticketId: state.pathParameters['id']!),
+        child: _SupportGate(
+          returnLocation: state.uri.toString(),
+          child: BlocProvider(
+            create: (_) =>
+                SupportCubit(context.read<SupportRepository>())
+                  ..loadTicket(state.pathParameters['id']!),
+            child: SupportTicketPage(ticketId: state.pathParameters['id']!),
+          ),
         ),
       ),
     ),
@@ -616,4 +654,25 @@ bool _useMvpOrder(BuildContext context, String? id) {
   // This exception is local-only; it never downgrades a real MVP request.
   final uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
   return runtime != null && !(runtime.local && !uuid.hasMatch(id ?? ''));
+}
+
+/// Real tickets need a customer session; local mode also serves guests.
+class _SupportGate extends StatelessWidget {
+  const _SupportGate({required this.returnLocation, required this.child});
+  final String returnLocation;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      context.read<SupportRepository>().requiresLogin
+      ? CustomerAccountGate(
+          capability: 'SUPPORT_CREATE',
+          returnLocation: returnLocation,
+          child: child,
+        )
+      // Local tickets belong to an account too, so wait until it is known.
+      : BlocSelector<AuthCubit, AuthState, bool>(
+          selector: (state) => state.status == AuthStatus.restoring,
+          builder: (context, restoring) =>
+              restoring ? const Scaffold(body: AppLoadingView()) : child,
+        );
 }
