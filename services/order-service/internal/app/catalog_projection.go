@@ -187,8 +187,7 @@ func lookupCartPrices(ctx context.Context, q interface {
 
 func (s *Service) consumeCatalog(ctx context.Context) {
 	defer s.stop.Done()
-	reader := kafka.NewReader(kafka.ReaderConfig{
-		Brokers:        splitBrokers(s.C.Kafka),
+	reader := s.newKafkaReader(kafka.ReaderConfig{
 		Topic:          "catalog.events.v1",
 		GroupID:        consumerGroup(s.C) + "-catalog-v1",
 		StartOffset:    kafka.FirstOffset,

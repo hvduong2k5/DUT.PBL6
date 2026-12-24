@@ -60,7 +60,7 @@ func (s *Service) ProcessShippingNotification(ctx context.Context, raw []byte) (
 
 func (s *Service) consumeShipping(ctx context.Context) {
 	defer s.stop.Done()
-	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: splitBrokers(s.C.Kafka), Topic: "shipping.events.v2", GroupID: consumerGroup(s.C) + "-shipping-v2", StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
+	reader := s.newKafkaReader(kafka.ReaderConfig{Topic: "shipping.events.v2", GroupID: consumerGroup(s.C) + "-shipping-v2", StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
 	defer reader.Close()
 	for ctx.Err() == nil {
 		message, err := reader.FetchMessage(ctx)
