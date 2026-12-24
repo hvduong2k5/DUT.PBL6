@@ -58,7 +58,7 @@ for _ in {1..60}; do
   if docker exec "$broker" /bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9092' 2>/dev/null; then break; fi
   sleep 1
 done
-for topic in order-tls shipping-tls order-mtls shipping-mtls; do
+for topic in order-tls shipping-tls order-mtls shipping-mtls order.events.v3; do
   docker exec "$broker" /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
 done
 
@@ -77,7 +77,12 @@ for mode in tls mtls; do
     export ORDER_KAFKA_KEY_FILE="$dir/client.key" SHIPPING_KAFKA_KEY_FILE="$dir/client.key"
   fi
   export KAFKA_BROKERS="127.0.0.1:$port" SHIPPING_KAFKA_BROKERS="127.0.0.1:$port"
+  export FULFILLMENT_KAFKA_TLS_ENABLED=true FULFILLMENT_KAFKA_BROKERS="$KAFKA_BROKERS"
+  export FULFILLMENT_KAFKA_CA_FILE="$dir/ca.pem"
+  export FULFILLMENT_KAFKA_CERT_FILE="${ORDER_KAFKA_CERT_FILE:-}" FULFILLMENT_KAFKA_KEY_FILE="${ORDER_KAFKA_KEY_FILE:-}"
   echo "Testing $mode"
+  (cd services/fulfillment-service && go test -tags kafkatls -count=1 -v -run '^TestFulfillmentKafkaTLSRoundTrip$' ./internal/worker) | tee "$dir/fulfillment.log"
+  grep -q '^--- PASS: TestFulfillmentKafkaTLSRoundTrip ' "$dir/fulfillment.log"
   (cd services/order-service && go test -tags kafkatls -count=1 -v -run '^TestOrderKafkaTLSRoundTrip$' ./internal/app) | tee "$dir/order.log"
   grep -q '^--- PASS: TestOrderKafkaTLSRoundTrip ' "$dir/order.log"
   (cd services/shipping-service && go test -tags kafkatls -count=1 -v -run '^TestShippingKafkaTLSRoundTrip$' ./internal/worker) | tee "$dir/shipping.log"
