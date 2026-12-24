@@ -11,6 +11,15 @@ class HistoryTest(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(compare("identity", old, {**old, name: "c"}))
 
+    def test_identity_new_versions_are_contiguous_and_unique(self):
+        old = {"V46__audit.sql": "a"}
+        employee = {"V47__employee.sql": "b"}
+        reviews = {"V47__reviews.sql": "c"}
+        later = {"V48__next.sql": "d"}
+        self.assertTrue(compare("identity", old, {**old, **employee, **reviews}))
+        self.assertTrue(compare("identity", old, {**old, **later}))
+        self.assertEqual(compare("identity", old, {**old, **later, **employee}), [])
+
     def test_identity_history(self):
         old = {"V7__roles.sql": "original"}
         for candidate in [{}, {"V7__roles.sql": "changed"}, {"V7__other.sql": "original"}]:

@@ -55,6 +55,12 @@ def compare(service, deployed, candidate):
     for version, name in added:
         if version <= highest:
             errors.append(f"new SQL at or below deployed version {highest}: {name!r}")
+    if service == "identity":
+        next_version = highest + 1
+        for version, name in sorted(added):
+            if version != next_version:
+                errors.append(f"expected next Identity migration V{next_version}, found {name!r}")
+            next_version += 1
     for version, direction in seen:
         if direction == "down" and (version, "up") not in seen:
             errors.append(f"missing up migration for {version}")

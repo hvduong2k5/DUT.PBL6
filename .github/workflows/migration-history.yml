@@ -35,3 +35,11 @@ jobs:
         env:
           SERVICE: ${{ matrix.service }}
         run: python3 scripts/check_migration_history.py "$SERVICE" "refs/history/$SERVICE" HEAD
+      - name: Protect migrations already merged into the PR base
+        if: github.event_name == 'pull_request'
+        env:
+          SERVICE: ${{ matrix.service }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 scripts/check_migration_history.py "$SERVICE" "$BASE" HEAD
