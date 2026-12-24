@@ -64,7 +64,7 @@ done
 
 export APP_MODE=sandbox ORDER_AUTH_MODE=sandbox DATABASE_URL=fixture REDIS_ADDR=fixture DEPENDENCY_URL=fixture
 export ORDER_INTERNAL_TOKEN=order-fixture-internal ORDER_JWT_SECRET=fixture-only-long-enough-for-order-tests
-export CALLBACK_SECRET=fixture-callback-only PAYMENT_RECEIVER=fixture
+export CALLBACK_SECRET=fixture-callback-only-for-order-tests PAYMENT_RECEIVER=fixture
 export SHIPPING_ENV=local SHIPPING_INTERNAL_TOKEN=fixture-only-long-enough-for-shipping SHIPPING_FAKE_WEBHOOK_SECRET=fixture
 export ORDER_KAFKA_TLS_ENABLED=true SHIPPING_KAFKA_TLS_ENABLED=true
 export ORDER_KAFKA_CA_FILE="$dir/ca.pem" SHIPPING_KAFKA_CA_FILE="$dir/ca.pem"
