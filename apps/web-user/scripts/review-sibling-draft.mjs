@@ -9,7 +9,7 @@ const bundle = await build({
 const js = bundle.outputFiles.find(f=>f.path.endsWith(".js")).text;
 const browser = await chromium.launch({executablePath:process.env.CHROME,headless:true});
 try {
-  for (const mode of ["refresh","outage","forbidden"]) {
+  for (const mode of ["refresh","outage","forbidden","expired"]) {
     const page = await browser.newPage();
     page.setDefaultTimeout(5000);
     const lines = ["first","second"].map(id=>({order_line_id:id,sku_code:id,review:null}));
@@ -20,7 +20,7 @@ try {
       if(path==="/")return route.fulfill({contentType:"text/html", body:"<main></main>"});
       if(path==="/api/reviews/orders/one"){
         reads++;
-        if(reads===2 && mode!=="refresh")return route.fulfill({status:mode==="outage"?503:403,json:{}});
+        if(reads===2 && mode!=="refresh")return route.fulfill({status:mode==="outage"?503:mode==="expired"?401:403,json:{}});
         return route.fulfill({json:{lines}});
       }
       if(path==="/api/reviews/submissions"){
@@ -52,7 +52,7 @@ try {
       await page.getByText("Thử lại",{exact:true}).click();
     }
     await first.getByText("Sửa đánh giá").waitFor();
-    if(mode==="forbidden"){
+    if(mode==="forbidden" || mode==="expired"){
       assert.equal(await page.locator("textarea").count(),0);
     } else {
       assert.equal(await second.locator("textarea").count(),1,"draft unmounted on sibling save");

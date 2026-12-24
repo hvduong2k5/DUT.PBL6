@@ -28,16 +28,30 @@ export function useWriter(){
  return request<T>(url,undefined,body,key);
  };
 }
-export function useList<T>(url:string){
+export function useList<T>(url:string, keepDrafts=false){
  const [rev,setRev]=useState(0);
- const [state,setState]=useState<{key:string;data?:T;error?:Problem}>({key:""});
+ const [state,setState]=useState<{key:string;url:string;data?:T;error?:Problem}>({key:"",url:""});
  const key=url+"#"+rev;
  useEffect(()=>{
- const ctrl=new AbortController();
- request<T>(url,ctrl.signal).then(data=>{if(!ctrl.signal.aborted)setState({key,data})}).catch(e=>{if(!ctrl.signal.aborted)setState({key,error:e instanceof Problem?e:new Problem(503)})});
- return ()=>ctrl.abort();
- },[url,key]);
- return {...(state.key===key?state:{}),reload:()=>setRev(x=>x+1)};
+   const ctrl=new AbortController();
+   request<T>(url,ctrl.signal).then(data=>{
+     if(!ctrl.signal.aborted)setState({key,url,data});
+   }).catch(e=>{
+     if(ctrl.signal.aborted)return;
+     const error=e instanceof Problem?e:new Problem(503);
+     setState(old=>({
+       key,url,error,
+       data:keepDrafts && old.url===url && error.status>=500 ? old.data : undefined
+     }));
+   });
+   return ()=>ctrl.abort();
+ },[url,key,keepDrafts]);
+ return {
+   data:state.key===key && !state.error ? state.data : undefined,
+   error:state.key===key ? state.error : undefined,
+   retained:keepDrafts && state.url===url ? state.data : undefined,
+   reload:()=>setRev(x=>x+1)
+ };
 }
 export function Retry({error,reload}:{error?:Problem;reload:()=>void}){
  if(error?.status===404)return null;

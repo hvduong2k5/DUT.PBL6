@@ -693,7 +693,7 @@ Khách ACTIVE nhận REVIEW_CREATE. Phiên hết hạn yêu cầu đăng nhập 
 - webReadReviewPhoto — Public only for listed products with a visible review and individually approved photo.
 - webGetMyReviewLines — REVIEW_CREATE and original owner. Empty for ineligible orders.
 - webPrepareReviewPhoto — REVIEW_CREATE. Private signed storage PUT for up to 10 MiB per photo. SHA-256 hex required.
-- webSubmitVerifiedReview — REVIEW_CREATE. One review per verified delivered line. Text and photos are optional.
+- webSubmitVerifiedReview — REVIEW_CREATE. One review per verified delivered line. Text and photos are optional. Saving one line preserves drafts, selected photos and retry keys for unchanged sibling lines in the same order. Hide forms and disable submission during refresh or a temporary verification failure. Restore them after successful verification. Discard drafts on 401, 403, 404 or order change.
 - webEditVerifiedReview — REVIEW_CREATE and review owner within 30 days. Editing does not restore hidden reviews.
 
 Khóa nút khi gửi. Giữ nội dung và khóa yêu cầu khi thử lại lỗi mạng. Thành công tải lại dữ liệu. Rỗng hiện hướng dẫn. 401 đăng nhập lại, 403 ẩn thao tác, 409 tải lại phiên bản, 422 sửa nội dung, 503 cho thử lại.

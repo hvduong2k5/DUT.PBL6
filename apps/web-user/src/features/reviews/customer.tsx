@@ -64,12 +64,22 @@ function Composer({line,name,orderId,done}:{line:Line;name:string;orderId:string
  </article>
 }
 export function OrderReviews({orderId,lines}:{orderId:string;lines:OrderLine[]}){
- const {data,error,reload}=useList<{lines:Line[]}>(root+"orders/"+orderId);
- const [saved,set]=useState(false);
+ // Keep sibling drafts mounted but inactive until purchase verification succeeds.
+ const {data,error,reload,retained}=useList<{lines:Line[]}>(root+"orders/"+orderId,true);
+ const [savedOrder,setSavedOrder]=useState<string>();
  if(error?.status===404||data&&!data.lines.length)return null;
  return <section className={s.box} aria-label="Đánh giá đơn hàng"><span className={s.kicker}>Sau khi nhận hàng</span><h2>Đánh giá thức quà</h2>
- {saved&&<p role="status" className={s.good}>Đã lưu đánh giá. Cảm ơn bạn đã chia sẻ!</p>}
- {!data?<Retry error={error} reload={reload}/>:data.lines.map((line,i)=><Composer key={line.order_line_id} line={line} orderId={orderId} name={lines.find(l=>l.skuCode===line.sku_code)?.productName??lines[i]?.productName??"Sản phẩm đã mua"} done={()=>{set(true);reload()}}/>)}</section>
+ {savedOrder===orderId&&<p role="status" className={s.good}>Đã lưu đánh giá. Cảm ơn bạn đã chia sẻ!</p>}
+ {!data&&<Retry error={error} reload={reload}/>}
+ <div hidden={!data} inert={!data}>
+   {retained?.lines.map((line,i)=><Composer
+     key={[orderId,line.order_line_id,line.review?.id,line.review?.version].join("/")}
+     line={line} orderId={orderId}
+     name={lines.find(l=>l.skuCode===line.sku_code)?.productName??lines[i]?.productName??"Sản phẩm đã mua"}
+     done={()=>{setSavedOrder(orderId);reload()}}
+   />)}
+ </div>
+ </section>
 }
 
 export function ProductReviews({product,sku}:{product:string;sku?:string|null}){
