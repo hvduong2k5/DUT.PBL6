@@ -1,0 +1,24 @@
+name: Order and Shipping Kafka TLS
+on:
+  push:
+    branches: [codex/order-shipping-kafka-tls-2512]
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: |
+            services/order-service/go.sum
+            services/shipping-service/go.sum
+      - name: Verify configuration and build service entry points
+        run: |
+          (cd services/order-service && go test -v ./internal/app -run '^TestKafkaTLSConfiguration$' && go build ./cmd/...)
+          (cd services/shipping-service && go test -v ./internal/config -run '^TestKafkaTLSConfiguration$' && go build ./cmd/...)
+      - name: Exercise authenticated Kafka listeners
+        run: bash scripts/check-order-shipping-kafka-tls.sh
