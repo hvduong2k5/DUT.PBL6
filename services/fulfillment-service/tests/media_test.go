@@ -6,7 +6,7 @@ import (
 	"github.com/omamx/fulfillment-service/internal/adapters"
 	"github.com/omamx/fulfillment-service/internal/application"
 	d "github.com/omamx/fulfillment-service/internal/domain"
-	f "github.com/omamx/fulfillment-service/internal/gen/fulfillment/v1"
+	fulfillmentpb "github.com/omamx/fulfillment-service/internal/gen/fulfillment/v1"
 	packing "github.com/omamx/fulfillment-service/internal/gen/packing"
 	"github.com/omamx/fulfillment-service/internal/transport"
 	"github.com/omamx/fulfillment-service/internal/worker"
@@ -220,7 +220,7 @@ func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 	auth := transport.Auth{InternalTokens: map[string]string{"order-service": "order-fixture-only-fulfillment-0000000000000"}}
 	srv := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(auth.Interceptor))
 	rpc := &transport.RPC{Service: &application.Service{Store: s}, Auth: auth}
-	f.RegisterFulfillmentServiceServer(srv, rpc)
+	fulfillmentpb.RegisterFulfillmentServiceServer(srv, rpc)
 	packing.RegisterFulfillmentPackageProofCandidateServer(srv, rpc)
 	go srv.Serve(listener)
 	defer srv.Stop()
