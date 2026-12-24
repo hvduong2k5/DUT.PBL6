@@ -60,7 +60,7 @@ function mockSession(session: EmployeeSession = GLOBAL_SESSION) {
 
 describe("Audit BFF handler", () => {
   beforeEach(() => {
-    vi.stubEnv("AUDIT_READ_API_URL", "https://audit.test");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://audit.test/api/v1");
     mockSession();
   });
 
@@ -115,7 +115,7 @@ describe("Audit BFF handler", () => {
     expect(body).toMatchObject({ limit: 10, offset: 0, hasMore: false });
 
     const [url, options] = fetcher.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain("https://audit.test/audit_entries?");
+    expect(url).toContain("https://audit.test/api/v1/audit/audit_entries?");
     expect(url).toContain("actor_id=eq.staff%3A1");
     expect(url).toContain("outcome=eq.SUCCESS");
     expect(url).toContain("limit=11");

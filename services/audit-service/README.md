@@ -3,8 +3,9 @@
 Audit Plane for legal audit evidence. Events of type
 `vn.omama.audit.record.v1` arrive on Kafka topic `audit.events.v1` and are
 appended to `audit_db`, where an entity-level SHA-256 hash chain makes records
-tamper-evident. The read API is internal only and never exposed through the
-public API gateway or Kong.
+tamper-evident. The read API is internal only: it is never exposed to the
+public, and when Kong routes it (internal `/api/v1/audit` path) PostgREST still
+verifies the forwarded JWT itself.
 
 ## Layout
 
@@ -70,6 +71,34 @@ Coolify, not committed.
 
 `PGRST_JWT_SECRET` must be the Keycloak JWKS JSON fetched from
 `$AUDIT_OIDC_JWKS_URL` at deploy time. Never hardcode the production domain.
+
+## Gateway route (Kong)
+
+The read API is internal, but the Web BFF reaches it through Kong at
+`/api/v1/audit` (strip path). The web app only needs the shared gateway root
+(`API_GATEWAY_UPSTREAM_URL`, for example `http://api-gateway:8000/api/v1`); the
+BFF derives `<root>/audit`. There is no audit-specific upstream variable.
+PostgREST still verifies the forwarded Keycloak JWT (`pg_role` claim).
+
+Production Kong is PostgreSQL-backed, so apply the route with one of:
+
+- **Script (repeatable):**
+  `KONG_ADMIN_URL=http://localhost:8001 bash services/api-gateway/scripts/sync-audit-routes.sh`
+- **Kong Manager UI:**
+  1. Gateway Services -> New Gateway Service
+     - Name: `audit-service`
+     - Upstream URL: `http://audit-postgrest:3000`
+  2. Routes -> New Route
+     - Name: `audit-read-routes`
+     - Service: `audit-service`
+     - Protocols: `HTTP, HTTPS`
+     - Paths: `/api/v1/audit`
+     - Methods: `GET`, `OPTIONS`
+     - Advanced: `Strip Path` = ON
+  3. (Optional) Plugins -> rate-limiting on the route: `120` requests/minute per IP.
+
+The PostgREST Coolify resource must be reachable as `audit-postgrest:3000`
+(network alias or resource name), matching the upstream above.
 
 ## Contracts and tests
 
