@@ -3,6 +3,7 @@
 These TEST statement transfers are local integration evidence, never live proofs.
 """
 import http.cookiejar
+import os
 import time
 import urllib.request
 import uuid
@@ -40,6 +41,9 @@ def guest_purchases(request, web, control, customer_opener=None):
         accepted = {"quote_id": quote["quote_id"], "cart_revision": cart["revision"], "payment_method": method}
         status, operation, _ = call("/api/checkout", accepted, "POST", {"Idempotency-Key": key})
         assert status in [201, 202], ("guest checkout", method, status, operation)
+        if os.environ.get("READINESS_LAB") == "true":
+            replay_status, replay, _ = call("/api/checkout", accepted, "POST", {"Idempotency-Key": key})
+            assert replay_status in (201, 202) and replay["operation_id"] == operation["operation_id"]
         for _ in range(30):
             if operation["status"] == "SUCCEEDED":
                 break

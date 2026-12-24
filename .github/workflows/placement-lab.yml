@@ -1,0 +1,11 @@
+name: Measure isolated Order placement
+on:
+  push:
+    branches: [codex/order-placement-2512]
+permissions:
+  contents: read
+jobs:
+  checkout:
+    uses: ./.github/workflows/web-identity.yml
+    with:
+      guest_checkout: true
