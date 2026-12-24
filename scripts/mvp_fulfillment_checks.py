@@ -79,6 +79,7 @@ def prepare(root, folder, ports, env, accounts, sql, run, container, request,
     # listeners remain loopback. All names belong to this fixture and cleanup.
     network = "codex-web-fulfillment-"+suffix
     run(["docker","network","create",network],stdout=subprocess.DEVNULL)
+    run(["docker","network","connect","--alias","packing-broker",network,"codex-web-kafka-"+suffix],stdout=subprocess.DEVNULL)
     for name in [storage,scanner]:run(["docker","network","connect",network,name],stdout=subprocess.DEVNULL)
     (folder / "packing-storage-private.json").write_text(json.dumps({"name":storage,"access":access,"secret":secret,"network":network}),encoding="utf-8")
     (folder / "packing-storage-private.json").chmod(0o600)
@@ -99,9 +100,11 @@ def prepare(root, folder, ports, env, accounts, sql, run, container, request,
         "FULFILLMENT_INVENTORY_SERVER_NAME":"localhost",
         "FULFILLMENT_STORAGE_ENDPOINT":storage+":9000","FULFILLMENT_STORAGE_BUCKET":"packing-evidence",
         "FULFILLMENT_STORAGE_ACCESS_KEY":access,"FULFILLMENT_STORAGE_SECRET_KEY":secret,
-        "FULFILLMENT_CLAMD_ADDR":scanner+":3310", "FULFILLMENT_KAFKA_BROKERS":f"host.docker.internal:{ports['kafka_docker']}",
+        "FULFILLMENT_CLAMD_ADDR":scanner+":3310", "FULFILLMENT_KAFKA_BROKERS":"packing-broker:9096",
+        "FULFILLMENT_KAFKA_TLS_ENABLED":"true","FULFILLMENT_KAFKA_CA_FILE":"/packing/ca.pem",
+        "FULFILLMENT_KAFKA_CERT_FILE":"/packing/fulfillment.pem","FULFILLMENT_KAFKA_KEY_FILE":"/packing/fulfillment.key",
     }
-    extra=["--network",network,"--add-host","host.docker.internal:host-gateway","-v",str(folder)+":/fixture:ro",
+    extra=["-v",env["RUNNER_TEMP"]+"/guest-mtls/packing:/packing:ro","--network",network,"--add-host","host.docker.internal:host-gateway","-v",str(folder)+":/fixture:ro",
         "-p",f"127.0.0.1:{ports['fulfillment']}:8002","-p",f"127.0.0.1:{ports['fulfillment_grpc']}:9002"]
     for k,v in values.items():extra += ["-e",k+"="+v]
     container("codex-web-fulfillment-"+suffix,IMAGE,extra)
