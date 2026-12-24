@@ -5381,13 +5381,33 @@ paths:
       - loading
       - success
       - error
-      parameters:
-      - in: path
-        name: principalId
+      requestBody:
         required: true
-        schema:
-          type: string
-          format: uuid
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                firstName:
+                  type: string
+                lastName:
+                  type: string
+                temporaryPassword:
+                  type: string
+                  format: password
+                roleCode:
+                  type: string
+                  example: SUPER_ADMIN
+                scopeType:
+                  type: string
+                  example: GLOBAL
+                scopeId:
+                  type: string
       responses:
         '200':
           description: Đã tạo tài khoản nhân viên
