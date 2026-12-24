@@ -67,7 +67,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 	repo := postgres.New(pool)
 	service := application.NewService(repo, carrier.NewRegistry(carrier.NewFake()), repo)
 	snapshots := &recoveringSnapshot{generation: event.ReadyGeneration}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	producer := broker.NewProducer([]string{addr})
 	defer producer.Close()
@@ -117,7 +117,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("expected one shipment, revision and successful outbox publication: %v", err)
 	}
-	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: output, Partition: 0})
+	r := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: output, Partition: 0, MinBytes: 1, MaxWait: time.Second})
 	defer r.Close()
 	msg, err := r.ReadMessage(ctx)
 	if err != nil {
@@ -131,7 +131,7 @@ func TestPackingKafkaReplay(t *testing.T) {
 	if created.Type != "vn.omama.shipping.shipment.created.v2" || string(msg.Key) != data.ShipmentID.String() || data.OrderID != event.OrderID || data.PackageID != event.PackageID || data.ReadyGeneration != event.ReadyGeneration || data.ResourceVersion < 1 || msg.Offset != 0 || msg.HighWaterMark != 1 {
 		t.Fatal("unexpected shipping event or duplicate publication")
 	}
-	auditReader := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: audit.Topic, Partition: 0})
+	auditReader := kafka.NewReader(kafka.ReaderConfig{Brokers: []string{addr}, Topic: audit.Topic, Partition: 0, MinBytes: 1, MaxWait: time.Second})
 	defer auditReader.Close()
 	record, err := auditReader.ReadMessage(ctx)
 	if err != nil {

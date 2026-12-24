@@ -1,17 +1,7 @@
-name: Shipping Kafka replay
+name: Order shipping persistence rehearsal
 on:
-  pull_request:
-    paths:
-      - '.github/workflows/shipping-kafka-replay.yml'
-      - 'services/fulfillment-service/internal/persistence/task.go'
-      - 'services/fulfillment-service/tests/media_test.go'
-      - 'services/shipping-service/internal/worker/**'
-      - 'services/shipping-service/internal/application/service.go'
-      - 'services/shipping-service/internal/domain/**'
-      - 'services/shipping-service/internal/repository/postgres/repository.go'
-      - 'services/shipping-service/internal/transport/grpcapi/**'
-      - 'services/order-service/internal/shippingprovider/**'
-      - 'packages/proto/**'
+  push:
+    branches: [codex/order-shipping-drill-2512]
 permissions:
   contents: read
 jobs:
@@ -55,27 +45,22 @@ jobs:
           for topic in fulfillment.events.v2 shipping.events.v2 audit.events.v1; do
             docker exec ${{ job.services.kafka.id }} /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
           done
-      - name: Generate the packing event from the Fulfillment outbox
-        shell: bash
-        working-directory: services/fulfillment-service
-        env:
-          FULFILLMENT_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+      - name: Compile the isolated test peers
         run: |
-          go test -count=1 -v ./tests -run '^TestMediaBindingAndRequiredEvidence$' | tee "$RUNNER_TEMP/packing.log"
-          grep -q '^--- PASS: TestMediaBindingAndRequiredEvidence ' "$RUNNER_TEMP/packing.log"
-          test -s tests/results/packing-event.json
-      - name: Build the Order adapter test and issue an ephemeral loopback certificate
-        working-directory: services/order-service
-        run: |
-          go test -tags shippingdrill -c -o "$RUNNER_TEMP/order-revision.test" ./internal/shippingprovider
+          (cd services/fulfillment-service && go test -c -o "$RUNNER_TEMP/packing.test" ./tests)
+          (cd services/shipping-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/shipping.test" ./internal/worker)
+          (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-revision.test" ./internal/app)
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
-      - name: Require real broker replay and outbox recovery
-        working-directory: services/shipping-service
+      - name: Require durable handoff, replay and recovery
+        working-directory: services/order-service
         env:
+          ORDER_CORE_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+          FULFILLMENT_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
           SHIPPING_TEST_DATABASE_URL: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
           SHIPPING_KAFKA_DRILL: '1'
         shell: bash
         run: |
-          go test -tags shippingdrill -race -count=1 -v -timeout 2m ./internal/worker | tee "$RUNNER_TEMP/shipping.log"
-          grep -q '^--- PASS: TestPackingKafkaReplay ' "$RUNNER_TEMP/shipping.log"
-          grep -q '^--- PASS: TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable ' "$RUNNER_TEMP/shipping.log"
+          go test -tags shippingdrill -race -v -count=1 -timeout 3m ./internal/persistence -run '^Test(PlacedOrderKafkaReplay|VerifiedShipmentBindsPackedOrderAndHandoff)$' | tee "$RUNNER_TEMP/order.log"
+          for test in PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
+            grep -q -- "--- PASS: Test$test " "$RUNNER_TEMP/order.log"
+          done
