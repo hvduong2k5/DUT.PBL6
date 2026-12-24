@@ -3,6 +3,7 @@
 package persistence
 
 import (
+	"context"
 	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/omamx/order-service/internal/domain"
@@ -14,6 +15,12 @@ import (
 	"testing"
 	"time"
 )
+
+type fixtureCartCleanup struct{}
+
+func (fixtureCartCleanup) Cleanup(context.Context, string, string, int64) (string, error) {
+	return "SKIPPED_CHANGED", nil
+}
 
 func TestPlacedOrderKafkaReplay(t *testing.T) {
 	h := database(t, false)
@@ -38,6 +45,17 @@ func TestPlacedOrderKafkaReplay(t *testing.T) {
 			t.Fatalf("%s failed: %v", name, err)
 		}
 	}
+	rt := CheckoutRuntime{Store: h.store}
+	for i := 0; i < 2; i++ {
+		worked, e := rt.WorkFollowup(h.ctx, fixtureCartCleanup{})
+		if e != nil || !worked {
+			t.Fatal("expected COD follow-up", i, e)
+		}
+	}
+	if h.count(t, "SELECT count(*) FROM orders WHERE id=$1 AND ready_authorized AND ready_generation=1", id) != 1 {
+		t.Fatal("not authorized for fulfillment")
+	}
+	run("order-revision", "order-service/internal/app", "TestPublishOrderReady")
 	run("packing", "fulfillment-service/tests", "TestMediaBindingAndRequiredEvidence")
 	raw, err := os.ReadFile(filepath.Join(root, "fulfillment-service/tests/results/packing-event.json"))
 	if err != nil {
@@ -60,9 +78,6 @@ func TestPlacedOrderKafkaReplay(t *testing.T) {
 	f := packing.Data
 	if f.Order != id || f.Generation != 1 || f.Version < 2 || f.Package == "" || f.Seal == "" {
 		t.Fatal("mismatched Fulfillment packing proof")
-	}
-	if _, err = h.db.Exec(h.ctx, "UPDATE orders SET ready_authorized=true,ready_generation=1 WHERE id=$1", id); err != nil {
-		t.Fatal(err)
 	}
 	for _, kind := range []string{"PACKING_ACCEPTED", "PACKING_SEALED"} {
 		e := domain.Event{ID: uuid.NewString(), OrderID: id, ResourceID: f.Task, Source: "fulfillment", Generation: 1, Version: 1, Type: kind}

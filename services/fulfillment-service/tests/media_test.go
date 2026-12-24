@@ -41,6 +41,37 @@ func TestRejectedMediaNeverHasVerifiedTimestamp(t *testing.T) {
 
 func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 	s, in := fixture(t)
+	if os.Getenv("SHIPPING_KAFKA_DRILL") == "1" {
+		cfg, err := worker.LoadKafkaConfig()
+		if err != nil || len(cfg.Brokers) != 1 || cfg.Brokers[0] != "127.0.0.1:9095" {
+			t.Fatal("requires isolated Kafka", err)
+		}
+		defer cfg.CloseIdleConnections()
+		rt := worker.Runtime{Store: s}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		done := make(chan struct{})
+		go func() { defer close(done); rt.ConsumeReady(ctx, cfg.ReadyReader()) }()
+		defer func() { cancel(); <-done }()
+		var n int
+		for {
+			if err = pool.QueryRow(ctx, `SELECT count(*) FROM fulfillment.inbox WHERE topic='order.events.v3'`).Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			if n == 2 {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		var placed, ready string
+		if err = pool.QueryRow(ctx, `SELECT max(disposition) FILTER (WHERE offset_value=0),max(disposition) FILTER (WHERE offset_value=1) FROM fulfillment.inbox WHERE topic='order.events.v3'`).Scan(&placed, &ready); err != nil {
+			t.Fatal(err)
+		}
+		t.Logf("Order mTLS placed=%s ready=%s", placed, ready)
+		if err = pool.QueryRow(ctx, `SELECT count(*) FROM fulfillment.jobs WHERE kind='READY_ADMISSION' AND order_id=$1`, in.Inputs.OrderID).Scan(&n); err != nil || n != 1 || ready != "ACCEPTED" {
+			t.Fatal("invalid admission", n, err)
+		}
+	}
 	in.Inputs.Policy.Evidence = "VIDEO_REQUIRED"
 	in.Integrated = true
 	task := mustTask(t, s, in)

@@ -175,3 +175,44 @@ func TestShippingKafkaRevision(t *testing.T) {
 	}
 	t.Log("Order ProcessShippingNotification applied two concurrent deliveries and one sequential replay")
 }
+
+func TestPublishOrderReady(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	schema := os.Getenv("DRILL_ORDER_SCHEMA")
+	if !strings.HasPrefix(schema, "core_pr2_") {
+		t.Fatal("requires disposable order schema")
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("ORDER_CORE_TEST_DATABASE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	cipher, err := persistence.NewCipher("test-key", map[string][]byte{"test-key": bytes.Repeat([]byte{7}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := persistence.NewStore(db, cipher, bytes.Repeat([]byte{8}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := Config{Kafka: os.Getenv("KAFKA_BROKERS")}
+	c.KafkaTLS, err = loadKafkaTLS()
+	if err != nil || c.KafkaTLS == nil || len(c.KafkaTLS.Certificates) != 1 || c.Kafka != "127.0.0.1:9095" {
+		t.Fatal("isolated mTLS required", err)
+	}
+	svc := Service{C: c, CoreCheckout: &persistence.CheckoutRuntime{Store: store}, Writer: c.newKafkaWriter()}
+	defer svc.Writer.Close()
+	for i := 0; i < 3; i++ {
+		worked, e := svc.PublishCoreOne(ctx)
+		if e != nil || worked != (i < 2) {
+			t.Fatal("expected placed and ready only", i, worked, e)
+		}
+	}
+}

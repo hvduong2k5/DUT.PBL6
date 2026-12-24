@@ -58,7 +58,7 @@ for _ in {1..60}; do
   if docker exec "$broker" /bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/9092' 2>/dev/null; then break; fi
   sleep 1
 done
-for topic in fulfillment.task.events.v1 fulfillment.events.v2 shipping.events.v2 audit.events.v1; do
+for topic in order.events.v3 fulfillment.task.events.v1 fulfillment.events.v2 shipping.events.v2 audit.events.v1; do
   docker exec "$broker" /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --topic "$topic" --partitions 1 --replication-factor 1
 done
 
@@ -75,6 +75,6 @@ export KAFKA_BROKERS=127.0.0.1:9095 SHIPPING_KAFKA_BROKERS=127.0.0.1:9095
 export FULFILLMENT_KAFKA_BROKERS=127.0.0.1:9095 FULFILLMENT_KAFKA_TLS_ENABLED=true
 export FULFILLMENT_KAFKA_CERT_FILE="$dir/client.pem" FULFILLMENT_KAFKA_KEY_FILE="$dir/client.key" FULFILLMENT_KAFKA_CA_FILE="$dir/ca.pem"
 go test -tags shippingdrill -race -v -count=1 -timeout 3m ./internal/persistence -run '^Test(PlacedOrderKafkaReplay|VerifiedShipmentBindsPackedOrderAndHandoff)$' | tee "$RUNNER_TEMP/order.log"
-for test in OrderSnapshotTLS PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
+for test in PublishOrderReady OrderSnapshotTLS PlacedOrderKafkaReplay VerifiedShipmentBindsPackedOrderAndHandoff PackingKafkaReplay ShippingKafkaRevision MediaBindingAndRequiredEvidence; do
   grep -q -- "--- PASS: Test$test " "$RUNNER_TEMP/order.log"
 done
