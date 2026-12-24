@@ -724,6 +724,7 @@ Web session adapter or make private mutations a stable frontend contract.
 ## Permission sync semantics
 
 - The IAM database is the source of truth; Keycloak user attributes are a projection used to mint tokens.
+- V48 seeds the protected `SUPER_ADMIN` role with every current permission. An ACTIVE GLOBAL `SUPER_ADMIN` assignment resolves the full current `iam_permissions` catalogue as `CODE#GLOBAL` at sync time, including permissions seeded later; `ADMIN` keeps explicit grants only. Sync to Keycloak and refresh the session after assignment; SQL alone cannot update issued JWTs.
 - `GET .../effective-permissions` returns the *configured* grants recomputed from the database. An access token already issued is immutable and only reflects changes after the next refresh; the response includes `tokenNote` so the UI can label "configured" vs "in token".
 - `POST .../sync-permissions` is the reconciliation path after a failed sync. Failures are audited as `IAM_PERMISSION_SYNC_FAILED` with the trigger and error code. A `502` means Keycloak rejected/failed the update and the call can be retried.
 - Revocation paths (revoke assignment, reduce role permissions, disable role, suspend account) sync and then force re-login: Keycloak sessions are revoked and BFF sessions removed.

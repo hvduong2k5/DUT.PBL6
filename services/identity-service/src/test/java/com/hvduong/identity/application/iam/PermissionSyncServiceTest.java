@@ -255,4 +255,27 @@ class PermissionSyncServiceTest {
         verify(bffSessionStore).removeSessionsByPrincipalId(p2);
         verify(keycloakAdminClient, times(2)).updateUserPermissionsWithGrants(any(), any(), any());
     }
+
+    @Test
+    void superAdminCatalogueGrantsResolveGloballyWithoutDuplicates() {
+        UUID principalId = UUID.randomUUID();
+        // Mapper UNION returns the full current catalogue for an ACTIVE GLOBAL
+        // SUPER_ADMIN assignment, including permissions seeded after V48.
+        when(rolePermissionMapper.findEffectivePermissionCodesByPrincipal(eq(principalId), any()))
+                .thenReturn(List.of("AUDIT_VIEW", "ROLE_VIEW", "ROLE_VIEW", "FUTURE_PERMISSION"));
+        assertThat(service.resolveEffectivePermissions(principalId))
+                .containsExactly("AUDIT_VIEW", "ROLE_VIEW", "FUTURE_PERMISSION");
+
+        var rows = List.of("ROLE_VIEW", "AUDIT_VIEW", "FUTURE_PERMISSION", "ROLE_VIEW").stream().map(code -> {
+            var row = new IamRolePermissionMapper.PermissionGrantRow();
+            row.setPermissionCode(code);
+            row.setScopeType("GLOBAL");
+            return row;
+        }).toList();
+        when(rolePermissionMapper.findEffectivePermissionGrantsByPrincipal(eq(principalId), any()))
+                .thenReturn(rows);
+        assertThat(service.resolveEffectivePermissionGrants(principalId))
+                .extracting(g -> g.permission() + "#" + g.scopeType())
+                .containsExactly("ROLE_VIEW#GLOBAL", "AUDIT_VIEW#GLOBAL", "FUTURE_PERMISSION#GLOBAL");
+    }
 }

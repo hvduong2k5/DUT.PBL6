@@ -23,39 +23,82 @@
         WHERE role_id = #{roleId}
     </delete>
 
-    <!-- Effective permissions = active assignments of enabled roles. Never read a stale copy. -->
+    <!-- Effective permissions = active assignments of enabled roles. Never read a stale copy.
+         SUPER_ADMIN with an ACTIVE GLOBAL assignment resolves the full current
+         permission catalogue, including permissions seeded after V48. -->
     <select id="findEffectivePermissionCodesByPrincipal" resultType="java.lang.String">
-        SELECT DISTINCT rp.permission_code
-        FROM iam_role_assignments ra
-        JOIN iam_roles r ON r.role_id = ra.role_id
-                        AND r.is_enabled = TRUE
-        JOIN iam_role_permissions rp ON rp.role_id = ra.role_id
-        WHERE ra.principal_id = #{principalId}
-          AND ra.assignment_status = 'ACTIVE'
-          AND ra.valid_from &lt;= #{now}
-          AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
-          AND rp.permission_code IS NOT NULL
-          AND rp.permission_code &lt;&gt; ''
-        ORDER BY rp.permission_code
+        SELECT permission_code
+        FROM (
+            SELECT rp.permission_code
+            FROM iam_role_assignments ra
+            JOIN iam_roles r ON r.role_id = ra.role_id
+                            AND r.is_enabled = TRUE
+                            AND r.archived_at IS NULL
+            JOIN iam_role_permissions rp ON rp.role_id = ra.role_id
+            WHERE ra.principal_id = #{principalId}
+              AND ra.assignment_status = 'ACTIVE'
+              AND ra.valid_from &lt;= #{now}
+              AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
+              AND rp.permission_code IS NOT NULL
+              AND rp.permission_code &lt;&gt; ''
+            UNION
+            SELECT p.permission_code
+            FROM iam_role_assignments ra
+            JOIN iam_roles r ON r.role_id = ra.role_id
+                            AND r.role_code = 'SUPER_ADMIN'
+                            AND r.is_enabled = TRUE
+                            AND r.archived_at IS NULL
+            CROSS JOIN iam_permissions p
+            WHERE ra.principal_id = #{principalId}
+              AND ra.assignment_status = 'ACTIVE'
+              AND ra.scope_type = 'GLOBAL'
+              AND ra.valid_from &lt;= #{now}
+              AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
+              AND p.permission_code IS NOT NULL
+              AND p.permission_code &lt;&gt; ''
+        ) effective
+        ORDER BY permission_code
     </select>
 
     <!-- Effective permission grants with scope. Each element binds one permission to its assignment scope. -->
     <select id="findEffectivePermissionGrantsByPrincipal" resultMap="PermissionGrantRowMap">
-        SELECT DISTINCT
-            rp.permission_code     AS permissionCode,
-            ra.scope_type          AS scopeType,
-            ra.scope_id            AS scopeId
-        FROM iam_role_assignments ra
-        JOIN iam_roles r ON r.role_id = ra.role_id
-                        AND r.is_enabled = TRUE
-        JOIN iam_role_permissions rp ON rp.role_id = ra.role_id
-        WHERE ra.principal_id = #{principalId}
-          AND ra.assignment_status = 'ACTIVE'
-          AND ra.valid_from &lt;= #{now}
-          AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
-          AND rp.permission_code IS NOT NULL
-          AND rp.permission_code &lt;&gt; ''
-        ORDER BY rp.permission_code, ra.scope_type, ra.scope_id
+        SELECT permissionCode, scopeType, scopeId
+        FROM (
+            SELECT DISTINCT
+                rp.permission_code     AS permissionCode,
+                ra.scope_type          AS scopeType,
+                ra.scope_id            AS scopeId
+            FROM iam_role_assignments ra
+            JOIN iam_roles r ON r.role_id = ra.role_id
+                            AND r.is_enabled = TRUE
+                            AND r.archived_at IS NULL
+            JOIN iam_role_permissions rp ON rp.role_id = ra.role_id
+            WHERE ra.principal_id = #{principalId}
+              AND ra.assignment_status = 'ACTIVE'
+              AND ra.valid_from &lt;= #{now}
+              AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
+              AND rp.permission_code IS NOT NULL
+              AND rp.permission_code &lt;&gt; ''
+            UNION
+            SELECT
+                p.permission_code      AS permissionCode,
+                'GLOBAL'               AS scopeType,
+                NULL                   AS scopeId
+            FROM iam_role_assignments ra
+            JOIN iam_roles r ON r.role_id = ra.role_id
+                            AND r.role_code = 'SUPER_ADMIN'
+                            AND r.is_enabled = TRUE
+                            AND r.archived_at IS NULL
+            CROSS JOIN iam_permissions p
+            WHERE ra.principal_id = #{principalId}
+              AND ra.assignment_status = 'ACTIVE'
+              AND ra.scope_type = 'GLOBAL'
+              AND ra.valid_from &lt;= #{now}
+              AND (ra.valid_until IS NULL OR ra.valid_until &gt; #{now})
+              AND p.permission_code IS NOT NULL
+              AND p.permission_code &lt;&gt; ''
+        ) effective
+        ORDER BY permissionCode, scopeType, scopeId
     </select>
 
     <resultMap id="PermissionGrantRowMap" type="com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRolePermissionMapper$PermissionGrantRow">
