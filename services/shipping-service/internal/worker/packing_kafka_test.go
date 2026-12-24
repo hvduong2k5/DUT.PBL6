@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -69,11 +70,6 @@ func TestPackingKafkaReplay(t *testing.T) {
 	defer cancel()
 	producer := broker.NewProducerWithTLS(cfg.KafkaBrokers, cfg.KafkaTLS)
 	defer producer.Close()
-	for i := 0; i < 2; i++ {
-		if err := producer.Publish(ctx, input, event.OrderID, payload); err != nil {
-			t.Fatal(err)
-		}
-	}
 	consumer := NewPackingV2Consumer([]string{addr}, input, group, service, snapshots, carrier.FakeCode, "STANDARD", zerolog.New(os.Stderr), WithPackingTLS(cfg.KafkaTLS))
 	done := make(chan struct{})
 	go func() { defer close(done); consumer.Run(ctx) }()
@@ -128,11 +124,25 @@ func TestPackingKafkaReplay(t *testing.T) {
 	}
 	auditReader := kafka.NewReader(kafka.ReaderConfig{Dialer: &dialer, Brokers: []string{addr}, Topic: audit.Topic, Partition: 0, MinBytes: 1, MaxBytes: 1 << 20, MaxWait: time.Second})
 	defer auditReader.Close()
+	raw, err := os.ReadFile("../../../fulfillment-service/tests/results/audit-count")
+	if err != nil {
+		t.Fatal(err)
+	}
+	prior, err := strconv.ParseInt(string(raw), 10, 64)
+	if err != nil || prior < 1 {
+		t.Fatal("missing Fulfillment audits", err)
+	}
+	for i := int64(0); i < prior; i++ {
+		m, e := auditReader.ReadMessage(ctx)
+		if e != nil || m.Offset != i || string(m.Key) == data.ShipmentID.String() {
+			t.Fatal("unexpected prior audit", e)
+		}
+	}
 	record, err := auditReader.ReadMessage(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if record.Offset != 0 || record.HighWaterMark != 1 || string(record.Key) != data.ShipmentID.String() {
+	if record.Offset != prior || record.HighWaterMark != prior+1 || string(record.Key) != data.ShipmentID.String() {
 		t.Fatal("expected one audit record for the same shipment")
 	}
 	verifyOrderAdapter(t, ctx, service, event, created)

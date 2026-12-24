@@ -4,7 +4,10 @@ import (
 	"context"
 	"github.com/google/uuid"
 	d "github.com/omamx/fulfillment-service/internal/domain"
+	"github.com/omamx/fulfillment-service/internal/worker"
+	"github.com/segmentio/kafka-go"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -98,4 +101,36 @@ func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 	var audit []byte
 	_ = pool.QueryRow(context.Background(), `SELECT envelope FROM fulfillment.outbox WHERE stream_id=$1 ORDER BY stream_version LIMIT 1`, "audit:"+task.OrderID).Scan(&audit)
 	_ = os.WriteFile("results/audit-event.json", audit, 0644)
+
+	if os.Getenv("SHIPPING_KAFKA_DRILL") != "1" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	cfg, err := worker.LoadKafkaConfig()
+	if err != nil || len(cfg.Brokers) != 1 || cfg.Brokers[0] != "127.0.0.1:9095" {
+		t.Fatal("expected isolated listener", err)
+	}
+	defer cfg.CloseIdleConnections()
+	w := cfg.Writer()
+	defer w.Close()
+	rt := worker.Runtime{Store: s, Owner: uuid.NewString(), Kafka: w}
+	var total, audits, published, retry int
+	if err = pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE topic='audit.events.v1') FROM fulfillment.outbox`).Scan(&total, &audits); err != nil || total < 3 || total > 100 || audits < 1 {
+		t.Fatal(total, audits, err)
+	}
+	for i := 0; i < total; i++ {
+		rt.Step(ctx)
+	}
+	if err = pool.QueryRow(ctx, `SELECT count(published_at), count(*) FILTER (WHERE attempts<>1 OR last_error_code IS NOT NULL OR dead_lettered_at IS NOT NULL) FROM fulfillment.outbox`).Scan(&published, &retry); err != nil || published != total || retry != 0 {
+		t.Fatalf("published=%d/%d retries=%d err=%v", published, total, retry, err)
+	}
+	if err = os.WriteFile("results/audit-count", []byte(strconv.Itoa(audits)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Deliberate duplicate after durable publication.
+	if err = w.WriteMessages(ctx, kafka.Message{Topic: "fulfillment.events.v2", Key: []byte(task.OrderID), Value: event}); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("Fulfillment mTLS published=%d audits=%d retries=%d duplicate=1", published, audits, retry)
 }
