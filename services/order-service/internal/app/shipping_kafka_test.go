@@ -5,7 +5,12 @@ package app
 import (
 	"bytes"
 	"context"
+	"crypto/aes"
+	stdcipher "crypto/cipher"
+	"github.com/omamx/order-service/internal/fulfillmentprovider"
+	"google.golang.org/protobuf/proto"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -215,4 +220,85 @@ func TestPublishOrderReady(t *testing.T) {
 			t.Fatal("expected placed and ready only", i, worked, e)
 		}
 	}
+}
+func TestOrderPackingProofTLS(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	schema := os.Getenv("DRILL_ORDER_SCHEMA")
+	if !strings.HasPrefix(schema, "core_pr2_") {
+		t.Fatal("requires disposable order schema")
+	}
+	cfg, err := pgxpool.ParseConfig(os.Getenv("ORDER_CORE_TEST_DATABASE"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.ConnConfig.RuntimeParams["search_path"] = schema
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	cipher, err := persistence.NewCipher("test-key", map[string][]byte{"test-key": bytes.Repeat([]byte{7}, 32)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := persistence.NewStore(db, cipher, bytes.Repeat([]byte{8}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	c := Config{Kafka: os.Getenv("KAFKA_BROKERS")}
+	c.KafkaTLS, err = loadKafkaTLS()
+	if err != nil || c.KafkaTLS == nil || len(c.KafkaTLS.Certificates) != 1 || c.Kafka != "127.0.0.1:9095" {
+		t.Fatal("isolated mTLS required", err)
+	}
+
+	peer, conn, err := fulfillmentprovider.Dial(os.Getenv("DRILL_FULFILLMENT_TARGET"), "order-fixture-only-fulfillment-0000000000000", filepath.Join(os.Getenv("RUNNER_TEMP"), "fulfillment.crt"), "fulfillment.test", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	block, err := aes.NewCipher(bytes.Repeat([]byte{9}, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	aead, err := stdcipher.NewGCM(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.InternalToken = strings.Repeat("t", 40)
+	c.ConsumerGroup = "order-packing-drill"
+	s := &Service{C: c, DB: db, CoreCheckout: &persistence.CheckoutRuntime{Store: store}, Payment: &persistence.Payment{Store: store}, Fulfillment: peer, AEAD: aead}
+	client := kafka.Client{Transport: &kafka.Transport{TLS: c.KafkaTLS}, Addr: kafka.TCP(c.Kafka), Timeout: 2 * time.Second}
+	for i, topic := range []string{"fulfillment.task.events.v1", "fulfillment.events.v2"} {
+		group := consumerGroup(c) + "-" + topic
+		s.stop.Add(1)
+		go s.consumeFulfillment(ctx, topic)
+		for {
+			if ctx.Err() != nil {
+				t.Fatal("commit timeout", topic)
+			}
+			resp, e := client.OffsetFetch(ctx, &kafka.OffsetFetchRequest{GroupID: group, Topics: map[string][]int{topic: {0}}})
+			if e == nil && resp.Error == nil && len(resp.Topics[topic]) == 1 && resp.Topics[topic][0].Error == nil && resp.Topics[topic][0].CommittedOffset == int64(i+1) {
+				break
+			}
+			time.Sleep(150 * time.Millisecond)
+		}
+	}
+	var enc []byte
+	var pkg string
+	if err = db.QueryRow(ctx, "SELECT request_cipher,package_id FROM fulfillment_shipping_handoffs WHERE order_id=$1", os.Getenv("DRILL_PLACED_ORDER")).Scan(&enc, &pkg); err != nil {
+		t.Fatal("no handoff", err)
+	}
+	var b []byte
+	if err = s.Open(enc, &b); err != nil {
+		t.Fatal(err)
+	}
+	var req api.CreateShipmentRequest
+	if err = proto.Unmarshal(b, &req); err != nil || req.PackageId != pkg || req.OrderId != os.Getenv("DRILL_PLACED_ORDER") || req.IdempotencyKey != "fulfillment:shipment:"+pkg {
+		t.Fatal("invalid encrypted handoff", err)
+	}
+	cancel()
+	s.stop.Wait()
+	t.Log("Fulfillment offsets accepted=1 sealed=2 encrypted handoff verified")
 }

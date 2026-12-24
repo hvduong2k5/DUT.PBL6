@@ -5,8 +5,6 @@ package persistence
 import (
 	"context"
 	"encoding/json"
-	"github.com/google/uuid"
-	"github.com/omamx/order-service/internal/domain"
 	"github.com/omamx/order-service/internal/domain/core"
 	"os"
 	"os/exec"
@@ -78,22 +76,6 @@ func TestPlacedOrderKafkaReplay(t *testing.T) {
 	f := packing.Data
 	if f.Order != id || f.Generation != 1 || f.Version < 2 || f.Package == "" || f.Seal == "" {
 		t.Fatal("mismatched Fulfillment packing proof")
-	}
-	for _, kind := range []string{"PACKING_ACCEPTED", "PACKING_SEALED"} {
-		e := domain.Event{ID: uuid.NewString(), OrderID: id, ResourceID: f.Task, Source: "fulfillment", Generation: 1, Version: 1, Type: kind}
-		at := order.Record().DecidedAt
-		if kind == "PACKING_SEALED" {
-			e.Version = f.Version
-			e.Seal = f.Seal
-			at = f.PackedAt
-		}
-		proof := SourceEvidence{Order: id, Resource: f.Task, Source: e.Source, Kind: e.Type, Generation: 1, Version: e.Version, Seal: e.Seal, Occurred: at}
-		if result, err := h.store.ApplySource(h.ctx, e, proof); err != nil || result != "APPLIED" {
-			t.Fatal(kind, result, err)
-		}
-	}
-	if _, err = h.db.Exec(h.ctx, "INSERT INTO fulfillment_shipping_handoffs(order_id,package_id,task_id,sealed_version,request_hash,request_cipher) VALUES ($1,$2,$3,$4,'fixture','fixture')", id, f.Package, f.Task, f.Version); err != nil {
-		t.Fatal(err)
 	}
 	before, err := h.store.LoadOrder(h.ctx, id, ownerScope(order.Owner()))
 	if err != nil || before.State() != core.Packed {

@@ -34,6 +34,7 @@ jobs:
           (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-snapshot.test" ./internal/transport)
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=order.test' -addext 'subjectAltName=DNS:order.test' -keyout "$RUNNER_TEMP/order.key" -out "$RUNNER_TEMP/order.crt"
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fulfillment.test' -addext 'subjectAltName=DNS:fulfillment.test' -keyout "$RUNNER_TEMP/fulfillment.key" -out "$RUNNER_TEMP/fulfillment.crt"
       - name: Require durable handoff, replay and recovery
         working-directory: services/order-service
         env:

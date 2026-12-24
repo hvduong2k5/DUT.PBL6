@@ -6,12 +6,17 @@ import (
 	"github.com/omamx/fulfillment-service/internal/adapters"
 	"github.com/omamx/fulfillment-service/internal/application"
 	d "github.com/omamx/fulfillment-service/internal/domain"
+	f "github.com/omamx/fulfillment-service/internal/gen/fulfillment/v1"
 	packing "github.com/omamx/fulfillment-service/internal/gen/packing"
+	"github.com/omamx/fulfillment-service/internal/transport"
 	"github.com/omamx/fulfillment-service/internal/worker"
 	"github.com/segmentio/kafka-go"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/protobuf/types/known/timestamppb"
+	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -202,4 +207,28 @@ func TestMediaBindingAndRequiredEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("Fulfillment mTLS published=%d audits=%d retries=%d duplicate=1", published, audits, retry)
+
+	dir := os.Getenv("RUNNER_TEMP")
+	creds, err := credentials.NewServerTLSFromFile(filepath.Join(dir, "fulfillment.crt"), filepath.Join(dir, "fulfillment.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	auth := transport.Auth{InternalTokens: map[string]string{"order-service": "order-fixture-only-fulfillment-0000000000000"}}
+	srv := grpc.NewServer(grpc.Creds(creds), grpc.UnaryInterceptor(auth.Interceptor))
+	rpc := &transport.RPC{Service: &application.Service{Store: s}, Auth: auth}
+	f.RegisterFulfillmentServiceServer(srv, rpc)
+	packing.RegisterFulfillmentPackageProofCandidateServer(srv, rpc)
+	go srv.Serve(listener)
+	defer srv.Stop()
+	cmd := exec.Command(filepath.Join(dir, "order-revision.test"), "-test.v", "-test.run=^TestOrderPackingProofTLS$", "-test.timeout=55s")
+	cmd.Env = append(os.Environ(), "DRILL_FULFILLMENT_TARGET="+listener.Addr().String())
+	out, err := cmd.CombinedOutput()
+	t.Log(string(out))
+	if err != nil || !strings.Contains(string(out), "--- PASS: TestOrderPackingProofTLS ") {
+		t.Fatal("expected Order to verify revisions", err)
+	}
 }
