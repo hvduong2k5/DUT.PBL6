@@ -1,0 +1,52 @@
+name: Order and Care rollback rehearsal
+on:
+  push:
+    branches: [codex/order-review-rollback-2412]
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: care_test
+          POSTGRES_PASSWORD: isolated-ci-only
+          POSTGRES_DB: rollback_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U care_test -d rollback_test" --health-interval 3s --health-timeout 3s --health-retries 10
+    env:
+      ORDER_CORE_TEST_DATABASE: postgres://care_test:isolated-ci-only@127.0.0.1:5432/rollback_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache: false
+      - name: Read pinned revisions
+        run: |
+          git fetch --no-tags --depth=1 origin \
+            9ddb6c98c5d0c2de0313532b4c5d55510977b4bb:refs/candidates/baseline \
+            8400e6dbcff7948693335ebee59ee6e01f5015a9:refs/candidates/reviews \
+            35dde01722bac0ce780fd6e211368c5ad2d8cdb1:refs/candidates/integration
+      - name: Keep the same review database across three Order versions
+        run: |
+          set -euo pipefail
+          for STAGE in reviews baseline integration; do
+            export STAGE
+            echo "Testing $STAGE"
+            lab="$RUNNER_TEMP/$STAGE"
+            mkdir "$lab"
+            git archive refs/candidates/reviews services/care-service | tar -C "$lab" -x
+            git archive "refs/candidates/$STAGE" services/order-service | tar -C "$lab" -x
+            cp scripts/review-rollback/consumer_test.go "$lab/services/care-service/internal/repository/postgres/rollback_test.go"
+            (
+              cd "$lab"
+              python3 "$GITHUB_WORKSPACE/scripts/review-rollback/fixture.py"
+              cd services/order-service
+              go test -v -count=1 -timeout 240s ./internal/transport -run '^TestCareReturnContextWithPostgresAndEncryptedProofs$/^rejection$' | tee "$lab/result"
+              grep -q -- '--- PASS: TestOrderRollbackProof ' "$lab/result"
+            )
+          done
