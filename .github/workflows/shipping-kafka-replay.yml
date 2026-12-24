@@ -1,0 +1,45 @@
+name: Order shipping mTLS replay
+on:
+  push:
+    branches: [codex/order-shipping-mtls-lab-2512]
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: fixture
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: fulfillment_test
+        ports: ['5432:5432']
+        options: --health-cmd="pg_isready -U fixture -d fulfillment_test" --health-interval=3s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: |
+            services/fulfillment-service/go.sum
+            services/shipping-service/go.sum
+            services/order-service/go.sum
+      - name: Compile the isolated test peers
+        run: |
+          (cd services/fulfillment-service && go test -c -o "$RUNNER_TEMP/packing.test" ./tests)
+          (cd services/shipping-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/shipping.test" ./internal/worker)
+          (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-revision.test" ./internal/app)
+          (cd services/order-service && go test -tags shippingdrill -race -c -o "$RUNNER_TEMP/order-snapshot.test" ./internal/transport)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=order.test' -addext 'subjectAltName=DNS:order.test' -keyout "$RUNNER_TEMP/order.key" -out "$RUNNER_TEMP/order.crt"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=shipping.test' -addext 'subjectAltName=DNS:shipping.test' -keyout "$RUNNER_TEMP/shipping.key" -out "$RUNNER_TEMP/shipping.crt"
+      - name: Require durable handoff, replay and recovery
+        working-directory: services/order-service
+        env:
+          ORDER_CORE_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+          FULFILLMENT_TEST_DATABASE: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+          SHIPPING_TEST_DATABASE_URL: postgres://fixture:ci-only@127.0.0.1:5432/fulfillment_test?sslmode=disable
+          SHIPPING_KAFKA_DRILL: '1'
+        shell: bash
+        run: bash ../../scripts/check-order-shipping-mtls-lab.sh

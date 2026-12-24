@@ -70,6 +70,9 @@ func fixture(t *testing.T) (*persistence.Store, d.AdmissionInput) {
 	}
 	now := time.Now().UTC()
 	i.OrderID = uuid.NewString()
+	if order := os.Getenv("DRILL_PLACED_ORDER"); order != "" {
+		i.OrderID = uuid.MustParse(order).String()
+	}
 	i.ReservationID = uuid.NewString()
 	i.Warehouse = "WH-" + uuid.NewString()
 	i.Policy.Evidence = "OPTIONAL"
