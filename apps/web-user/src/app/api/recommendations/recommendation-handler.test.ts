@@ -9,6 +9,7 @@ const csrf = "a".repeat(43);
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_RECOMMENDATIONS_ENABLED", "true");
   vi.stubEnv("ANALYTICS_RECOMMENDATION_UPSTREAM_URL", "http://analytics.test:8011");
+  vi.stubEnv("AI_AGENT_UPSTREAM_URL", "http://ai.test:8018");
   vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
   vi.stubEnv("WEB_PUBLIC_URL", origin);
   vi.stubEnv("WEB_OIDC_ALLOW_LOCAL_HTTP", "true");
@@ -20,20 +21,46 @@ function request(path = "", init?: ConstructorParameters<typeof NextRequest>[1])
 }
 
 describe("Recommendation BFF", () => {
-  it("routes the query to MS-11 and forwards the verified credential form", async () => {
-    const fetcher = vi.fn().mockResolvedValue(Response.json({ items: [] }));
+  it("routes the list to the gateway AI endpoint and maps items for the rail", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ items: [
+      { id: "p1", sku: "SKU-1", name: "Mè xửng", price_vnd: 49000, description: "", slug: "me-xung", thumbnail_url: "https://img.test/1.jpg" },
+      { id: "p2", sku: "SKU-2", name: "Trà sen", price_vnd: 0, description: "" }
+    ] }));
     vi.stubGlobal("fetch", fetcher);
-    const response = await recommendationProxy(request("?placement=home", { headers: {
+    const response = await recommendationProxy(request("?placement=home&limit=6", { headers: {
       Cookie: `OMAMA_SESSION=${session}`, Authorization: "Bearer forged", "X-User-Id": "forged"
     } }), []);
     expect(response.status).toBe(200);
     const [url, options] = fetcher.mock.calls[0];
-    expect(url.href).toBe("http://analytics.test:8011/api/v1/products/recommended?placement=home");
+    expect(url.href).toBe("http://ai.test:8018/api/v1/ai/recommendations?placement=home");
     expect(options.headers.get("Cookie")).toBe(`OMAMA_SESSION=${session}`);
     expect(options.headers.has("Authorization")).toBe(false);
     expect(options.headers.has("X-User-Id")).toBe(false);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(options.redirect).toBe("manual");
+    const payload = await response.json();
+    expect(payload.placement).toBe("home");
+    expect(payload.items).toEqual([{ productId: "p1", skuCode: "SKU-1", slug: "me-xung", name: "Mè xửng",
+      thumbnailUrl: "https://img.test/1.jpg", priceVnd: 49000, rank: 1, algorithmVersion: "ai-agent", reasonCode: "" }]);
+  });
+
+  it("translates product_detail and cart query names to the AI contract", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ items: [] }));
+    vi.stubGlobal("fetch", fetcher);
+    await recommendationProxy(request("?placement=product_detail&productId=p1&skuCode=SKU-1&limit=6"), []);
+    expect(fetcher.mock.calls[0][0].href).toBe("http://ai.test:8018/api/v1/ai/recommendations?placement=product_detail&product_id=p1");
+    await recommendationProxy(request("?placement=cart&skuCodes=SKU-1&skuCodes=SKU-2"), []);
+    expect(fetcher.mock.calls[1][0].href).toBe("http://ai.test:8018/api/v1/ai/recommendations?placement=cart&sku_codes=SKU-1%2CSKU-2");
+    const invalid = await recommendationProxy(request("?placement=checkout"), []);
+    expect(invalid.status).toBe(400);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps consent and events on the Analytics upstream", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ enabled: false }));
+    vi.stubGlobal("fetch", fetcher);
+    await recommendationProxy(request("/consent"), ["consent"]);
+    expect(fetcher.mock.calls[0][0].href).toBe("http://analytics.test:8011/api/v1/recommendations/consent");
   });
 
   it("issues a CSRF token only after successful authenticated consent read", async () => {

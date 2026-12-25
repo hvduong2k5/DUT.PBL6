@@ -2300,6 +2300,8 @@ components:
       properties:
         id: {type: "string"}
         sku: {type: "string"}
+        slug: {type: "string", description: "Storefront product slug for /products/{slug} links; falls back to id."}
+        thumbnail_url: {type: "string", description: "First catalog image URL, empty when the product has none."}
         name: {type: "string"}
         price_vnd: {type: "integer", minimum: 0}
         description: {type: "string"}

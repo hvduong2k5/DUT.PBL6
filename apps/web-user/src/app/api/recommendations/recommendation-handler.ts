@@ -2,6 +2,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
+import { aiAgentUpstreamUrl } from "@/lib/upstream";
+import type { Placement, Recommendations } from "@/lib/recommendation/types";
 
 const CSRF = "oma_rec_csrf";
 
@@ -34,6 +36,61 @@ async function limitedBody(request: NextRequest) {
   return Buffer.concat(chunks);
 }
 
+
+const PLACEMENTS: Placement[] = ["home", "product_detail", "cart"];
+
+/**
+ * The gateway only routes GET /api/v1/ai/recommendations (ai-agent-service);
+ * the Analytics paths (/api/v1/products/recommended, /api/v1/recommendations/*)
+ * have no Kong route. The list therefore goes to the AI endpoint, whose
+ * query names (product_id, sku_codes) and item shape ({id, sku, price_vnd})
+ * are translated here so the rail keeps its existing contract. Consent and
+ * behaviour events stay on the Analytics upstream: ai-agent's /ai/consent is
+ * chat-history consent, a different domain with no versioned opt-in.
+ */
+function aiRecommendationsUrl(request: NextRequest): URL | null {
+  const query = request.nextUrl.searchParams;
+  const placement = query.get("placement") ?? "home";
+  if (!PLACEMENTS.includes(placement as Placement)) return null;
+  const url = new URL(`${aiAgentUpstreamUrl()}/api/v1/ai/recommendations`);
+  url.searchParams.set("placement", placement);
+  const productId = query.get("productId");
+  if (placement === "product_detail" && productId) url.searchParams.set("product_id", productId);
+  if (placement === "cart") {
+    const codes = query.getAll("skuCodes").flatMap((value) => value.split(",")).map((v) => v.trim()).filter(Boolean);
+    if (codes.length) url.searchParams.set("sku_codes", codes.join(","));
+  }
+  return url;
+}
+
+function mapAiRecommendations(payload: unknown, placement: Placement): Recommendations | null {
+  if (!payload || typeof payload !== "object" || !Array.isArray((payload as { items?: unknown }).items)) return null;
+  const items = ((payload as { items: unknown[] }).items)
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === "object")
+    .filter((item) => typeof item.id === "string" && item.id
+      && typeof item.sku === "string" && item.sku
+      && typeof item.name === "string" && item.name
+      && Number.isSafeInteger(item.price_vnd) && (item.price_vnd as number) >= 1)
+    .map((item, index) => ({
+      productId: item.id as string,
+      skuCode: item.sku as string,
+      slug: typeof item.slug === "string" && item.slug ? item.slug : (item.id as string),
+      name: item.name as string,
+      thumbnailUrl: typeof item.thumbnail_url === "string" ? item.thumbnail_url : "",
+      priceVnd: item.price_vnd as number,
+      rank: index + 1,
+      algorithmVersion: "ai-agent",
+      reasonCode: ""
+    }));
+  return {
+    recommendationId: crypto.randomUUID(),
+    placement,
+    strategy: items.length ? "FALLBACK" : "EMPTY",
+    reasonCodes: [],
+    items
+  };
+}
+
 export async function recommendationProxy(request: NextRequest, path: string[]) {
   const route = path.join("/");
   const allowed = route === "" && request.method === "GET"
@@ -42,7 +99,7 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
   if (!allowed) return error(404, "NOT_FOUND");
   if (process.env.NEXT_PUBLIC_RECOMMENDATIONS_ENABLED !== "true") return error(503, "RECOMMENDATION_DISABLED");
   const base = process.env.ANALYTICS_RECOMMENDATION_UPSTREAM_URL;
-  if (!base) return error(503, "RECOMMENDATION_UPSTREAM_MISSING");
+  if (route && !base) return error(503, "RECOMMENDATION_UPSTREAM_MISSING");
   const headers = new Headers({ Accept: "application/json" });
   let body: Buffer | undefined;
   try {
@@ -63,12 +120,25 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
         if (value) headers.set(name, value);
       }
     }
-    const suffix = route ? `/api/v1/recommendations/${route}` : "/api/v1/products/recommended";
-    const url = new URL(base.replace(/\/$/u, "") + suffix);
-    if (!route) url.search = request.nextUrl.search;
+    let url: URL;
+    if (!route) {
+      const aiUrl = aiRecommendationsUrl(request);
+      if (!aiUrl) return error(400, "INVALID_RECOMMENDATION_QUERY");
+      url = aiUrl;
+    } else {
+      url = new URL(base!.replace(/\/$/u, "") + `/api/v1/recommendations/${route}`);
+    }
     const upstream = await fetch(url, { method: request.method, headers,
-      body: body ? new Uint8Array(body) : undefined, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(1000) });
+      body: body ? new Uint8Array(body) : undefined, cache: "no-store", redirect: "manual",
+      // The AI endpoint resolves Analytics + Catalog + stock before answering.
+      signal: AbortSignal.timeout(route ? 1000 : 10000) });
     if (upstream.status >= 300 && upstream.status < 400) return error(502, "INVALID_RECOMMENDATION_REDIRECT");
+    if (!route && upstream.ok) {
+      const placement = (url.searchParams.get("placement") ?? "home") as Placement;
+      const mapped = mapAiRecommendations(await upstream.json().catch(() => null), placement);
+      if (!mapped) return error(502, "INVALID_RECOMMENDATION_RESPONSE");
+      return NextResponse.json(mapped, { headers: { "Cache-Control": "private, no-store" } });
+    }
     const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
     for (const name of ["content-type", "etag", "retry-after", "x-request-id"]) {
       const value = upstream.headers.get(name);
