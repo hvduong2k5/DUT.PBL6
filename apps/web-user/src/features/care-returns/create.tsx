@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ReturnCreateSession, browserIntakeGuard, intakeGuardKey } from "./create-session";
@@ -87,7 +89,7 @@ export function CustomerReturnCreate({ initialOrderId = "", allowExchange = fals
         <p>Chọn 1–50 dòng. Số lượng chỉ là tham khảo, Order sẽ kiểm tra lại khi gửi.</p>
         <label>Lý do trả hàng<input value={reason} maxLength={50} disabled={uploading} onChange={event => setReason(event.target.value)} /></label><p>{bytes(reason.trim())}/50 byte</p>
         <label>Ghi chú<textarea value={note} maxLength={2000} disabled={uploading} onChange={event => setNote(event.target.value)} /></label><p>{bytes(note.trim())}/2000 byte</p>
-        <label>Ảnh bằng chứng (không bắt buộc)<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || files.length >= 6} onChange={event => { const incoming = Array.from(event.target.files ?? []); event.target.value = ""; if (incoming.length) void processRows(files, incoming); }} /></label>
+        <label>Ảnh bằng chứng (không bắt buộc)<FilePicker multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || files.length >= 6} ariaLabel="Ảnh bằng chứng" onChange={event => { const incoming = Array.from(event.target.files ?? []); event.target.value = ""; if (incoming.length) void processRows(files, incoming); }} /></label>
         <p>Chỉ ảnh đã xác minh READY/CLEAN mới được gắn vào yêu cầu; tối đa 6 ảnh, 10 MiB/ảnh. Không nhập URL hoặc mã tệp thủ công.</p>
         {uploading && <p role="status">Đang tải và xác minh ảnh…</p>}
         <ul>{files.map((file, index) => <li key={index}>{file.name} — {file.id ? "Đã xác minh" : file.error ?? "Đang xử lý"} <button type="button" disabled={uploading} onClick={() => setFiles(current => current.filter((_, position) => position !== index))}>Bỏ ảnh {index + 1}</button></li>)}</ul>

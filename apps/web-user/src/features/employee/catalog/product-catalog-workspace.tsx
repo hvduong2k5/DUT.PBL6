@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import { SearchIcon } from "@/components/layout/icons";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AdminCategory, AdminProductDetail, AdminProductList, AdminProductSummary, ProductSaleStatus } from "@/features/employee/catalog/types";
@@ -65,7 +67,7 @@ function ProductDetailContent({ detail }: { detail: AdminProductDetail }) {
 function slugify(value: string) { return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); }
 function ImagePicker({ label, currentUrl, file, onFile }: { label: string; currentUrl?: string | null; file: File | null; onFile: (file: File | null) => void }) {
   const preview = file ? URL.createObjectURL(file) : currentUrl;
-  return <label><span>{label}</span>{preview ? <img src={preview} alt="Ảnh xem trước" style={{ width: 160, height: 120, objectFit: "cover", borderRadius: 6 }} /> : <small>Chưa có ảnh. Chọn ảnh JPEG, PNG hoặc WebP để tải lên.</small>}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => onFile(e.target.files?.[0] ?? null)} /><small>Ảnh mới sẽ được tải vào thư viện ảnh &amp; tệp rồi gắn vào mục này khi lưu.</small></label>;
+  return <label><span>{label}</span>{preview ? <img src={preview} alt="Ảnh xem trước" style={{ width: 160, height: 120, objectFit: "cover", borderRadius: 6 }} /> : <small>Chưa có ảnh. Chọn ảnh JPEG, PNG hoặc WebP để tải lên.</small>}<FilePicker accept="image/jpeg,image/png,image/webp" buttonLabel="Chọn ảnh" ariaLabel={label} onChange={(e) => onFile(e.target.files?.[0] ?? null)} /><small>Ảnh mới sẽ được tải vào thư viện ảnh &amp; tệp rồi gắn vào mục này khi lưu.</small></label>;
 }
 function ProductFormModal({ product, categories, onClose, onDone }: { product: AdminProductSummary | null; categories: Array<{ categoryId: string; categoryName: string }>; onClose: () => void; onDone: (msg: string) => Promise<void> }) {
   const [name, setName] = useState(product?.name ?? ""); const [categoryId, setCategoryId] = useState(product?.categoryId ?? categories[0]?.categoryId ?? "");

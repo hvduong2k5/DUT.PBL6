@@ -23,6 +23,26 @@ async function read(path: string, signal?: AbortSignal): Promise<RecordData> {
   return data;
 }
 
+/** Resolve a supplier code (e.g. SUP-QA-W4-20261202) or internal UUID to the supplier id. */
+export function findSupplierIdByCode(rows: RecordData[], code: string): string | undefined {
+  const wanted = code.trim().toLowerCase();
+  const row = rows.find((item) => rowText(item.code).trim().toLowerCase() === wanted);
+  return row ? rowText(row.id) || undefined : undefined;
+}
+
+async function resolveSupplierId(value: string): Promise<string> {
+  const trimmed = value.trim();
+  if (UUID_PATTERN.test(trimmed)) return trimmed;
+  for (let offset = 0; offset < 500; offset += 100) {
+    const result = await read(`suppliers?limit=100&offset=${offset}`);
+    const rows = records(result.items);
+    const id = findSupplierIdByCode(rows, trimmed);
+    if (id) return id;
+    if (rows.length < 100) break;
+  }
+  throw new Error(`Không tìm thấy nhà cung cấp với mã “${trimmed}”. Kiểm tra lại mã trong danh sách Nhà cung cấp.`);
+}
+
 function RelatedCollection({ path, onSelect }: { path: string; onSelect: (row: RecordData) => void }) {
   const [offset, setOffset] = useState(0), [reload, setReload] = useState(0);
   const [data, setData] = useState<RecordData[]>(), [failure, setFailure] = useState("");
@@ -115,12 +135,12 @@ export function CreateOperations({ onChanged }: { onChanged: () => void }) {
   const [targetAction, setTargetAction] = useState<"offer-create" | "contract-create">(), [supplierID, setSupplierID] = useState("");
   const create = [...(hasPermission("PROCUREMENT_MANAGE") ? ["supplier-create", "material-create", "po-create"] : []), ...(hasPermission("PROCUREMENT_RECEIVE") ? ["receipt-create"] : [])];
   return <section className="proc-card" aria-label="Tạo mới nghiệp vụ"><h2>Tạo mới</h2><div className="proc-actions">{create.map((action) => <button type="button" key={action} onClick={() => { setMessage(""); setReference(""); setTargetAction(undefined); setForm(formSpec(action)); }}>{formSpec(action).title}</button>)}
-    {hasPermission("PROCUREMENT_MANAGE") && <><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("offer-create"); }}>Tạo bảng giá theo ID nhà cung cấp</button><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("contract-create"); }}>Tạo hợp đồng theo ID nhà cung cấp</button></>}
+    {hasPermission("PROCUREMENT_MANAGE") && <><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("offer-create"); }}>Tạo bảng giá</button><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setTargetAction("contract-create"); }}>Tạo hợp đồng</button></>}
     </div>
     {!create.length && <p>Chưa có quyền tạo dữ liệu.</p>}
     {message && <p role="status">{message}</p>}
     {reference && <details className="staff-references"><summary>Mã tra cứu kết quả</summary>{reference}</details>}
-    {targetAction && <CreateModal title={targetAction === "offer-create" ? "Tạo bảng giá" : "Tạo hợp đồng"} onClose={() => setTargetAction(undefined)}><form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("Mã nhà cung cấp chưa đúng định dạng."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>Mã nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Tiếp tục</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form></CreateModal>}
+    {targetAction && <CreateModal title={targetAction === "offer-create" ? "Tạo bảng giá" : "Tạo hợp đồng"} onClose={() => setTargetAction(undefined)}><form className="proc-actions" onSubmit={(event) => { event.preventDefault(); const action = targetAction; setMessage("Đang tra nhà cung cấp…"); void resolveSupplierId(supplierID).then((id) => { setForm(formSpec(action, { id })); setTargetAction(undefined); setMessage(""); }).catch((cause) => setMessage(cause instanceof Error ? cause.message : "Không tra được nhà cung cấp.")); }}><label>Mã nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} placeholder="Ví dụ: SUP-QA-W4-20261202" /></label><small>Nhập mã nhà cung cấp như trong danh sách (ví dụ SUP-QA-W4-20261202), không cần ID nội bộ.</small><button type="submit">Tiếp tục</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form></CreateModal>}
     {form && <CreateModal title="Tạo mới" onClose={() => setForm(undefined)}><BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setReference(result.id ? rowText(result.id) : ""); setForm(undefined); setMessage("Đã ghi nhận yêu cầu. Kiểm tra trạng thái trước khi tiếp tục."); onChanged(); }} /></CreateModal>}
   </section>;
 }

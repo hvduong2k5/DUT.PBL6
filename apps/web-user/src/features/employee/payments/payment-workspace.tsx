@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import type { EvidenceObjectView, PaymentCaseDecision, PaymentCaseDetail, PaymentCaseList, PaymentCaseSummary, PaymentRefundSummary, RefundApprovalItem, RefundCertificateItem, RefundStartInstructionView } from "@/features/employee/payments/types";
@@ -142,7 +144,7 @@ function EvidenceVaultBlock({ resourceType, resourceId, canUpload, canRead }: { 
   return <section><h3>Kho chứng từ</h3>
     {error ? <div className="admin-inline-error">{error}</div> : null}
     {items.length ? <ol className="admin-order-timeline">{items.map((item) => <li key={item.evidenceId}><span /><div><strong>{item.statusLabel}</strong><small>Chứng từ {shortId(item.evidenceId)} · SHA-256 {item.sha256.slice(0, 12)}…{item.status === "CLEAN" ? <> · <a href={adminPaymentService.evidenceDownloadHref(item.evidenceId)}>Tải xuống</a></> : ""}</small></div></li>)}</ol> : <p>Chưa tra cứu hay tải lên chứng từ nào trong phiên làm việc này. Dán mã chứng từ đã ghi trong quyết định hoặc nhật ký xử lý để xem và tải xuống.</p>}
-    {canUpload ? <div className="admin-payment-action"><label>Tệp chứng từ (PDF/PNG/JPG, tối đa 10MB)<input type="file" accept="application/pdf,image/png,image/jpeg" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label><label>Lý do tải lên<input value={reason} onChange={(event) => setReason(event.target.value)} /></label><button className="admin-primary-button" type="button" disabled={busy !== "" || !file || !reason.trim()} onClick={() => void run("upload", upload)}>{busy === "upload" ? "Đang tải lên…" : "Tải chứng từ lên kho"}</button></div> : null}
+    {canUpload ? <div className="admin-payment-action"><label>Tệp chứng từ (PDF/PNG/JPG, tối đa 10MB)<FilePicker accept="application/pdf,image/png,image/jpeg" ariaLabel="Tệp chứng từ" selectedLabel={file?.name ?? ""} onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label><label>Lý do tải lên<input value={reason} onChange={(event) => setReason(event.target.value)} /></label><button className="admin-primary-button" type="button" disabled={busy !== "" || !file || !reason.trim()} onClick={() => void run("upload", upload)}>{busy === "upload" ? "Đang tải lên…" : "Tải chứng từ lên kho"}</button></div> : null}
     {canRead ? <div className="admin-payment-action"><label>Mã chứng từ<input value={lookup} onChange={(event) => setLookup(event.target.value)} placeholder="Nhập mã chứng từ" /></label><button className="admin-secondary-button" type="button" disabled={busy !== "" || !lookup.trim()} onClick={() => void run("lookup", lookupById)}>{busy === "lookup" ? "Đang tra cứu…" : "Tra cứu chứng từ"}</button></div> : null}
     <p>Tệp chỉ được lưu khi nội dung khớp đúng SHA-256 đã khai lúc tạo vé tải lên; tệp không khớp sẽ bị từ chối vĩnh viễn. Người tải lên chứng từ của hoàn tiền phải là người đang thực thi hoàn tiền đó.</p>
   </section>;
