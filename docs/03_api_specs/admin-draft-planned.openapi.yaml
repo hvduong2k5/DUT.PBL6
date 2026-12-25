@@ -3787,7 +3787,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
@@ -3815,7 +3815,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -3847,7 +3847,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -3878,7 +3878,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3907,7 +3907,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3935,7 +3935,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -3970,7 +3970,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4000,7 +4000,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4030,7 +4030,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4065,7 +4065,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4094,7 +4094,7 @@ paths:
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: '/', description: Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
