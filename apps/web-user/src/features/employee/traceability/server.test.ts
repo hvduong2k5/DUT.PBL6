@@ -77,6 +77,8 @@ describe("Certificate upload capability", () => {
     const sent = fetcher.mock.calls[2][1].headers as Headers;
     expect(sent.get("x-user-id")).toBeNull();
     expect(sent.get("cookie")).toBe(`OMAMA_SESSION=${actor}`);
+    // The opaque identity-BFF session UUID is never forwarded as a Bearer.
+    expect(sent.get("authorization")).toBeNull();
     expect(payload.uploadPermit).toContain(".");
     setupFetch(staff, Response.json({ id: file, purpose: "OCOP_CERTIFICATE", status: "READY", sha256Checksum: "a".repeat(64) }));
     const metadata = await handleTraceMedia(request(`/api/admin/trace-media/files/${file}`, "GET", undefined, payload.uploadPermit), ["files", file]);
@@ -110,6 +112,14 @@ describe("Certificate upload capability", () => {
     const headers = fetcher.mock.calls[1][1].headers as Headers;
     expect(headers.get("authorization")).toBe("Bearer trusted-token");
     expect(headers.get("x-user-id")).toBeNull();
+  });
+  it("uses the pinned media bearer in identity-BFF mode instead of the session UUID", async () => {
+    vi.stubEnv("TRACEABILITY_MEDIA_BEARER", "pinned-media-bearer");
+    const { fetcher } = await create();
+    const sent = fetcher.mock.calls[2][1].headers as Headers;
+    expect(sent.get("authorization")).toBe("Bearer pinned-media-bearer");
+    expect(sent.get("authorization")).not.toContain(actor);
+    expect(sent.get("cookie")).toBe(`OMAMA_SESSION=${actor}`);
   });
   it("pins public storage URLs without credentials or alternative origins", () => {
     expect(checkedMediaURL("https://files.example.test/bucket/file?signature=x")).toContain("signature=x");

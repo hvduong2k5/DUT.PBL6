@@ -196,17 +196,20 @@ func validateCarePermissionGrants(grants []string, permissions map[string]struct
 				return errStaffUnauthenticated
 			}
 			global = true
-		case "WAREHOUSE", "BRANCH", "CHANNEL", "DEPARTMENT":
+		case "WAREHOUSE", "BRANCH", "CHANNEL", "DEPARTMENT", "STORE", "REGION", "BUSINESS_UNIT":
 			if len(parts) != 3 || !validCareScopeID(parts[2]) {
 				return errStaffUnauthenticated
 			}
 		default:
 			return errStaffUnauthenticated
 		}
-		// Identity also issues BRANCH/CHANNEL grants for other services. Validate
-		// their shape without rejecting the entire token or granting Care access.
-		// DEPARTMENT remains accepted for existing tokens; only GLOBAL authorizes
-		// current Care operations until resource-scope ACL policy is defined.
+		// Identity issues scoped grants for other services using every scope type
+		// in its IAM model (WAREHOUSE, STORE, REGION, DEPARTMENT, BRANCH,
+		// BUSINESS_UNIT; CHANNEL is legacy). Validate their shape without
+		// rejecting the entire token or granting Care access: only GLOBAL
+		// authorizes current Care operations until resource-scope ACL policy
+		// is defined. Rejecting an unfamiliar scope here previously failed the
+		// whole token as 401 for broadly-scoped ADMIN/SUPER_ADMIN employees.
 		if global && !strings.HasPrefix(parts[0], "traceability.") {
 			permission := canonicalCarePermission(parts[0])
 			if isCarePermission(permission) {

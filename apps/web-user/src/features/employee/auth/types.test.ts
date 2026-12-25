@@ -48,6 +48,19 @@ describe("admin session projection", () => {
       .toMatchObject({ roles: ["SYSTEM_ADMIN"], permissions: ["EMPLOYEE_ACCOUNT_VIEW", "ACCESS_REVIEW_VIEW", "ROLE_ASSIGN"] });
   });
 
+  it("projects ANALYTICS_SUPPLY_VIEW so the analytics gate can read it", () => {
+    expect(parseAdminSession({ authenticated: true, employee, roles: ["ANALYST"], permissions: ["ANALYTICS_SUPPLY_VIEW"], scopes: [], version: 1 }))
+      .toMatchObject({ permissions: ["ANALYTICS_SUPPLY_VIEW"] });
+    const profile: IdentityProfile = {
+      principalId: "emp-analyst", principalType: "EMPLOYEE", email: "analyst@oma.vn",
+      displayName: "Analyst", provisioningStatus: "ACTIVE",
+      roles: [{ roleCode: "ANALYST", scopeType: "GLOBAL" }],
+      permissions: ["ANALYTICS_SUPPLY_VIEW"],
+      permissionGrants: [{ permissionCode: "ANALYTICS_SUPPLY_VIEW", scopeType: "GLOBAL", scopeId: null }]
+    };
+    expect(toEmployeeSession(profile)?.permissions).toContain("ANALYTICS_SUPPLY_VIEW");
+  });
+
   it("uses one Warehouse role while permissions distinguish management from workbench", () => {
     expect(parseAdminSession({ authenticated: true, employee, roles: ["WAREHOUSE"], permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"], scopes: [{ resource: "INVENTORY", level: "ALL" }], version: 1 }))
       .toMatchObject({ roles: ["WAREHOUSE"], permissions: ["INVENTORY_VIEW", "INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"] });

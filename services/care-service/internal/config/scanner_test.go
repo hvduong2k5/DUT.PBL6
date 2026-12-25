@@ -11,6 +11,7 @@ func productionSettings(t *testing.T) {
 	t.Helper()
 	for k, v := range map[string]string{
 		"ENVIRONMENT": "production", "CARE_INTERNAL_TOKEN": "isolated-production-token-32-bytes",
+		"CARE_OIDC_ISSUER": "https://identity.example.test/realms/omama",
 		"DATABASE_URL": "postgres://db/care", "KAFKA_BROKERS": "bus:9092",
 		"S3_USE_SSL": "true", "S3_AUTO_CREATE_BUCKET": "false", "S3_ENDPOINT": "storage:9000",
 		"S3_PUBLIC_ENDPOINT": "uploads.example.test", "S3_BUCKET": "private",

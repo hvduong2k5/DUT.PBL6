@@ -81,6 +81,26 @@ class AdminCareApiProxyTest {
         } finally { server.stop(0); }
     }
 
+    @Test void upstream401IsNotReportedAsExpiredSession() throws Exception {
+        enable();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/api/v1/admin/support/tickets", exchange -> {
+            byte[] body = "{\"code\":\"UNAUTHENTICATED\",\"message\":\"Authentication is required\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(401, body.length); exchange.getResponseBody().write(body); exchange.close();
+        });
+        server.start();
+        try {
+            ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
+            ReflectionTestUtils.setField(controller, "allowInsecureHttp", true);
+            var response = controller.forward(token("TICKET_QUEUE_VIEW#GLOBAL"), request("GET", "tickets"));
+            assertThat(response.getStatusCode().value()).isEqualTo(502);
+            assertThat(new String(response.getBody(), StandardCharsets.UTF_8))
+                    .contains("CARE_UPSTREAM_AUTH_REJECTED").contains("CARE_OIDC_ISSUER")
+                    .doesNotContain("Unable to process Care request");
+        } finally { server.stop(0); }
+    }
+
     @Test void redirectsAndOversizedBodiesNeverEscapeTheRelay() throws Exception {
         enable();
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);

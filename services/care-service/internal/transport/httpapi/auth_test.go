@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -57,8 +58,14 @@ func TestTrustedGatewayAuthKeepsLegacyCarePermissionAliases(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, response.Code)
 }
 
+type rejectingStaffAuthenticator struct{}
+
+func (rejectingStaffAuthenticator) Authenticate(context.Context, string) (Actor, error) {
+	return Actor{}, errStaffUnauthenticated
+}
+
 func TestInvalidBearerDoesNotFallBackToGatewayHeaders(t *testing.T) {
-	handler := GatewayOrStaffJWTAuth("server-secret", nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	handler := GatewayOrStaffJWTAuth("server-secret", rejectingStaffAuthenticator{})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/admin/support/tickets", nil)
@@ -68,4 +75,16 @@ func TestInvalidBearerDoesNotFallBackToGatewayHeaders(t *testing.T) {
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	require.Equal(t, http.StatusUnauthorized, response.Code)
+}
+
+func TestUnconfiguredStaffAuthIs503NotSessionExpired(t *testing.T) {
+	handler := GatewayOrStaffJWTAuth("server-secret", nil)(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		t.Fatal("request reached protected handler without staff authenticator")
+	}))
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/admin/returns/cases", nil)
+	request.Header.Set("Authorization", "Bearer relayed-employee-token")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	require.Equal(t, http.StatusServiceUnavailable, response.Code)
+	require.Contains(t, response.Body.String(), "CARE_STAFF_AUTH_NOT_CONFIGURED")
 }
