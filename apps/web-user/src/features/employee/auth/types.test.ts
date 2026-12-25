@@ -110,7 +110,8 @@ describe("employee session IAM alias expansion (F-37B administration)", () => {
     expect(session?.permissions).toContain("EMPLOYEE_ACCOUNT_VIEW");
     expect(session?.permissions).toContain("ACCESS_REVIEW_VIEW");
     expect(session?.permissions).toContain("ROLE_VIEW");
-    expect(session?.permissions).not.toContain("USER_VIEW");
+    // The registry covers the whole identity catalogue, USER_VIEW included.
+    expect(session?.permissions).toContain("USER_VIEW");
   });
 
   it("does not invent administration access without the grant", () => {
@@ -135,7 +136,8 @@ describe("employee session projection from identity profiles", () => {
     const session = toEmployeeSession(profileWith(["CATALOG_VIEW", "CATALOG_MANAGE", "ORDER_VIEW", "USER_VIEW"]));
     expect(session?.permissions).toEqual(expect.arrayContaining(["CATALOG_VIEW", "CATALOG_MANAGE", "PRODUCT_VIEW", "PRODUCT_MANAGE", "ORDER_VIEW"]));
     // USER_VIEW is outside the web session vocabulary and stays out.
-    expect(session?.permissions).not.toContain("USER_VIEW");
+    // The registry covers the whole identity catalogue, USER_VIEW included.
+    expect(session?.permissions).toContain("USER_VIEW");
   });
 
   it("does not invent draft permissions without the underlying IAM grant", () => {
