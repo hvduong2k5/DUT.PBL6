@@ -1,5 +1,7 @@
 export type AdminCatalogRoute =
   | { kind: "product-list" }
+  | { kind: "category-list" }
+  | { kind: "category-detail"; categoryId: string }
   | { kind: "product-detail"; productId: string }
   | { kind: "product-subresource"; productId: string; segments: string[] }
   | { kind: "invalid" };
@@ -21,6 +23,8 @@ function matchesSubresource(segments: string[]): boolean {
 
 export function parseAdminCatalogPath(path: string[]): AdminCatalogRoute {
   if (path.length === 1 && path[0] === "products") return { kind: "product-list" };
+  if (path.length === 1 && path[0] === "categories") return { kind: "category-list" };
+  if (path.length === 2 && path[0] === "categories" && path[1]) return { kind: "category-detail", categoryId: path[1] };
   if (path.length >= 2 && path[0] === "products" && path[1]) {
     if (path.length === 2) return { kind: "product-detail", productId: path[1] };
     const segments = path.slice(2);

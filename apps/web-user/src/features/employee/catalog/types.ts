@@ -66,3 +66,8 @@ export class AdminCatalogApiError extends Error {
     this.errors = body.errors ?? [];
   }
 }
+
+export interface AdminCategory { categoryId: string; parentId: string | null; name: string; slug: string; description: string; imageUrl: string | null; position: number; isActive: boolean; productCount: number; version: number; updatedAt: string; }
+export interface AdminCategoryList { items: AdminCategory[]; }
+export interface ProductWriteInput { categoryId: string; name: string; slug?: string; description?: string; ingredients?: string; storageGuide?: string; ocopStar?: number; }
+export interface CategoryWriteInput { name: string; slug: string; parentId?: string; description?: string; imageUrl?: string; position?: number; isActive?: boolean; expectedVersion?: number; }

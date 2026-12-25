@@ -5,6 +5,8 @@ describe("admin catalog route validation", () => {
   it("accepts Product list and detail routes", () => {
     expect(parseAdminCatalogPath(["products"]).kind).toBe("product-list");
     expect(parseAdminCatalogPath(["products", "prod-001"])).toEqual({ kind: "product-detail", productId: "prod-001" });
+    expect(parseAdminCatalogPath(["categories"]).kind).toBe("category-list");
+    expect(parseAdminCatalogPath(["categories", "cat-001"])).toEqual({ kind: "category-detail", categoryId: "cat-001" });
   });
 
   it("accepts catalog write subresources", () => {
