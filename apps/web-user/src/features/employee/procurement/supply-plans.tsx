@@ -41,6 +41,7 @@ export function SupplyPlans() {
   const [reason, setReason] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [lines, setLines] = useState<LineInput[]>([emptyLine()]);
+  const [createOpen, setCreateOpen] = useState(false);
   const runner = useRef<ReturnType<typeof createCommandRunner> | null>(null);
 
   useEffect(() => {
@@ -138,7 +139,7 @@ export function SupplyPlans() {
     <h2>Kế hoạch cung ứng</h2>
     <p>Dự báo nhu cầu nguyên liệu theo kỳ; người tạo/trình không tự duyệt được kế hoạch của mình.</p>
     {message && <p role="status">{message}</p>}
-    <button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button>
+    <button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button> <button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button>
     {!items ? <p role="status">Đang tải kế hoạch…</p> : items.length === 0 ? <p>Chưa có kế hoạch cung ứng ở trang này.</p> : <>
       <table><caption>Kế hoạch cung ứng</caption>
         <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Revision</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
@@ -172,6 +173,7 @@ export function SupplyPlans() {
         </>}
       </div>
     </article>}
+    {createOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label="Tạo kế hoạch cung ứng"><header><div><h2>Tạo kế hoạch cung ứng</h2></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng popup">×</button></header>
     <form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" onSubmit={(event) => void submitPlan(event)}>
       <h3>{detail?.status === "DRAFT" && manage ? "Sửa bản nháp hoặc tạo kế hoạch mới" : "Tạo kế hoạch mới"}</h3>
       <label>Kỳ bắt đầu <input name="horizon_start" type="date" required /></label>
@@ -194,5 +196,6 @@ export function SupplyPlans() {
       </div>
     </form>
     {preview && <section aria-label="Kết quả xem trước"><h3>Kết quả xem trước — {text(preview.status)}</h3>{lineTable(previewLines)}</section>}
+    </section></div>}
   </section>;
 }
