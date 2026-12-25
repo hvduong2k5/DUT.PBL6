@@ -15,4 +15,13 @@ describe("careErrorMessage", () => {
   it("unconfigured Care staff auth names the missing env", () => {
     expect(careErrorMessage(503, "CARE_STAFF_AUTH_NOT_CONFIGURED")).toContain("CARE_OIDC_ISSUER");
   });
+  it("invalid upstream response names the relay URL to check", () => {
+    const message = careErrorMessage(502, "CARE_INVALID_RESPONSE");
+    expect(message).toContain("CARE_INVALID_RESPONSE");
+    expect(message).toContain("IDENTITY_CARE_API_URL");
+    expect(message).toContain("vẫn còn hiệu lực");
+  });
+  it("Care internal error surfaces its code", () => {
+    expect(careErrorMessage(500, "INTERNAL_ERROR")).toContain("INTERNAL_ERROR");
+  });
 });

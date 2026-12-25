@@ -21,7 +21,7 @@ export function RefundSnapshot({value}:{value:RefundProjection}){
     {value.requested_at&&<p>Gửi yêu cầu lúc: {value.requested_at}</p>}{value.completed_at&&<p>Hoàn tất lúc: {value.completed_at}</p>}
     <div className={styles.scroll}><table><caption>Lịch sử trạng thái</caption><thead><tr><th>Từ</th><th>Sang</th><th>Thời điểm</th></tr></thead>
       <tbody>{value.history.map((h,i)=><tr key={i}><td>{h.from?refundLabels[h.from]:"—"}</td><td>{refundLabels[h.to]}</td><td>{h.created_at}</td></tr>)}</tbody></table></div>
-    <p>Care chỉ theo dõi; Order và Finance mới thực hiện chuyển tiền. Màn hình này không có thao tác hoàn tiền và không chứa thông tin ngân hàng của khách.</p>
+    <p>Hệ thống chỉ theo dõi; bộ phận đơn hàng và tài chính mới thực hiện chuyển tiền. Màn hình này không có thao tác hoàn tiền và không chứa thông tin ngân hàng của khách.</p>
   </section>;
 }
 export function RefundPanel(){
@@ -43,7 +43,7 @@ function RefundReader({owner}:{owner:string}){
   useEffect(()=>{if(!state.retryAt)return;const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[state.retryAt]);
   const wait=Math.max(0,Math.ceil(((state.retryAt??0)-now)/1000));
   return <section id="refund" className={styles.workspace} aria-label="Tra cứu trạng thái hoàn tiền"><h2>Trạng thái hoàn tiền của hồ sơ đổi trả</h2>
-    <p>Chỉ đọc nghĩa vụ hoàn tiền Care đã ghi nhận và trạng thái Order báo về.</p>
+    <p>Chỉ đọc nghĩa vụ hoàn tiền đã ghi nhận và trạng thái đơn hàng báo về.</p>
     <label>Mã hồ sơ <input value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
     <button disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại trạng thái hoàn tiền{wait>0?` (${wait}s)`:""}</button>
     {state.message&&<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
