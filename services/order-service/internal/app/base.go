@@ -8,6 +8,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -41,6 +42,7 @@ import (
 )
 
 type Config struct {
+	KafkaTLS                                                                                                                     *tls.Config
 	CODPolicyReference                                                                                                           string
 	GuestTrustedProxyCIDRs                                                                                                       []string
 	GuestSessionIssuanceEnabled                                                                                                  bool
@@ -65,6 +67,14 @@ type Config struct {
 
 func LoadConfig() (Config, error) {
 	c := Config{SourceTopic: os.Getenv("ORDER_SOURCE_TOPIC"), ConsumerGroup: os.Getenv("ORDER_CONSUMER_GROUP"), ProfileToken: os.Getenv("PROFILE_INTERNAL_TOKEN"), DB: os.Getenv("DATABASE_URL"), Redis: os.Getenv("REDIS_ADDR"), Dependencies: os.Getenv("DEPENDENCY_URL"), Profile: os.Getenv("PROFILE_URL"), InternalToken: os.Getenv("ORDER_INTERNAL_TOKEN"), JWTSecret: os.Getenv("ORDER_JWT_SECRET"), EncryptionKey: os.Getenv("ORDER_ENCRYPTION_KEY"), CallbackSecret: os.Getenv("CALLBACK_SECRET"), Receiver: os.Getenv("PAYMENT_RECEIVER"), Kafka: os.Getenv("KAFKA_BROKERS"), HTTP: os.Getenv("HTTP_ADDR"), GRPC: os.Getenv("GRPC_ADDR"), Mode: os.Getenv("APP_MODE"), Poll: 100 * time.Millisecond, AutoComplete: os.Getenv("ENABLE_AUTO_COMPLETE") == "true"}
+	brokerTLS, err := loadKafkaTLS()
+	if err != nil {
+		return c, err
+	}
+	if brokerTLS != nil && c.Kafka == "" {
+		return c, errors.New("Kafka TLS requires KAFKA_BROKERS")
+	}
+	c.KafkaTLS = brokerTLS
 	c.ShippingOwnsPackingHandoff = os.Getenv("ORDER_SHIPPING_OWNS_PACKING_HANDOFF") == "true"
 	c.IdentityURL = os.Getenv("IDENTITY_URL")
 	c.CatalogURL = os.Getenv("ORDER_CATALOG_URL")
@@ -218,7 +228,7 @@ func New(ctx context.Context, c Config) (*Service, error) {
 		s.GuestStore = &persistence.Payment{Store: store}
 	}
 	if c.Kafka != "" {
-		s.Writer = &kafka.Writer{Addr: kafka.TCP(strings.Split(c.Kafka, ",")...), Balancer: &kafka.Hash{}, RequiredAcks: kafka.RequireAll, WriteTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second, AllowAutoTopicCreation: true}
+		s.Writer = c.newKafkaWriter()
 	}
 	if e = s.EnableCatalogFromEnv(ctx); e != nil {
 		s.Close()
@@ -237,6 +247,9 @@ func (s *Service) Close() {
 	}
 	if s.Writer != nil {
 		_ = s.Writer.Close()
+		if transport, ok := s.Writer.Transport.(*kafka.Transport); ok {
+			transport.CloseIdleConnections()
+		}
 	}
 	_ = s.Redis.Close()
 	s.DB.Close()

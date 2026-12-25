@@ -66,6 +66,11 @@ func connected(ctx context.Context, cfg app.Config) (*app.Service, error) {
 	cfg.CatalogShippingPolicy = "test-shipping-1"
 	cfg.Poll = 100 * time.Millisecond
 	cfg.Kafka = os.Getenv("KAFKA_BROKERS")
+	security, err := app.LoadLabKafkaTLS()
+	if err != nil || security == nil || len(security.Certificates) != 1 {
+		return nil, fmt.Errorf("require Order Kafka mTLS: %v", err)
+	}
+	cfg.KafkaTLS = security
 	cfg.ConsumerGroup = "web-acceptance-" + uuid.NewString()
 	sim, err := simulator.New(ctx, os.Getenv("WEB_TEST_CATALOG_DATABASE"), cfg.InternalToken, cfg.JWTSecret, cfg.CallbackSecret, cfg.Receiver)
 	if err != nil {

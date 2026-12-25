@@ -1,0 +1,38 @@
+name: Order, Fulfillment and Shipping Kafka TLS
+on:
+  pull_request:
+    paths:
+      - 'services/fulfillment-service/internal/worker/**'
+      - 'services/fulfillment-service/cmd/server/**'
+      - 'services/fulfillment-service/go.*'
+      - '.github/workflows/order-shipping-kafka-tls.yml'
+      - 'scripts/check-order-shipping-kafka-tls.sh'
+      - 'services/order-service/internal/app/**'
+      - 'services/order-service/go.*'
+      - 'services/shipping-service/internal/config/**'
+      - 'services/shipping-service/internal/infrastructure/kafka/**'
+      - 'services/shipping-service/internal/worker/**'
+      - 'services/shipping-service/cmd/server/**'
+      - 'services/shipping-service/go.*'
+permissions:
+  contents: read
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: |
+            services/fulfillment-service/go.sum
+            services/order-service/go.sum
+            services/shipping-service/go.sum
+      - name: Verify configuration and build service entry points
+        run: |
+          (cd services/fulfillment-service && go test -v ./internal/worker -run '^TestKafkaTLS(Configuration|MismatchedClientKey)$' && go build ./cmd/...)
+          (cd services/order-service && go test -v ./internal/app -run '^TestKafkaTLS(Configuration|MismatchedClientKey)$' && go build ./cmd/...)
+          (cd services/shipping-service && go test -v ./internal/config -run '^TestKafkaTLS(Configuration|MismatchedClientKey)$' && go build ./cmd/...)
+      - name: Exercise authenticated Kafka listeners
+        run: bash scripts/check-order-shipping-kafka-tls.sh

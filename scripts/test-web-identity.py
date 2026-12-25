@@ -431,34 +431,22 @@ def main():
             ["-p", f"127.0.0.1:{ports['redis']}:6379"],
         )
         kafka_name = "codex-web-kafka-" + suffix
+        tls_dir = Path(env["RUNNER_TEMP"]) / "guest-mtls"
+        broker_config = tls_dir / "broker/server.properties"
+        broker_config.write_text(broker_config.read_text().replace("PLAINPORT",str(ports["kafka"])).replace("TLS_PORT",str(ports["kafka_docker"])))
+        mutual = f"127.0.0.1:{ports['kafka_docker']}"
+        for service in ("ORDER","SHIPPING"):
+            env.update({service+"_KAFKA_TLS_ENABLED":"true",service+"_KAFKA_CA_FILE":str(tls_dir/"ca.pem"),
+                        service+"_KAFKA_CERT_FILE":str(tls_dir/(service.lower()+".pem")),
+                        service+"_KAFKA_KEY_FILE":str(tls_dir/(service.lower()+".key"))})
         container(
             kafka_name,
             "apache/kafka@sha256:77e3df9054047a88b520d0cc46e16696d3b22022e1d580aeccd2632df6532837",
-            [
-                "-p",
-                f"127.0.0.1:{ports['kafka']}:9094",
-                "-p", f"{'0.0.0.0' if args.fulfillment else '127.0.0.1'}:{ports['kafka_docker']}:9095",
-                "-e",
-                "KAFKA_NODE_ID=1",
-                "-e",
-                "KAFKA_PROCESS_ROLES=broker,controller",
-                "-e",
-                "KAFKA_LISTENERS=PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094,DOCKER://:9095",
-                "-e",
-                f"KAFKA_ADVERTISED_LISTENERS=PLAINTEXT://localhost:9092,EXTERNAL://127.0.0.1:{ports['kafka']},DOCKER://host.docker.internal:{ports['kafka_docker']}",
-                "-e",
-                "KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT,DOCKER:PLAINTEXT",
-                "-e",
-                "KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER",
-                "-e",
-                "KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093",
-                "-e",
-                "KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1",
-                "-e",
-                "KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1",
-                "-e",
-                "KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1",
-            ],
+            ["-p",f"127.0.0.1:{ports['kafka']}:9094","-p",mutual+":9095",
+             "--user",f"{os.getuid()}:{os.getgid()}","--entrypoint","/bin/bash",
+             "-e","LOG_DIR=/tmp/kafka-logs","-e","KAFKA_HEAP_OPTS=-Xms256m -Xmx512m",
+             "-v",str(tls_dir/"broker")+":/fixture:ro"],
+            ["-ec","cd /opt/kafka/bin && ./kafka-storage.sh format -t $(./kafka-storage.sh random-uuid) -c /fixture/server.properties && exec ./kafka-server-start.sh /fixture/server.properties"],
         )
         for _ in range(60):
             ready = subprocess.run(
@@ -1004,7 +992,7 @@ def main():
             SHIPPING_GRPC_ADDRESS=f"127.0.0.1:{ports['shipping_grpc']}",
             SHIPPING_INTERNAL_TOKEN=shipping_token,
             SHIPPING_FAKE_WEBHOOK_SECRET=shipping_webhook,
-            SHIPPING_KAFKA_BROKERS=env["KAFKA_BROKERS"],
+            SHIPPING_KAFKA_BROKERS=mutual,
             SHIPPING_V2_ENABLED="true",
         )
         shipping_binary = folder / ("shipping" + extension)
@@ -1060,6 +1048,7 @@ def main():
             [args.go, "build", "-o", order_binary, "./tests/webidentityfixture"],
             ROOT / "services/order-service",
         )
+        env["KAFKA_BROKERS"]=mutual
         start([order_binary], "order")
         wait(f"http://127.0.0.1:{ports['order']}/api/v1/cart", 401)
 
@@ -1802,6 +1791,34 @@ def main():
                 *( ["guest-COD-and-VietQR-order-grant-TEST-settlement", "OIDC-Customer-cart-merge-replay-revocation-dropped-SKU", "registered-Customer-COD"] if args.guest_checkout else [] ),
             ],
         }
+        assert args.guest_checkout and args.fulfillment and not args.traceability
+        # Check the full shared stream, including the native client's cancellation.
+        # Only aggregate counts are printed. Never log the envelopes or identities.
+        from collections import Counter
+        for _ in range(45):
+            source = sql("""SELECT e.event_id, e.event_type, encode(sha256(e.payload_bytes),'hex'),e.publish_status
+                          FROM orders.outbox_events e JOIN orders.event_streams s ON e.stream_id=s.id
+                          WHERE s.topic='order.events.v3'""",tuples=True)
+            target = run(["docker","exec",db_container,"psql","-U","peer","-d","fulfillment_test","-At","-v","ON_ERROR_STOP=1","-c",
+                """SELECT event_id,encode(sha256(payload),'hex'),disposition,coalesce(reason_code,'')
+                   FROM fulfillment.inbox WHERE topic='order.events.v3'"""],text=True,capture_output=True).stdout
+            sent = [row.split("|") for row in source.strip().splitlines()]
+            received = [row.split("|") for row in target.strip().splitlines()]
+            counts = Counter(kind.split(".")[-2] for _,kind,_,_ in sent)
+            expected = {}
+            for event_id,kind,digest,state in sent:
+                fact = kind.split(".")[-2]
+                assert fact in ("placed","paid","cancelled","completed","fulfillment_ready")
+                expected[event_id] = (digest,"ACCEPTED","") if fact=="fulfillment_ready" else (digest,"IGNORED","ORDER_"+fact.upper())
+            actual = {event_id:(digest,disposition,reason) for event_id,digest,disposition,reason in received}
+            if (counts["placed"]>=6 and min(counts[k] for k in ("paid","cancelled","fulfillment_ready"))>0
+                    and all(row[-1]=="PUBLISHED" for row in sent) and len(received)==len(sent)==len(expected)
+                    and expected==actual):
+                break
+            time.sleep(1)
+        else:
+            raise AssertionError(("Order/Fulfillment mismatch",dict(counts),len(received),dict(Counter(r[2] for r in received))))
+        print("PASS: Kafka mTLS shared Order stream IDs, SHA-256 and dispositions match",dict(counts),flush=True)
         (folder / "result.json").write_text(json.dumps(result, indent=2))
         print(
             "PASS: no browser identity-header bypass; no Web token JSON exposure; missing session and invalid callback rejected",

@@ -1,0 +1,63 @@
+name: Guest checkout with Kafka mTLS
+on:
+  push:
+    branches: [codex/guest-mtls-web-2512]
+permissions:
+  contents: read
+jobs:
+  web-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web-user/package-lock.json
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+          cache-dependency-path: |
+            services/profile-service/go.sum
+            services/order-service/go.sum
+            services/inventory-service/go.sum
+            services/shipping-service/go.sum
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/dev' }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check Gradle throttling retry policy
+        run: |
+          python -m pip install -r packages/contracts/mvp/requirements.txt
+          python -m unittest discover -s scripts -p test_gradle_retry.py
+      - name: Native SDK for the live client contract test
+        run: |
+          git clone --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Native dependencies
+        working-directory: apps/mobile-app
+        run: flutter pub get
+      - name: Web regression and production build
+        working-directory: apps/web-user
+        run: npm ci && npm run verify:mvp && npm run test:care-intake-http && npm run build && npm run test:care-return-create-fixture
+      - name: Profile regression including JWT and forwarded identity rejection
+        working-directory: services/profile-service
+        run: go vet ./... && go test -race -count=1 ./...
+      - name: Build the real Fulfillment video runtime
+        run: |
+          cd services/fulfillment-service
+          mkdir -p build
+          CGO_ENABLED=0 go build -trimpath -o build/fulfillment-server ./cmd/server
+          CGO_ENABLED=0 go build -trimpath -o build/fulfillment-migrate ./cmd/migrate
+          docker build -t omamx/fulfillment-service:integration .
+      - name: Issue temporary Kafka certificates outside the workspace
+        run: bash scripts/guest-lab-certs.sh
+      - name: Verify guest checkout and packing across mutual Kafka listeners
+        run: python scripts/test-web-identity.py --gradle gradle --flutter flutter --fulfillment --guest-checkout
