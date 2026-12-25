@@ -114,7 +114,7 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	superAdmin := sign(func(c jwt.MapClaims) {
 		grants := []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#BRANCH#HUE", "PROMOTION_VIEW#CHANNEL#WEB"}
 		for i := len(grants); i < 139; i++ {
-			grants = append(grants, fmt.Sprintf("CATALOGUE_PERMISSION_%03d#GLOBAL", i))
+			grants = append(grants, fmt.Sprintf("CATALOGUE_PERMISSION_%03d_WITH_A_LONGER_CODE#GLOBAL", i))
 		}
 		c["permission_grants"] = grants
 	})
