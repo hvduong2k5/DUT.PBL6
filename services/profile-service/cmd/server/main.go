@@ -146,15 +146,16 @@ func main() {
 
 	// 10. Start HTTP REST Server (Chi Router) on Port 8080
 	httpRouter := transportHTTP.NewRouter(transportHTTP.RouterConfig{
-		ProfileHandler:   transportHTTP.NewProfileHandler(custUsecase),
-		AddressHandler:   transportHTTP.NewAddressHandler(addrUsecase),
-		EmployeeHandler:  transportHTTP.NewEmployeeHandler(empUsecase),
-		ClaimHandler:     transportHTTP.NewClaimHandler(claimUsecase),
-		IdentityToken:    cfg.IdentityToken,
-		Identity:         identity,
-		CustomerResolver: custRepo,
-		Pool:             dbPool,
-		RedisClient:      redisClient,
+		ProfileHandler:       transportHTTP.NewProfileHandler(custUsecase),
+		AddressHandler:       transportHTTP.NewAddressHandler(addrUsecase),
+		EmployeeHandler:      transportHTTP.NewEmployeeHandler(empUsecase),
+		AdminCustomerHandler: transportHTTP.NewAdminCustomerHandler(custRepo),
+		ClaimHandler:         transportHTTP.NewClaimHandler(claimUsecase),
+		IdentityToken:        cfg.IdentityToken,
+		Identity:             identity,
+		CustomerResolver:     custRepo,
+		Pool:                 dbPool,
+		RedisClient:          redisClient,
 	})
 
 	httpServer := &http.Server{

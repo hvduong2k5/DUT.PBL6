@@ -92,7 +92,9 @@ tags:
 - name: Audit
   description: Employee audit-ledger reads through the Web BFF, the Kong gateway path /api/v1/audit and the internal PostgREST API.
 - name: Promotions
-  description: Promotion staff coupon backend routes registered in Kong; no coupon UI/BFF facade is implied.
+  description: Promotion staff coupon backend routes registered in Kong, consumed by the Web BFF facade /api/admin/coupons and the /admin/coupons workspace.
+- name: Customers
+  description: Profile staff customer reads registered in Kong, consumed by the Web BFF facade /api/admin/customers and the /admin/customers workspace.
 security:
 - bearerAuth: []
 - adminSession: []
@@ -104,7 +106,7 @@ x-promotion-backend-authorization:
   identity-seed: services/identity-service/src/main/resources/db/migration/V32__seed_promotion_permissions.sql
   role-bypass: false
   rollout: Deploy seed, sync affected employees through IAM and refresh signed grants; a database seed cannot rewrite existing JWTs.
-  ui-facade: Separate from the historical UI-format operations in this contract.
+  ui-facade: Web BFF /api/admin/coupons (session + GLOBAL grant + trusted origin on mutations) forwards the staff JWT through Kong; browser workspace /admin/coupons.
   contract-paths: [/api/v1/admin/coupons, '/api/v1/admin/coupons/{couponID}', '/api/v1/admin/coupons/{couponID}/publish', '/api/v1/admin/coupons/{couponID}/pause']
 paths:
   /api/v1/admin/payments/care-refund-requests:
@@ -21973,7 +21975,8 @@ paths:
         '429': {$ref: '#/components/responses/CareTicketError'}
         '503': {$ref: '#/components/responses/CareTicketError'}
   # Promotion staff coupons: direct backend routes registered in Kong
-  # (promotion-staff-coupons, GET/POST/PUT). No coupon UI/BFF facade is implied.
+  # (promotion-staff-coupons, GET/POST/PUT). The Web BFF facade
+  # /api/admin/coupons and workspace /admin/coupons consume them.
   /api/v1/admin/coupons:
     get:
       operationId: listPromotionCoupons
@@ -22260,6 +22263,109 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PromotionError'}
+  # Profile staff customers: Kong profile-admin-routes already exposed
+  # /api/v1/admin/customers; the handler is implemented in profile-service.
+  # The Web BFF facade /api/admin/customers and workspace /admin/customers
+  # consume these reads. Date of birth, avatar and preferences are never
+  # projected.
+  /api/v1/admin/customers:
+    get:
+      operationId: listAdminCustomers
+      tags: [Customers]
+      summary: List customer profiles for staff administration
+      description: >-
+        Requires a signed EMPLOYEE JWT with CUSTOMER_PROFILE_VIEW#GLOBAL
+        (identity migration V50 seeds it for ADMIN; SUPER_ADMIN resolves the
+        catalogue at sync). q matches full name, phone or email (case
+        insensitive, max 100 chars); status is one of ACTIVE,
+        PENDING_VERIFICATION, SUSPENDED, DELETED; limit 1..100 (default 50),
+        offset >= 0 (default 0). Unknown or repeated query parameters are
+        400 INVALID_QUERY / INVALID_PAGINATION.
+      x-lifecycle: stable
+      x-required-grants: [CUSTOMER_PROFILE_VIEW#GLOBAL]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: status, in: query, schema: {type: string, enum: [ACTIVE, PENDING_VERIFICATION, SUSPENDED, DELETED]}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Customer page; items is [] when empty
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset, total]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/AdminCustomer'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+                  total: {type: integer, minimum: 0}
+        '400':
+          description: INVALID_QUERY or INVALID_PAGINATION
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '403':
+          description: PERMISSION_DENIED (missing or non-GLOBAL grant)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+  /api/v1/admin/customers/{customerID}:
+    get:
+      operationId: getAdminCustomer
+      tags: [Customers]
+      summary: Get one customer profile for staff administration
+      description: Requires CUSTOMER_PROFILE_VIEW#GLOBAL, same projection as the list.
+      x-lifecycle: stable
+      x-required-grants: [CUSTOMER_PROFILE_VIEW#GLOBAL]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: customerID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Customer profile projection
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminCustomer'}
+        '400':
+          description: INVALID_CUSTOMER_ID
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '403':
+          description: PERMISSION_DENIED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '404':
+          description: CUSTOMER_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProfileAdminError'}
   # Gateway exposure of the same PostgREST read API: Kong route audit-read-routes
   # matches the /api/v1/audit prefix with strip_path, so /api/v1/audit/audit_entries
   # reaches PostgREST as /audit_entries and /api/v1/audit/rpc/integrity as
@@ -22439,7 +22545,7 @@ components:
         max_redemptions_per_customer: {type: integer, format: int64, description: Omitted when unset}
         starts_at: {type: string, format: date-time}
         ends_at: {type: string, format: date-time}
-        status: {type: string, enum: [DRAFT, SCHEDULED, ACTIVE, PAUSED, EXPIRED]}
+        status: {type: string, enum: [DRAFT, SCHEDULED, ACTIVE, PAUSED, ENDED]}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     PromotionError:
@@ -22454,6 +22560,27 @@ components:
             message: {type: string}
           additionalProperties: false
       additionalProperties: false
+    AdminCustomer:
+      type: object
+      required: [id, user_id, full_name, phone_number, email, gender, status, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        full_name: {type: string}
+        phone_number: {type: string}
+        email: {type: string}
+        gender: {type: string, enum: [MALE, FEMALE, OTHER, UNSPECIFIED]}
+        status: {type: string, enum: [ACTIVE, PENDING_VERIFICATION, SUSPENDED, DELETED]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    ProfileAdminError:
+      type: object
+      properties:
+        code: {type: string}
+        error: {type: string}
+        message: {type: string}
+        requestId: {type: string}
+        retryable: {type: boolean}
     FinanceCareRefund:
       type: object
       required: [request_id, order_id, receipt_id, amount_minor, currency, state]
