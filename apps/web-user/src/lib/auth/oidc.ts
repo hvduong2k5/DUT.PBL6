@@ -83,6 +83,8 @@ async function metadata(): Promise<Metadata> {
 }
 
 async function verify(raw: string, audience: string, required: string[]): Promise<JWTPayload> {
+  // SUPER_ADMIN tokens carry the whole permission catalogue, so they exceed
+  // the old 8192-byte cap; 16384 matches care/profile staff verifiers.
   if (typeof raw !== "string" || raw.length > 16384) throw new OidcError(401, "OIDC_TOKEN_INVALID");
   const config = oidcConfig();
   const doc = await metadata();
