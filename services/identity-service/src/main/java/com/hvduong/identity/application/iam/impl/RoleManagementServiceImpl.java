@@ -21,6 +21,7 @@ import com.hvduong.identity.infrastructure.keycloak.KeycloakAdminClient;
 import com.hvduong.identity.domain.entity.IamRoleAssignmentRow;
 import com.hvduong.identity.domain.entity.IamRolePermissionRow;
 import com.hvduong.identity.domain.entity.IamRoleRow;
+import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamPermissionMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRoleAssignmentMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRoleMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRolePermissionMapper;
@@ -39,6 +40,7 @@ public class RoleManagementServiceImpl implements RoleManagementService {
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditService auditService;
     private final PermissionSyncService permissionSyncService;
+    private final IamPermissionMapper permissionMapper;
 
     @Override
     @Transactional(readOnly = true)
@@ -54,9 +56,7 @@ public class RoleManagementServiceImpl implements RoleManagementService {
             throw new NoSuchElementException("Role not found with id: " + roleId);
         }
 
-        List<String> permissions = rolePermissionMapper.findByRoleId(roleId).stream()
-                .map(IamRolePermissionRow::getPermissionCode)
-                .toList();
+        List<String> permissions = permissionsOf(role);
 
         return RoleDetailResponse.builder()
                 .roleId(role.getRoleId())
@@ -278,7 +278,20 @@ public class RoleManagementServiceImpl implements RoleManagementService {
             throw new NoSuchElementException("Role not found with id: " + roleId);
         }
 
-        return rolePermissionMapper.findByRoleId(roleId).stream()
+        return permissionsOf(existing);
+    }
+
+    /**
+     * SUPER_ADMIN resolves the whole current catalogue (V48), including
+     * permissions seeded after its grant rows were written, so role reads
+     * must report the catalogue rather than the stored rows -- otherwise the
+     * role list under-reports SUPER_ADMIN against the permission registry.
+     */
+    private List<String> permissionsOf(IamRoleRow role) {
+        if ("SUPER_ADMIN".equals(role.getRoleCode())) {
+            return permissionMapper.findAllCodes();
+        }
+        return rolePermissionMapper.findByRoleId(role.getRoleId()).stream()
                 .map(IamRolePermissionRow::getPermissionCode)
                 .toList();
     }

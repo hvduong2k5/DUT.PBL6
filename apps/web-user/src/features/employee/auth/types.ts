@@ -100,7 +100,52 @@ export const ADMIN_PERMISSIONS = [
   "USER_PASSWORD_RESET",
   "USER_SESSION_REVOKE",
   "EMPLOYEE_INVITE",
-  "EMPLOYEE_INVITATION_REVOKE"
+  "EMPLOYEE_INVITATION_REVOKE",
+  // Remaining identity catalogue codes (iam_permissions): the registry must
+  // cover the whole catalogue so a SUPER_ADMIN session is not under-counted
+  // against the permission catalogue page.
+  "ANALYTICS_DASHBOARD_VIEW",
+  "AUDIT_LOG_EXPORT",
+  "AUDIT_LOG_VIEW",
+  "CONTENT_ARTICLE_APPROVE",
+  "CONTENT_ARTICLE_CREATE",
+  "CONTENT_ARTICLE_EDIT",
+  "CONTENT_ARTICLE_HIDE",
+  "CONTENT_ARTICLE_PUBLISH",
+  "CONTENT_ARTICLE_REJECT",
+  "CONTENT_ARTICLE_SUBMIT",
+  "CONTENT_ARTICLE_VIEW",
+  "EMPLOYEE_COMPLIANCE_VIEW",
+  "EMPLOYEE_PROFILE_CREATE",
+  "EMPLOYEE_PROFILE_SENSITIVE_VIEW",
+  "EMPLOYEE_PROFILE_VIEW",
+  "FULFILLMENT_MEDIA_READ_METADATA",
+  "FULFILLMENT_MEDIA_UPLOAD",
+  "FULFILLMENT_MEDIA_VIEW",
+  "FULFILLMENT_TASK_ASSIGN_OTHER",
+  "FULFILLMENT_TASK_ASSIGN_SELF",
+  "FULFILLMENT_TASK_BLOCK",
+  "FULFILLMENT_TASK_READ_HISTORY",
+  "FULFILLMENT_TASK_RESOLVE_BLOCK",
+  "FULFILLMENT_TASK_SEAL",
+  "FULFILLMENT_TASK_WORK",
+  "MARKETING_BUDGET_EDIT",
+  "MARKETING_CAMPAIGN_VIEW",
+  "MARKETING_CHANNEL_MANAGE",
+  "MARKETING_EXECUTION_MANAGE",
+  "MARKETING_FINANCE_VIEW",
+  "MARKETING_KPI_VIEW",
+  "MARKETING_PLAN_APPROVE",
+  "MARKETING_PLAN_EDIT",
+  "MARKETING_PLAN_SUBMIT",
+  "ORDER_CANCEL_REQUEST",
+  "ORDER_HOLD_MANAGE",
+  "ORDER_RECOVERY_EXECUTE",
+  "RETURN_GOODS_DISPOSITION_APPROVE",
+  "RETURN_GOODS_DISPOSITION_PROPOSE",
+  "RETURN_GOODS_DISPOSITION_VIEW",
+  "USER_STATUS_MANAGE",
+  "USER_VIEW"
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
@@ -148,7 +193,10 @@ export function toEmployeeSession(profile: IdentityProfile): EmployeeSession | u
     .filter((permission) => permission !== "AUDIT_VIEW" || auditGrants.length > 0)
     .filter((permission) => permission !== "FULFILLMENT_TASK_READ" || canUseFulfillment(profile))
     .flatMap((item) => IAM_GRANT_ALIASES[item] ?? [item])
-    .filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission));
+    .filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission))
+    // Alias expansion can duplicate a code that is also granted directly
+    // (e.g. USER_VIEW -> EMPLOYEE_ACCOUNT_VIEW); count each permission once.
+    .filter((item, index, all) => all.indexOf(item) === index);
   const global = profile.roles.some((role) => role.scopeType === "GLOBAL" || !role.scopeType);
   const resources = new Set<string>();
   for (const permission of permissions) {
