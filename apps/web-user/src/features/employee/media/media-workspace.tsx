@@ -87,7 +87,7 @@ export function MediaWorkspace() {
     try {
       const uploaded = await adminMediaService.directUpload(selected, purpose);
       remember(uploaded);
-      setNotice(`Đã tải lên ${uploaded.fileName} (fileId ${uploaded.fileId}, trạng thái ${STATUS_LABELS[uploaded.status] ?? uploaded.status}).`);
+      setNotice(`Đã tải lên ${uploaded.fileName} (mã tệp ${uploaded.fileId}, trạng thái ${STATUS_LABELS[uploaded.status] ?? uploaded.status}).`);
       setSelected(null);
       if (fileInput.current) fileInput.current.value = "";
     } catch (cause) {
@@ -100,7 +100,7 @@ export function MediaWorkspace() {
   async function lookup() {
     const fileId = lookupId.trim();
     if (!UUID.test(fileId)) {
-      setError("fileId phải là UUID của tệp media.");
+      setError("Mã tệp chưa đúng định dạng. Hãy dán đúng mã tệp đã được cấp.");
       return;
     }
     setBusy("lookup");
@@ -169,12 +169,11 @@ export function MediaWorkspace() {
     <main className="admin-page">
       <header className="admin-page-header">
         <div>
-          <nav>Quản trị <span>›</span> Danh mục <span>›</span> Tệp media</nav>
-          <h1>Quản lý tệp media</h1>
+          <nav>Quản trị <span>›</span> Danh mục <span>›</span> Thư viện ảnh &amp; tệp</nav>
+          <h1>Thư viện ảnh &amp; tệp</h1>
           <p>
-            Tải tệp trực tiếp lên Media Service, tải xuống qua liên kết ký ngắn hạn và xóa (lưu trữ) tệp.
-            Media Service không có danh sách tệp: trang này ghi nhớ các tệp đã tải lên hoặc tra cứu trên trình duyệt này,
-            và tra cứu được mọi tệp theo fileId.
+            Nơi lưu ảnh sản phẩm, ảnh danh mục, chứng nhận OCOP và các tệp dùng trong nội dung.
+            Tải ảnh/tệp lên tại đây hoặc ngay trong form sửa sản phẩm/danh mục; trang này ghi nhớ các tệp đã tải lên trên trình duyệt này.
           </p>
         </div>
       </header>
@@ -182,11 +181,11 @@ export function MediaWorkspace() {
       {notice ? <div className="admin-media-notice" role="status">{notice}</div> : null}
       {error ? <div className="admin-inline-error admin-media-notice" role="alert">{error}</div> : null}
 
-      <section className="admin-media-card" aria-label="Tải tệp trực tiếp">
-        <h2>Tải tệp trực tiếp</h2>
+      <section className="admin-media-card" aria-label="Tải ảnh hoặc tệp lên">
+        <h2>Tải ảnh hoặc tệp lên</h2>
         <div className="admin-media-form">
           <label>
-            Mục đích
+            Dùng cho
             <select
               value={purpose}
               onChange={(event) => {
@@ -196,7 +195,7 @@ export function MediaWorkspace() {
               }}
             >
               {ADMIN_MEDIA_PURPOSES.map((item) => (
-                <option key={item} value={item}>{ADMIN_MEDIA_PURPOSE_LABELS[item]} ({item})</option>
+                <option key={item} value={item}>{ADMIN_MEDIA_PURPOSE_LABELS[item]}</option>
               ))}
             </select>
           </label>
@@ -215,25 +214,25 @@ export function MediaWorkspace() {
             disabled={!selected || busy !== ""}
             onClick={() => void upload()}
           >
-            {busy === "upload" ? "Đang tải lên…" : "Tải lên trực tiếp"}
+            {busy === "upload" ? "Đang tải lên…" : "Tải lên"}
           </button>
         </div>
-        <small>Ảnh sản phẩm/danh mục: JPEG, PNG, WebP. Chứng nhận OCOP: thêm PDF. Tệp mới ở trạng thái Đang xử lý cho đến khi Media Service xử lý xong.</small>
+        <small>Ảnh sản phẩm/danh mục: JPEG, PNG hoặc WebP. Chứng nhận OCOP: thêm PDF. Tệp mới cần ít phút xử lý trước khi dùng được.</small>
       </section>
 
-      <section className="admin-media-card" aria-label="Tra cứu tệp theo fileId">
-        <h2>Tra cứu theo fileId</h2>
+      <section className="admin-media-card" aria-label="Tìm tệp theo mã">
+        <h2>Tìm tệp theo mã</h2>
         <div className="admin-media-form">
           <label className="admin-media-grow">
-            fileId (UUID)
+            Mã tệp
             <input
               value={lookupId}
               onChange={(event) => setLookupId(event.target.value)}
-              placeholder="Ví dụ: 7d4c2f02-6a51-4a1f-9d54-2f2b7a0f9f10"
+              placeholder="Dán mã tệp đã được cấp"
             />
           </label>
           <button className="admin-secondary-button" type="button" disabled={!lookupId.trim() || busy !== ""} onClick={() => void lookup()}>
-            {busy === "lookup" ? "Đang tra cứu…" : "Tra cứu"}
+            {busy === "lookup" ? "Đang tìm…" : "Tìm tệp"}
           </button>
         </div>
       </section>
@@ -241,14 +240,14 @@ export function MediaWorkspace() {
       <section className="admin-media-card" aria-label="Tệp đã biết trên trình duyệt này">
         <h2>Tệp trên trình duyệt này ({files.length})</h2>
         {files.length === 0 ? (
-          <p className="admin-media-empty">Chưa có tệp nào. Tải tệp trực tiếp hoặc tra cứu theo fileId để bắt đầu.</p>
+          <p className="admin-media-empty">Chưa có tệp nào. Hãy tải ảnh/tệp lên hoặc tìm theo mã tệp để bắt đầu.</p>
         ) : (
           <div className="admin-table-wrap">
             <table className="admin-table admin-media-table">
               <thead>
                 <tr>
                   <th>Tệp</th>
-                  <th>Mục đích</th>
+                  <th>Dùng cho</th>
                   <th>Trạng thái</th>
                   <th>Kích thước</th>
                   <th>Ngày tạo</th>
@@ -302,15 +301,15 @@ export function MediaWorkspace() {
           <div className="admin-modal" role="dialog" aria-modal="true" aria-label="Xác nhận xóa tệp">
             <header>
               <div>
-                <h2>Xóa tệp media?</h2>
+                <h2>Xóa ảnh/tệp này?</h2>
                 <p>{deleteTarget.fileName} · {deleteTarget.fileId}</p>
               </div>
               <button type="button" aria-label="Đóng" onClick={() => setDeleteTarget(null)}>×</button>
             </header>
             <div className="admin-action-form admin-media-confirm">
               <p>
-                Tệp sẽ được lưu trữ (ARCHIVED) ở Media Service và không còn tải xuống được qua trang này.
-                Các bản ghi nghiệp vụ đang tham chiếu fileId này sẽ không còn mở được tệp.
+                Tệp sẽ được đưa vào lưu trữ và không còn tải xuống được qua trang này.
+                Sản phẩm, danh mục hoặc nội dung đang dùng tệp này sẽ không còn mở được tệp.
               </p>
               <footer>
                 <button className="admin-secondary-button" type="button" onClick={() => setDeleteTarget(null)}>Hủy</button>

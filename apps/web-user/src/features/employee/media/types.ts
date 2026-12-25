@@ -1,5 +1,5 @@
 /**
- * Admin media file management over the media-service HTTP API
+ * Thư viện ảnh & tệp (admin media file management) over the media-service HTTP API
  * (`POST /api/v1/media/direct-upload`, `GET /api/v1/media/{fileId}`,
  * `GET /api/v1/media/{fileId}/download-url`, `DELETE /api/v1/media/{fileId}`),
  * relayed through the `/api/admin/media` BFF.
@@ -38,6 +38,8 @@ export interface AdminMediaFile {
   accessLevel: string;
   status: string;
   sha256Checksum: string | null;
+  /** Storage key, only returned to catalog managers so an uploaded image can be attached to a product/category. */
+  objectKey?: string;
   createdAt: string;
   updatedAt: string;
 }
