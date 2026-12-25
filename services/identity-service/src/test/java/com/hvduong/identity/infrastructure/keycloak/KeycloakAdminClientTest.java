@@ -118,4 +118,44 @@ class KeycloakAdminClientTest {
         assertEquals(List.of(PrincipalType.EMPLOYEE.name()), captured.getValue().getAttributes().get(IdentityConstants.ATTR_PRINCIPAL_TYPE));
         assertNull(captured.getValue().getAttributes().get(IdentityConstants.ATTR_PERMISSIONS));
     }
+
+    @Test
+    void globalAuditViewGrantSetsPgRoleAuditReader() {
+        Keycloak kc = mock(Keycloak.class, RETURNS_DEEP_STUBS);
+        var userResource = kc.realm("omama").users().get("kc-sub-audit");
+        UserRepresentation user = new UserRepresentation();
+        user.setId("kc-sub-audit");
+        when(userResource.toRepresentation()).thenReturn(user);
+
+        new KeycloakAdminClient(kc, "omama").updateUserPermissionsWithGrants(
+                "kc-sub-audit",
+                List.of("AUDIT_VIEW#GLOBAL", "ORDER_VIEW#GLOBAL"),
+                PrincipalType.EMPLOYEE.name()
+        );
+
+        ArgumentCaptor<UserRepresentation> captured = ArgumentCaptor.forClass(UserRepresentation.class);
+        verify(userResource).update(captured.capture());
+        assertEquals(List.of("audit_reader"),
+                captured.getValue().getAttributes().get(IdentityConstants.ATTR_PG_ROLE));
+    }
+
+    @Test
+    void scopedAuditViewGrantRemovesPgRole() {
+        Keycloak kc = mock(Keycloak.class, RETURNS_DEEP_STUBS);
+        var userResource = kc.realm("omama").users().get("kc-sub-scoped");
+        UserRepresentation user = new UserRepresentation();
+        user.setId("kc-sub-scoped");
+        user.setAttributes(java.util.Map.of(IdentityConstants.ATTR_PG_ROLE, List.of("audit_reader")));
+        when(userResource.toRepresentation()).thenReturn(user);
+
+        new KeycloakAdminClient(kc, "omama").updateUserPermissionsWithGrants(
+                "kc-sub-scoped",
+                List.of("AUDIT_VIEW#WAREHOUSE#wh-1"),
+                PrincipalType.EMPLOYEE.name()
+        );
+
+        ArgumentCaptor<UserRepresentation> captured = ArgumentCaptor.forClass(UserRepresentation.class);
+        verify(userResource).update(captured.capture());
+        assertNull(captured.getValue().getAttributes().get(IdentityConstants.ATTR_PG_ROLE));
+    }
 }
