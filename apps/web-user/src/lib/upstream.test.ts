@@ -53,3 +53,23 @@ describe("customerCommerceUpstreamUrl", () => {
     expect(customerCommerceUpstreamUrl()).toBe("https://api.example.test/api/v1");
   });
 });
+
+describe("analyticsAdminUpstreamUrl", () => {
+  it("routes through the gateway root when a gateway upstream is configured", async () => {
+    const { analyticsAdminUpstreamUrl } = await import("./upstream");
+    vi.stubEnv("ANALYTICS_ADMIN_UPSTREAM_URL", "");
+    vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
+    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://gateway.test/api/v1");
+    expect(analyticsAdminUpstreamUrl()).toBe("https://gateway.test/api/v1/admin/analytics");
+  });
+
+  it("keeps the explicit full-prefix pilot override and stays disabled without any upstream", async () => {
+    const { analyticsAdminUpstreamUrl } = await import("./upstream");
+    vi.stubEnv("ANALYTICS_ADMIN_UPSTREAM_URL", "http://127.0.0.1:18011/api/v1/admin/analytics/");
+    expect(analyticsAdminUpstreamUrl()).toBe("http://127.0.0.1:18011/api/v1/admin/analytics");
+    vi.stubEnv("ANALYTICS_ADMIN_UPSTREAM_URL", "");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "");
+    vi.stubEnv("IDENTITY_UPSTREAM_URL", "");
+    expect(analyticsAdminUpstreamUrl()).toBeUndefined();
+  });
+});

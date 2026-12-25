@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: MS-11 Analytics API
   version: 0.2.0-candidate
-  description: Hợp đồng cho Dashboard điều hành và phân tích tồn kho. Số liệu được công bố theo mức coverage của nguồn.
+  description: Hợp đồng cho Dashboard điều hành và phân tích tồn kho. Số liệu được công bố theo mức coverage của nguồn. Kong allowlists the five implemented GET reports to analytics-svc:8011 (route analytics-admin-reports); the Web BFF calls them through the gateway root, with ANALYTICS_ADMIN_UPSTREAM_URL kept as a full-prefix pilot override.
 servers:
   - url: /api/v1/admin/analytics
 tags:

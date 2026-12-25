@@ -53,7 +53,7 @@ class AdminProcurementApiProxyTest {
         assertThat(controller.forward(token("PROCUREMENT_VIEW#GLOBAL"), request).getStatusCode().value()).isEqualTo(403);
     }
 
-    @Test void allowlistExcludesPlansAndUnapprovedPathsAndMethods() {
+    @Test void allowlistIncludesSupplyPlansAndExcludesUnapprovedPathsAndMethods() {
         String id = this.id.toString();
         String[][] allowed = {{"GET", "suppliers"}, {"POST", "suppliers"}, {"GET", "suppliers/"+id}, {"PUT", "suppliers/"+id}, {"PATCH", "suppliers/"+id+"/status"},
                 {"GET", "materials"}, {"POST", "materials"}, {"GET", "materials/"+id}, {"PUT", "materials/"+id}, {"PATCH", "materials/"+id+"/status"}, {"PUT", "materials/"+id+"/preferred-supplier"},
@@ -62,10 +62,14 @@ class AdminProcurementApiProxyTest {
                 {"POST", "purchase-orders/"+id+"/revisions"}, {"POST", "purchase-orders/"+id+"/submit"}, {"POST", "purchase-orders/"+id+"/approve"}, {"POST", "purchase-orders/"+id+"/reject"},
                 {"POST", "purchase-orders/"+id+"/send"}, {"POST", "purchase-orders/"+id+"/supplier-response"}, {"POST", "purchase-orders/"+id+"/cancel"}, {"POST", "purchase-orders/"+id+"/close"},
                 {"GET", "suppliers/"+id+"/contracts"}, {"POST", "suppliers/"+id+"/contracts"}, {"GET", "contracts/"+id}, {"POST", "contracts/"+id+"/activate"}, {"POST", "contracts/"+id+"/terminate"},
-                {"POST", "goods-receipts"}, {"GET", "goods-receipts/"+id}, {"POST", "goods-receipts/"+id+"/inspect"}, {"POST", "goods-receipts/"+id+"/variances/"+id+"/resolve"}};
-        assertThat(allowed.length).isEqualTo(37);
+                {"POST", "goods-receipts"}, {"GET", "goods-receipts/"+id}, {"POST", "goods-receipts/"+id+"/inspect"}, {"POST", "goods-receipts/"+id+"/variances/"+id+"/resolve"},
+                {"GET", "supply-plans"}, {"POST", "supply-plans"}, {"POST", "supply-plans/preview"}, {"GET", "supply-plans/"+id},
+                {"GET", "supply-plans/"+id+"/revisions"}, {"POST", "supply-plans/"+id+"/revisions"}, {"POST", "supply-plans/"+id+"/submit"},
+                {"POST", "supply-plans/"+id+"/approve"}, {"POST", "supply-plans/"+id+"/reject"}, {"GET", "supply-plans/"+id+"/status-history"},
+                {"POST", "supply-plans/"+id+"/purchase-order"}};
+        assertThat(allowed.length).isEqualTo(48);
         for (String[] route : allowed) assertThat(AdminProcurementApiProxyController.allowedRoute(route[0], route[1])).as(String.join(" ", route)).isTrue();
-        for (String path : new String[]{"supply-plans", "supply-plans/"+id, "suppliers/%2e%2e", "../internal", "suppliers/00000000-0000-0000-0000-000000000000", "suppliers/"+id+"/anything"})
+        for (String path : new String[]{"supply-plans/"+id+"/anything", "supply-plans/preview/extra", "suppliers/%2e%2e", "../internal", "suppliers/00000000-0000-0000-0000-000000000000", "suppliers/"+id+"/anything"})
             for (String method : new String[]{"GET", "POST", "PUT", "PATCH"}) assertThat(AdminProcurementApiProxyController.allowedRoute(method, path)).isFalse();
         for (String[] route : allowed) assertThat(AdminProcurementApiProxyController.allowedRoute("DELETE", route[1])).isFalse();
     }

@@ -65,6 +65,20 @@ export function gatewayUpstreamUrl(): string {
  * check failed because the order service cannot resolve a raw session
  * id. This resolver is the correction.
  */
+/**
+ * Base for the Analytics admin reports. Kong allowlists
+ * /api/v1/admin/analytics/* to analytics-svc:8011, so the default route is
+ * the gateway root like the other staff reads. ANALYTICS_ADMIN_UPSTREAM_URL
+ * remains an explicit full-prefix override for the local pilot, and the UI
+ * only appears when that override or a gateway upstream is configured.
+ */
+export function analyticsAdminUpstreamUrl(): string | undefined {
+  const explicit = clean(process.env.ANALYTICS_ADMIN_UPSTREAM_URL);
+  if (explicit) return explicit;
+  if (!clean(process.env.API_GATEWAY_UPSTREAM_URL) && !clean(process.env.IDENTITY_UPSTREAM_URL)) return undefined;
+  return `${gatewayUpstreamUrl()}/admin/analytics`;
+}
+
 export function customerCommerceUpstreamUrl(): string {
   if (usesIdentityBff()) {
     const customerCore = clean(process.env.CUSTOMER_CORE_UPSTREAM_URL);

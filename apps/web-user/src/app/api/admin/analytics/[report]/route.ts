@@ -1,13 +1,14 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { employeeAuthorizationFailure, requireEmployeeSession } from "@/features/employee/auth/server";
 import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { analyticsAdminUpstreamUrl } from "@/lib/upstream";
 
 const reportNames = new Set(["workbench", "velocity", "expiry-risk"]);
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ report: string }> }) {
   const { report } = await params;
-  const base = process.env.ANALYTICS_ADMIN_UPSTREAM_URL?.replace(/\/$/u, "");
+  const base = analyticsAdminUpstreamUrl();
   if (!base || !reportNames.has(report)) return NextResponse.json({ message: "Báo cáo không khả dụng." }, { status: 404, headers });
 
   try {
