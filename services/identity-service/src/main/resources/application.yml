@@ -30,6 +30,14 @@ app:
     enabled: ${IDENTITY_PROCUREMENT_API_ENABLED:false}
     url: ${IDENTITY_PROCUREMENT_API_URL:}
     allow-insecure-http: ${IDENTITY_PROCUREMENT_API_ALLOW_INSECURE_HTTP:false}
+  promotion-api:
+    enabled: ${IDENTITY_PROMOTION_API_ENABLED:false}
+    url: ${IDENTITY_PROMOTION_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROMOTION_API_ALLOW_INSECURE_HTTP:false}
+  profile-api:
+    enabled: ${IDENTITY_PROFILE_API_ENABLED:false}
+    url: ${IDENTITY_PROFILE_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROFILE_API_ALLOW_INSECURE_HTTP:false}
   shipping-api:
     enabled: ${IDENTITY_SHIPPING_API_ENABLED:false}
     url: ${IDENTITY_SHIPPING_API_URL:}

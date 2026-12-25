@@ -87,14 +87,16 @@ full Order PostgreSQL suite has already passed. It is not a replacement for the 
 - `GET /api/v1/promotions/active?limit=50&offset=0` lists public, active, in-window coupons with remaining total uses.
 
 Admin coupon calls require an Identity-provisioned, Keycloak-signed RS256 employee JWT. Promotion verifies the signature
-with its configured public key, issuer, `omama-api` audience, expiry, `principal_type=EMPLOYEE`,
+with its configured public key or JWKS keys, issuer, `omama-api` audience, expiry, `principal_type=EMPLOYEE`,
 and the signed `permission_grants` claim. `GET /api/v1/admin/coupons` requires
 `PROMOTION_VIEW#GLOBAL`; create/update/publish/pause require `PROMOTION_MANAGE#GLOBAL`. Roles and
-browser-supplied `X-User-*` headers do not grant access. Configure `PROMOTION_STAFF_JWT_ISSUER`,
-`PROMOTION_STAFF_JWT_AUDIENCE` (default `omama-api`) and `PROMOTION_STAFF_JWT_PUBLIC_KEY_PATH`;
-mount the matching Identity/Keycloak RSA public key read-only at that path. Until these values are
-configured, admin routes fail closed with `503 AUTH_UNAVAILABLE`. Keep the key public only (never
-mount a signing private key). gRPC and service-to-service loyalty routes continue using their
+browser-supplied `X-User-*` headers do not grant access. Configure `PROMOTION_STAFF_JWT_ISSUER` and
+`PROMOTION_STAFF_JWT_AUDIENCE` (default `omama-api`); signing keys are then fetched by `kid` from the
+JWKS endpoint derived from the issuer (`<issuer>/protocol/openid-connect/certs`), or from
+`PROMOTION_STAFF_JWT_JWKS_URL` when set. Alternatively set `PROMOTION_STAFF_JWT_PUBLIC_KEY_PATH` and
+mount the matching Identity/Keycloak RSA public key read-only at that path; a mounted PEM key takes
+precedence over JWKS. Until an issuer and a key source are configured, admin routes fail closed with
+`503 AUTH_UNAVAILABLE`. Keep the key public only (never mount a signing private key). gRPC and service-to-service loyalty routes continue using their
 separate internal tokens. Do not expose service-internal routes directly to untrusted networks.
 
 Identity migration `V32__seed_promotion_permissions.sql` follows the Procurement seed in V31.
@@ -126,7 +128,8 @@ idempotency key and request hash to retrieve its durable command evidence.
 - `PROMOTION_INTERNAL_TOKEN` (required)
 - `PROMOTION_STAFF_JWT_ISSUER` (required to enable staff coupon administration)
 - `PROMOTION_STAFF_JWT_AUDIENCE` (default `omama-api`)
-- `PROMOTION_STAFF_JWT_PUBLIC_KEY_PATH` (path to the Identity/Keycloak RSA public key PEM)
+- `PROMOTION_STAFF_JWT_PUBLIC_KEY_PATH` (optional path to the Identity/Keycloak RSA public key PEM; takes precedence over JWKS)
+- `PROMOTION_STAFF_JWT_JWKS_URL` (optional JWKS endpoint; defaults to `<issuer>/protocol/openid-connect/certs` when no PEM key is configured)
 - `PROMOTION_CUSTOMER_PROFILE_URL` (Profile's authenticated customer-self endpoint for customer Loyalty reads)
 - `PROMOTION_ORDER_EVENTS_ENABLED` (default `false`; enables the Order v3 paid consumer and Promotion outbox publisher)
 - `PROMOTION_KAFKA_BROKERS` (comma-separated broker addresses; required when the consumer is enabled)

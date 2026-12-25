@@ -70,17 +70,21 @@ func main() {
 
 	router := chi.NewRouter()
 	router.Get("/health/live", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	staffAuth := httpapi.StaffJWTAuth{Issuer: cfg.StaffJWTIssuer, Audience: cfg.StaffJWTAudience}
+	// A mounted PEM key keeps precedence; without one, staff tokens are
+	// verified against the JWKS endpoint (explicit, or derived from the
+	// issuer) so OIDC deployments need no key file wiring.
+	var staffKey *rsa.PublicKey
 	if cfg.StaffJWTPublicKeyPath != "" {
 		publicKeyPEM, err := os.ReadFile(cfg.StaffJWTPublicKeyPath)
 		if err != nil {
 			log.Fatal().Err(err).Msg("read Promotion staff JWT public key")
 		}
-		staffAuth.Key, err = parseRSAPublicKey(publicKeyPEM)
+		staffKey, err = parseRSAPublicKey(publicKeyPEM)
 		if err != nil {
 			log.Fatal().Err(err).Msg("parse Promotion staff JWT public key")
 		}
 	}
+	staffAuth := httpapi.NewStaffJWTAuth(staffKey, cfg.StaffJWTIssuer, cfg.StaffJWTAudience, cfg.StaffJWTJWKSURL)
 	httpapi.RegisterAdminCouponRoutes(router, adminCouponRepository, staffAuth)
 	httpapi.RegisterPublicPromotionRoutes(router, adminCouponRepository)
 	httpapi.RegisterLoyaltyRoutes(router, loyaltyRepository, cfg.InternalToken, cfg.LoyaltyOrderToken, cfg.LoyaltyRefundToken, cfg.CustomerProfileURL)

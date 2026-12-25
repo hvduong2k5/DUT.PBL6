@@ -2,10 +2,11 @@ _format_version: "3.0"
 _transform: true
 
 # ==============================================================================
-# 1. UPSTREAMS & SERVICES (19 SERVICES / 60 ROUTES)
+# 1. UPSTREAMS & SERVICES (19 SERVICES / 62 ROUTES)
 # Base set synced from live Kong 2026-12-24 (18 services / 56 routes); this
 # file only adds routes on top: procurement supply-plans (2), the Identity
-# procurement-api BFF facade (1) and analytics-service (1 service / 1 route).
+# procurement-api BFF facade (1), the Identity promotion-api and profile-api
+# BFF facades (2) and analytics-service (1 service / 1 route).
 # Live upstreams use Coolify network aliases (*-svc). Global and route plugins
 # below were not audited against live Kong and are preserved from this repo.
 # ==============================================================================
@@ -258,6 +259,19 @@ services:
         paths: ['~/api/v1/admin/procurement-api(/|$)']
         strip_path: false
         methods: [GET, POST, PUT, PATCH, OPTIONS]
+        regex_priority: 15
+      # Identity relays the employee session to Promotion/Profile and
+      # enforces its own route/permission allowlist; the upstream service
+      # re-verifies the signed grants.
+      - name: identity-promotion-bff
+        paths: ['~/api/v1/admin/promotion-api(/|$)']
+        strip_path: false
+        methods: [GET, POST, PUT, OPTIONS]
+        regex_priority: 15
+      - name: identity-profile-bff
+        paths: ['~/api/v1/admin/profile-api(/|$)']
+        strip_path: false
+        methods: [GET, OPTIONS]
         regex_priority: 15
       # Session checks fan out from the Web and Identity BFF. Keep login and refresh on their existing routes.
       - name: identity-me-read
