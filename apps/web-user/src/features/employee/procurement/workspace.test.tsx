@@ -72,6 +72,6 @@ describe("Procurement operation controls and forms", () => {
     const row = { ...source, lines: [{ id: other, quantity_received: "0.3", expected_open_quantity: "0.3" }] };
     const html = renderToStaticMarkup(<BusinessForm spec={formSpec("receipt-inspect", row)} onSuccess={async () => undefined} onCancel={() => undefined} />);
     expect(html).toContain("Số lượng chấp nhận"); expect(html).toContain("Số lượng từ chối");
-    expect(html).toContain("Inventory"); expect(html).not.toContain("Ngày sản xuất");
+    expect(html).toContain("kho vẫn quản lý cách ly"); expect(html).not.toContain("Ngày sản xuất");
   });
 });
