@@ -105,14 +105,16 @@ public class AdminProcurementApiProxyController {
 
     static boolean allowedRoute(String method, String path) {
         return switch (method) {
-            case "GET" -> path.matches("(?:suppliers|materials|purchase-orders)(?:/" + ID + ")?")
+            case "GET" -> path.matches("(?:suppliers|materials|purchase-orders|supply-plans)(?:/" + ID + ")?")
                     || path.matches("(?:suppliers|materials)/" + ID + "/offers")
                     || path.matches("suppliers/" + ID + "/contracts") || path.matches("contracts/" + ID)
-                    || path.matches("purchase-orders/" + ID + "/revisions") || path.matches("goods-receipts/" + ID);
-            case "POST" -> path.matches("suppliers|materials|purchase-orders|goods-receipts")
+                    || path.matches("purchase-orders/" + ID + "/revisions") || path.matches("goods-receipts/" + ID)
+                    || path.matches("supply-plans/" + ID + "/(?:revisions|status-history)");
+            case "POST" -> path.matches("suppliers|materials|purchase-orders|goods-receipts|supply-plans|supply-plans/preview")
                     || path.matches("suppliers/" + ID + "/(?:offers|contracts)")
                     || path.matches("contracts/" + ID + "/(?:activate|terminate)")
                     || path.matches("purchase-orders/" + ID + "/(?:submit|approve|reject|send|supplier-response|revisions|cancel|close)")
+                    || path.matches("supply-plans/" + ID + "/(?:revisions|submit|approve|reject|purchase-order)")
                     || path.matches("goods-receipts/" + ID + "/inspect") || path.matches("goods-receipts/" + ID + "/variances/" + ID + "/resolve");
             case "PUT" -> path.matches("(?:suppliers|materials|purchase-orders)/" + ID) || path.matches("materials/" + ID + "/preferred-supplier");
             case "PATCH" -> path.matches("(?:suppliers|materials)/" + ID + "/status") || path.matches("suppliers/" + ID + "/offers/" + ID + "/status");
@@ -121,7 +123,8 @@ public class AdminProcurementApiProxyController {
     }
 
     private boolean permitted(Jwt jwt, String method, String path) {
-        String permission = path.contains("contracts") ? "PROCUREMENT_MANAGE" : method.equals("GET") ? "PROCUREMENT_VIEW"
+        String permission = path.contains("contracts") ? "PROCUREMENT_MANAGE"
+                : method.equals("GET") || path.equals("supply-plans/preview") ? "PROCUREMENT_VIEW"
                 : path.matches(".*/(?:approve|reject)") ? "PROCUREMENT_APPROVE" : path.contains("/variances/") ? "PROCUREMENT_VARIANCE_RESOLVE"
                 : path.startsWith("goods-receipts") ? "PROCUREMENT_RECEIVE" : "PROCUREMENT_MANAGE";
         Object raw = jwt.getClaims().get("permission_grants");
@@ -140,7 +143,7 @@ public class AdminProcurementApiProxyController {
     private boolean allowedQuery(String path, String raw) {
         if (raw == null || raw.isEmpty()) return true;
         if (raw.length() > 1024) return false;
-        boolean page = path.matches("suppliers|materials|purchase-orders") || path.endsWith("/contracts") || path.endsWith("/revisions");
+        boolean page = path.matches("suppliers|materials|purchase-orders|supply-plans") || path.endsWith("/contracts") || path.endsWith("/revisions");
         Set<String> names = new HashSet<>();
         try {
             for (String pair : raw.split("&", -1)) {

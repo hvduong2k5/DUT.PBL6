@@ -25,6 +25,20 @@ def _money_vnd(value: object) -> int:
     return units if type(units) is int and value.get("nanos", 0) == 0 else 0
 
 
+def _thumbnail_url(item: dict) -> str:
+    direct = item.get("thumbnail_url")
+    if isinstance(direct, str) and direct:
+        return direct
+    images = item.get("images")
+    if isinstance(images, list):
+        for image in images:
+            if isinstance(image, str) and image:
+                return image
+            if isinstance(image, dict) and isinstance(image.get("url"), str):
+                return image["url"]
+    return ""
+
+
 class HttpCatalog:
     def __init__(self, base_url: str):
         self.base_url = base_url
@@ -57,6 +71,8 @@ class HttpCatalog:
             status="published",
             description=str(item.get("description") or item.get("summary") or ""),
             stock_available=max(0, stock) if type(stock) is int else None,
+            slug=str(item.get("slug") or ""),
+            thumbnail_url=_thumbnail_url(item),
         )
 
     def _detail(self, client: httpx.Client, id_or_slug: str) -> Product | None:

@@ -47,7 +47,7 @@ def main():
     service = services[0]
     assert service["url"] == "http://procurement-svc:8023"
     assert service["retries"] == 0, "Do not silently add transport replay"
-    assert len(service["routes"]) == 12
+    assert len(service["routes"]) == 14
     assert "plugins" not in service, "Do not inject user/internal credentials"
     patterns = []
     for route in service["routes"]:
@@ -140,11 +140,57 @@ def main():
                 validate(spec, media["schema"], example)
 
     for path in ("/health/live", "/health/ready", PREFIX + "purchase-orders/extra/unsupported",
-                 PREFIX + "goods-receipts", PREFIX + "supply-plans", PREFIX + "contracts/x/extra",
+                 PREFIX + "goods-receipts", PREFIX + "contracts/x/extra",
                  PREFIX + "suppliers/x/contracts/extra", PREFIX + "suppliers/x/status",
                  PREFIX + "materials/x/preferred-supplier", PREFIX + "suppliers/x/offers/extra",
                  PREFIX + "suppliers/x/offers/", PREFIX + "suppliers-extra", PREFIX + "suppliers/"):
         assert not matches(path, "GET"), path
+
+    # Supply plans stay draft in admin-draft-planned (no stable examples yet),
+    # but the native routes are now allowlisted in Kong exactly as implemented.
+    plan_id = "10000000-0000-0000-0000-000000000001"
+    supply_operations = [
+        (PREFIX + "supply-plans", "GET"), (PREFIX + "supply-plans", "POST"),
+        (PREFIX + "supply-plans/preview", "POST"),
+        (PREFIX + f"supply-plans/{plan_id}", "GET"),
+        (PREFIX + f"supply-plans/{plan_id}/revisions", "GET"),
+        (PREFIX + f"supply-plans/{plan_id}/revisions", "POST"),
+        (PREFIX + f"supply-plans/{plan_id}/submit", "POST"),
+        (PREFIX + f"supply-plans/{plan_id}/approve", "POST"),
+        (PREFIX + f"supply-plans/{plan_id}/reject", "POST"),
+        (PREFIX + f"supply-plans/{plan_id}/status-history", "GET"),
+        (PREFIX + f"supply-plans/{plan_id}/purchase-order", "POST"),
+    ]
+    for path, method in supply_operations:
+        assert len(matches(path, method)) == 1 and matches(path, "OPTIONS"), (path, method)
+        for denied in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"} - {method}:
+            if (path, denied) not in supply_operations:
+                assert not matches(path, denied), (path, denied)
+    for path in (PREFIX + "supply-plans/", PREFIX + f"supply-plans/{plan_id}/extra",
+                 PREFIX + "supply-plans/preview/extra"):
+        assert not matches(path, "GET") and not matches(path, "POST"), path
+
+    # The Identity procurement-api facade and the Analytics reports are the
+    # only other gateway additions; B2B quote-requests and inventory SKUs have
+    # no backend endpoint, so Kong must not invent routes for them.
+    all_services = {s["name"]: s for s in kong["services"]}
+    assert len(kong["services"]) == 19
+    assert sum(len(s.get("routes", [])) for s in kong["services"]) == 60
+    identity_routes = {r["name"]: r for r in all_services["identity-service"]["routes"]}
+    assert identity_routes["identity-procurement-bff"]["paths"] == ["~/api/v1/admin/procurement-api(/|$)"]
+    analytics = all_services["analytics-service"]
+    assert analytics["url"] == "http://analytics-svc:8011" and analytics["retries"] == 0
+    assert [r["name"] for r in analytics["routes"]] == ["analytics-admin-reports"]
+    analytics_patterns = [re.compile(p[1:]) for p in analytics["routes"][0]["paths"]]
+    for path in ("/api/v1/admin/analytics/dashboard", "/api/v1/admin/analytics/metrics/orders/series",
+                 "/api/v1/admin/analytics/supply/workbench", "/api/v1/admin/analytics/supply/velocity",
+                 "/api/v1/admin/analytics/supply/expiry-risk"):
+        assert sum(bool(p.fullmatch(path)) for p in analytics_patterns) == 1, path
+    for path in ("/api/v1/admin/analytics/supply", "/api/v1/admin/analytics/readyz",
+                 "/api/v1/products/recommended"):
+        assert not any(p.fullmatch(path) for p in analytics_patterns), path
+    kong_text = (ROOT / "services/api-gateway/config/kong.yml").read_text(encoding="utf-8")
+    assert "b2b/quote-requests" not in kong_text and "admin/inventory/skus" not in kong_text
 
     compose = yaml.safe_load((ROOT / "services/procurement-service/docker-compose.yml").read_text())
     overlay = yaml.safe_load((ROOT / "services/procurement-service/docker-compose.gateway.yml").read_text())
@@ -247,7 +293,13 @@ def main():
             assert selected(path) not in {r["name"] for r in service["routes"]}, ("Kong selected unexpected path", path)
         for path in (PREFIX+"purchase-orders/x/revisions/extra", PREFIX+"purchase-orders/x/supplier-response/extra", PREFIX+"goods-receipts/x/variances/y/resolve/extra"):
             assert selected(path, "POST") not in {r["name"] for r in service["routes"]}, path
+        for path, method in supply_operations:
+            assert selected(path, method) in matches(path, method), ("Kong failed to select supply-plan route", path)
+        assert selected("/api/v1/admin/procurement-api/supply-plans") == "identity-procurement-bff"
+        assert selected("/api/v1/admin/analytics/supply/workbench") == "analytics-admin-reports"
+        assert selected("/api/v1/admin/analytics/supply/workbench", "POST") != "analytics-admin-reports"
         print("PASS: real Kong selection: 37 operations, 167 denied methods and 11 denied paths (not service/deployment E2E)")
+        print("PASS: real Kong selection: 11 supply-plan operations, Identity procurement facade and Analytics reports")
 
 
 if __name__ == "__main__":

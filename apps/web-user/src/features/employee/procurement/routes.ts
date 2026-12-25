@@ -1,8 +1,13 @@
-/** Only the approved Procurement surface is reachable. No supply-plan fallback. */
+/** Only the approved Procurement surface is reachable, including supply plans. */
 const uuid = "(?!00000000-0000-0000-0000-000000000000)[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const rules: Array<[string, string]> = [
-  ["GET|POST", "suppliers|materials|purchase-orders"],
+  ["GET|POST", "suppliers|materials|purchase-orders|supply-plans"],
   ["GET|PUT", `(?:suppliers|materials|purchase-orders)/${uuid}`],
+  ["GET", `supply-plans/${uuid}`],
+  ["POST", "supply-plans/preview"],
+  ["GET|POST", `supply-plans/${uuid}/revisions`],
+  ["GET", `supply-plans/${uuid}/status-history`],
+  ["POST", `supply-plans/${uuid}/(?:submit|approve|reject|purchase-order)`],
   ["PATCH", `(?:suppliers|materials)/${uuid}/status`],
   ["GET", `(?:suppliers|materials)/${uuid}/offers`],
   ["PUT", `materials/${uuid}/preferred-supplier`],
@@ -24,7 +29,7 @@ export function procurementRoute(method: string, path: string): boolean {
 }
 
 export function procurementQuery(path: string, params: URLSearchParams): string | undefined {
-  const paged = ["suppliers", "materials", "purchase-orders"].includes(path) || /\/(?:contracts|revisions)$/u.test(path);
+  const paged = ["suppliers", "materials", "purchase-orders", "supply-plans"].includes(path) || /\/(?:contracts|revisions)$/u.test(path);
   const allowed = new Set(paged ? ["limit", "offset", ...(path === "purchase-orders" ? ["supplier_id", "status"] : [])] : []);
   const query = new URLSearchParams();
   for (const [name, value] of params) {

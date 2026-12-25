@@ -65,10 +65,48 @@ export function gatewayUpstreamUrl(): string {
  * check failed because the order service cannot resolve a raw session
  * id. This resolver is the correction.
  */
+/**
+ * Base for the Analytics admin reports. Kong allowlists
+ * /api/v1/admin/analytics/* to analytics-svc:8011, so the default route is
+ * the gateway root like the other staff reads. ANALYTICS_ADMIN_UPSTREAM_URL
+ * remains an explicit full-prefix override for the local pilot, and the UI
+ * only appears when that override or a gateway upstream is configured.
+ */
+export function analyticsAdminUpstreamUrl(): string | undefined {
+  const explicit = clean(process.env.ANALYTICS_ADMIN_UPSTREAM_URL);
+  if (explicit) return explicit;
+  if (!clean(process.env.API_GATEWAY_UPSTREAM_URL) && !clean(process.env.IDENTITY_UPSTREAM_URL)) return undefined;
+  return `${gatewayUpstreamUrl()}/admin/analytics`;
+}
+
 export function customerCommerceUpstreamUrl(): string {
   if (usesIdentityBff()) {
     const customerCore = clean(process.env.CUSTOMER_CORE_UPSTREAM_URL);
     if (customerCore) return customerCore;
   }
   return gatewayUpstreamUrl();
+}
+
+/**
+ * Host root of ai-agent-service. AI_AGENT_UPSTREAM_URL names the service
+ * (or a Kong host root) directly, mirroring the ai-chat BFF; without it the
+ * gateway root's origin is used, because Kong routes /api/v1/ai/* there.
+ * Callers append the full /api/v1/ai/... path.
+ */
+export function aiAgentUpstreamUrl(): string {
+  const explicit = clean(process.env.AI_AGENT_UPSTREAM_URL);
+  if (explicit) return explicit;
+  return gatewayUpstreamUrl().replace(/\/api\/v1$/u, "");
+}
+
+/**
+ * Prefix for the public trace lookup. Kong serves GET /api/v2/trace/{code}
+ * (rewritten to traceability-service /api/v1/trace/{code}), so the default
+ * is the gateway origin plus /api/v2/trace. TRACEABILITY_UPSTREAM_URL
+ * overrides the whole prefix (e.g. a direct service or local mock mount).
+ */
+export function traceabilityPublicUpstreamUrl(): string {
+  const explicit = clean(process.env.TRACEABILITY_UPSTREAM_URL);
+  if (explicit) return explicit;
+  return `${gatewayUpstreamUrl().replace(/\/api\/v1$/u, "")}/api/v2/trace`;
 }

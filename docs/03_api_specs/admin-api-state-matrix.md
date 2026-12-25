@@ -528,8 +528,12 @@ does not replace the signed token snapshot. Backend denials always win. Contract
 still require PROCUREMENT_MANAGE#GLOBAL, not ordinary VIEW. Receiving-only employees
 can look up receipts without being granted supplier or PO list access.
 
-Forecast/replenishment planning is excluded: no Web/Identity/Kong supply-plan route
-was added. Legacy private code is not a newly supported product surface. Supplier
+Forecast/replenishment planning (supply plans, 11 draft operations) is now exposed:
+Kong allowlists the native Procurement routes, the Identity/Web BFF facade relays
+them under the same session/permission rules (preview is a VIEW read), and
+`/admin/procurement` has a supply-plan workspace (list/detail/revisions/status
+history, preview/create/revise, submit, maker-checker approve/reject, convert to
+PO). The operations stay draft until stable examples and contract tests exist. Supplier
 contract files remain deferred until a verified immutable-file storage flow is agreed;
 no binary upload, arbitrary document URL or unsigned download was introduced.
 These tests are not browser/service E2E, deployment approval, Inventory QC release or
@@ -546,6 +550,12 @@ another command's retry evidence. GET/refetch failure after a committed write di
 subsequent actions and must not prompt a new create. These constraints do not replace
 the owning service's durable idempotency or authorization checks.
 
+Analytics gateway: Kong allowlists the five implemented Analytics GET reports
+(dashboard, metric series, supply workbench/velocity/expiry-risk) to
+`analytics-svc:8011`; the Web BFF calls them through the gateway root
+(`ANALYTICS_ADMIN_UPSTREAM_URL` remains a full-prefix pilot override) and the
+`/admin/analytics` UI appears when a gateway upstream or that override is
+configured. Health/metrics/recommendation routes are not gateway routes.
 Analytics MVP scoped mode: Dashboard and metric series require `ANALYTICS_DASHBOARD_VIEW#GLOBAL`; all Supply reads require `ANALYTICS_SUPPLY_VIEW#GLOBAL`. Bearer JWT takes the grant from `permission_grants`; Identity session takes structured `permissionGrants`. Flat `permissions`, role `ADMIN`, and WAREHOUSE/DEPARTMENT grants do not authorize these routes. Missing token/session → 401; authenticated actor without matching grant or ACTIVE EMPLOYEE state → 403. Pilot UUID allowlist mode remains dev-only.
 
 ## Provisional JWT consumer rollout (parts 3–4)
@@ -858,7 +868,17 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
 | `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
 
-Procurement supply plans (11 operations above) are implemented in the native service and documented in admin-draft-planned, but are not allowlisted in Kong and have no Identity/Web BFF facade yet; VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
+Procurement supply plans (11 operations above) are implemented in the native service, documented in admin-draft-planned, allowlisted in Kong and exposed through the Identity/Web BFF facade and UI (draft lifecycle retained pending stable examples/contract tests); VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
+
+Gateway gaps verified 2026-12-25 (no route added): B2B quote-requests
+(customer `/api/v1/b2b/*`, admin `/api/v1/admin/b2b/quote-requests*`) and
+Inventory SKU reads (`GET /api/v1/admin/inventory/skus[/{skuId}]`) have UI and
+Web BFF handlers but no backend service endpoint — the BFFs still target the
+mock/extension upstreams (`CUSTOMER_EXTENSIONS_UPSTREAM_URL`,
+`ADMIN_API_UPSTREAM_URL`), and Inventory only implements workbench/receipts.
+Kong must not invent routes for them until a backend owner implements the
+endpoints; their stable rows above describe the contracted shape, not a live
+gateway surface.
 
 Return decision recovery: on 503 from Shipping, preserve the original action payload
 and Idempotency-Key for retry. Care reuses the committed immutable decision and
@@ -1516,3 +1536,28 @@ Contract nằm trong `admin-stable.openapi.yaml` (`/audit_entries`, `/rpc/integr
 | Empty | Không có bản ghi khớp: 200 `[]`; không suy diễn là không có hành động ngoài phạm vi đã lọc. |
 | Error | 400 filter/parameter sai; 503 DB hoặc PostgREST không sẵn sàng. |
 | Auth | 401 thiếu/sai JWT; 403 JWT hợp lệ nhưng role không phải `audit_reader`. Request ẩn danh dùng `audit_anon` với 0 quyền. |
+
+## Quản lý tệp media trên Web (`/admin/media`)
+
+Web BFF `/api/admin/media` relay tới media-service (`MEDIA_SERVICE_UPSTREAM_URL`,
+đường Kong `/api/v1/media/*` khi trỏ vào gateway): `POST direct-upload`,
+`GET files/{fileId}`, `GET files/{fileId}/download-url`, `DELETE files/{fileId}`.
+Truy cập theo `CATALOG_MANAGE` — cùng grant media-service yêu cầu để tải lên và
+quản lý tệp catalog/chứng nhận của chủ khác (`CATALOG_MANAGE#GLOBAL`); menu chỉ
+hiện khi có quyền. Chỉ mục đích `CATALOG_PRODUCT`, `CATALOG_CATEGORY`,
+`OCOP_CERTIFICATE` với MIME allowlist của media-service và trần 25 MiB cho tải
+lên trực tiếp. Chỉ credential tin cậy phía server (cookie `oma_access_token`,
+token OIDC, hoặc `MEDIA_SERVICE_BEARER` ghim phía server trong chế độ
+Identity-BFF) được chuyển thành bearer; header client gửi bị bỏ qua. Phản hồi
+chiếu sang schema đóng: `bucket`, `objectKey` và URL ký sẵn trong phản hồi đọc
+tệp không bao giờ trả về trình duyệt; tải xuống chỉ qua `download-url`.
+media-service không có endpoint danh sách: UI ghi nhớ tệp đã tải lên/tra cứu
+trên trình duyệt và tra cứu theo `fileId`.
+
+| State | Required behavior |
+|---|---|
+| Success | Upload 201 tệp `PROCESSING`; đọc/làm mới 200 metadata; download-url 200 `{fileId, url, disposition, expiresAt}` rồi mở liên kết; xóa sau xác nhận 200 tệp `ARCHIVED`, nút tải/xóa bị khóa với tệp đã lưu trữ. |
+| Loading | Khóa nút thao tác đang chạy, nhãn tiến trình trên nút; không tự thử lại upload/xóa. |
+| Empty | Chưa có tệp trên trình duyệt hiển thị hướng dẫn tải lên hoặc tra cứu theo fileId; không suy ra hệ thống không có tệp. |
+| Error | 400 mục đích/tệp không hợp lệ hoặc fileId không phải UUID; 404 tệp/route không tồn tại; 413 vượt 25 MiB; 415 MIME không thuộc mục đích; 502 URL tải xuống upstream không hợp lệ; 503 upstream/credential không khả dụng. Lỗi hiển thị tại trang, danh sách giữ nguyên. |
+| Auth | 401 chưa đăng nhập hoặc phiên hết hạn → đăng nhập lại. 403 thiếu `CATALOG_MANAGE`, Origin không tin cậy (mutation), hoặc media-service từ chối theo chủ tệp/phạm vi. 503 `MEDIA_AUTH_UNAVAILABLE` khi không có credential media phía server. |

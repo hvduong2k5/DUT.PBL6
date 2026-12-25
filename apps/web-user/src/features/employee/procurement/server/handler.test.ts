@@ -18,7 +18,7 @@ describe("live Procurement BFF", () => {
     vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://identity.test/api/v1");
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
-  it("allows all and only approved contract operations, not plans", () => {
+  it("allows all and only approved contract operations plus supply plans", () => {
     const contract = readFileSync(resolve(process.cwd(), "../../docs/03_api_specs/admin-stable.openapi.yaml"), "utf8");
     let count = 0;
     for (const match of contract.matchAll(/^  (\/[^\r\n]+):\r?\n([\s\S]*?)(?=^  \/|^components:)/gmu)) {
@@ -32,7 +32,9 @@ describe("live Procurement BFF", () => {
       }
     }
     expect(count).toBe(37);
-    for (const path of ["supply-plans", `supply-plans/${id}`, "../internal", `suppliers/${id}/contracts/extra`, "suppliers/%2e%2e", "suppliers/00000000-0000-0000-0000-000000000000"]) for (const method of ["GET", "POST", "PUT", "PATCH"]) expect(procurementRoute(method, path)).toBe(false);
+    for (const [method, path] of [["GET", "supply-plans"], ["POST", "supply-plans"], ["POST", "supply-plans/preview"], ["GET", `supply-plans/${id}`], ["GET", `supply-plans/${id}/revisions`], ["POST", `supply-plans/${id}/revisions`], ["POST", `supply-plans/${id}/submit`], ["POST", `supply-plans/${id}/approve`], ["POST", `supply-plans/${id}/reject`], ["GET", `supply-plans/${id}/status-history`], ["POST", `supply-plans/${id}/purchase-order`]] as const) expect(procurementRoute(method, path), `${method} ${path}`).toBe(true);
+    for (const path of [`supply-plans/${id}/anything`, "supply-plans/preview/extra", "../internal", `suppliers/${id}/contracts/extra`, "suppliers/%2e%2e", "suppliers/00000000-0000-0000-0000-000000000000"]) for (const method of ["GET", "POST", "PUT", "PATCH"]) expect(procurementRoute(method, path)).toBe(false);
+    expect(procurementRoute("PUT", `supply-plans/${id}`)).toBe(false);
   });
   it("forwards only the opaque session, not browser bearer, roles or unrelated cookies", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ items: [], total: 0 })); vi.stubGlobal("fetch", fetcher);
