@@ -28,6 +28,11 @@ export function careErrorMessage(status: number, code?: string): string {
     case "CARE_IDENTITY_UNAVAILABLE":
     case "DEPENDENCY_UNAVAILABLE":
       return "Chưa kết nối được dịch vụ Care. Thử lại sau.";
+    case "CARE_INVALID_RESPONSE":
+      return "Dịch vụ Care trả phản hồi không hợp lệ (CARE_INVALID_RESPONSE) — kiểm tra IDENTITY_CARE_API_URL của identity có trỏ đúng origin nội bộ của Care không. Phiên đăng nhập vẫn còn hiệu lực; báo quản trị hệ thống.";
+    case "INTERNAL_ERROR":
+    case "CARE_UPSTREAM_ERROR":
+      return `Dịch vụ Care gặp lỗi nội bộ (${code}). Phiên đăng nhập vẫn còn hiệu lực; thử lại sau hoặc báo quản trị hệ thống kèm mã lỗi này.`;
     default:
       break;
   }

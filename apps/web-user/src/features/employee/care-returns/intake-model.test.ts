@@ -27,8 +27,8 @@ describe("intake cancellation model and status", () => {
   });
   it("does not present pending as remote release or money movement", () => {
     const html = renderToStaticMarkup(React.createElement(IntakeSnapshot, { value: intakeFixture }));
-    expect(html).toContain("chưa được coi là đã gỡ chặn"); expect(html).toContain("không hoàn tiền"); expect(html).not.toContain("Order đã xác nhận");
+    expect(html).toContain("chưa được coi là đã gỡ chặn"); expect(html).toContain("không hoàn tiền"); expect(html).not.toContain("Đơn hàng đã xác nhận");
     const confirmed = renderToStaticMarkup(React.createElement(IntakeSnapshot, { value: { ...intakeFixture, status: "CONFIRMED", confirmed_at: "2026-12-03T01:00:00Z" } }));
-    expect(confirmed).toContain("Order đã xác nhận");
+    expect(confirmed).toContain("Đơn hàng đã xác nhận");
   });
 });

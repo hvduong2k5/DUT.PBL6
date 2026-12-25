@@ -3,7 +3,6 @@ import { usesIdentityBff } from "@/lib/auth/oidc-config";
 import { handleLiveAdminAccess } from "./live-handler";
 import { EmployeeAuthorizationError, requireEmployeeSession } from "@/features/employee/auth/server";
 import { applyTrustedSessionCookie } from "@/lib/auth/server-credential";
-import { ADMIN_PERMISSIONS, type AdminPermission } from "@/features/employee/auth/types";
 import type { AdminPermissionDetail, AdminPermissionKind, AdminPermissionList, AdminPermissionStatus, AdminPermissionSummary, AdminRoleDetail, AdminRoleKind, AdminRoleList, AdminRoleStatus, AdminRoleSummary, EffectivePermission, EmployeeAccessDetail, EmployeeAccessList, EmployeeAccessState, EmployeeAccessSummary, EmployeeAccountStatus, EmployeeRoleAssignment, EmployeeRoleSummary, RoleAssignmentStatus } from "@/features/employee/access/types";
 import { parseAdminAccessPath } from "@/features/employee/access/validation";
 
@@ -17,7 +16,6 @@ const date = (value: unknown) => { const raw = string(value); return raw && !Num
 const ACCOUNT_STATUSES = new Set<EmployeeAccountStatus>(["INVITED", "PENDING_ACTIVATION", "ACTIVE", "LOCKED", "DISABLED"]);
 const ASSIGNMENT_STATUSES = new Set<RoleAssignmentStatus>(["SCHEDULED", "ACTIVE", "EXPIRED", "REVOKED"]);
 const ACCESS_STATES = new Set<EmployeeAccessState>(["ENABLED", "BLOCKED_ACCOUNT", "NO_ACTIVE_ROLE"]);
-const KNOWN_PERMISSIONS = new Set<AdminPermission>(ADMIN_PERMISSIONS);
 const ROLE_STATUSES = new Set<AdminRoleStatus>(["ACTIVE", "INACTIVE", "ARCHIVED"]);
 const PERMISSION_STATUSES = new Set<AdminPermissionStatus>(["ACTIVE", "DEPRECATED", "ARCHIVED"]);
 
@@ -40,7 +38,7 @@ async function upstream(request: NextRequest, path: string) {
   return record(payload) ? payload : {};
 }
 async function session(request: NextRequest) { return requireEmployeeSession(request); }
-function permission(value: unknown): value is AdminPermission { return KNOWN_PERMISSIONS.has(string(value) as AdminPermission); }
+function permission(value: unknown): value is string { return /^[A-Za-z][A-Za-z0-9_.]*$/u.test(string(value)); }
 function assignmentStatus(value: unknown): RoleAssignmentStatus {
   const status = string(value) as RoleAssignmentStatus;
   return ASSIGNMENT_STATUSES.has(status) ? status : "EXPIRED";

@@ -10,11 +10,11 @@ describe("pickup workbench rendering", () => {
   it("denies missing view and renders a read-only lookup for view-only staff", () => {
     permissions.clear(); expect(renderToStaticMarkup(<PickupRecoveryPanel />)).toContain("Không đủ quyền");
     permissions.add("RETURN_CASE_VIEW"); const html = renderToStaticMarkup(<PickupRecoveryPanel />);
-    expect(html).toContain("Tra cứu / tải lại pickup"); expect(html).toContain("Chỉ xem"); expect(html).not.toContain("Xác nhận retry pickup theo phiên bản");
+    expect(html).toContain("Tra cứu / tải lại chuyến lấy hàng"); expect(html).toContain("Chỉ xem"); expect(html).not.toContain("Xác nhận gửi lại yêu cầu lấy hàng theo phiên bản");
   });
   it("never shows retry before a loaded reviewed job and distinguishes creation from receipt", () => {
     permissions.add("RETURN_CASE_VIEW"); permissions.add("RETURN_CASE_DECIDE");
-    expect(renderToStaticMarkup(<PickupRecoveryPanel />)).not.toContain("Xác nhận retry pickup theo phiên bản");
+    expect(renderToStaticMarkup(<PickupRecoveryPanel />)).not.toContain("Xác nhận gửi lại yêu cầu lấy hàng theo phiên bản");
     for (const status of ["PENDING", "REVIEW_REQUIRED", "CONFIRMED"] as const) {
       const html = renderToStaticMarkup(<PickupSnapshot value={{ ...value, status }} />);
       expect(html).toContain("không xác nhận đã lấy hàng"); expect(html).not.toContain("<button");

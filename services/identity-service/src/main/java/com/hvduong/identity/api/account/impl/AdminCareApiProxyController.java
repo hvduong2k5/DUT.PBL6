@@ -8,6 +8,7 @@ import com.hvduong.identity.domain.entity.IdentityPrincipalRow;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.ResponseEntity;
@@ -44,6 +45,7 @@ import java.util.concurrent.TimeoutException;
 /** Employee cookie-to-bearer relay. Care owns assignment and transition rules. */
 @RestController
 @RequiredArgsConstructor
+@Slf4j
 public class AdminCareApiProxyController {
     private final IdentityPrincipalMapper principals;
     @Value("${app.care-api.enabled:false}") private boolean enabled;
@@ -111,7 +113,8 @@ public class AdminCareApiProxyController {
         if (replacement) {
             Object raw = jwt.getClaims().get("permission_grants");
             if (replacementWarehouse == null || !replacementWarehouse.matches(ID) || !(raw instanceof List<?> grants)
-                    || !grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse)) return error(403, "FORBIDDEN");
+                    || !(grants.contains("RETURN_REPLACEMENT_ISSUE#GLOBAL")
+                    || grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse))) return error(403, "FORBIDDEN");
             if (request.getQueryString() != null) return error(400, "INVALID_QUERY");
         } else if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         if ((examination || disposal || refund) && (request.getInputStream().readNBytes(1).length > 0
@@ -178,13 +181,22 @@ public class AdminCareApiProxyController {
             // clients do not tell a signed-in ADMIN/SUPER_ADMIN to log in again.
             if (status == 401) return error(502, "CARE_UPSTREAM_AUTH_REJECTED");
             if (status == 403) return error(403, "FORBIDDEN");
-            if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) return error(502, "CARE_INVALID_RESPONSE");
+            if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) {
+                // A non-JSON upstream usually means IDENTITY_CARE_API_URL points
+                // at the public gateway (whose catch-all route answers plain
+                // text) instead of the private Care origin. Log only the
+                // status/content-type/path — never the token or body.
+                log.warn("Care relay invalid response: method={} path={} upstreamStatus={} contentType={}",
+                        method, path, status, response.headers().firstValue("content-type").orElse(""));
+                return error(502, "CARE_INVALID_RESPONSE");
+            }
             try { if (!json.readTree(response.body()).isObject()) return error(502, "CARE_INVALID_RESPONSE"); }
             catch (IOException | NullPointerException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
             if (status >= 400) {
                 var payload = json.readTree(response.body());
                 String code = payload.path("error").path("code").asText(payload.path("code").asText("CARE_UPSTREAM_ERROR"));
                 if (!code.matches("[A-Z][A-Z0-9_]{0,99}")) code = "CARE_UPSTREAM_ERROR";
+                if (status >= 500) log.warn("Care relay upstream error: method={} path={} upstreamStatus={} code={}", method, path, status, code);
                 if ((examination || disposal || refund) && !Set.of("INVALID_ARGUMENT","UNAUTHENTICATED","FORBIDDEN","NOT_FOUND","CONFLICT","RATE_LIMITED","DEPENDENCY_UNAVAILABLE","CARE_STAFF_AUTH_NOT_CONFIGURED").contains(code)) code = "CARE_UPSTREAM_ERROR";
                 var failure = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
                 response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> failure.header("Retry-After", value));

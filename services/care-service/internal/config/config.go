@@ -44,6 +44,7 @@ type Config struct {
 	OIDCIssuer                     string
 	OIDCAudience                   string
 	OIDCJWKSURL                    string
+	QAReplacementWarehouseID       string
 	RateLimitPerSecond             int
 	RateLimitBurst                 int
 
@@ -118,6 +119,7 @@ func Load() (Config, error) {
 		OIDCIssuer:                     strings.TrimSpace(os.Getenv("CARE_OIDC_ISSUER")),
 		OIDCAudience:                   getString("CARE_OIDC_AUDIENCE", "omama-api"),
 		OIDCJWKSURL:                    strings.TrimSpace(os.Getenv("CARE_OIDC_JWKS_URL")),
+		QAReplacementWarehouseID:       strings.TrimSpace(os.Getenv("CARE_QA_REPLACEMENT_WAREHOUSE_ID")),
 		RateLimitPerSecond:             getInt("RATE_LIMIT_PER_SECOND", 20),
 		RateLimitBurst:                 getInt("RATE_LIMIT_BURST", 40),
 
