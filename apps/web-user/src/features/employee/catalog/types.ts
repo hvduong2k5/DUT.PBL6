@@ -14,6 +14,8 @@ export interface AdminProductSummary {
   foodInformationComplete: boolean;
   updatedAt: string;
   revision: number;
+  coverImageUrl: string | null;
+  coverImageAlt: string;
 }
 
 export interface AdminProductList {

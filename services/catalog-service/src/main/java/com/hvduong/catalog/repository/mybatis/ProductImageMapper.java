@@ -17,6 +17,8 @@ public interface ProductImageMapper {
 
   List<ProductImage> findAllByProductId(@Param("productId") UUID productId);
 
+  List<ProductImage> findByProductIds(@Param("productIds") List<UUID> productIds);
+
   Optional<ProductImage> findById(@Param("id") UUID id);
 
   void insert(ProductImage image);

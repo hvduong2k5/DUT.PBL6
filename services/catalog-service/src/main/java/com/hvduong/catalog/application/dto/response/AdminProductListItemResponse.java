@@ -22,4 +22,6 @@ public class AdminProductListItemResponse {
   private Boolean foodInformationComplete;
   private String updatedAt;
   private Long revision;
+  private String coverImageUrl;
+  private String coverImageAlt;
 }

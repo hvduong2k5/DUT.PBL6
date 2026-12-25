@@ -36,6 +36,13 @@
         ORDER BY position ASC
     </select>
 
+    <select id="findByProductIds" resultMap="ImageResultMap">
+        SELECT * FROM product_images
+        WHERE product_id IN
+        <foreach collection="productIds" item="productId" open="(" separator="," close=")">#{productId}</foreach>
+        ORDER BY position ASC
+    </select>
+
     <select id="findById" resultMap="ImageResultMap">
         SELECT * FROM product_images WHERE id = #{id}
     </select>

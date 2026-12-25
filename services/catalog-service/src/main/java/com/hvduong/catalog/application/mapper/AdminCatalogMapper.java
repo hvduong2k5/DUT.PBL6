@@ -32,6 +32,14 @@ public final class AdminCatalogMapper {
       Product product,
       List<ProductVariant> variants,
       Map<UUID, ChannelPrice> currentPriceByVariant) {
+    return toListItemResponse(product, variants, currentPriceByVariant, List.of());
+  }
+
+  public static AdminProductListItemResponse toListItemResponse(
+      Product product,
+      List<ProductVariant> variants,
+      Map<UUID, ChannelPrice> currentPriceByVariant,
+      List<ProductImage> images) {
     AdminProductListItemResponse item = new AdminProductListItemResponse();
     item.setProductId(product.getId().toString());
     item.setName(product.getName());
@@ -50,6 +58,8 @@ public final class AdminCatalogMapper {
     item.setFoodInformationComplete(foodInformationComplete(product));
     item.setUpdatedAt(formatInstant(product.getUpdatedAt()));
     item.setRevision(product.getVersion());
+    item.setCoverImageUrl(adminCoverImageUrl(images));
+    item.setCoverImageAlt(coverImageAlt(images, product.getName()));
     return item;
   }
 
@@ -119,6 +129,18 @@ public final class AdminCatalogMapper {
     return images.stream()
         .filter(img -> "COVER".equals(img.getRole()) && "APPROVED".equals(img.getMediaStatus()))
         .findFirst()
+        .map(img -> imageUrl(img.getObjectKey()))
+        .orElse(null);
+  }
+
+  /** Admin list/detail cover: approved cover first, then any cover, then first image. */
+  public static String adminCoverImageUrl(List<ProductImage> images) {
+    if (images == null || images.isEmpty()) return null;
+    return images.stream()
+        .filter(img -> "COVER".equals(img.getRole()) && "APPROVED".equals(img.getMediaStatus()))
+        .findFirst()
+        .or(() -> images.stream().filter(img -> "COVER".equals(img.getRole())).findFirst())
+        .or(() -> images.stream().findFirst())
         .map(img -> imageUrl(img.getObjectKey()))
         .orElse(null);
   }
