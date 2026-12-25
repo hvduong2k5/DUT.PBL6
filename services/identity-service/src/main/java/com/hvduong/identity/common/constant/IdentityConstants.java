@@ -18,6 +18,11 @@ public final class IdentityConstants {
     public static final String ATTR_PRINCIPAL_TYPE = "principal_type";
     public static final String ATTR_PERMISSION_GRANTS = "permission_grants";
     public static final String ATTR_PERMISSIONS = "permissions";
+    // PostgREST effective-role attribute for the audit read API; projected
+    // from a GLOBAL AUDIT_VIEW grant by the permission sync.
+    public static final String ATTR_PG_ROLE = "pg_role";
+    public static final String PG_ROLE_AUDIT_READER = "audit_reader";
+    public static final String PERMISSION_AUDIT_VIEW = "AUDIT_VIEW";
 
     // JWT Claims
     public static final String CLAIM_SUB = "sub";
