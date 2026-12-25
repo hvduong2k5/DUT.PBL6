@@ -197,7 +197,10 @@ class AdminCareInspectionProxyTest {
             for (int code : List.of(503, 429, 401, 403)) {
                 status.set(code); int before = calls.get();
                 var response = controller.forwardReturns(jwt, request(command));
-                assertThat(response.getStatusCode().value()).isEqualTo(code); assertThat(calls.get()).isEqualTo(before + 1);
+                // Upstream 401 is an internal Care auth fault, not an expired
+                // employee session: the relay maps it to 502.
+                assertThat(response.getStatusCode().value()).isEqualTo(code == 401 ? 502 : code); assertThat(calls.get()).isEqualTo(before + 1);
+                if (code == 401) assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).contains("CARE_UPSTREAM_AUTH_REJECTED");
                 assertThat(response.getHeaders().getCacheControl()).isEqualTo("no-store");
                 assertThat(new String(response.getBody(), StandardCharsets.UTF_8)).doesNotContain("private-provider-detail");
                 if (code == 429) assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("2");
