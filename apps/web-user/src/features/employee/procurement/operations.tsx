@@ -104,6 +104,10 @@ export function ResourceOperations({ kind, row: initial, onChanged }: { kind: Re
   </section>;
 }
 
+function CreateModal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  return <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label={title}><header><div><h2>{title}</h2></div><button type="button" onClick={onClose} aria-label="Đóng popup">×</button></header>{children}</section></div>;
+}
+
 export function CreateOperations({ onChanged }: { onChanged: () => void }) {
   const { hasPermission } = useEmployeeSession();
   const [form, setForm] = useState<FormSpec>(), [message, setMessage] = useState("");
@@ -116,8 +120,8 @@ export function CreateOperations({ onChanged }: { onChanged: () => void }) {
     {!create.length && <p>Chưa có quyền tạo dữ liệu.</p>}
     {message && <p role="status">{message}</p>}
     {reference && <details className="staff-references"><summary>Mã tra cứu kết quả</summary>{reference}</details>}
-    {targetAction && <form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("Mã nhà cung cấp chưa đúng định dạng."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>Mã nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Mở form</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form>}
-    {form && <BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setReference(result.id ? rowText(result.id) : ""); setForm(undefined); setMessage("Đã ghi nhận yêu cầu. Kiểm tra trạng thái trước khi tiếp tục."); onChanged(); }} />}
+    {targetAction && <CreateModal title={targetAction === "offer-create" ? "Tạo bảng giá" : "Tạo hợp đồng"} onClose={() => setTargetAction(undefined)}><form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("Mã nhà cung cấp chưa đúng định dạng."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>Mã nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Tiếp tục</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form></CreateModal>}
+    {form && <CreateModal title="Tạo mới" onClose={() => setForm(undefined)}><BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setReference(result.id ? rowText(result.id) : ""); setForm(undefined); setMessage("Đã ghi nhận yêu cầu. Kiểm tra trạng thái trước khi tiếp tục."); onChanged(); }} /></CreateModal>}
   </section>;
 }
 
