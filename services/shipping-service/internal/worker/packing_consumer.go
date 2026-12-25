@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -67,20 +68,33 @@ type PackingConsumer struct {
 	logger         zerolog.Logger
 }
 
-func NewPackingConsumer(brokers []string, topic, group string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger) *PackingConsumer {
-	return newPackingConsumer(brokers, topic, group, packingCompletedV1Type, service, snapshots, defaultCarrier, defaultService, logger)
+type PackingOption func(*kafkago.ReaderConfig)
+
+func WithPackingTLS(config *tls.Config) PackingOption {
+	return func(reader *kafkago.ReaderConfig) {
+		if config != nil {
+			dialer := *kafkago.DefaultDialer
+			dialer.TLS = config
+			reader.Dialer = &dialer
+		}
+	}
 }
 
-func NewPackingV2Consumer(brokers []string, topic, group string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger) *PackingConsumer {
-	return newPackingConsumer(brokers, topic, group, packingCompletedV2Type, service, snapshots, defaultCarrier, defaultService, logger)
+func NewPackingConsumer(brokers []string, topic, group string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger, options ...PackingOption) *PackingConsumer {
+	return newPackingConsumer(brokers, topic, group, packingCompletedV1Type, service, snapshots, defaultCarrier, defaultService, logger, options...)
 }
 
-func newPackingConsumer(brokers []string, topic, group, eventType string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger) *PackingConsumer {
+func NewPackingV2Consumer(brokers []string, topic, group string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger, options ...PackingOption) *PackingConsumer {
+	return newPackingConsumer(brokers, topic, group, packingCompletedV2Type, service, snapshots, defaultCarrier, defaultService, logger, options...)
+}
+
+func newPackingConsumer(brokers []string, topic, group, eventType string, service *application.Service, snapshots application.ShippingSnapshotProvider, defaultCarrier, defaultService string, logger zerolog.Logger, options ...PackingOption) *PackingConsumer {
+	cfg := kafkago.ReaderConfig{Brokers: brokers, Topic: topic, GroupID: group, MinBytes: 1, MaxBytes: 10e6, CommitInterval: 0}
+	for _, option := range options {
+		option(&cfg)
+	}
 	return &PackingConsumer{
-		reader: kafkago.NewReader(kafkago.ReaderConfig{
-			Brokers: brokers, Topic: topic, GroupID: group,
-			MinBytes: 1, MaxBytes: 10e6, CommitInterval: 0,
-		}),
+		reader:  kafkago.NewReader(cfg),
 		service: service, snapshots: snapshots,
 		defaultCarrier: defaultCarrier, defaultService: defaultService,
 		eventType:     eventType,

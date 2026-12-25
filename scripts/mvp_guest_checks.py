@@ -69,7 +69,16 @@ def guest_purchases(request, web, control, customer_opener=None):
                 if payment["can_pay"]:
                     break
             assert payment["can_pay"], payment
-            assert call(f"/api/payments/orders/{order_id}/instructions")[0] == 200
+            status, instructions, _ = call(f"/api/payments/orders/{order_id}/instructions")
+            if status != 200:
+                # Keep QR contents, payment grants and bank details out of CI logs.
+                code = instructions.get("code") if isinstance(instructions, dict) else None
+                known_codes = ("PAYMENT_INSTRUCTIONS_UNAVAILABLE", "INVALID_PAYMENT_INSTRUCTIONS",
+                               "PAYMENT_UPSTREAM_UNAVAILABLE", "GUEST_PAYMENT_ACCESS_REQUIRED",
+                               "UNAUTHENTICATED", "PERMISSION_DENIED", "PAYMENT_UNAVAILABLE")
+                safe_code = code if code in known_codes else "UNKNOWN"
+                raise AssertionError(("guest VietQR instructions", status, safe_code))
+            assert instructions["order_id"] == order_id and instructions["can_pay"] is True
             assert request(control + "/pay?order=" + order_id, {}, method="POST")[0] == 202
             for _ in range(25):
                 time.sleep(0.2)

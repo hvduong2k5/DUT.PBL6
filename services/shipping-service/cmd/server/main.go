@@ -88,7 +88,7 @@ func main() {
 	}
 	registry := carrier.NewRegistry(providers...)
 	service := application.NewService(repository, registry, repository)
-	producer := shippingkafka.NewProducer(cfg.KafkaBrokers)
+	producer := shippingkafka.NewProducerWithTLS(cfg.KafkaBrokers, cfg.KafkaTLS)
 	defer func() {
 		if err := producer.Close(); err != nil {
 			logger.Error().Err(err).Msg("close Kafka producer")
@@ -132,14 +132,14 @@ func main() {
 		}()
 		packingV1Consumer := worker.NewPackingConsumer(
 			cfg.KafkaBrokers, cfg.FulfillmentTopic, cfg.FulfillmentGroup,
-			service, orderClient, cfg.DefaultCarrier, cfg.DefaultService, logger,
+			service, orderClient, cfg.DefaultCarrier, cfg.DefaultService, logger, worker.WithPackingTLS(cfg.KafkaTLS),
 		)
 		packingConsumers = append(packingConsumers, packingV1Consumer)
 		go packingV1Consumer.Run(rootCtx)
 		if cfg.PackingV2Enabled {
 			packingV2Consumer := worker.NewPackingV2Consumer(
 				cfg.KafkaBrokers, cfg.FulfillmentV2Topic, cfg.FulfillmentV2Group,
-				service, orderClient, cfg.DefaultCarrier, cfg.DefaultService, logger,
+				service, orderClient, cfg.DefaultCarrier, cfg.DefaultService, logger, worker.WithPackingTLS(cfg.KafkaTLS),
 			)
 			packingConsumers = append(packingConsumers, packingV2Consumer)
 			go packingV2Consumer.Run(rootCtx)

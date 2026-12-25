@@ -2,19 +2,29 @@ package kafka
 
 import (
 	"context"
+	"crypto/tls"
 	"sync"
 
 	kafkago "github.com/segmentio/kafka-go"
 )
 
 type Producer struct {
-	brokers []string
-	mu      sync.Mutex
-	writers map[string]*kafkago.Writer
+	brokers   []string
+	transport *kafkago.Transport
+	mu        sync.Mutex
+	writers   map[string]*kafkago.Writer
 }
 
 func NewProducer(brokers []string) *Producer {
-	return &Producer{brokers: brokers, writers: make(map[string]*kafkago.Writer)}
+	return NewProducerWithTLS(brokers, nil)
+}
+
+func NewProducerWithTLS(brokers []string, config *tls.Config) *Producer {
+	p := &Producer{brokers: brokers, writers: make(map[string]*kafkago.Writer)}
+	if config != nil {
+		p.transport = &kafkago.Transport{TLS: config}
+	}
+	return p
 }
 
 func (p *Producer) Publish(ctx context.Context, topic, key string, payload []byte) error {
@@ -25,6 +35,9 @@ func (p *Producer) Publish(ctx context.Context, topic, key string, payload []byt
 			Addr: kafkago.TCP(p.brokers...), Topic: topic,
 			Balancer: &kafkago.Hash{}, RequiredAcks: kafkago.RequireAll,
 			Async: false,
+		}
+		if p.transport != nil {
+			writer.Transport = p.transport
 		}
 		p.writers[topic] = writer
 	}
@@ -42,5 +55,8 @@ func (p *Producer) Close() error {
 		}
 	}
 	p.writers = make(map[string]*kafkago.Writer)
+	if p.transport != nil {
+		p.transport.CloseIdleConnections()
+	}
 	return first
 }
