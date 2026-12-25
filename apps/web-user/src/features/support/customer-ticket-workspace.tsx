@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import Link from "next/link";
 import { StoreContact } from "@/components/layout/site-footer";
 import { useRouter } from "next/navigation";
@@ -93,7 +95,7 @@ export function CustomerTicketWorkspace({ ticketId, create = false, initialOrder
     </main>;
   }
   const unverified = files.some(file => !file.id);
-  const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label>
+  const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<FilePicker accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} ariaLabel="Tệp bằng chứng" onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label>
     <ul>{files.map(file => (
       <li key={file.job.localID}>
         {file.job.file.name} — {file.id ? "Đã xác minh READY/CLEAN" : file.job.isBlocked ? "Đã chặn" : "Chưa xác minh, chưa thể đính kèm"}

@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { exchangeProgress, refundProgress, supplementBody, statusLabels, type CareReturnCase } from "./model";
@@ -87,7 +89,7 @@ export function CustomerReturnWorkspace({ caseId }: { caseId?: string }) {
       <ul>{detail.lines.map(line => <li key={line.case_line_id}>{line.product_name}: {line.requested_quantity}</li>)}</ul>
       <h2>Bằng chứng đã gửi</h2><ul>{(detail.evidence_file_ids ?? []).map(id => <li key={id}><button type="button" onClick={() => void openFile(id)}>Mở tệp {id.slice(0, 8)}</button></li>)}</ul>
       <h2>Lịch sử bổ sung</h2>{!detail.supplements.length && <p>Chưa có thông tin bổ sung.</p>}<ul>{detail.supplements.map(item => <li key={item.messageId}><time>{item.occurredAt}</time><p>{item.message || "Đã bổ sung bằng chứng"}</p></li>)}</ul>
-      {detail.status === "NEEDS_INFORMATION" && <form onSubmit={event => void send(event)}><h2>Bổ sung theo yêu cầu</h2><label>Nội dung<textarea value={message} maxLength={2000} disabled={busy} onChange={event => setMessage(event.target.value)} /></label><label>Ảnh bằng chứng<input type="file" multiple accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label><ul>{files.map(file => <li key={file.id}>{file.name} <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item.id !== file.id))}>Bỏ</button></li>)}</ul><button disabled={busy || !message.trim() && !files.length}>Gửi bổ sung</button></form>}
+      {detail.status === "NEEDS_INFORMATION" && <form onSubmit={event => void send(event)}><h2>Bổ sung theo yêu cầu</h2><label>Nội dung<textarea value={message} maxLength={2000} disabled={busy} onChange={event => setMessage(event.target.value)} /></label><label>Ảnh bằng chứng<FilePicker multiple accept="image/jpeg,image/png,image/webp" disabled={busy} ariaLabel="Ảnh bằng chứng" onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label><ul>{files.map(file => <li key={file.id}>{file.name} <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item.id !== file.id))}>Bỏ</button></li>)}</ul><button disabled={busy || !message.trim() && !files.length}>Gửi bổ sung</button></form>}
     </>}
   </main>;
 }
