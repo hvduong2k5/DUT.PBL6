@@ -72,7 +72,6 @@ export function EmployeeAccessWorkspace() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
   const paged = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  useEffect(() => { setPage(1); }, [status, query, department, role, permission]);
   async function openReview(item: EmployeeAccessSummary) {
     setMenuId(""); setSelected(item); setDetail(null); setDetailError(""); setDetailLoading(true);
     try { setDetail(await adminAccessService.detail(item.employeeId)); }
