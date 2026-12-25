@@ -2661,6 +2661,109 @@ paths:
     $ref: ./traceability-web-bff-draft.openapi.yaml#/paths/~1api~1admin~1trace-media~1files~1{fileId}
   /api/admin/trace-files/{profileId}/{evidenceId}:
     $ref: ./traceability-web-bff-draft.openapi.yaml#/paths/~1api~1admin~1trace-files~1{profileId}~1{evidenceId}
+  /api/admin/media/direct-upload:
+    post:
+      operationId: adminMediaDirectUpload
+      tags: [Admin media]
+      summary: Direct-upload a catalog or certificate file through the Web BFF
+      description: >-
+        Requires an employee session with CATALOG_MANAGE and a trusted Origin.
+        The BFF relays multipart form data to media-service
+        POST /api/v1/media/direct-upload (Kong route media-direct-upload).
+        Only CATALOG_PRODUCT, CATALOG_CATEGORY and OCOP_CERTIFICATE purposes
+        are accepted, with the media-service MIME allowlist per purpose and a
+        25 MiB cap. The response is the shaped media file; bucket, objectKey
+        and presigned URLs are never returned.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [purpose, file]
+              properties:
+                purpose:
+                  type: string
+                  enum: [CATALOG_PRODUCT, CATALOG_CATEGORY, OCOP_CERTIFICATE]
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201': {description: Uploaded media file (status PROCESSING until media-service finishes)}
+        '400': {description: Missing or invalid purpose or file}
+        '401': {description: Employee session required}
+        '403': {description: Missing CATALOG_MANAGE or untrusted Origin}
+        '413': {description: File exceeds the 25 MiB direct-upload cap}
+        '415': {description: MIME type not allowed for the purpose}
+        '503': {description: Media upstream or credential unavailable}
+  /api/admin/media/files/{fileId}:
+    get:
+      operationId: adminMediaGetFile
+      tags: [Admin media]
+      summary: Read one media file by fileId through the Web BFF
+      description: >-
+        Requires CATALOG_MANAGE. Relays media-service GET /api/v1/media/{fileId}
+        (Kong route media-file-reads) and strips bucket, objectKey and the
+        presigned view/download URLs from the response. media-service has no
+        list endpoint, so files are resolved by their immutable fileId.
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200': {description: Shaped media file metadata}
+        '401': {description: Employee session required}
+        '403': {description: Missing CATALOG_MANAGE or file not readable by the actor}
+        '404': {description: Media file not found}
+        '503': {description: Media upstream or credential unavailable}
+    delete:
+      operationId: adminMediaDeleteFile
+      tags: [Admin media]
+      summary: Soft-delete (archive) one media file through the Web BFF
+      description: >-
+        Requires CATALOG_MANAGE and a trusted Origin; the UI asks for explicit
+        confirmation first. Relays media-service DELETE /api/v1/media/{fileId}
+        (Kong route media-file-delete), which archives the file
+        (status ARCHIVED). media-service still enforces owner or
+        CATALOG_MANAGE#GLOBAL per file.
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        '200': {description: Archived media file}
+        '401': {description: Employee session required}
+        '403': {description: Missing CATALOG_MANAGE, untrusted Origin, or file not manageable by the actor}
+        '404': {description: Media file not found}
+        '503': {description: Media upstream or credential unavailable}
+  /api/admin/media/files/{fileId}/download-url:
+    get:
+      operationId: adminMediaDownloadUrl
+      tags: [Admin media]
+      summary: Get a short-lived presigned download URL through the Web BFF
+      description: >-
+        Requires CATALOG_MANAGE. Relays media-service
+        GET /api/v1/media/{fileId}/download-url (Kong route media-file-reads)
+        and returns {fileId, url, disposition, expiresAt} after validating the
+        URL. The signed URL is short-lived and is never stored.
+      parameters:
+        - name: fileId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: expirySeconds
+          in: query
+          required: false
+          schema: {type: integer, minimum: 1, maximum: 3600}
+      responses:
+        '200': {description: Presigned download URL with expiry}
+        '401': {description: Employee session required}
+        '403': {description: Missing CATALOG_MANAGE or file not readable by the actor}
+        '404': {description: Media file not found}
+        '502': {description: Media upstream returned an invalid download URL}
+        '503': {description: Media upstream or credential unavailable}
   /api/v2/admin/trace/batches/{batch_id}/context:
     $ref: ./traceability-scoped-admin-draft.openapi.yaml#/paths/~1api~1v2~1admin~1trace~1batches~1{batch_id}~1context
   /api/v1/admin/trace-api/records:
