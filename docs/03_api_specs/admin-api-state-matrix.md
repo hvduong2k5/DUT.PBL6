@@ -562,8 +562,10 @@ for listing or `PROMOTION_MANAGE#GLOBAL` for mutations. Identity migration V32 n
 permissions and grants them to the enabled, unarchived ADMIN role, without creating employee
 assignments or widening scope. Deploy the migration, sync each affected employee through the IAM
 sync-permissions endpoint (forceRelogin=false for additive grants), then refresh tokens before
-accepting the admin rollout. The direct backend routes are registered in Kong; this does not
-implement a separate coupon UI/BFF facade or change the historical UI-format operations below.
+accepting the admin rollout. The direct backend routes are registered in Kong and are now
+consumed by the Web BFF facade `/api/admin/coupons` (employee session, GLOBAL grant check,
+trusted origin on mutations, bounded projection) and the `/admin/coupons` workspace; the
+historical UI-format operations below are unchanged.
 Missing JWT verifier configuration returns 503; absent/invalid JWT returns 401; valid customer,
 role-only employee or non-GLOBAL grant returns 403. Empty authorized lists remain 200 with empty items.
 
@@ -824,6 +826,8 @@ Web session adapter or make private mutations a stable frontend contract.
 | `PUT /api/v1/admin/coupons/{couponID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/coupons/{couponID}/publish` | EPIC_17 | stable | 200 | N/A | —/— | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/coupons/{couponID}/pause` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500/503 |
+| `GET /api/v1/admin/customers` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
+| `GET /api/v1/admin/customers/{customerID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/audit/audit_entries` | EPIC_22 | stable | 200 | 200 (empty array) | 400/— | 401 | 403 | — | — | 429 | 503 |
 | `GET /api/v1/audit/rpc/integrity` | EPIC_22 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | 429 | 503 |
 
@@ -854,7 +858,7 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
 | `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
 
-Procurement supply plans (11 operations above) are implemented in the native service and documented in admin-draft-planned, but are not allowlisted in Kong and have no Identity/Web BFF facade yet; VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; audit GET with strip_path and 120/minute/IP rate limit), not UI/BFF facades.
+Procurement supply plans (11 operations above) are implemented in the native service and documented in admin-draft-planned, but are not allowlisted in Kong and have no Identity/Web BFF facade yet; VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
 
 Return decision recovery: on 503 from Shipping, preserve the original action payload
 and Idempotency-Key for retry. Care reuses the committed immutable decision and

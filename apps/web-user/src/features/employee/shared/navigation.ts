@@ -28,7 +28,9 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   ] },
   { group: "Kinh doanh", items: [
     { href: "/admin/orders", label: "Đơn hàng", icon: "▣", permission: "ORDER_VIEW" },
-    { href: "/admin/payments", label: "Thanh toán & đối soát", icon: "▤", permission: "PAYMENT_VIEW" }
+    { href: "/admin/payments", label: "Thanh toán & đối soát", icon: "▤", permission: "PAYMENT_VIEW" },
+    { href: "/admin/coupons", label: "Mã giảm giá", icon: "◇", permission: "PROMOTION_VIEW" },
+    { href: "/admin/customers", label: "Khách hàng", icon: "♙", permission: "CUSTOMER_PROFILE_VIEW" }
   ] },
   { group: "Quản trị", items: [
     { href: "/admin/audit", label: "Nhật ký kiểm toán", icon: "▤", permission: "AUDIT_VIEW" },
