@@ -32,8 +32,15 @@ describe("admin session projection", () => {
       .toMatchObject({ roles: ["SALES_MANAGER"], permissions: ["B2B_REQUEST_VIEW", "B2B_QUOTE_ISSUE", "PRODUCT_VIEW"] });
   });
 
-  it("rejects unknown permissions", () => {
-    expect(parseAdminSession({ authenticated: true, employee, roles: ["SALES_MANAGER"], permissions: ["ADMIN_ALL"], scopes: [], version: 1 })).toBeUndefined();
+  it("keeps catalogue permissions seeded after the web registry (152 live vs 139 registry)", () => {
+    expect(parseAdminSession({ authenticated: true, employee, roles: ["SUPER_ADMIN"], permissions: ["FUTURE_CATALOGUE_VIEW"], scopes: [], version: 1 }))
+      .toMatchObject({ permissions: ["FUTURE_CATALOGUE_VIEW"] });
+    const profile: IdentityProfile = { principalId: "emp-super", principalType: "EMPLOYEE", email: "super@oma.vn", displayName: "Super", provisioningStatus: "ACTIVE", roles: [{ roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" }], permissions: ["FUTURE_CATALOGUE_VIEW", "ROLE_VIEW"] };
+    expect(toEmployeeSession(profile)?.permissions).toEqual(["FUTURE_CATALOGUE_VIEW", "ROLE_VIEW"]);
+  });
+
+  it("rejects malformed permissions", () => {
+    expect(parseAdminSession({ authenticated: true, employee, roles: ["SALES_MANAGER"], permissions: ["ADMIN ALL; DROP"], scopes: [], version: 1 })).toBeUndefined();
   });
 
   it("accepts role codes supplied by Access Management without hardcoding them in the UI", () => {
