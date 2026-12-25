@@ -159,7 +159,7 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 	if warehouse == uuid.Nil && globalReplacement {
 		warehouse = a.defaultReplacementWarehouse
 	}
-	return Actor{ID: userID, PrincipalType: "EMPLOYEE", Permissions: permissions, ReplacementWarehouse: warehouse}, nil
+	return Actor{ID: userID, PrincipalType: "EMPLOYEE", Permissions: permissions, ReplacementWarehouse: warehouse, ReplacementWarehouseNotConfigured: globalReplacement && warehouse == uuid.Nil}, nil
 }
 
 func validCareStaffClaims(claims staffClaims, issuer, audience string, now time.Time) bool {

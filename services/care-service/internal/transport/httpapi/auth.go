@@ -14,6 +14,7 @@ type actorContextKey struct{}
 
 type Actor struct {
 	ReplacementWarehouse uuid.UUID
+	ReplacementWarehouseNotConfigured bool
 	ID                   uuid.UUID
 	PrincipalType        string
 	Permissions          map[string]struct{}

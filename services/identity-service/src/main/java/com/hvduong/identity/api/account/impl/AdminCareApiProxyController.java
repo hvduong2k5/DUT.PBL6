@@ -112,7 +112,9 @@ public class AdminCareApiProxyController {
         boolean replacement = returns && (path.equals("replacements") || path.endsWith("/replacement"));
         if (replacement) {
             Object raw = jwt.getClaims().get("permission_grants");
-            if (replacementWarehouse == null || !replacementWarehouse.matches(ID) || !(raw instanceof List<?> grants)
+            if (replacementWarehouse == null || !replacementWarehouse.matches(ID))
+                return error(503, "REPLACEMENT_WAREHOUSE_NOT_CONFIGURED");
+            if (!(raw instanceof List<?> grants)
                     || !(grants.contains("RETURN_REPLACEMENT_ISSUE#GLOBAL")
                     || grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse))) return error(403, "FORBIDDEN");
             if (request.getQueryString() != null) return error(400, "INVALID_QUERY");
