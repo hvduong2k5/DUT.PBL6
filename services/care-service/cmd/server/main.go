@@ -203,7 +203,7 @@ func main() {
 	}
 	var staffAuthenticator httpapi.StaffAuthenticator
 	if cfg.OIDCIssuer != "" {
-		staffAuthenticator, err = httpapi.NewJWTStaffAuthenticator(cfg.OIDCIssuer, cfg.OIDCAudience, cfg.OIDCJWKSURL)
+		staffAuthenticator, err = httpapi.NewJWTStaffAuthenticator(cfg.OIDCIssuer, cfg.OIDCAudience, cfg.OIDCJWKSURL, cfg.QAReplacementWarehouseID)
 		if err != nil {
 			log.Fatal().Err(err).Msg("invalid Care OIDC configuration")
 		}

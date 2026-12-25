@@ -50,6 +50,7 @@ type jwtHeader struct {
 }
 
 type jwtStaffAuthenticator struct {
+	defaultReplacementWarehouse uuid.UUID
 	issuer   string
 	audience string
 	jwksURL  string
@@ -61,7 +62,7 @@ type jwtStaffAuthenticator struct {
 	nextFetch time.Time
 }
 
-func NewJWTStaffAuthenticator(issuer, audience, jwksURL string) (StaffAuthenticator, error) {
+func NewJWTStaffAuthenticator(issuer, audience, jwksURL string, defaultReplacementWarehouse ...string) (StaffAuthenticator, error) {
 	issuerURL, err := url.Parse(issuer)
 	if err != nil || issuerURL.Hostname() == "" || issuerURL.User != nil || issuerURL.RawQuery != "" || issuerURL.Fragment != "" || !secureOIDCURL(issuerURL) {
 		return nil, errors.New("Care OIDC requires a valid HTTPS issuer (loopback HTTP is allowed for local tests)")
@@ -76,7 +77,16 @@ func NewJWTStaffAuthenticator(issuer, audience, jwksURL string) (StaffAuthentica
 	if err != nil || jwks.Hostname() == "" || jwks.User != nil || jwks.RawQuery != "" || jwks.Fragment != "" || !secureOIDCURL(jwks) {
 		return nil, errors.New("invalid Care OIDC JWKS URL")
 	}
+	var replacementWarehouse uuid.UUID
+	if len(defaultReplacementWarehouse) > 0 && strings.TrimSpace(defaultReplacementWarehouse[0]) != "" {
+		parsed, parseErr := uuid.Parse(strings.TrimSpace(defaultReplacementWarehouse[0]))
+		if parseErr != nil || parsed == uuid.Nil || parsed.String() != strings.TrimSpace(defaultReplacementWarehouse[0]) {
+			return nil, errors.New("invalid Care QA replacement warehouse ID")
+		}
+		replacementWarehouse = parsed
+	}
 	return &jwtStaffAuthenticator{
+		defaultReplacementWarehouse: replacementWarehouse,
 		issuer: issuer, audience: audience, jwksURL: jwksURL,
 		client: &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
@@ -133,7 +143,11 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 		return Actor{}, errStaffUnauthenticated
 	}
 	var warehouse uuid.UUID
+	globalReplacement := false
 	for _, grant := range claims.PermissionGrants {
+		if grant == "RETURN_REPLACEMENT_ISSUE#GLOBAL" {
+			globalReplacement = true
+		}
 		if raw, ok := strings.CutPrefix(grant, "RETURN_REPLACEMENT_ISSUE#WAREHOUSE#"); ok {
 			id, e := uuid.Parse(raw)
 			if e != nil || id == uuid.Nil || id.String() != raw || warehouse != uuid.Nil {
@@ -141,6 +155,9 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 			}
 			warehouse = id
 		}
+	}
+	if warehouse == uuid.Nil && globalReplacement {
+		warehouse = a.defaultReplacementWarehouse
 	}
 	return Actor{ID: userID, PrincipalType: "EMPLOYEE", Permissions: permissions, ReplacementWarehouse: warehouse}, nil
 }

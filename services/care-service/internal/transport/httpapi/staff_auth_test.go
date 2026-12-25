@@ -89,6 +89,13 @@ func TestJWTStaffAuthenticatorDoesNotAuthorizeNonGlobalOrCustomerGrants(t *testi
 		require.Equal(t, want, scoped.ReplacementWarehouse)
 		require.Empty(t, scoped.Permissions)
 	}
+	globalAuth, err := NewJWTStaffAuthenticator(server.URL+"/realms/omama", "omama-api", server.URL+"/jwks", warehouse.String())
+	require.NoError(t, err)
+	claims["permission_grants"] = []string{"RETURN_REPLACEMENT_ISSUE#GLOBAL"}
+	token = signedCareTestToken(t, privateKey, keyID, claims)
+	globalScoped, err := globalAuth.Authenticate(context.Background(), "Bearer "+token)
+	require.NoError(t, err)
+	require.Equal(t, warehouse, globalScoped.ReplacementWarehouse)
 	claims["principal_type"] = "CUSTOMER"
 	claims["permission_grants"] = []string{"TICKET_QUEUE_VIEW#GLOBAL"}
 	token = signedCareTestToken(t, privateKey, keyID, claims)
