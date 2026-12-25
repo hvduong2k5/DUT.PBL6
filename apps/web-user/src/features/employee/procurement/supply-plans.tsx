@@ -15,7 +15,7 @@ async function read(path: string, signal?: AbortSignal): Promise<Row> {
   let payload: unknown;
   try { payload = await response.json(); } catch { throw new Error("Phản hồi không hợp lệ. Không hiển thị dữ liệu giả."); }
   const data = payload && typeof payload === "object" && !Array.isArray(payload) ? payload as Row : undefined;
-  if (!response.ok) throw new Error(`${response.status === 401 ? "Vui lòng đăng nhập lại." : response.status === 403 ? "Thiếu quyền Procurement phù hợp." : response.status === 404 ? "Không tìm thấy kế hoạch." : "Không tải được dữ liệu."} ${data?.requestId ? `Mã yêu cầu: ${text(data.requestId)}` : ""}`);
+  if (!response.ok) throw new Error(`${response.status === 401 ? "Vui lòng đăng nhập lại." : response.status === 403 ? "Thiếu quyền thu mua phù hợp." : response.status === 404 ? "Không tìm thấy kế hoạch." : "Không tải được dữ liệu."} ${data?.requestId ? `Mã yêu cầu: ${text(data.requestId)}` : ""}`);
   if (!data) throw new Error("Phản hồi không hợp lệ.");
   return data;
 }
@@ -36,7 +36,7 @@ export function SupplyPlans() {
   const [detail, setDetail] = useState<Row>();
   const [history, setHistory] = useState<{ revisions: Row[]; events: Row[] }>();
   const [preview, setPreview] = useState<Row>();
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(""); const [popupMessage, setPopupMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState("");
   const [supplierId, setSupplierId] = useState("");
@@ -62,7 +62,7 @@ export function SupplyPlans() {
 
   async function act(label: string, run: () => Promise<Row>) {
     if (busy) return;
-    setBusy(true); setMessage("");
+    setBusy(true); setPopupMessage("");
     try {
       const result = await run();
       setMessage(`${label} thành công.`);
@@ -111,7 +111,7 @@ export function SupplyPlans() {
     const payload = planPayload(form, mode === "revise" && detail ? Number(detail.version) : undefined);
     if (mode === "preview") {
       if (busy) return;
-      setBusy(true); setMessage("");
+      setBusy(true); setPopupMessage("");
       try {
         const response = await fetch("/api/admin/procurement/supply-plans/preview", {
           method: "POST", credentials: "same-origin", cache: "no-store",
@@ -119,9 +119,9 @@ export function SupplyPlans() {
           body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => undefined) as Row | undefined;
-        if (!response.ok || !data) throw new Error(response.status === 403 ? "Thiếu quyền xem Procurement." : `Xem trước chưa thành công (${response.status}).`);
-        setPreview(data); setMessage("Đã tính xem trước; chưa lưu kế hoạch.");
-      } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Xem trước chưa thành công."); }
+        if (!response.ok || !data) throw new Error(response.status === 403 ? "Thiếu quyền xem thu mua." : `Xem trước chưa thành công (${response.status}).`);
+        setPreview(data); setPopupMessage("Đã tính xem trước; chưa lưu kế hoạch.");
+      } catch (cause) { setPopupMessage(cause instanceof Error ? cause.message : "Xem trước chưa thành công."); }
       finally { setBusy(false); }
       return;
     }
@@ -132,7 +132,7 @@ export function SupplyPlans() {
   const snapshot = detail && typeof detail.snapshot === "object" && detail.snapshot ? detail.snapshot as Row : undefined;
   const snapshotLines = rows(snapshot?.lines);
   const previewLines = rows(preview?.lines);
-  const lineTable = (data: Row[]) => data.length ? <table><thead><tr><th>Nguyên liệu</th><th>Dự báo</th><th>Tồn</th><th>PO mở</th><th>Nhu cầu ròng</th><th>Đề xuất đặt</th><th>Ngày đặt khuyến nghị</th></tr></thead>
+  const lineTable = (data: Row[]) => data.length ? <table><thead><tr><th>Nguyên liệu</th><th>Dự báo</th><th>Tồn</th><th>Đang đặt mua</th><th>Nhu cầu ròng</th><th>Đề xuất đặt</th><th>Ngày đặt khuyến nghị</th></tr></thead>
     <tbody>{data.map((line, index) => <tr key={index}><td>{text(line.material_code)} {text(line.material_name)}</td><td>{text(line.forecast_quantity)}</td><td>{text(line.on_hand_quantity)}</td><td>{text(line.open_po_quantity)}</td><td>{text(line.net_requirement)}</td><td>{text(line.proposed_order_quantity)} {text(line.unit)}</td><td>{text(line.recommended_order_date)}</td></tr>)}</tbody></table> : <p>Chưa có dòng nguyên liệu.</p>;
 
   return <section aria-label="Kế hoạch cung ứng">
@@ -142,7 +142,7 @@ export function SupplyPlans() {
     <button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button> <button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button>
     {!items ? <p role="status">Đang tải kế hoạch…</p> : items.length === 0 ? <p>Chưa có kế hoạch cung ứng ở trang này.</p> : <>
       <table><caption>Kế hoạch cung ứng</caption>
-        <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Revision</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
+        <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Phiên bản</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
         <tbody>{items.map((row) => { const snap = typeof row.snapshot === "object" && row.snapshot ? row.snapshot as Row : {}; return <tr key={text(row.id)}><td>{text(row.number ?? row.id)}</td><td>{STATUS[text(row.status)] ?? text(row.status)}</td><td>{text(row.revision)}</td><td>{text(snap.horizon_start).slice(0, 10)} → {text(snap.horizon_end).slice(0, 10)}</td><td><button type="button" disabled={busy} onClick={() => void showDetail(text(row.id))}>Xem chi tiết</button></td></tr>; })}</tbody>
       </table>
       <button type="button" disabled={offset === 0} onClick={() => { setItems(undefined); setOffset((value) => Math.max(0, value - 20)); }}>Trang trước</button>
@@ -151,14 +151,14 @@ export function SupplyPlans() {
     </>}
     {detail && <article aria-label="Chi tiết kế hoạch cung ứng">
       <h3>{text(detail.number ?? detail.id)} — {STATUS[text(detail.status)] ?? text(detail.status)}</h3>
-      <p>Revision {text(detail.revision)} · Version {text(detail.version)} · Nguồn dự báo {text(snapshot?.forecast_source)} · Nguồn tồn {text(snapshot?.inventory_source)} · Chính sách {text(snapshot?.policy_version)}</p>
+      <p>Phiên bản {text(detail.revision)} · Dữ liệu {text(detail.version)} · Nguồn dự báo {text(snapshot?.forecast_source)} · Nguồn tồn {text(snapshot?.inventory_source)} · Chính sách {text(snapshot?.policy_version)}</p>
       {Array.isArray(snapshot?.warnings) && snapshot.warnings.length > 0 && <p role="alert">Cảnh báo dữ liệu đầu vào: {snapshot.warnings.map((warning) => text(warning)).join("; ")}</p>}
       {lineTable(snapshotLines)}
       {history && <>
         <h4>Lịch sử trạng thái</h4>
         {history.events.length ? <ul>{history.events.map((event, index) => <li key={index}>{text(event.action)}: {text(event.from_status)} → {text(event.to_status)} · {text(event.created_at)}</li>)}</ul> : <p>Chưa có sự kiện trạng thái.</p>}
-        <h4>Revision đã lưu</h4>
-        {history.revisions.length ? <ul>{history.revisions.map((revision, index) => <li key={index}>Revision {text(revision.revision)} · {text(revision.created_at)}</li>)}</ul> : <p>Chưa có revision lưu trữ.</p>}
+        <h4>Phiên bản đã lưu</h4>
+        {history.revisions.length ? <ul>{history.revisions.map((revision, index) => <li key={index}>Phiên bản {text(revision.revision)} · {text(revision.created_at)}</li>)}</ul> : <p>Chưa có phiên bản lưu trữ.</p>}
       </>}
       <div className="proc-actions">
         {manage && detail.status === "DRAFT" && <button type="button" disabled={busy} onClick={() => void act("Trình duyệt", () => command(`supply-plans/${text(detail.id)}/submit`, {}))}>Trình duyệt</button>}
@@ -168,13 +168,13 @@ export function SupplyPlans() {
           <button type="button" disabled={busy || !reason.trim()} onClick={() => void act("Từ chối kế hoạch", () => command(`supply-plans/${text(detail.id)}/reject`, { reason: reason.trim() }))}>Từ chối</button>
         </>}
         {manage && detail.status === "APPROVED" && <>
-          <label>ID nhà cung cấp <input value={supplierId} onChange={(event) => setSupplierId(event.target.value)} pattern="[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}" required /></label>
-          <button type="button" disabled={busy || !supplierId.trim()} onClick={() => void act("Chuyển thành PO", () => command(`supply-plans/${text(detail.id)}/purchase-order`, { supplier_id: supplierId.trim(), expected_version: Number(detail.version) }))}>Chuyển thành đơn mua hàng</button>
+          <label>Mã nhà cung cấp <input value={supplierId} onChange={(event) => setSupplierId(event.target.value)} placeholder="Ví dụ: SUP-QA-W4-20261202" required /></label>
+          <button type="button" disabled={busy || !supplierId.trim()} onClick={() => void act("Chuyển thành đơn mua hàng", async () => { const { resolveSupplierIdForPlan } = await import("./operations"); const supplier_id = await resolveSupplierIdForPlan(supplierId); return command(`supply-plans/${text(detail.id)}/purchase-order`, { supplier_id, expected_version: Number(detail.version) }); })}>Chuyển thành đơn mua hàng</button>
         </>}
       </div>
     </article>}
     {createOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label="Tạo kế hoạch cung ứng"><header><div><h2>Tạo kế hoạch cung ứng</h2></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng popup">×</button></header>
-    <form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" onSubmit={(event) => void submitPlan(event)}>
+    {popupMessage && <p role="alert">{popupMessage}</p>}<form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" onSubmit={(event) => void submitPlan(event)}>
       <h3>{detail?.status === "DRAFT" && manage ? "Sửa bản nháp hoặc tạo kế hoạch mới" : "Tạo kế hoạch mới"}</h3>
       <label>Kỳ bắt đầu <input name="horizon_start" type="date" required /></label>
       <label>Kỳ kết thúc <input name="horizon_end" type="date" required /></label>
@@ -192,7 +192,7 @@ export function SupplyPlans() {
       <div className="proc-actions">
         <button type="submit" name="mode" value="preview" disabled={busy}>Xem trước</button>
         {manage && <button type="submit" name="mode" value="create" disabled={busy}>Tạo kế hoạch</button>}
-        {manage && detail?.status === "DRAFT" && <button type="submit" name="mode" value="revise" disabled={busy}>Lưu revision cho bản nháp đang xem</button>}
+        {manage && detail?.status === "DRAFT" && <button type="submit" name="mode" value="revise" disabled={busy}>Lưu phiên bản mới cho bản nháp đang xem</button>}
       </div>
     </form>
     {preview && <section aria-label="Kết quả xem trước"><h3>Kết quả xem trước — {text(preview.status)}</h3>{lineTable(previewLines)}</section>}

@@ -19,3 +19,8 @@
 .procurement-workspace th, .procurement-workspace td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border, #ded8cc); overflow-wrap: anywhere; }
 .procurement-workspace [role=alert] { padding: 12px; background: var(--error-pale, #ffdad6); color: var(--error, #ba1a1a); border-radius: 5px; }
 @media (max-width: 640px) { .procurement-workspace { padding: 10px; } .procurement-workspace .proc-card { padding: 12px; } .procurement-workspace th, .procurement-workspace td { padding: 7px; } }
+.procurement-workspace .admin-modal > form, .procurement-workspace .admin-modal > .proc-card { margin: 0; padding: 20px 22px 22px; }
+.procurement-workspace .admin-modal > header { align-items: center; }
+.procurement-workspace .admin-modal > header button { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; line-height: 1; }
+.procurement-workspace .admin-modal .proc-actions { margin: 0; align-items: center; }
+.procurement-workspace .admin-modal [role=alert] { flex-basis: 100%; margin: 0; }
