@@ -56,7 +56,16 @@ func GatewayOrStaffJWTAuth(internalToken string, staff StaffAuthenticator) func(
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if len(r.Header.Values("Authorization")) > 0 {
-				if staff == nil || len(r.Header.Values("Authorization")) != 1 {
+				if staff == nil {
+					// Staff JWT validation was never configured (CARE_OIDC_ISSUER
+					// unset). That is a deployment fault, not an expired employee
+					// session: Identity already accepted this token before relaying
+					// it, so answer 503 with a distinct code instead of a
+					// misleading 401 that clients render as "session expired".
+					writeError(w, r, http.StatusServiceUnavailable, "CARE_STAFF_AUTH_NOT_CONFIGURED", "Staff authentication is not configured", nil)
+					return
+				}
+				if len(r.Header.Values("Authorization")) != 1 {
 					writeError(w, r, http.StatusUnauthorized, "UNAUTHENTICATED", "Authentication is required", nil)
 					return
 				}

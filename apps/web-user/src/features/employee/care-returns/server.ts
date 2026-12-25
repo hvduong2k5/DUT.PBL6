@@ -11,9 +11,10 @@ import { handleStaffCustody } from "./custody-server";
 import { handleStaffExamination } from "./examination-server";
 import { handleStaffDisposal } from "./disposal-server";
 import { handleStaffRefund } from "./refund-server";
+import { careErrorMessage } from "@/features/employee/care-error";
 
 function failure(status: number, code: string) {
-  return NextResponse.json({ code, message: "Không thể xử lý hồ sơ Care. Kiểm tra phiên, quyền hoặc thử lại yêu cầu cũ.", requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ code, message: careErrorMessage(status, code), requestId: crypto.randomUUID(), errors: [] }, { status, headers: { "Cache-Control": "no-store" } });
 }
 async function boundedText(stream: ReadableStream<Uint8Array> | null, limit: number) {
   if (!stream) throw new Error("missing body");

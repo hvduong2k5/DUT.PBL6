@@ -35,6 +35,8 @@ class KeycloakAdminClientTest {
         verify(users).create(captured.capture());
         assertEquals(List.of(principal.toString()), captured.getValue().getAttributes().get(IdentityConstants.ATTR_APP_USER_ID));
         assertEquals(List.of(PrincipalType.CUSTOMER.name()), captured.getValue().getAttributes().get(IdentityConstants.ATTR_PRINCIPAL_TYPE));
+        assertTrue(captured.getValue().getRequiredActions() == null
+                || captured.getValue().getRequiredActions().isEmpty());
         verify(response).close();
     }
 
@@ -78,6 +80,8 @@ class KeycloakAdminClientTest {
         verify(users).create(captured.capture());
         assertEquals(List.of(principal.toString()), captured.getValue().getAttributes().get(IdentityConstants.ATTR_APP_USER_ID));
         assertEquals(List.of(PrincipalType.EMPLOYEE.name()), captured.getValue().getAttributes().get(IdentityConstants.ATTR_PRINCIPAL_TYPE));
+        // Staff must enroll TOTP for the LoA 2 payments step-up.
+        assertEquals(List.of("CONFIGURE_TOTP"), captured.getValue().getRequiredActions());
         verify(response).close();
     }
 

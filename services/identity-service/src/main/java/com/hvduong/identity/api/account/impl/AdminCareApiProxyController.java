@@ -170,7 +170,14 @@ public class AdminCareApiProxyController {
                         || !current.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return error(403, "FORBIDDEN");
                 if (!Set.of(200,400,401,403,404,409,429,503).contains(status)) return error(502,"CARE_INVALID_RESPONSE");
             }
-            if (status == 401 || status == 403) return error(status, status == 401 ? "UNAUTHENTICATED" : "FORBIDDEN");
+            // Identity has already authenticated this employee (JWT, active DB
+            // principal and GLOBAL grant) before relaying, so a Care 401 means
+            // Care rejected the relayed token itself (OIDC issuer/JWKS/audience
+            // or grant-shape mismatch, or staff auth not configured) — never an
+            // expired browser session. Surface it as an upstream auth fault so
+            // clients do not tell a signed-in ADMIN/SUPER_ADMIN to log in again.
+            if (status == 401) return error(502, "CARE_UPSTREAM_AUTH_REJECTED");
+            if (status == 403) return error(403, "FORBIDDEN");
             if (status >= 300 && status < 400 || !response.headers().firstValue("content-type").orElse("").split(";", 2)[0].trim().equals("application/json")) return error(502, "CARE_INVALID_RESPONSE");
             try { if (!json.readTree(response.body()).isObject()) return error(502, "CARE_INVALID_RESPONSE"); }
             catch (IOException | NullPointerException ex) { return error(502, "CARE_INVALID_RESPONSE"); }
@@ -178,7 +185,7 @@ public class AdminCareApiProxyController {
                 var payload = json.readTree(response.body());
                 String code = payload.path("error").path("code").asText(payload.path("code").asText("CARE_UPSTREAM_ERROR"));
                 if (!code.matches("[A-Z][A-Z0-9_]{0,99}")) code = "CARE_UPSTREAM_ERROR";
-                if ((examination || disposal || refund) && !Set.of("INVALID_ARGUMENT","UNAUTHENTICATED","FORBIDDEN","NOT_FOUND","CONFLICT","RATE_LIMITED","DEPENDENCY_UNAVAILABLE").contains(code)) code = "CARE_UPSTREAM_ERROR";
+                if ((examination || disposal || refund) && !Set.of("INVALID_ARGUMENT","UNAUTHENTICATED","FORBIDDEN","NOT_FOUND","CONFLICT","RATE_LIMITED","DEPENDENCY_UNAVAILABLE","CARE_STAFF_AUTH_NOT_CONFIGURED").contains(code)) code = "CARE_UPSTREAM_ERROR";
                 var failure = ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json");
                 response.headers().firstValue("retry-after").filter(value -> value.matches("[0-9]{1,6}")).ifPresent(value -> failure.header("Retry-After", value));
                 return failure.body(error(status, code).getBody());
@@ -454,7 +461,19 @@ public class AdminCareApiProxyController {
     }
 
     private ResponseEntity<byte[]> error(int status, String code) {
-        byte[] body = ("{\"code\":\"" + code + "\",\"message\":\"Unable to process Care request.\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8);
+        // Vietnamese, cause-specific messages: the support BFF forwards this
+        // message to the employee UI, so a generic English line hid whether
+        // the session, the permission or the Care upstream configuration failed.
+        String message = switch (code) {
+            case "UNAUTHENTICATED" -> "Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại bằng tài khoản nhân viên.";
+            case "FORBIDDEN" -> "Tài khoản nhân viên không có quyền hoặc phạm vi GLOBAL cho thao tác Care này.";
+            case "CARE_UPSTREAM_AUTH_REJECTED" -> "Phiên đăng nhập vẫn còn hiệu lực, nhưng dịch vụ Care từ chối xác thực nội bộ (kiểm tra CARE_OIDC_ISSUER, CARE_OIDC_JWKS_URL, CARE_OIDC_AUDIENCE). Báo quản trị hệ thống.";
+            case "CARE_STAFF_AUTH_NOT_CONFIGURED" -> "Dịch vụ Care chưa cấu hình xác thực nhân viên (thiếu CARE_OIDC_ISSUER). Báo quản trị hệ thống.";
+            case "CARE_UPSTREAM_UNAVAILABLE", "CARE_IDENTITY_UNAVAILABLE" -> "Chưa kết nối được dịch vụ Care. Thử lại sau.";
+            case "NOT_FOUND" -> "Hồ sơ không tồn tại hoặc tính năng Care chưa được bật.";
+            default -> "Không thể xử lý yêu cầu Care. Kiểm tra quyền hoặc thử lại yêu cầu cũ.";
+        };
+        byte[] body = ("{\"code\":\"" + code + "\",\"message\":\"" + message + "\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json").body(body);
     }
 

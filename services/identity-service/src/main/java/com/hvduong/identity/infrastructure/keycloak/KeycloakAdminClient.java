@@ -71,6 +71,13 @@ public class KeycloakAdminClient {
 
         user.setCredentials(Collections.singletonList(credential));
 
+        // Staff must enroll TOTP: the payments write tier requires a LoA 2
+        // (password + OTP) step-up token, which is impossible without an OTP
+        // credential. Customers are never forced to configure OTP.
+        if (PrincipalType.EMPLOYEE.name().equals(effectivePrincipalType)) {
+            user.setRequiredActions(List.of("CONFIGURE_TOTP"));
+        }
+
         try (var response = usersResource.create(user)) {
             if (response.getStatus() == 201) {
                 String path = response.getLocation().getPath();

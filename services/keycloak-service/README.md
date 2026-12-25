@@ -203,3 +203,64 @@ Khi cấu hình `WEB_AUTH_MODE=oidc` hoặc `WEB_AUTH_MODE=identity-bff`, trang 
 | `Invalid parameter: redirect_uri` | Client frontend chưa khai báo redirect URI hợp lệ | Vào Admin Console -> Realm `omama` -> Clients -> `frontend-web` -> Thêm URL callback vào **Valid redirect URIs** |
 | `An internal server error has occurred` ở trang login | Lỗi cú pháp FreeMarker trong theme `.ftl` | Xem log container bằng `docker logs omafood-keycloak-standalone`. Loại bỏ các filter cũ như `?html`. |
 | Cập nhật `realm-export.template.json` nhưng không thấy áp dụng trên production | Cờ `--import-realm` bỏ qua import nếu realm đã tồn tại | **Không xóa database**. Cập nhật trực tiếp qua Admin Console hoặc lệnh `kcadm.sh update realms/omama` như hướng dẫn ở mục 5. |
+
+| Bấm **Xác thực OTP** ở trang thanh toán bị quay về trang đăng nhập, nhập mật khẩu xong vẫn chưa qua OTP | Realm chưa có flow LoA step-up / mapping `acr.loa.map` / client scope `acr` mặc định, nên `acr_values=2` bị bỏ qua và token không có claim `acr` | Cấu hình realm đang chạy theo mục 8. Template đã chứa sẵn cấu hình này cho lần import đầu tiên, nhưng realm production đã tồn tại thì phải áp dụng thủ công |
+
+---
+
+## 8. Step-Up OTP (LoA 2) Cho Thao Tác Tiền — Cấu Hình Realm Đang Chạy
+
+Thao tác tiền ở `/admin/payments` (tiếp nhận/xử lý hồ sơ đối soát, duyệt/thực thi/xác minh hoàn tiền) yêu cầu token **LoA 2**: `acr >= 2` và `auth_time` không quá 15 phút. Nút **Xác thực OTP** gọi `/api/auth/oidc/step-up`, web chuyển hướng sang Keycloak với `acr_values=2&prompt=login` (đăng nhập lại mật khẩu + nhập mã TOTP). Muốn luồng này hoạt động, realm `omama` phải có đủ 4 mảnh dưới đây. `realm-export.template.json` đã chứa sẵn cho lần import đầu tiên; **realm production đã tồn tại thì `--import-realm` không áp dụng**, phải cấu hình thủ công theo mục này (không xóa database).
+
+### 8.1. Mapping ACR → LoA
+
+Admin Console → Realm `omama` → **Realm settings → General → ACR to LoA Mapping**, thêm 2 dòng:
+
+| ACR | LoA |
+|---|---|
+| `1` | 1 |
+| `2` | 2 |
+
+(Tương đương realm attribute `acr.loa.map = {"1":1,"2":2}`.)
+
+### 8.2. Browser flow `browser-step-up`
+
+**Authentication → Flows → Create flow** tên `browser-step-up` (provider `basic-flow`), dựng đúng cây sau. Thứ tự LoA 1 trước, LoA 2 sau là bắt buộc; mỗi subflow LoA đặt **Conditional**, các execution bên trong đặt **Required**:
+
+```
+browser-step-up
+├── Cookie (auth-cookie)                              Alternative
+├── Identity Provider Redirector                      Alternative
+└── browser-step-up-forms (subflow)                   Alternative
+    ├── browser-step-up-loa1 (subflow)                Conditional
+    │   ├── Condition - Level of Authentication       Required  (LoA=1, Max Age=36000)
+    │   └── Username Password Form                    Required
+    └── browser-step-up-loa2 (subflow)                Conditional
+        ├── Condition - Level of Authentication       Required  (LoA=2, Max Age=900)
+        └── OTP Form                                  Required
+```
+
+- Bấm bánh răng của từng **Condition - Level of Authentication** để đặt `Level of Authentication` và `Max Age` (giây) như trên. `Max Age=900` của LoA 2 khớp cửa sổ tươi 15 phút của trang thanh toán: quá 15 phút, lần step-up sau sẽ hỏi lại OTP.
+- Sau khi dựng xong: **Authentication → Flows → `browser-step-up` → Action (⋮) → Bind flow → Browser flow**.
+- Đăng nhập thường (khách hàng và nhân viên) vẫn chỉ hỏi mật khẩu (LoA 1, token `acr="1"`); OTP chỉ bị hỏi khi web yêu cầu `acr_values=2`. Nhân viên chưa enroll TOTP mà step-up sẽ được Keycloak đưa thẳng sang trang thiết lập OTP (quét QR) rồi cấp token `acr="2"` ngay trong cùng lượt.
+- Rollback: bind lại flow `browser` mặc định làm Browser flow.
+
+### 8.3. Client scope `acr` là scope mặc định của `frontend-web`
+
+Web chỉ yêu cầu `scope=openid`, nên claim `acr` chỉ vào access token khi client scope `acr` nằm trong **Default client scopes** của `frontend-web`. Lưu ý: realm import từ template cũ **không có sẵn** client scope `acr` (template khai báo `clientScopes` tường minh nên Keycloak không tạo các scope mặc định `acr`/`roles`/`web-origins`, và tham chiếu `acr` trong client bị bỏ qua lặng lẽ). Kiểm tra và bổ sung:
+
+1. **Client scopes**: nếu chưa có `acr`, tạo mới — protocol `openid-connect`, thêm mapper **ACR loa level** (`oidc-acr-mapper`, bật *Add to ID token* + *Add to access token* + *Add to token introspection*), tắt *Include in token scope* và *Display on consent screen*.
+2. **Clients → `frontend-web` → Client scopes**: chuyển `acr` sang **Default** (xóa khỏi Optional nếu đang ở đó).
+
+### 8.4. OTP policy và required action `CONFIGURE_TOTP`
+
+- **Authentication → Policies → OTP Policy**: Type `Time-based (TOTP)`, Algorithm `HmacSHA1`, Digits `6`, Look-ahead window `1`, Period `30`, tắt *Reusable code*. (Đây là mặc định của Keycloak 24; template đã ghim tường minh.)
+- **Authentication → Required actions**: `Configure OTP` (`CONFIGURE_TOTP`) phải **Enabled**, nhưng **không** bật *Set as default action* (sẽ ép cả khách hàng tự đăng ký phải enroll OTP).
+- Nhân viên tạo mới qua identity-service (tạo trực tiếp hoặc thư mời) được gán sẵn required action `CONFIGURE_TOTP`, enroll ngay ở lần đăng nhập/nhận lời mời đầu tiên.
+- Nhân viên **đã tồn tại** trên production chưa enroll: gán thủ công từng tài khoản — **Users → chọn user → Required user actions → thêm `Configure OTP` → Save**. Lần đăng nhập kế tiếp họ sẽ phải quét QR enroll TOTP trước khi vào được web, nên hãy thông báo trước; tài khoản nào chưa được gán vẫn enroll được tại chỗ khi bấm **Xác thực OTP** (mục 8.2).
+
+### 8.5. Kiểm chứng sau khi cấu hình
+
+1. Đăng nhập web bằng tài khoản nhân viên → vào `/admin/payments` → bấm **Xác thực OTP** → Keycloak hỏi mật khẩu, rồi hỏi mã OTP 6 số (hoặc trang quét QR nếu chưa enroll) → quay lại trang thanh toán với thông báo đã xác thực OTP, thao tác tiền mở trong 15 phút.
+2. Giải mã access token (cookie `oma_access_token`) kiểm tra claim: đăng nhập thường `acr="1"`; sau step-up `acr="2"` và `auth_time` là thời điểm nhập OTP. Refresh token giữ nguyên `acr`/`auth_time`.
+3. Đăng nhập khách hàng bình thường không bị hỏi OTP.

@@ -9,16 +9,18 @@ import { buildAction, prepareAction, returnStatuses, type DecisionDraftLine, typ
 import styles from "./workspace.module.css";
 import { ReturnEvidence } from "./evidence";
 import { ReturnShipment } from "./shipment";
+import { careErrorMessage } from "@/features/employee/care-error";
 
 const api = "/api/admin/care-returns/cases";
-function message(status: number) {
-  if (status === 401) return "Phiên đã hết hạn. Vui lòng đăng nhập lại bằng tài khoản nhân viên.";
-  if (status === 403) return "Không đủ quyền hoặc phạm vi xử lý hồ sơ này.";
-  if (status === 404) return "Hồ sơ không tồn tại hoặc tính năng chưa được bật.";
-  if (status === 409) return "Hồ sơ hoặc nội dung yêu cầu đã thay đổi. Tải lại trước khi thao tác mới.";
-  if ([400, 413, 415, 422].includes(status)) return "Dữ liệu bị từ chối. Tải lại hồ sơ, kiểm tra nội dung, số lượng và hạn mức trước khi gửi mới.";
-  if (status === 429) return "Đang giới hạn yêu cầu. Chờ rồi thử lại đúng yêu cầu cũ.";
-  return "Chưa xác nhận được kết quả. Quyết định có thể đã lưu; thử lại đúng yêu cầu cũ.";
+// Code-aware: an upstream Care auth fault (502 CARE_UPSTREAM_AUTH_REJECTED /
+// 503 CARE_STAFF_AUTH_NOT_CONFIGURED) is not an expired session and must not
+// be rendered as one; only Identity's own 401 means log in again.
+async function message(response: Response) {
+  if ([400, 413, 415, 422].includes(response.status)) return "Dữ liệu bị từ chối. Tải lại hồ sơ, kiểm tra nội dung, số lượng và hạn mức trước khi gửi mới.";
+  let code: string | undefined;
+  try { const payload = await response.json(); if (typeof payload?.code === "string") code = payload.code; } catch { /* keep status-only mapping */ }
+  if (response.status >= 500 && !code) return "Chưa xác nhận được kết quả. Quyết định có thể đã lưu; thử lại đúng yêu cầu cũ.";
+  return careErrorMessage(response.status, code);
 }
 function money(amount: number, currency: string) { return `${amount.toLocaleString("vi-VN")} ${currency} (đơn vị nhỏ nhất)`; }
 
@@ -33,7 +35,7 @@ export function StaffReturnWorkspace() {
       setLoading(true); setError("");
       try {
         const response = await fetch(`${api}?page=${page}&pageSize=20${status ? "&status=" + status : ""}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error(message(response.status));
+        if (!response.ok) throw new Error(await message(response));
         const result = await response.json();
         if (!Array.isArray(result.items) || !Number.isSafeInteger(result.total)) throw new Error("Phản hồi danh sách không hợp lệ.");
         if (!controller.signal.aborted) setQueue(result);
@@ -66,7 +68,7 @@ function CaseDetail({ caseId, onLock, onChanged }: {caseId: string; onLock: (val
       setDetail(undefined); setError("");
       try {
         const response = await fetch(`${api}/${caseId}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) throw new Error(message(response.status));
+        if (!response.ok) throw new Error(await message(response));
         const result = await response.json();
         if (result.case_id !== caseId || !Array.isArray(result.lines) || !Array.isArray(result.supplements) || !Number.isSafeInteger(result.revision)) throw new Error("Phản hồi hồ sơ không hợp lệ.");
         if (!controller.signal.aborted) setDetail(result);
@@ -115,7 +117,7 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
         const retry = response.headers.get("retry-after");
         if (retry && /^[0-9]{1,6}$/u.test(retry)) setRetryWait(Number(retry));
         if ([400, 409, 413, 415, 422].includes(response.status)) { setPending(undefined); onLock(false); setStale(true); }
-        throw new Error(message(response.status));
+        throw new Error(await message(response));
       }
       const value = await response.json();
       if (value.case_id !== detail.case_id || !Number.isSafeInteger(value.revision) || !Array.isArray(value.lines) || !Array.isArray(value.supplements)) throw new Error("Phản hồi chưa xác minh. Thử lại đúng yêu cầu cũ.");
