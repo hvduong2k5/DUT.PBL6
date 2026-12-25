@@ -1,7 +1,7 @@
 name: Guest checkout with Kafka mTLS
 on:
   push:
-    branches: [codex/guest-mtls-web-2512]
+    branches: [codex/guest-mtls-dev-2612]
 permissions:
   contents: read
 jobs:

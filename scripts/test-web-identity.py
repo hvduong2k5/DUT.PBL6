@@ -1792,6 +1792,16 @@ def main():
             ],
         }
         assert args.guest_checkout and args.fulfillment and not args.traceability
+        ledger = sql("""SELECT count(*) FILTER (WHERE NOT success), max(version::integer) FILTER (WHERE success),
+                   count(*) FILTER (WHERE success AND version IN ('49','50','51','52','53') AND checksum IS NOT NULL)
+                   FROM identity.flyway_schema_history WHERE version IS NOT NULL""",tuples=True).strip()
+        catalogue = sql("""SELECT count(DISTINCT p.permission_code),count(DISTINCT rp.permission_code),count(DISTINCT r.role_id)
+                       FROM identity.iam_permissions p CROSS JOIN identity.iam_roles r
+                       LEFT JOIN identity.iam_role_permissions rp ON rp.role_id=r.role_id AND rp.permission_code=p.permission_code
+                       WHERE r.role_code='SUPER_ADMIN' AND r.is_enabled AND r.archived_at IS NULL""",tuples=True).strip()
+        print("Identity ledger failures/latest/checked and permissions/grants/roles",ledger,catalogue,flush=True)
+        total,grants,roles=map(int,catalogue.split("|"))
+        assert ledger=="0|53|5" and total>0 and total==grants and roles==1
         # Check the full shared stream, including the native client's cancellation.
         # Only aggregate counts are printed. Never log the envelopes or identities.
         from collections import Counter
