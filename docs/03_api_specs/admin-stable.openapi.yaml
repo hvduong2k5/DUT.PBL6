@@ -6340,6 +6340,8 @@ paths:
         Principal có assignment `SUPER_ADMIN` ACTIVE scope `GLOBAL` nhận toàn bộ
         catalogue `iam_permissions` hiện tại dưới dạng `CODE#GLOBAL`, kể cả permission
         được seed sau V48; ADMIN giữ nguyên các grant tường minh, không bypass.
+        V52 seed 25 mã registry Web Admin còn thiếu vào catalogue và đồng bộ lại
+        grant row của SUPER_ADMIN; đọc permission của role SUPER_ADMIN trả toàn bộ catalogue.
         Đây là "quyền đang cấu hình", không phải "quyền token đang mang": access token đã phát
         không thể sửa và chỉ nhận thay đổi ở lần refresh kế tiếp.
       x-lifecycle: stable

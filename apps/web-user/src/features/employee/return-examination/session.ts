@@ -59,7 +59,7 @@ export class ExaminationSession {
   async lookup(input: string) {
     if (!this.alive || this.busy || (this.snapshot.retryAt ?? 0) > this.deps.now()) return;
     const original = this.original; const id = original?.context.registration.request_id ?? input.trim();
-    if (!uuid(id)) { this.emit({ phase: this.snapshot.phase, message: "Nhập UUID đăng ký kiểm nhận hợp lệ." }); return; }
+    if (!uuid(id)) { this.emit({ phase: this.snapshot.phase, message: "Mã đăng ký kiểm nhận chưa đúng định dạng. Hãy dán lại đúng mã trên đăng ký kiểm nhận." }); return; }
     const epoch = ++this.epoch; const controller = new AbortController(); this.pending = controller; this.busy = true;
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     this.emit({ phase: "loading", message: "Đang xác minh phiên và tra cứu…", retryAllowed: this.snapshot.retryAllowed });

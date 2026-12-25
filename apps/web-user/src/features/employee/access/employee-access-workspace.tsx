@@ -109,7 +109,7 @@ export function EmployeeAccessWorkspace() {
     {passwordTarget ? <PasswordResetModal employee={passwordTarget} onClose={() => setPasswordTarget(null)} onSubmit={async (input) => { await adminAccessService.resetPassword(passwordTarget.employeeId, input); await afterEmployeeMutation(`Đã đặt lại mật khẩu cho ${passwordTarget.displayName}.`, passwordTarget.employeeId); }} /> : null}
     {sessionsTarget ? <ConfirmActionModal title={`Thu hồi phiên · ${sessionsTarget.displayName}`} body="Mọi phiên đăng nhập hiện tại của nhân viên này sẽ bị đăng xuất ngay. Nhân viên phải đăng nhập lại để tiếp tục làm việc." confirmLabel="Thu hồi phiên" onClose={() => setSessionsTarget(null)} onConfirm={async () => { await adminAccessService.revokeSessions(sessionsTarget.employeeId); await afterEmployeeMutation(`Đã thu hồi mọi phiên đăng nhập của ${sessionsTarget.displayName}.`, sessionsTarget.employeeId); }} /> : null}
     {revokeTarget ? <ConfirmActionModal title={`Thu hồi Role · ${revokeTarget.assignment.roleName}`} body={`Thu hồi Role ${revokeTarget.assignment.roleCode} (${revokeTarget.assignment.scopeLabel}) khỏi ${revokeTarget.employee.displayName}? Quyền tương ứng sẽ bị gỡ ở lần đăng nhập/refresh token kế tiếp.`} confirmLabel="Thu hồi Role" onClose={() => setRevokeTarget(null)} onConfirm={async () => { await adminAccessService.revokeAssignment(revokeTarget.employee.employeeId, revokeTarget.assignment.assignmentId); await afterEmployeeMutation(`Đã thu hồi Role ${revokeTarget.assignment.roleCode} khỏi ${revokeTarget.employee.displayName}.`, revokeTarget.employee.employeeId); }} /> : null}
-    {createOpen ? <CreateEmployeeModal onClose={() => setCreateOpen(false)} onDone={() => { void load(); }} /> : null}
+    {createOpen ? <CreateEmployeeModal roles={data.roles} onClose={() => setCreateOpen(false)} onDone={() => { void load(); }} /> : null}
     {inviteOpen ? <InviteEmployeeModal canRevoke={canRevokeInvite} onClose={() => setInviteOpen(false)} /> : null}
   </div>;
 }
@@ -209,12 +209,12 @@ function InviteEmployeeModal({ canRevoke, onClose }: { canRevoke: boolean; onClo
   </Modal>;
 }
 
-function CreateEmployeeModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CreateEmployeeModal({ roles, onClose, onDone }: { roles: Array<{ roleCode: string; roleName: string }>; onClose: () => void; onDone: () => void }) {
   const [email, setEmail] = useState("");
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [temporaryPassword, setTemporaryPassword] = useState("");
-  const [roleCode, setRoleCode] = useState("SUPER_ADMIN");
+  const [roleCode, setRoleCode] = useState(() => roles.find((role) => role.roleCode === "SUPER_ADMIN")?.roleCode ?? roles[0]?.roleCode ?? "");
   const [scopeType, setScopeType] = useState("GLOBAL");
   const [scopeId, setScopeId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -242,7 +242,7 @@ function CreateEmployeeModal({ onClose, onDone }: { onClose: () => void; onDone:
       <label><span>Họ</span><input value={lastName} onChange={(event) => setLastName(event.target.value)} /></label>
       <label><span>Tên</span><input value={firstName} onChange={(event) => setFirstName(event.target.value)} /></label>
       <label><span>Mật khẩu tạm (để trống để hệ thống sinh)</span><input value={temporaryPassword} onChange={(event) => setTemporaryPassword(event.target.value)} minLength={8} /></label>
-      <label><span>Role</span><input value={roleCode} onChange={(event) => setRoleCode(event.target.value)} placeholder="SUPER_ADMIN" /></label>
+      <label><span>Role</span><select value={roleCode} onChange={(event) => setRoleCode(event.target.value)} required disabled={!roles.length}>{roles.length ? roles.map((role) => <option value={role.roleCode} key={role.roleCode}>{role.roleName} ({role.roleCode})</option>) : <option value="">Chưa có Role nào</option>}</select></label>
       <label><span>Scope</span><select value={scopeType} onChange={(event) => setScopeType(event.target.value)}><option value="GLOBAL">GLOBAL</option><option value="WAREHOUSE">WAREHOUSE</option><option value="DEPARTMENT">DEPARTMENT</option></select></label>
       {scopeType !== "GLOBAL" ? <label><span>Scope ID</span><input value={scopeId} onChange={(event) => setScopeId(event.target.value)} required /></label> : null}
       {error ? <div className="admin-inline-error">{error}</div> : null}
