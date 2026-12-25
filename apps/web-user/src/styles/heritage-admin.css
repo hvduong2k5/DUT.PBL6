@@ -142,3 +142,19 @@
   .admin-global-search { max-width: 220px; }
   .admin-brand div small { display: none; }
 }
+
+/* ---- Warehouse: return-goods action cards + inner controls follow the admin kit ---- */
+.warehouse-return-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 13px; margin-bottom: 18px; }
+.warehouse-return-card { position: relative; display: grid; gap: 5px; padding: 17px 18px; border: 1px solid var(--nau); border-radius: var(--r-sm); background: var(--kem); color: var(--nau-dam); text-decoration: none; box-shadow: 0 5px 18px rgba(47,36,28,.035); transition: transform .2s var(--ease-out), background-color .2s var(--ease-out); }
+.warehouse-return-card::after { content: ""; position: absolute; top: 0; right: 0; width: 18px; height: 18px; background: linear-gradient(135deg, var(--mat) 50%, var(--nau-dam) 50%); pointer-events: none; }
+.warehouse-return-card:hover { background: var(--kem-am); transform: translateY(-1px); }
+.warehouse-return-card:focus-visible, .warehouse-operation-tabs button:focus-visible, .warehouse-sku-context button:focus-visible { outline: 2px solid var(--mat); outline-offset: 2px; }
+.warehouse-return-card span { color: var(--nau); font-size: var(--t-label); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.warehouse-return-card strong { font: 600 1.15rem var(--chu-de); }
+.warehouse-return-card small { color: var(--phu); font-size: .88rem; line-height: 1.5; }
+.warehouse-return-card b { margin-top: 4px; color: var(--nau-dam); font-size: .9rem; font-weight: 700; }
+.warehouse-operation-tabs button { min-height: 44px; border-radius: var(--r-sm); font: 600 .92rem var(--chu-doc); transition: background-color .2s var(--ease-out), color .2s var(--ease-out); }
+.warehouse-operation-tabs button:hover:not(.active) { background: rgba(212,162,76,.18); color: var(--nau-dam); }
+.warehouse-operation-tabs button.active { background: var(--nau-dam); color: var(--kem); box-shadow: inset 0 -3px 0 var(--mat); }
+.warehouse-sku-context button { min-height: 52px; font-family: var(--chu-doc); transition: background-color .2s var(--ease-out); }
+.warehouse-sku-context button:hover:not(.active) { background: rgba(212,162,76,.14); }
