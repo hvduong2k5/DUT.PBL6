@@ -35,7 +35,7 @@ describe("warehouse receiving model and presentation", () => {
     for (const bad of [{ ...context, private: "secret" }, { ...context, approved_lines: [...context.approved_lines, ...context.approved_lines] }, { ...context, receipt: { ...receipt, scope_hash: "b".repeat(64) } }, { ...context, receipt: { ...receipt, lines: [{ case_line_id: lineID, received_quantity: 3 }] } }]) expect(() => parseGoodsContext({ data: bad }, requestID)).toThrow();
     expect(() => bindReceipt({ ...receipt, received_by: requestID }, context, undefined, ownerID)).toThrow();
     const html = renderToStaticMarkup(<GoodsSnapshot context={context} receipt={receipt} />);
-    expect(html).toContain("RECEIVED_PENDING_INSPECTION"); expect(html).toContain("không phải kiểm nhận đạt"); expect(html).toContain("không tự từ chối hoàn tiền"); expect(html).not.toContain("Hoàn tiền thành công");
+    expect(html).toContain("Đã nhận — chờ kiểm nhận"); expect(html).not.toContain("RECEIVED_PENDING_INSPECTION"); expect(html).toContain("không phải kiểm nhận đạt"); expect(html).toContain("không tự từ chối hoàn tiền"); expect(html).not.toContain("Hoàn tiền thành công");
   });
 });
 describe("original warehouse command state machine", () => {
