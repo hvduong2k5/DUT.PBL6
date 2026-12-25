@@ -309,6 +309,14 @@ func (c Config) Validate() error {
 		validationErrors = append(validationErrors, c.ClamAV.Validate())
 	}
 	if c.production() {
+		// Staff ticket/return routes are always mounted and Identity relays the
+		// employee JWT to them. Without an issuer there is no staff
+		// authenticator and every relayed request fails, which used to surface
+		// as a misleading 401 "session expired" for valid ADMIN sessions.
+		// Fail startup instead so the missing env is fixed at deploy time.
+		if c.OIDCIssuer == "" {
+			validationErrors = append(validationErrors, errors.New("CARE_OIDC_ISSUER is required in production for staff ticket/return authentication"))
+		}
 		if c.ScannerMode == "noop" {
 			validationErrors = append(validationErrors, errors.New("SCANNER_MODE=noop is forbidden in production"))
 		}

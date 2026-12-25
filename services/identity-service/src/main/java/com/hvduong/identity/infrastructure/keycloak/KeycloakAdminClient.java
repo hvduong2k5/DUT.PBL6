@@ -71,6 +71,10 @@ public class KeycloakAdminClient {
 
         user.setCredentials(Collections.singletonList(credential));
 
+        // Do not force CONFIGURE_TOTP at account creation: it blocks the
+        // first password login. The LoA 2 step-up flow enrolls TOTP on
+        // demand when staff first open the payments write tier.
+
         try (var response = usersResource.create(user)) {
             if (response.getStatus() == 201) {
                 String path = response.getLocation().getPath();

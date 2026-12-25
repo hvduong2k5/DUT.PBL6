@@ -244,7 +244,13 @@ public class CustomerCareApiProxyController {
     }
 
     private ResponseEntity<byte[]> error(int status, String code) {
-        byte[] body = ("{\"code\":\"" + code + "\",\"message\":\"Unable to process Care request.\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8);
+        String message = switch (code) {
+            case "UNAUTHENTICATED" -> "Phiên đăng nhập không còn hiệu lực. Vui lòng đăng nhập lại.";
+            case "FORBIDDEN" -> "Bạn không có quyền thực hiện thao tác này.";
+            case "NOT_FOUND" -> "Không tìm thấy nội dung hoặc tính năng chưa được bật.";
+            default -> "Không thể xử lý yêu cầu hỗ trợ. Vui lòng thử lại sau.";
+        };
+        byte[] body = ("{\"code\":\"" + code + "\",\"message\":\"" + message + "\",\"requestId\":\"" + UUID.randomUUID() + "\",\"errors\":[]}").getBytes(StandardCharsets.UTF_8);
         return ResponseEntity.status(status).header("Cache-Control", "no-store").header("Content-Type", "application/json").body(body);
     }
 

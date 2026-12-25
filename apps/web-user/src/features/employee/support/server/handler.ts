@@ -5,6 +5,7 @@ import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { parseAdminSupportPath } from "@/features/employee/support/validation";
 import { mapCareDetail, mapCareList } from "./mapping";
 import { handleMockAdminSupport } from "./mock-handler";
+import { careErrorMessage } from "@/features/employee/care-error";
 
 const permissions: Record<string, string> = { claim: "TICKET_CLAIM", release: "TICKET_CLAIM", "internal-notes": "TICKET_NOTE_WRITE", messages: "TICKET_REPLY", transitions: "TICKET_TRANSITION" };
 function error(status: number, code: string, message: string) {
@@ -48,7 +49,11 @@ export async function handleAdminSupport(request: NextRequest, path: string[]) {
     const payload = await response.json();
     if (!response.ok) {
       const source = payload.error ?? payload;
-      const failure = error(response.status, source.code ?? "CARE_UPSTREAM_ERROR", source.message ?? "Không thể xử lý Ticket.");
+      // Never forward the upstream message verbatim: it used to surface as
+      // the generic English "Unable to process Care request." Map the code
+      // to a Vietnamese, cause-specific message instead.
+      const code = /^[A-Z][A-Z0-9_]{0,99}$/u.test(source.code ?? "") ? source.code : "CARE_UPSTREAM_ERROR";
+      const failure = error(response.status, code, careErrorMessage(response.status, code));
       const retry = response.headers.get("retry-after");
       if (retry && /^[0-9]{1,6}$/u.test(retry)) failure.headers.set("Retry-After", retry);
       return failure;

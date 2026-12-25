@@ -144,6 +144,8 @@ public class EmployeeInvitationServiceImpl implements EmployeeInvitationService 
             } else {
                 try {
                     int lifespan = (validDays > 0 ? validDays : 7) * 24 * 60 * 60;
+                    // TOTP enrolls on demand in the LoA 2 step-up flow;
+                    // forcing it here would block the invitation login.
                     keycloakAdminClient.executeActionsEmail(
                             idpSubject, List.of("UPDATE_PASSWORD"), lifespan);
                     emailDeliveryStatus = "SENT";
