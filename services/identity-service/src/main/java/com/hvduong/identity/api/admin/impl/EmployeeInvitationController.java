@@ -30,7 +30,7 @@ public class EmployeeInvitationController implements EmployeeInvitationApi {
     ) {
         UUID invitedBy = com.hvduong.identity.security.VerifiedActor.id();
         InviteEmployeeRequest invite = request != null ? request : new InviteEmployeeRequest();
-        InviteEmployeeResponse result = invitationService.inviteEmployee(invitedBy, invite.getValidDays(), invite.getIdpSubject());
+        InviteEmployeeResponse result = invitationService.inviteEmployee(invitedBy, invite.getValidDays(), invite.getIdpSubject(), invite.getEmail());
         return ResponseEntity.ok(ApiResponse.success("Tạo thư mời nhân viên thành công", result));
     }
 

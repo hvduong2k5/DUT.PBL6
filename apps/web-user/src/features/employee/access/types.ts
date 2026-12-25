@@ -133,7 +133,7 @@ export interface CreateRoleInput { roleCode: string; roleName: string; descripti
 export interface UpdateRoleInput { roleName?: string; description?: string; isEnabled?: boolean }
 export interface AssignRoleInput { roleCode: string; scopeType: "GLOBAL" | "WAREHOUSE" | "DEPARTMENT"; scopeId?: string; validFrom?: string; validUntil?: string; reason?: string }
 export interface ResetPasswordInput { newPassword: string; temporary: boolean }
-export interface InvitationCreated { invitationId: string; principalId: string; status: string; expiresAt: string }
+export interface InvitationCreated { invitationId: string; principalId: string; status: string; expiresAt: string; email?: string; emailDeliveryStatus?: string }
 
 interface AdminAccessErrorBody { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 export class AdminAccessApiError extends Error {

@@ -25,6 +25,11 @@ public interface IdentityPrincipalMapper {
         @Param("expectedVersion") Long expectedVersion
     );
 
+    int reuseAsEmployee(
+        @Param("principalId") UUID principalId,
+        @Param("expectedVersion") Long expectedVersion
+    );
+
     List<IdentityPrincipalRow> findPage(
         @Param("principalType") String principalType,
         @Param("provisioningStatus") String provisioningStatus,

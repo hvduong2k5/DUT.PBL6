@@ -5361,6 +5361,79 @@ paths:
           $ref: '#/components/responses/InternalError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /api/v1/admin/users/employee:
+    post:
+      operationId: postAdminUsersEmployee
+      summary: Tạo tài khoản nhân viên trực tiếp (Admin)
+      description: Tạo Keycloak user và principal EMPLOYEE ACTIVE, gán role/scope tùy chọn
+        và đồng bộ permission. Email đã có tài khoản đăng nhập được tái sử dụng cho
+        principal EMPLOYEE, không tạo Keycloak user trùng và không có luồng nâng cấp
+        customer riêng. Cần EMPLOYEE_INVITE và ROLE_ASSIGN. Mật khẩu tạm trả một lần
+        khi hệ thống sinh; người dùng đổi mật khẩu khi đăng nhập đầu và đăng nhập lại
+        để nhận quyền mới. Thư mời email gửi qua Keycloak execute-actions
+        UPDATE_PASSWORD bằng SMTP của realm.
+      tags:
+      - Access management
+      x-backlog:
+      - EPIC_22
+      x-lifecycle: stable
+      x-ui-states:
+      - loading
+      - success
+      - error
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                firstName:
+                  type: string
+                lastName:
+                  type: string
+                temporaryPassword:
+                  type: string
+                  format: password
+                roleCode:
+                  type: string
+                  example: SUPER_ADMIN
+                scopeType:
+                  type: string
+                  example: GLOBAL
+                scopeId:
+                  type: string
+      responses:
+        '200':
+          description: Đã tạo tài khoản nhân viên
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  message:
+                    type: string
+                    example: Đã tạo tài khoản nhân viên
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /api/v1/admin/users/{principalId}/status:
     patch:
       tags: &id001

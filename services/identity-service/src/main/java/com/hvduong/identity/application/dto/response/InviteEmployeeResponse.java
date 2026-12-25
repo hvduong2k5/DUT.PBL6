@@ -17,5 +17,7 @@ public class InviteEmployeeResponse {
     private UUID principalId;
     private String status;
     private OffsetDateTime expiresAt;
+    private String email;
+    private String emailDeliveryStatus;
 }
 

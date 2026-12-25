@@ -10,6 +10,18 @@
   "resetPasswordAllowed": true,
   "rememberMe": true,
   "verifyEmail": false,
+  "smtpServer": {
+    "host": "localhost",
+    "port": "587",
+    "from": "no-reply@localhost",
+    "fromDisplayName": "Omama",
+    "replyTo": "no-reply@localhost",
+    "ssl": "false",
+    "starttls": "true",
+    "auth": "false",
+    "user": "",
+    "password": ""
+  },
   "internationalizationEnabled": true,
   "supportedLocales": [
     "vi"
@@ -340,7 +352,10 @@
       "enabled": true,
       "serviceAccountClientId": "identity-service-admin",
       "clientRoles": {
-        "realm-management": ["manage-users", "view-users"]
+        "realm-management": [
+          "manage-users",
+          "view-users"
+        ]
       }
     },
     {
@@ -384,7 +399,7 @@
       }
     ]
   },
-  "components":   {
+  "components": {
     "org.keycloak.userprofile.UserProfileProvider": [
       {
         "providerId": "declarative-user-profile",
