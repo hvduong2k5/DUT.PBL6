@@ -1,3 +1,4 @@
+import { careErrorMessage } from "@/features/employee/care-error";
 export const RETURN_CASE_STATUSES = ["RETURN_REQUESTED", "REVIEWING", "APPROVED", "REJECTED", "RETURNED", "REFUNDED"] as const;
 export type ReturnCaseStatus = (typeof RETURN_CASE_STATUSES)[number];
 export type ReturnCaseType = "CANCELLATION" | "RETURN_REFUND";
@@ -37,5 +38,5 @@ export interface ReturnCaseDetail extends ReturnCaseSummary {
 interface AdminReturnErrorBody { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 export class AdminReturnApiError extends Error {
   readonly code: string; readonly status: number; readonly errors: Array<{ field: string; message: string }>;
-  constructor(status: number, body: AdminReturnErrorBody) { super(body.message || "Không thể xử lý yêu cầu quản lý đổi trả."); this.name = "AdminReturnApiError"; this.status = status; this.code = body.code || "UNKNOWN_ERROR"; this.errors = body.errors ?? []; }
+  constructor(status: number, body: AdminReturnErrorBody) { super(body.message || careErrorMessage(status, body.code)); this.name = "AdminReturnApiError"; this.status = status; this.code = body.code || "UNKNOWN_ERROR"; this.errors = body.errors ?? []; }
 }

@@ -11,7 +11,7 @@ import styles from "../care-returns/workspace.module.css";
 
 export function ReturnExaminationLink() {
   const { hasPermission } = useEmployeeSession();
-  return hasPermission("RETURN_GOODS_INSPECTION_VIEW") ? <Link href="/admin/work/warehouse/returns#examination">Kiểm nhận hàng hoàn — chờ xử lý</Link> : null;
+  return hasPermission("RETURN_GOODS_INSPECTION_VIEW") ? <Link className="warehouse-return-card" href="/admin/work/warehouse/returns#examination"><span>Bước 2 · Hàng hoàn</span><strong>Kiểm nhận hàng hoàn — chờ xử lý</strong><small>Kiểm tra tình trạng hàng đã nhận để nhập lại kho, cách ly hoặc hủy.</small><b>Mở danh sách kiểm nhận ›</b></Link> : null;
 }
 export function ReturnWarehouseReturns({ receiving, examinations, replacements }: { receiving: boolean; examinations: boolean; replacements?: boolean }) {
   const { hasPermission } = useEmployeeSession();
