@@ -818,6 +818,14 @@ Web session adapter or make private mutations a stable frontend contract.
 | `GET /api/v1/admin/shipping/workbench/shipments/{shipmentId}` | EPIC_11 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
 | `GET /api/v1/admin/support/tickets` | EPIC_16 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/support/tickets/{ticketId}` | EPIC_16 | stable | 200 | N/A | —/— | 401 | 403 | 404 | — | — | 500/503 |
+| `POST /api/v1/admin/support/tickets/{ticketId}/release` | EPIC_16 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | 429 | 503 |
+| `GET /api/v1/admin/coupons` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
+| `POST /api/v1/admin/coupons` | EPIC_17 | stable | 201 | N/A | 400/— | 401 | 403 | — | 409 | — | 500/503 |
+| `PUT /api/v1/admin/coupons/{couponID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/coupons/{couponID}/publish` | EPIC_17 | stable | 200 | N/A | —/— | 401 | 403 | 404 | 409 | — | 500/503 |
+| `POST /api/v1/admin/coupons/{couponID}/pause` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500/503 |
+| `GET /api/v1/audit/audit_entries` | EPIC_22 | stable | 200 | 200 (empty array) | 400/— | 401 | 403 | — | — | 429 | 503 |
+| `GET /api/v1/audit/rpc/integrity` | EPIC_22 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | 429 | 503 |
 
 ## Draft and planned operations
 
@@ -834,6 +842,19 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `POST /api/v1/admin/support/tickets/{ticketId}/messages` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/support/tickets/{ticketId}/internal-notes` | EPIC_16 | draft | 201 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
 | `POST /api/v1/admin/inventory/approval-requests/{approvalRequestId}/decision` | EPIC_09 | planned | 200 | N/A | 400/422 | 401 | 403 | 404 | 409 | — | 500/503 |
+| `GET /api/v1/admin/procurement/supply-plans` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | — | 409 | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/preview` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | — | — | — | 500 |
+| `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | 404 | — | — | 500 |
+| `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/revisions` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/revisions` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/submit` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/approve` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/reject` | EPIC_08 | draft | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+| `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
+| `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
+
+Procurement supply plans (11 operations above) are implemented in the native service and documented in admin-draft-planned, but are not allowlisted in Kong and have no Identity/Web BFF facade yet; VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; audit GET with strip_path and 120/minute/IP rate limit), not UI/BFF facades.
 
 Return decision recovery: on 503 from Shipping, preserve the original action payload
 and Idempotency-Key for retry. Care reuses the committed immutable decision and
@@ -1096,7 +1117,7 @@ Loading/empty/error/auth states đi qua [Web BFF draft](traceability-web-bff-dra
 
 - Identity relay: `/api/v1/admin/care-api/tickets` and ticket detail/actions; disabled by default. Native Care wire DTOs are mapped by `/api/admin/support/tickets` on Web. The existing management/mock DTO routes are not the live provider boundary.
 - Auth: active EMPLOYEE and exact `TICKET_*#GLOBAL`; valid unrelated traceability.* grants confer no ticket access. Queue/detail VIEW, claim CLAIM, notes NOTE_WRITE, reply REPLY, transitions TRANSITION. Cookie mutations require same-origin checks at Web and Identity; browser-provided identity headers are never forwarded.
-- CARE-TICKET-RELEASE native only (no Identity/Web relay yet): `POST /admin/support/tickets/{ticketId}/release`, permission CLAIM, body expected_version+reason, Idempotency-Key required. 200 ticket now TRIAGED and unassigned (idempotent replay returns the stored result); 400 invalid body/key; 403 missing permission; 404 unknown ticket; 409 stale version, not ASSIGNED, or caller is not the assignee; 429 throttled. Reassignment to another staff member or queue stays unavailable until target authorization is ratified.
+- CARE-TICKET-RELEASE at all three layers in admin-stable: native `POST /api/v1/admin/support/tickets/{ticketId}/release`, Identity relay `POST /api/v1/admin/care-api/tickets/{ticketId}/release`, Web BFF `POST /api/admin/support/tickets/{ticketId}/release`; permission TICKET_CLAIM#GLOBAL, body expected_version+reason, Idempotency-Key required. 200 ticket now TRIAGED and unassigned (idempotent replay returns the stored result); 400 invalid body/key; 401/403 auth/permission; 404 unknown ticket; 409 stale version, not ASSIGNED, or caller is not the assignee; 429 throttled; relay/BFF also 413/415/502/503. Reassignment to another staff member or queue stays unavailable until target authorization is ratified.
 - Reads: messages, private notes and order reference require CONVERSATION_VIEW, INTERNAL_NOTE_VIEW and CONTEXT_VIEW separately, enforced in Care as well as Web. No unverified order/payment/shipping state is invented.
 - Show the ticket inbox only with TICKET_QUEUE_VIEW. Claim is available for unassigned NEW/TRIAGED tickets. Only the current assignee can reply in ASSIGNED, IN_PROGRESS or either waiting state. Hide writes after CLOSED. Internal notes require separate permission and must never be sent as replies when switching actions.
 - After a successful write followed by a failed read, offer a read-only refresh. Discard late detail responses when a different ticket is open.

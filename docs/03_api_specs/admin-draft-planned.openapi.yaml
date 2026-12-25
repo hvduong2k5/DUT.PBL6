@@ -9,7 +9,7 @@ info:
     identifier: "LicenseRef-Proprietary"
   description: "Non-stable proposal for backend review. Every operation requires an explicit product/security decision before implementation compatibility is promised. Draft means a concrete proposal exists; planned means the capability is identified but policy or workflow remains incomplete."
   x-procurement-service-authorization:
-    status: "Thirty-seven operations are stable in admin-stable 2.10.0 and allowlisted in Kong: supplier/material/offer reads and master writes, five metadata-only supplier contract operations, PO reads/creates/edits/lifecycle/revisions and receipt create/read/inspect/variance resolution. Supply-plan APIs remain private; Web/BFF integration is pending."
+    status: "Thirty-seven operations are stable in admin-stable 2.10.0 and allowlisted in Kong: supplier/material/offer reads and master writes, five metadata-only supplier contract operations, PO reads/creates/edits/lifecycle/revisions and receipt create/read/inspect/variance resolution. Supply-plan APIs (11 operations) are implemented natively and documented as draft in this file; they remain private (no Kong allowlist, no Identity/Web BFF facade) pending exposure ratification."
     contract-handoff: "Migration 000022, MANAGE GLOBAL for all five reads/writes, metadata-only create (no unverified file/URL), key namespace across CREATE/ACTIVATE/TERMINATE, frozen result replay. New key intentionally allocates new immutable revision under same case-sensitive number; scope trim/uppercase. Status actions require exact updated_at; terminate also nonblank audited reason. Activation DRAFT/active supplier/unexpired end/no ACTIVE range overlap for supplier/scope; future start allowed, no separate maker-checker. Terms/delete/truncate DB guards, atomic history/result, guarded rollback, no TTL. Attachments/download verification, signing, automatic expiry, Web/BFF and live acceptance remain out of scope."
     master-mutation-handoff: "Migration 000021 journals six actions atomically with cleanup and advances updated_at monotonically for all master updates. MANAGE GLOBAL, key and exact expected_updated_at required. Code/base_unit immutable, stale observation 409, matching retry frozen 200. Mutation namespace is separate from creates/PO/receipts. Supplier suspension/material inactivity/last eligible price disable clear preferences, reactivation never restores. Price enable rejects overlap/inactive parents, setting preference needs effective matching-unit price; explicit empty supplier_id clears. Existing PO/receipt snapshots, Inventory and finance unchanged. Private HTTP callers must adopt new requirements; BFF/UI and live acceptance pending."
     master-create-handoff: "Migration 000020 journals supplier/material/offer create results atomically. MANAGE GLOBAL and signed employee/key namespace across all three creates; changed kind/parent/normalized payload is 409, matching replay frozen 201 with current auth. Explicit offer start date, inclusive optional end date converted to exclusive UTC next day; active parents/matching base unit and non-overlap enforced under locks. No Inventory provisioning, stock event, QC release or live acceptance implied."
@@ -77,6 +77,9 @@ tags:
   -
     name: "Inventory"
     description: "Inventory proposed operations for the admin web application."
+  -
+    name: "Procurement"
+    description: "Native Procurement operations pending gateway/BFF exposure."
   -
     name: "Content"
     description: "Editorial article, revision and publication operations for the admin web application."
@@ -3769,6 +3772,327 @@ paths:
         '429': {$ref: '#/components/responses/CareRateLimited'}
         '502': {$ref: '#/components/responses/CareBadGateway'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
+  # Procurement supply plans: implemented native routes, pending Kong/BFF exposure.
+  /api/v1/admin/procurement/supply-plans:
+    get:
+      operationId: listProcurementSupplyPlans
+      tags: [Procurement]
+      summary: List supply plans
+      description: >-
+        Requires EMPLOYEE with PROCUREMENT_VIEW#GLOBAL. limit 1..100 (default 50), offset >= 0 (default 0); invalid pagination is 400.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Page of supply plans; items is [] when empty
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlanPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: createProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Create a supply plan
+      description: >-
+        Requires PROCUREMENT_MANAGE#GLOBAL. expected_version must be absent/0. Material code/name/unit are resolved server-side per line; duplicate material_id, stale-or-future inputs only warn (INPUT_WARNING), invalid quantities/dates are 400. Creates a DRAFT plan at revision 1, version 1. No Idempotency-Key is read by this route.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProcurementSupplyPlanInput'}
+      responses:
+        '201':
+          description: Created DRAFT supply plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/preview:
+    post:
+      operationId: previewProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Preview a supply plan without persisting it
+      description: >-
+        Requires PROCUREMENT_VIEW#GLOBAL. expected_version must be absent/0. Computes net requirement and proposed quantities; persists nothing.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProcurementSupplyPlanInput'}
+      responses:
+        '200':
+          description: Computed preview (DRAFT_PREVIEW or INPUT_WARNING)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlanPreview'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}:
+    get:
+      operationId: getProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Read one supply plan
+      description: >-
+        Requires PROCUREMENT_VIEW#GLOBAL. Non-UUID id is 400; unknown id is 404.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Supply plan with its frozen snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/revisions:
+    get:
+      operationId: listProcurementSupplyPlanRevisions
+      tags: [Procurement]
+      summary: List supply plan revisions
+      description: >-
+        Requires PROCUREMENT_VIEW#GLOBAL.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Revision snapshots; items is [] when none
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlanRevisionPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+    post:
+      operationId: reviseProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Revise a DRAFT supply plan
+      description: >-
+        Requires PROCUREMENT_MANAGE#GLOBAL and a positive expected_version matching the current version. Only DRAFT plans may be revised; revision and version each increment and the new snapshot is archived as a revision.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProcurementSupplyPlanInput'}
+      responses:
+        '200':
+          description: Revised supply plan
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/submit:
+    post:
+      operationId: submitProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Submit a DRAFT supply plan for approval
+      description: >-
+        Requires PROCUREMENT_MANAGE#GLOBAL. No request body is read. DRAFT becomes PENDING_APPROVAL; any other status is 409 INVALID_STATE.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Supply plan in PENDING_APPROVAL
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/approve:
+    post:
+      operationId: approveProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Approve a pending supply plan
+      description: >-
+        Requires PROCUREMENT_APPROVE#GLOBAL. No request body is read. Maker-checker: creator or submitter approving is 409 CONFLICT; non-PENDING_APPROVAL is 409 INVALID_STATE.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Supply plan in APPROVED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/reject:
+    post:
+      operationId: rejectProcurementSupplyPlan
+      tags: [Procurement]
+      summary: Reject a pending supply plan
+      description: >-
+        Requires PROCUREMENT_APPROVE#GLOBAL and a non-blank reason. Maker-checker: creator or submitter rejecting is 409 CONFLICT; non-PENDING_APPROVAL or blank reason is 409 INVALID_STATE.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProcurementSupplyPlanReject'}
+      responses:
+        '200':
+          description: Supply plan in REJECTED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlan'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history:
+    get:
+      operationId: listProcurementSupplyPlanStatusHistory
+      tags: [Procurement]
+      summary: List supply plan status history
+      description: >-
+        Requires PROCUREMENT_VIEW#GLOBAL.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Status events; items is [] when none
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlanStatusHistory'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '500': {$ref: '#/components/responses/InternalError'}
+  /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order:
+    post:
+      operationId: createPurchaseOrderFromSupplyPlan
+      tags: [Procurement]
+      summary: Convert an APPROVED supply plan to a purchase order
+      description: >-
+        Requires PROCUREMENT_MANAGE#GLOBAL. expected_version must match the plan version. Only APPROVED plans convert (plan becomes CONVERTED); stale version is 409 CONFLICT, other statuses 409 INVALID_STATE, unknown supplier/material offer problems surface as 400/404/409 per service error mapping.
+        Implemented in the native Procurement service only: not allowlisted in Kong and
+        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Errors use the flat Error envelope (code, message, requestId).
+      x-lifecycle: draft
+      x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
+      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProcurementSupplyPlanPurchaseOrderCreate'}
+      responses:
+        '201':
+          description: Created DRAFT purchase order linked via supply_plan_id/supply_plan_revision
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProcurementSupplyPlanPurchaseOrder'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '500': {$ref: '#/components/responses/InternalError'}
 components:
   securitySchemes:
     marketingEmployeeSession:
@@ -3838,6 +4162,172 @@ components:
       description: Exactly one header; retain key and payload for uncertain retries
       schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]{16,128}$'}
   schemas:
+    ProcurementSupplyPlanInput:
+      type: object
+      additionalProperties: false
+      required: [horizon_start, horizon_end, forecast_source, forecast_as_of, inventory_source, inventory_as_of, stale_after_minutes, policy_version, lines]
+      properties:
+        expected_version: {type: integer, minimum: 0, description: 'Revision only: positive and equal to current version. Create/preview: absent or 0.'}
+        horizon_start: {type: string, format: date}
+        horizon_end: {type: string, format: date, description: Must be after horizon_start}
+        forecast_source: {type: string, minLength: 1}
+        forecast_as_of: {type: string, format: date-time}
+        inventory_source: {type: string, minLength: 1}
+        inventory_as_of: {type: string, format: date-time}
+        stale_after_minutes: {type: integer, minimum: 1}
+        policy_version: {type: string, minLength: 1}
+        lines:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/ProcurementSupplyPlanInputLine'}
+    ProcurementSupplyPlanInputLine:
+      type: object
+      additionalProperties: false
+      required: [material_id, forecast_quantity, on_hand_quantity, open_po_quantity, safety_stock, minimum_order_quantity, lead_time_days]
+      properties:
+        material_id: {type: string, format: uuid}
+        forecast_quantity: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Decimal quantity as string}
+        on_hand_quantity: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Decimal quantity as string}
+        open_po_quantity: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Decimal quantity as string}
+        safety_stock: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Decimal quantity as string}
+        minimum_order_quantity: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Must be > 0}
+        pack_size: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: 'Optional; defaults to 1, must be > 0'}
+        lead_time_days: {type: integer, minimum: 0}
+        manual_override_quantity: {type: string, pattern: '^[0-9]+(?:\.[0-9]{1,6})?$', description: Requires manual_override_reason; positive values must meet minimum and pack multiple}
+        manual_override_reason: {type: string, maxLength: 500, description: Requires manual_override_quantity}
+    ProcurementSupplyPlanPreviewLine:
+      type: object
+      required: [material_id, material_code, material_name, unit, forecast_quantity, on_hand_quantity, open_po_quantity, safety_stock, minimum_order_quantity, pack_size, lead_time_days, recommended_order_date, net_requirement, recommended_order_quantity, proposed_order_quantity, manually_overridden, rounding_excess, projected_inventory, projected_above_safety_stock, warnings]
+      properties:
+        material_id: {type: string, format: uuid}
+        material_code: {type: string}
+        material_name: {type: string}
+        unit: {type: string}
+        forecast_quantity: {type: string}
+        on_hand_quantity: {type: string}
+        open_po_quantity: {type: string}
+        safety_stock: {type: string}
+        minimum_order_quantity: {type: string}
+        pack_size: {type: string}
+        lead_time_days: {type: integer}
+        recommended_order_date: {type: string, description: 'YYYY-MM-DD, or empty when nothing is proposed'}
+        net_requirement: {type: string}
+        recommended_order_quantity: {type: string}
+        proposed_order_quantity: {type: string}
+        manually_overridden: {type: boolean}
+        manual_override_reason: {type: string}
+        rounding_excess: {type: string}
+        projected_inventory: {type: string}
+        projected_above_safety_stock: {type: string}
+        warnings: {type: array, items: {type: string}}
+    ProcurementSupplyPlanPreview:
+      type: object
+      required: [horizon_start, horizon_end, forecast_source, forecast_as_of, inventory_source, inventory_as_of, stale_after_minutes, policy_version, status, warnings, lines]
+      properties:
+        horizon_start: {type: string, format: date-time}
+        horizon_end: {type: string, format: date-time}
+        forecast_source: {type: string}
+        forecast_as_of: {type: string, format: date-time}
+        inventory_source: {type: string}
+        inventory_as_of: {type: string, format: date-time}
+        stale_after_minutes: {type: integer}
+        policy_version: {type: string}
+        status: {type: string, enum: [DRAFT_PREVIEW, INPUT_WARNING]}
+        warnings: {type: array, items: {type: string}}
+        lines: {type: array, items: {$ref: '#/components/schemas/ProcurementSupplyPlanPreviewLine'}}
+    ProcurementSupplyPlan:
+      type: object
+      required: [id, number, revision, status, snapshot, created_by, created_at, updated_at, version]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        revision: {type: integer, minimum: 1}
+        status: {type: string, enum: [DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, CONVERTED]}
+        snapshot: {$ref: '#/components/schemas/ProcurementSupplyPlanPreview'}
+        created_by: {type: string}
+        submitted_by: {type: string}
+        submitted_at: {type: string, format: date-time}
+        approved_by: {type: string}
+        approved_at: {type: string, format: date-time}
+        rejected_by: {type: string}
+        rejected_at: {type: string, format: date-time}
+        rejection_reason: {type: string}
+        converted_purchase_order_id: {type: string, format: uuid}
+        converted_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        version: {type: integer, minimum: 1}
+    ProcurementSupplyPlanPage:
+      type: object
+      required: [items, limit, offset]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ProcurementSupplyPlan'}}
+        limit: {type: integer}
+        offset: {type: integer}
+    ProcurementSupplyPlanRevision:
+      type: object
+      required: [supply_plan_id, revision, snapshot, created_by, created_at]
+      properties:
+        supply_plan_id: {type: string, format: uuid}
+        revision: {type: integer}
+        snapshot: {$ref: '#/components/schemas/ProcurementSupplyPlanPreview'}
+        created_by: {type: string}
+        created_at: {type: string, format: date-time}
+    ProcurementSupplyPlanRevisionPage:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ProcurementSupplyPlanRevision'}}
+    ProcurementSupplyPlanStatusEvent:
+      type: object
+      required: [supply_plan_id, from_status, to_status, action, actor, version, created_at]
+      properties:
+        supply_plan_id: {type: string, format: uuid}
+        from_status: {type: string}
+        to_status: {type: string, enum: [DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, CONVERTED]}
+        action: {type: string}
+        actor: {type: string}
+        reason: {type: string}
+        version: {type: integer}
+        created_at: {type: string, format: date-time}
+    ProcurementSupplyPlanStatusHistory:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/ProcurementSupplyPlanStatusEvent'}}
+    ProcurementSupplyPlanReject:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1}
+    ProcurementSupplyPlanPurchaseOrderCreate:
+      type: object
+      additionalProperties: false
+      required: [supplier_id, expected_version]
+      properties:
+        supplier_id: {type: string, format: uuid}
+        expected_version: {type: integer, minimum: 1}
+    ProcurementSupplyPlanPurchaseOrder:
+      type: object
+      description: Native purchase order created from the plan; same wire shape as the stable purchase-order resource.
+      required: [id, number, revision, supplier_id, supplier_name, status, currency, lines, total_amount_minor, created_by, created_at, updated_at, version]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: string}
+        revision: {type: integer}
+        supplier_id: {type: string, format: uuid}
+        supplier_name: {type: string}
+        status: {type: string}
+        currency: {type: string}
+        lines: {type: array, items: {type: object}}
+        total_amount_minor: {type: integer, format: int64}
+        supply_plan_id: {type: string, format: uuid}
+        supply_plan_revision: {type: integer}
+        created_by: {type: string}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        version: {type: integer}
     MarketingMetricSource:
       type: object
       additionalProperties: false
