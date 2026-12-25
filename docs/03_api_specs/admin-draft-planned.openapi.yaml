@@ -9,7 +9,7 @@ info:
     identifier: "LicenseRef-Proprietary"
   description: "Non-stable proposal for backend review. Every operation requires an explicit product/security decision before implementation compatibility is promised. Draft means a concrete proposal exists; planned means the capability is identified but policy or workflow remains incomplete."
   x-procurement-service-authorization:
-    status: "Thirty-seven operations are stable in admin-stable 2.10.0 and allowlisted in Kong: supplier/material/offer reads and master writes, five metadata-only supplier contract operations, PO reads/creates/edits/lifecycle/revisions and receipt create/read/inspect/variance resolution. Supply-plan APIs (11 operations) are implemented natively and documented as draft in this file; they remain private (no Kong allowlist, no Identity/Web BFF facade) pending exposure ratification."
+    status: "Thirty-seven operations are stable in admin-stable 2.10.0 and allowlisted in Kong: supplier/material/offer reads and master writes, five metadata-only supplier contract operations, PO reads/creates/edits/lifecycle/revisions and receipt create/read/inspect/variance resolution. Supply-plan APIs (11 operations) are implemented natively, documented as draft in this file, allowlisted in Kong and exposed through the Identity/Web BFF facade plus the /admin/procurement supply-plan UI; promotion to stable still needs examples for every state and contract tests."
     contract-handoff: "Migration 000022, MANAGE GLOBAL for all five reads/writes, metadata-only create (no unverified file/URL), key namespace across CREATE/ACTIVATE/TERMINATE, frozen result replay. New key intentionally allocates new immutable revision under same case-sensitive number; scope trim/uppercase. Status actions require exact updated_at; terminate also nonblank audited reason. Activation DRAFT/active supplier/unexpired end/no ACTIVE range overlap for supplier/scope; future start allowed, no separate maker-checker. Terms/delete/truncate DB guards, atomic history/result, guarded rollback, no TTL. Attachments/download verification, signing, automatic expiry, Web/BFF and live acceptance remain out of scope."
     master-mutation-handoff: "Migration 000021 journals six actions atomically with cleanup and advances updated_at monotonically for all master updates. MANAGE GLOBAL, key and exact expected_updated_at required. Code/base_unit immutable, stale observation 409, matching retry frozen 200. Mutation namespace is separate from creates/PO/receipts. Supplier suspension/material inactivity/last eligible price disable clear preferences, reactivation never restores. Price enable rejects overlap/inactive parents, setting preference needs effective matching-unit price; explicit empty supplier_id clears. Existing PO/receipt snapshots, Inventory and finance unchanged. Private HTTP callers must adopt new requirements; BFF/UI and live acceptance pending."
     master-create-handoff: "Migration 000020 journals supplier/material/offer create results atomically. MANAGE GLOBAL and signed employee/key namespace across all three creates; changed kind/parent/normalized payload is 409, matching replay frozen 201 with current auth. Explicit offer start date, inclusive optional end date converted to exclusive UTC next day; active parents/matching base unit and non-overlap enforced under locks. No Inventory provisioning, stock event, QC release or live acceptance implied."
@@ -3887,7 +3887,7 @@ paths:
         '429': {$ref: '#/components/responses/CareRateLimited'}
         '502': {$ref: '#/components/responses/CareBadGateway'}
         '503': {$ref: '#/components/responses/ServiceUnavailable'}
-  # Procurement supply plans: implemented native routes, pending Kong/BFF exposure.
+  # Procurement supply plans: implemented native routes, exposed via Kong and the Identity/Web BFF facade; draft until stable examples/tests.
   /api/v1/admin/procurement/supply-plans:
     get:
       operationId: listProcurementSupplyPlans
@@ -3895,12 +3895,14 @@ paths:
       summary: List supply plans
       description: >-
         Requires EMPLOYEE with PROCUREMENT_VIEW#GLOBAL. limit 1..100 (default 50), offset >= 0 (default 0); invalid pagination is 400.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
@@ -3921,12 +3923,14 @@ paths:
       summary: Create a supply plan
       description: >-
         Requires PROCUREMENT_MANAGE#GLOBAL. expected_version must be absent/0. Material code/name/unit are resolved server-side per line; duplicate material_id, stale-or-future inputs only warn (INPUT_WARNING), invalid quantities/dates are 400. Creates a DRAFT plan at revision 1, version 1. No Idempotency-Key is read by this route.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -3951,12 +3955,14 @@ paths:
       summary: Preview a supply plan without persisting it
       description: >-
         Requires PROCUREMENT_VIEW#GLOBAL. expected_version must be absent/0. Computes net requirement and proposed quantities; persists nothing.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       requestBody:
         required: true
@@ -3980,12 +3986,14 @@ paths:
       summary: Read one supply plan
       description: >-
         Requires PROCUREMENT_VIEW#GLOBAL. Non-UUID id is 400; unknown id is 404.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4007,12 +4015,14 @@ paths:
       summary: List supply plan revisions
       description: >-
         Requires PROCUREMENT_VIEW#GLOBAL.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4033,12 +4043,14 @@ paths:
       summary: Revise a DRAFT supply plan
       description: >-
         Requires PROCUREMENT_MANAGE#GLOBAL and a positive expected_version matching the current version. Only DRAFT plans may be revised; revision and version each increment and the new snapshot is archived as a revision.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4066,12 +4078,14 @@ paths:
       summary: Submit a DRAFT supply plan for approval
       description: >-
         Requires PROCUREMENT_MANAGE#GLOBAL. No request body is read. DRAFT becomes PENDING_APPROVAL; any other status is 409 INVALID_STATE.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4094,12 +4108,14 @@ paths:
       summary: Approve a pending supply plan
       description: >-
         Requires PROCUREMENT_APPROVE#GLOBAL. No request body is read. Maker-checker: creator or submitter approving is 409 CONFLICT; non-PENDING_APPROVAL is 409 INVALID_STATE.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4122,12 +4138,14 @@ paths:
       summary: Reject a pending supply plan
       description: >-
         Requires PROCUREMENT_APPROVE#GLOBAL and a non-blank reason. Maker-checker: creator or submitter rejecting is 409 CONFLICT; non-PENDING_APPROVAL or blank reason is 409 INVALID_STATE.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_APPROVE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4155,12 +4173,14 @@ paths:
       summary: List supply plan status history
       description: >-
         Requires PROCUREMENT_VIEW#GLOBAL.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_VIEW#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}
@@ -4182,12 +4202,14 @@ paths:
       summary: Convert an APPROVED supply plan to a purchase order
       description: >-
         Requires PROCUREMENT_MANAGE#GLOBAL. expected_version must match the plan version. Only APPROVED plans convert (plan becomes CONVERTED); stale version is 409 CONFLICT, other statuses 409 INVALID_STATE, unknown supplier/material offer problems surface as 400/404/409 per service error mapping.
-        Implemented in the native Procurement service only: not allowlisted in Kong and
-        no Identity/Web BFF facade exists yet, so this stays draft until exposure is ratified.
+        Implemented in the native Procurement service, allowlisted in Kong
+        (procurement-supply-plan-reads/commands) and reachable through the
+        Identity/Web BFF facade and the /admin/procurement supply-plan UI.
+        Stays draft until stable examples and contract tests are added.
         Errors use the flat Error envelope (code, message, requestId).
       x-lifecycle: draft
       x-required-grants: [PROCUREMENT_MANAGE#GLOBAL]
-      servers: [{url: 'https://procurement.internal', description: Private service network only; not a gateway route}]
+      servers: [{url: '/', description: 'Gateway root; Kong forwards to procurement-svc:8023, Identity/Web BFF facade also available'}]
       security: [{bearerAuth: []}]
       parameters:
         - {name: supplyPlanID, in: path, required: true, schema: {type: string, format: uuid}}

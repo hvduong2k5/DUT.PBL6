@@ -96,7 +96,7 @@ describe("Procurement browser command retries", () => {
     const run = createCommandRunner(storage, actor, fetcher);
     await expect(run("POST", "suppliers", { quantity: "2.50" })).rejects.toMatchObject({ pending: true });
     await expect(run("POST", "suppliers", { quantity: "2.5" })).rejects.toMatchObject({ code: "RETRY_PAYLOAD_MISMATCH" });
-    await expect(run("POST", "supply-plans", {})).rejects.toThrow("không được phép");
+    await expect(run("POST", "supply-plans/preview/extra", {})).rejects.toThrow("không được phép");
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 });

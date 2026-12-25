@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { CreateOperations, DirectLookup, ResourceOperations } from "./operations";
+import { SupplyPlans } from "./supply-plans";
 
 type Row = Record<string, unknown>;
 type State = { kind: "loading" } | { kind: "success"; items: Row[]; total?: number } | { kind: "error"; status: number; requestId?: string };
@@ -81,7 +82,7 @@ export function ProcurementWorkspace() {
 
   return <main className="admin-workspace procurement-workspace">
     <h1>Thu mua & nhận nguyên liệu</h1>
-    <p>Dữ liệu từ Procurement. Quyền và phạm vi kho được kiểm tra lại ở dịch vụ; không gồm dự báo nguồn hàng.</p>
+    <p>Dữ liệu từ Procurement. Quyền và phạm vi kho được kiểm tra lại ở dịch vụ, gồm kế hoạch cung ứng theo kỳ.</p>
     <CreateOperations onChanged={afterChange} />
     {view ? <section aria-label="Tra cứu Procurement">
       <label>Danh mục <select value={resource} onChange={(event) => { resetList(); setResource(event.target.value as Resource); setOffset(0); }}>
@@ -108,7 +109,8 @@ export function ProcurementWorkspace() {
       {receiptStatus && <p role="status">{receiptStatus}</p>}
       {receipt && <ResourceOperations key={`receipt-${String(receipt.id)}-${String(receipt.updated_at)}`} kind="goods-receipts" row={receipt} onChanged={afterChange} />}
     </section>}
+    <SupplyPlans />
     <DirectLookup onChanged={afterChange} />
-    <p>Hợp đồng hiện quản lý dữ liệu; chưa hỗ trợ tải tệp hoặc ký điện tử. Không có chức năng dự báo nguồn hàng.</p>
+    <p>Hợp đồng hiện quản lý dữ liệu; chưa hỗ trợ tải tệp hoặc ký điện tử.</p>
   </main>;
 }

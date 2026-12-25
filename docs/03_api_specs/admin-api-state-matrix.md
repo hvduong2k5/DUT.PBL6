@@ -528,8 +528,12 @@ does not replace the signed token snapshot. Backend denials always win. Contract
 still require PROCUREMENT_MANAGE#GLOBAL, not ordinary VIEW. Receiving-only employees
 can look up receipts without being granted supplier or PO list access.
 
-Forecast/replenishment planning is excluded: no Web/Identity/Kong supply-plan route
-was added. Legacy private code is not a newly supported product surface. Supplier
+Forecast/replenishment planning (supply plans, 11 draft operations) is now exposed:
+Kong allowlists the native Procurement routes, the Identity/Web BFF facade relays
+them under the same session/permission rules (preview is a VIEW read), and
+`/admin/procurement` has a supply-plan workspace (list/detail/revisions/status
+history, preview/create/revise, submit, maker-checker approve/reject, convert to
+PO). The operations stay draft until stable examples and contract tests exist. Supplier
 contract files remain deferred until a verified immutable-file storage flow is agreed;
 no binary upload, arbitrary document URL or unsigned download was introduced.
 These tests are not browser/service E2E, deployment approval, Inventory QC release or
@@ -546,6 +550,12 @@ another command's retry evidence. GET/refetch failure after a committed write di
 subsequent actions and must not prompt a new create. These constraints do not replace
 the owning service's durable idempotency or authorization checks.
 
+Analytics gateway: Kong allowlists the five implemented Analytics GET reports
+(dashboard, metric series, supply workbench/velocity/expiry-risk) to
+`analytics-svc:8011`; the Web BFF calls them through the gateway root
+(`ANALYTICS_ADMIN_UPSTREAM_URL` remains a full-prefix pilot override) and the
+`/admin/analytics` UI appears when a gateway upstream or that override is
+configured. Health/metrics/recommendation routes are not gateway routes.
 Analytics MVP scoped mode: Dashboard and metric series require `ANALYTICS_DASHBOARD_VIEW#GLOBAL`; all Supply reads require `ANALYTICS_SUPPLY_VIEW#GLOBAL`. Bearer JWT takes the grant from `permission_grants`; Identity session takes structured `permissionGrants`. Flat `permissions`, role `ADMIN`, and WAREHOUSE/DEPARTMENT grants do not authorize these routes. Missing token/session → 401; authenticated actor without matching grant or ACTIVE EMPLOYEE state → 403. Pilot UUID allowlist mode remains dev-only.
 
 ## Provisional JWT consumer rollout (parts 3–4)
@@ -858,7 +868,17 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
 | `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
 
-Procurement supply plans (11 operations above) are implemented in the native service and documented in admin-draft-planned, but are not allowlisted in Kong and have no Identity/Web BFF facade yet; VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
+Procurement supply plans (11 operations above) are implemented in the native service, documented in admin-draft-planned, allowlisted in Kong and exposed through the Identity/Web BFF facade and UI (draft lifecycle retained pending stable examples/contract tests); VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
+
+Gateway gaps verified 2026-12-25 (no route added): B2B quote-requests
+(customer `/api/v1/b2b/*`, admin `/api/v1/admin/b2b/quote-requests*`) and
+Inventory SKU reads (`GET /api/v1/admin/inventory/skus[/{skuId}]`) have UI and
+Web BFF handlers but no backend service endpoint — the BFFs still target the
+mock/extension upstreams (`CUSTOMER_EXTENSIONS_UPSTREAM_URL`,
+`ADMIN_API_UPSTREAM_URL`), and Inventory only implements workbench/receipts.
+Kong must not invent routes for them until a backend owner implements the
+endpoints; their stable rows above describe the contracted shape, not a live
+gateway surface.
 
 Return decision recovery: on 503 from Shipping, preserve the original action payload
 and Idempotency-Key for retry. Care reuses the committed immutable decision and
