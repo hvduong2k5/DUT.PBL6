@@ -13,6 +13,8 @@ class Product:
     description: str = ""
     popularity: int = 0
     stock_available: int | None = None
+    slug: str = ""
+    thumbnail_url: str = ""
 
     def public_dict(self) -> dict:
         return {
@@ -21,6 +23,10 @@ class Product:
             "name": self.name,
             "price_vnd": self.price_vnd,
             "description": self.description,
+            # Storefront rails link by slug; fall back to the id so the
+            # field is never empty for fixture/legacy products.
+            "slug": self.slug or self.id,
+            "thumbnail_url": self.thumbnail_url,
         }
 
 

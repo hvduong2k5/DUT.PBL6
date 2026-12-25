@@ -72,3 +72,27 @@ export function customerCommerceUpstreamUrl(): string {
   }
   return gatewayUpstreamUrl();
 }
+
+/**
+ * Host root of ai-agent-service. AI_AGENT_UPSTREAM_URL names the service
+ * (or a Kong host root) directly, mirroring the ai-chat BFF; without it the
+ * gateway root's origin is used, because Kong routes /api/v1/ai/* there.
+ * Callers append the full /api/v1/ai/... path.
+ */
+export function aiAgentUpstreamUrl(): string {
+  const explicit = clean(process.env.AI_AGENT_UPSTREAM_URL);
+  if (explicit) return explicit;
+  return gatewayUpstreamUrl().replace(/\/api\/v1$/u, "");
+}
+
+/**
+ * Prefix for the public trace lookup. Kong serves GET /api/v2/trace/{code}
+ * (rewritten to traceability-service /api/v1/trace/{code}), so the default
+ * is the gateway origin plus /api/v2/trace. TRACEABILITY_UPSTREAM_URL
+ * overrides the whole prefix (e.g. a direct service or local mock mount).
+ */
+export function traceabilityPublicUpstreamUrl(): string {
+  const explicit = clean(process.env.TRACEABILITY_UPSTREAM_URL);
+  if (explicit) return explicit;
+  return `${gatewayUpstreamUrl().replace(/\/api\/v1$/u, "")}/api/v2/trace`;
+}

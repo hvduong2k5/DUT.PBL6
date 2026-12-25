@@ -188,3 +188,5 @@ def test_recommendations_route_product_detail(client):
     ids = {item["id"] for item in response.json()["items"]}
     assert ids <= {"p-gion", "p-gung"}
     assert ids  # non-empty from the Analytics fixture contract
+    # Storefront rails link by slug and render thumbnail_url.
+    assert all(item["slug"] and "thumbnail_url" in item for item in response.json()["items"])
