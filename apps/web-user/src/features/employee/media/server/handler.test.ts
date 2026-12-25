@@ -98,7 +98,7 @@ describe("admin media BFF handler", () => {
     const body = await response.json();
     expect(body.fileId).toBe(FILE_ID);
     expect(body).not.toHaveProperty("bucket");
-    expect(body).not.toHaveProperty("objectKey");
+    expect(body.objectKey).toBe("products/2026/12/25/secret-key.jpg");
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://media.test:8022/api/v1/media/direct-upload");
     expect(init.method).toBe("POST");

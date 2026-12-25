@@ -13,7 +13,7 @@ async function parse<T>(response: Response): Promise<T> {
     throw new AdminMediaApiError(
       response.status,
       typeof payload.code === "string" ? payload.code : "MEDIA_REQUEST_FAILED",
-      typeof payload.message === "string" ? payload.message : "Không thể xử lý yêu cầu tệp media.",
+      typeof payload.message === "string" ? payload.message : "Không thể xử lý yêu cầu thư viện ảnh & tệp.",
       typeof payload.requestId === "string" ? payload.requestId : undefined
     );
   }

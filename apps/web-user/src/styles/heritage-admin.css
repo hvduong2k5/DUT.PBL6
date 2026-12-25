@@ -89,11 +89,20 @@
    instead of spilling over the next column. */
 .admin-table th, .admin-table td { overflow-wrap: anywhere; }
 .admin-table td button { overflow-wrap: normal; white-space: nowrap; }
-/* Row options button: the "•••" text glyphs sat low in Be Vietnam Pro. Hide the text and draw three centred dots. */
-.admin-action-cell > button { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-color: var(--nau); border-radius: var(--r-sm); background: var(--kem); color: var(--nau-dam); font-size: 0; line-height: 0; letter-spacing: 0; }
-.admin-action-cell > button::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: -8px 0 0 currentColor, 8px 0 0 currentColor; }
-.admin-action-cell > button:hover { border-color: var(--nau-dam); background: var(--kem-am); }
-.admin-action-cell > button:focus-visible { outline: 3px solid var(--nau-dam); outline-offset: 2px; }
+/* Row options button: the "•••" text glyphs sat low in Be Vietnam Pro. Hide the text and draw three centred dots.
+   Scoped to the options buttons only (aria-label "Tùy chọn …") so labelled action buttons that share
+   .admin-action-cell (e.g. category Sửa/Xóa) keep their visible text instead of collapsing into dots. */
+.admin-action-cell > button[aria-label^="Tùy chọn"] { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; padding: 0; border-color: var(--nau); border-radius: var(--r-sm); background: var(--kem); color: var(--nau-dam); font-size: 0; line-height: 0; letter-spacing: 0; }
+.admin-action-cell > button[aria-label^="Tùy chọn"]::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: currentColor; box-shadow: -8px 0 0 currentColor, 8px 0 0 currentColor; }
+.admin-action-cell > button[aria-label^="Tùy chọn"]:hover { border-color: var(--nau-dam); background: var(--kem-am); }
+.admin-action-cell > button[aria-label^="Tùy chọn"]:focus-visible { outline: 3px solid var(--nau-dam); outline-offset: 2px; }
+/* Labelled row actions (category Sửa/Xóa, refund detail, …): readable text buttons side by side. */
+.admin-action-cell > button:not([aria-label^="Tùy chọn"]) { width: auto; height: 34px; padding: 0 12px; margin-left: 6px; border: 1px solid var(--nau); border-radius: var(--r-sm); background: var(--kem); color: var(--nau-dam); font-size: 13px; font-weight: 700; line-height: 1; letter-spacing: 0; cursor: pointer; }
+.admin-action-cell > button:not([aria-label^="Tùy chọn"]):first-child { margin-left: 0; }
+.admin-action-cell > button:not([aria-label^="Tùy chọn"]):hover { border-color: var(--nau-dam); background: var(--kem-am); }
+.admin-action-cell > button:not([aria-label^="Tùy chọn"]):focus-visible { outline: 3px solid var(--nau-dam); outline-offset: 2px; }
+/* Keep an open row menu above the rows below it. */
+.admin-table td:has(> .admin-row-menu) { z-index: 20; }
 /* Permission catalog: the Action column was 8% wide, too narrow for 14-character codes in Be Vietnam Pro. */
 .admin-permission-catalog-table { min-width: 1060px; }
 .admin-permission-catalog-table th, .admin-permission-catalog-table td { padding-inline: 6px; }
