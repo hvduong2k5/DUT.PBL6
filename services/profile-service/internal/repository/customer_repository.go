@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -220,4 +221,46 @@ func (r *CustomerRepository) GetByUserID(ctx context.Context, userID uuid.UUID) 
 		return nil, err
 	}
 	return r.GetByID(ctx, id)
+}
+
+// ListAdminCustomers returns one page of customer profiles for the staff
+// administration surface plus the total matching count. Only the fields the
+// admin list needs are selected; preferences and date of birth stay out.
+func (r *CustomerRepository) ListAdminCustomers(ctx context.Context, search, status string, limit, offset int) ([]*domain.CustomerProfile, int, error) {
+	pattern := ""
+	if search != "" {
+		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(search)
+		pattern = "%" + escaped + "%"
+	}
+	rows, err := r.pool.Query(ctx, `
+		SELECT id, user_id, full_name, phone_number, COALESCE(email, ''),
+		       COALESCE(gender, 'UNSPECIFIED'), status, version, created_at, updated_at,
+		       count(*) OVER () AS total
+		FROM customer_profiles
+		WHERE ($1 = '' OR status = $1)
+		  AND ($2 = '' OR full_name ILIKE $2 ESCAPE '\'
+		       OR phone_number ILIKE $2 ESCAPE '\'
+		       OR COALESCE(email, '') ILIKE $2 ESCAPE '\')
+		ORDER BY created_at DESC, id DESC
+		LIMIT $3 OFFSET $4
+	`, status, pattern, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	customers := make([]*domain.CustomerProfile, 0)
+	total := 0
+	for rows.Next() {
+		var c domain.CustomerProfile
+		if err := rows.Scan(&c.ID, &c.UserID, &c.FullName, &c.PhoneNumber, &c.Email,
+			&c.Gender, &c.Status, &c.Version, &c.CreatedAt, &c.UpdatedAt, &total); err != nil {
+			return nil, 0, err
+		}
+		customers = append(customers, &c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	return customers, total, nil
 }

@@ -16,15 +16,16 @@ import (
 )
 
 type RouterConfig struct {
-	ProfileHandler   *ProfileHandler
-	AddressHandler   *AddressHandler
-	EmployeeHandler  *EmployeeHandler
-	ClaimHandler     *ClaimHandler
-	IdentityToken    string
-	Identity         middleware.BearerIdentity
-	CustomerResolver middleware.CustomerResolver
-	Pool             *pgxpool.Pool
-	RedisClient      *redis.Client
+	ProfileHandler       *ProfileHandler
+	AddressHandler       *AddressHandler
+	EmployeeHandler      *EmployeeHandler
+	AdminCustomerHandler *AdminCustomerHandler
+	ClaimHandler         *ClaimHandler
+	IdentityToken        string
+	Identity             middleware.BearerIdentity
+	CustomerResolver     middleware.CustomerResolver
+	Pool                 *pgxpool.Pool
+	RedisClient          *redis.Client
 }
 
 func NewRouter(cfg RouterConfig) http.Handler {
@@ -133,6 +134,12 @@ func NewRouter(cfg RouterConfig) http.Handler {
 				e.With(middleware.RequirePermission("EMPLOYEE_COMPLIANCE_VIEW")).Get("/compliance", cfg.EmployeeHandler.GetCompliance)
 				e.With(middleware.RequirePermission("EMPLOYEE_PROFILE_VIEW")).Get("/{id}", cfg.EmployeeHandler.GetEmployeeDetail)
 			})
+			if cfg.AdminCustomerHandler != nil {
+				adm.Route("/customers", func(c chi.Router) {
+					c.With(middleware.RequirePermission(PermissionCustomerProfileView)).Get("/", cfg.AdminCustomerHandler.ListCustomers)
+					c.With(middleware.RequirePermission(PermissionCustomerProfileView)).Get("/{id}", cfg.AdminCustomerHandler.GetCustomer)
+				})
+			}
 		})
 	})
 

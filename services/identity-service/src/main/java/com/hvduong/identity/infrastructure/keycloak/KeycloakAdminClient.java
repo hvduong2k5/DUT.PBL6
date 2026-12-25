@@ -250,6 +250,18 @@ public class KeycloakAdminClient {
         }
         attributes.remove(IdentityConstants.ATTR_PERMISSIONS);
         attributes.put(IdentityConstants.ATTR_PERMISSION_GRANTS, permissionGrants != null ? permissionGrants : Collections.emptyList());
+        // The audit read API is PostgREST: it switches to the read-only
+        // audit_reader database role from the pg_role claim, which the realm
+        // mapper projects from this attribute. Only a GLOBAL AUDIT_VIEW grant
+        // (no scope id) may carry it; a warehouse-scoped grant must not.
+        boolean globalAuditView = permissionGrants != null && permissionGrants.stream()
+                .anyMatch(grant -> (IdentityConstants.PERMISSION_AUDIT_VIEW + "#" + IdentityConstants.SCOPE_GLOBAL).equals(grant));
+        if (globalAuditView) {
+            attributes.put(IdentityConstants.ATTR_PG_ROLE,
+                    Collections.singletonList(IdentityConstants.PG_ROLE_AUDIT_READER));
+        } else {
+            attributes.remove(IdentityConstants.ATTR_PG_ROLE);
+        }
         if (principalType != null && !principalType.isBlank()) {
             attributes.put(IdentityConstants.ATTR_PRINCIPAL_TYPE, Collections.singletonList(principalType.trim().toUpperCase()));
         }
