@@ -113,7 +113,8 @@ public class AdminCareApiProxyController {
         if (replacement) {
             Object raw = jwt.getClaims().get("permission_grants");
             if (replacementWarehouse == null || !replacementWarehouse.matches(ID) || !(raw instanceof List<?> grants)
-                    || !grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse)) return error(403, "FORBIDDEN");
+                    || !(grants.contains("RETURN_REPLACEMENT_ISSUE#GLOBAL")
+                    || grants.contains("RETURN_REPLACEMENT_ISSUE#WAREHOUSE#" + replacementWarehouse))) return error(403, "FORBIDDEN");
             if (request.getQueryString() != null) return error(400, "INVALID_QUERY");
         } else if (returns ? !hasGrant(jwt, "RETURN_CASE_VIEW") : !permitted(jwt, method, path)) return error(403, "FORBIDDEN");
         if ((examination || disposal || refund) && (request.getInputStream().readNBytes(1).length > 0
