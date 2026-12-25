@@ -1,0 +1,753 @@
+_format_version: "3.0"
+_transform: true
+
+# ==============================================================================
+# 1. UPSTREAMS & SERVICES (19 SERVICES / 62 ROUTES)
+# Base set synced from live Kong 2026-12-24 (18 services / 56 routes); this
+# file only adds routes on top: procurement supply-plans (2), the Identity
+# procurement-api BFF facade (1), the Identity promotion-api and profile-api
+# BFF facades (2) and analytics-service (1 service / 1 route).
+# Live upstreams use Coolify network aliases (*-svc). Global and route plugins
+# below were not audited against live Kong and are preserved from this repo.
+# ==============================================================================
+services:
+  # Procurement verifies employee JWT and operation/warehouse grants locally.
+  # Only contracted reads and durable versioned business operations are exposed.
+  - name: procurement-service
+    url: http://procurement-svc:8023
+    connect_timeout: 3000
+    read_timeout: 10000
+    write_timeout: 10000
+    retries: 0
+    routes:
+      - name: procurement-management-reads
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)$'
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+$'
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+/offers$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-master-creates
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)$'
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/offers$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-master-edits
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+$'
+          - '~/api/v1/admin/procurement/materials/[^/]+/preferred-supplier$'
+        strip_path: false
+        methods: [PUT, OPTIONS]
+      - name: procurement-master-status
+        paths:
+          - '~/api/v1/admin/procurement/(suppliers|materials)/[^/]+/status$'
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/offers/[^/]+/status$'
+        strip_path: false
+        methods: [PATCH, OPTIONS]
+      - name: procurement-contract-reads
+        paths:
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/contracts$'
+          - '~/api/v1/admin/procurement/contracts/[^/]+$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-contract-commands
+        paths:
+          - '~/api/v1/admin/procurement/suppliers/[^/]+/contracts$'
+          - '~/api/v1/admin/procurement/contracts/[^/]+/(activate|terminate)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-document-reads
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders$'
+          - '~/api/v1/admin/procurement/(purchase-orders|goods-receipts)/[^/]+$'
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+/revisions$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-document-creates
+        paths:
+          - '~/api/v1/admin/procurement/(purchase-orders|goods-receipts)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-receipt-inspection
+        paths:
+          - '~/api/v1/admin/procurement/goods-receipts/[^/]+/inspect$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-po-lifecycle
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+/(submit|approve|reject|send|supplier-response|cancel|close|revisions)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: procurement-po-draft-edit
+        paths:
+          - '~/api/v1/admin/procurement/purchase-orders/[^/]+$'
+        strip_path: false
+        methods: [PUT, OPTIONS]
+      - name: procurement-variance-resolution
+        paths:
+          - '~/api/v1/admin/procurement/goods-receipts/[^/]+/variances/[^/]+/resolve$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      # Supply plans are native Procurement routes (draft contract). Reads and
+      # preview require PROCUREMENT_VIEW#GLOBAL, create/revise/submit/convert
+      # PROCUREMENT_MANAGE#GLOBAL, approve/reject PROCUREMENT_APPROVE#GLOBAL;
+      # Procurement verifies the employee JWT and grants locally.
+      - name: procurement-supply-plan-reads
+        paths:
+          - '~/api/v1/admin/procurement/supply-plans$'
+          - '~/api/v1/admin/procurement/supply-plans/[0-9a-fA-F-]{36}$'
+          - '~/api/v1/admin/procurement/supply-plans/[0-9a-fA-F-]{36}/(revisions|status-history)$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: procurement-supply-plan-commands
+        paths:
+          - '~/api/v1/admin/procurement/supply-plans$'
+          - '~/api/v1/admin/procurement/supply-plans/preview$'
+          - '~/api/v1/admin/procurement/supply-plans/[0-9a-fA-F-]{36}/(revisions|submit|approve|reject|purchase-order)$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+  # MS-12: GHN webhook only on live Kong; no shipping-admin service is routed.
+  - name: shipping-ghn-webhook-service
+    url: http://shipping-svc:8015
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: shipping-ghn-webhook
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: ['~/api/v1/webhooks/logistics/ghn$']
+        strip_path: false
+        methods: [POST]
+
+  # MS-07: Promotion HTTP surfaces only. Internal loyalty commands and gRPC
+  # remain on the private service network; staff JWTs are verified by Promotion.
+  - name: promotion-service
+    url: http://promotion-svc:8024
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: promotion-public-vouchers
+        paths: ['~/api/v1/promotions/(vouchers|active)$']
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: promotion-customer-loyalty
+        paths: ['~/api/v1/loyalty/points$']
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: promotion-staff-coupons
+        paths: [/api/v1/admin/coupons]
+        strip_path: false
+        methods: [GET, POST, PUT, OPTIONS]
+
+  - name: traceability-public
+    url: http://traceability-svc:8020/api/v1/trace
+    routes:
+      - name: traceability-public-lookup
+        paths: [/api/v2/trace]
+        strip_path: true
+        methods: [GET]
+  - name: traceability-staff
+    url: http://traceability-svc:8020
+    routes:
+      - name: traceability-staff-records
+        paths: [/api/v1/admin/trace/records]
+        strip_path: false
+        methods: [GET, POST, PATCH]
+      - name: traceability-staff-scoped-v2
+        paths: [/api/v2/admin/trace/records, /api/v2/admin/trace/batches]
+        strip_path: false
+        methods: [GET, POST, PATCH]
+  - name: inventory-admin-service
+    url: http://inventory-svc:8021
+    routes:
+      - name: inventory-workbench
+        paths: ["~/api/v1/admin/inventory/workbench$"]
+        strip_path: false
+        methods: [GET]
+      - name: inventory-receipts
+        paths: ['~/api/v1/admin/inventory/workbench/receipts$']
+        strip_path: false
+        methods: [POST]
+
+  # Fulfillment verifies the signed JWT and scoped grants locally.
+  - name: fulfillment-service
+    url: http://fulfillment-svc:8013
+    routes:
+      - name: fulfillment-staff
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: [/api/v1/admin/fulfillment]
+        strip_path: false
+        methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+
+  # ----------------------------------------------------------------------------
+  # MS-16: IDENTITY SERVICE (Auth, JWT Issuance, JWKS)
+  # ----------------------------------------------------------------------------
+  # Identity authenticates customers and staff. Keep the longer scan timeout
+  # on this relay only and never replay a ticket or upload mutation at Kong.
+  - name: identity-care-bff
+    url: http://identity-svc:8016
+    connect_timeout: 3000
+    read_timeout: 165000
+    write_timeout: 10000
+    retries: 0
+    routes:
+      - name: identity-care-tickets
+        paths:
+          - '~/api/v1/care-api/(tickets|media)(/|$)'
+          - '~/api/v1/admin/care-api/tickets(/|$)'
+        methods: [GET, POST, OPTIONS]
+        strip_path: false
+        regex_priority: 15
+  # Care Return relay: Identity bounds every upstream call to 10s. No Kong retry:
+  # mutations carry Idempotency-Key and must never be replayed by the gateway.
+  - name: identity-care-returns-bff
+    url: http://identity-care-returns-bff-svc:8017
+    connect_timeout: 3000
+    read_timeout: 15000
+    write_timeout: 10000
+    retries: 0
+    routes:
+      - name: identity-care-returns-customer
+        paths:
+          - '~/api/v1/care-returns-api(/|$)'
+        methods: [GET, POST, OPTIONS]
+        strip_path: false
+        regex_priority: 15
+      - name: identity-care-returns-staff
+        paths:
+          - '~/api/v1/admin/care-returns-api(/|$)'
+        methods: [GET, POST, OPTIONS]
+        strip_path: false
+        regex_priority: 15
+      - name: identity-return-goods-staff
+        paths:
+          - '~/api/v1/admin/return-goods-api/requests/[a-f0-9-]{36}/(goods-receipt|examination)$'
+        methods: [GET, POST]
+        strip_path: false
+        regex_priority: 15
+  - name: identity-service
+    url: http://identity-svc:8016
+    connect_timeout: 3000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 2
+    routes:
+      - name: identity-bff-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/public/auth
+          - /api/v1/customer-api
+          - /api/v1/admin/packing-api
+        strip_path: false
+      - name: identity-traceability-bff
+        paths: [/api/v1/admin/trace-api]
+        strip_path: false
+        methods: [GET, POST, PATCH, OPTIONS]
+      - name: identity-inventory-workbench-bff
+        paths: ['~/api/v1/admin/inventory-api/workbench(/receipts)?$']
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
+      # Identity relays the employee session to Procurement (incl. supply
+      # plans) and enforces its own route/permission allowlist; Procurement
+      # re-verifies the signed grants. The Web BFF reaches this facade
+      # through the gateway root (IDENTITY_UPSTREAM_URL).
+      - name: identity-procurement-bff
+        paths: ['~/api/v1/admin/procurement-api(/|$)']
+        strip_path: false
+        methods: [GET, POST, PUT, PATCH, OPTIONS]
+        regex_priority: 15
+      # Identity relays the employee session to Promotion/Profile and
+      # enforces its own route/permission allowlist; the upstream service
+      # re-verifies the signed grants.
+      - name: identity-promotion-bff
+        paths: ['~/api/v1/admin/promotion-api(/|$)']
+        strip_path: false
+        methods: [GET, POST, PUT, OPTIONS]
+        regex_priority: 15
+      - name: identity-profile-bff
+        paths: ['~/api/v1/admin/profile-api(/|$)']
+        strip_path: false
+        methods: [GET, OPTIONS]
+        regex_priority: 15
+      # Session checks fan out from the Web and Identity BFF. Keep login and refresh on their existing routes.
+      - name: identity-me-read
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: ['~/api/v1/users/me/?$']
+        strip_path: false
+        methods: [GET]
+        regex_priority: 200
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 300
+              limit_by: ip
+              policy: local
+
+      - name: auth-public-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/auth/login
+          - /api/v1/auth/register
+          - /api/v1/auth/refresh
+          - /api/v1/auth/forgot-password
+          - /api/v1/users/me
+          - /.well-known/jwks.json
+        strip_path: false
+      - name: customer-registration-route
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/public/customer-registrations
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 10
+              policy: local
+      - name: identity-admin-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        regex_priority: 100
+        paths:
+          - /api/v1/admin/roles
+          - /api/v1/admin/users
+          - /api/v1/admin/role-assignments
+          - /api/v1/admin/employee-invitations
+          - /api/v1/admin/iam
+        strip_path: false
+        methods: [GET, POST, PUT, PATCH, DELETE, OPTIONS]
+      - name: identity-staff-order-read
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: [/api/v1/admin/order-api]
+        strip_path: false
+      - name: identity-staff-shipping-api
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: [/api/v1/admin/shipping-api/]
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
+
+  # ----------------------------------------------------------------------------
+  # MS-15: PROFILE SERVICE (Profiles, Address Book, Staff)
+  # ----------------------------------------------------------------------------
+  - name: profile-service
+    url: http://profile-svc:8080
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 1
+    routes:
+      - name: profile-customer-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/profile
+          - /api/v1/customer/capabilities
+          - /api/v1/locations/checkout
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        plugins:
+          # Profile verifies Keycloak issuer/audience/signature and resolves
+          # Customer ownership. Browser forwarding headers never grant identity.
+          - name: request-transformer
+            config:
+              remove:
+                headers:
+                  - X-Internal-Token
+                  - X-User-ID
+                  - X-User-Role
+                  - X-Customer-ID
+                  - X-User-Permissions
+                  - X-Internal-Caller
+      - name: profile-admin-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/admin/employees
+          - /api/v1/admin/customers
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+
+  # ----------------------------------------------------------------------------
+  # MS-05: CATALOG SERVICE (Products, Categories, Search)
+  # ----------------------------------------------------------------------------
+  - name: catalog-service
+    url: http://catalog-svc:8012
+    connect_timeout: 2000
+    read_timeout: 3000
+    write_timeout: 3000
+    retries: 2
+    routes:
+      - name: catalog-public-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/products
+          - /api/v1/categories
+          - /api/v1/search
+          - /api/v1/public/products
+        strip_path: false
+        methods:
+          - GET
+          - OPTIONS
+      - name: catalog-admin-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/admin/catalog
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - PATCH
+          - OPTIONS
+
+  # ----------------------------------------------------------------------------
+  # MS-04: ORDER SERVICE (Cart sessions, Checkout Saga, Order Tracking)
+  # ----------------------------------------------------------------------------
+  - name: order-service
+    url: http://order-svc:8014
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0 # Prohibit retries on mutations/checkout to prevent duplicate orders
+    routes:
+      - name: cart-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/cart
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+      - name: guest-session-routes
+        paths:
+          - /api/v1/guest-sessions
+        strip_path: false
+        methods: [POST, DELETE, OPTIONS]
+        # No Keycloak plugin: Order validates dedicated guest credentials.
+        plugins:
+          - name: rate-limiting
+            config:
+              hour: 10
+              policy: local
+      - name: guest-payment-access-routes
+        paths:
+          - ~/api/v1/orders/[0-9a-fA-F-]+/guest-payment-access$
+        strip_path: false
+        methods: [POST, DELETE, OPTIONS]
+        regex_priority: 10
+        # Order verifies session ownership; payment grants never authorize minting.
+      - name: order-checkout-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/orders
+          - /api/v1/checkout
+          - /api/v1/checkout-operations
+          - /api/v1/admin/orders
+          - /api/v1/admin/payments
+          - /api/v1/admin/checkout-operations
+        strip_path: false
+        methods: [GET, POST, OPTIONS, PUT]
+        plugins:
+          # Order verifies bearer issuer/audience/signature and Guest scope itself.
+          - name: rate-limiting
+            config:
+              minute: 30
+              policy: local
+
+      # Finance queue reads must not consume the checkout and refund command budget.
+      - name: order-admin-payments-read
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths: ['~/api/v1/admin/payments(?:/|$)']
+        strip_path: false
+        methods: [GET]
+        regex_priority: 200
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 90
+              limit_by: ip
+              policy: local
+
+      - name: order-admin-payments-routes
+        hosts: [api-pbl6.hvduong.qzz.io]
+        regex_priority: 100
+        paths:
+          - /api/v1/admin/payments
+          - /api/v1/admin/checkout-operations
+        strip_path: false
+        methods: [GET, POST, OPTIONS, PUT]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 30
+              policy: local
+
+  # ----------------------------------------------------------------------------
+  # PARTNER WEBHOOKS: VIETQR CALLBACK
+  # ----------------------------------------------------------------------------
+  - name: payment-webhook-handler
+    url: http://payment-svc:8014
+    connect_timeout: 3000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 1
+    routes:
+      - name: vietqr-callback-route
+        hosts: [api-pbl6.hvduong.qzz.io]
+        paths:
+          - /api/v1/payments/vietqr/callback
+          - /api/v1/payments/sepay/webhook
+        strip_path: false
+        methods:
+          - POST
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 600
+              policy: local
+
+  # ----------------------------------------------------------------------------
+  # MS-19: AI AGENT SERVICE (public shopping copilot only)
+  # Internal knowledge ingestion is intentionally not routed through Kong.
+  # ----------------------------------------------------------------------------
+  - name: ai-agent-service
+    url: http://ai-agent-svc:8018
+    connect_timeout: 2000
+    read_timeout: 65000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: ai-shopping-routes
+        paths:
+          - /api/v1/ai/shopping
+        strip_path: false
+        methods: [GET, POST, OPTIONS]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 30
+              limit_by: ip
+              policy: local
+      - name: ai-recommendation-routes
+        paths:
+          - /api/v1/ai/recommendations
+        strip_path: false
+        methods: [GET, OPTIONS]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 60
+              limit_by: ip
+              policy: local
+      - name: ai-consent-routes
+        paths:
+          - /api/v1/ai/consent
+        strip_path: false
+        methods: [GET, PUT, OPTIONS]
+
+  # ----------------------------------------------------------------------------
+  # MEDIA SERVICE (presigned upload sessions, direct upload, media access URLs)
+  # media-service verifies the forwarded Keycloak Bearer token itself and
+  # enforces per-file authorization; Kong only strips client-supplied
+  # X-User-* identity headers (global transformer below). The public
+  # view-url route stays anonymous-capable: media-service answers 401/403
+  # for private files and allows only READY + PUBLIC_READ anonymously.
+  # ----------------------------------------------------------------------------
+  - name: media-service
+    url: http://media-svc:8022
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 30000
+    retries: 0
+    routes:
+      - name: media-public-view-url
+        paths:
+          - '~/api/v1/media/[^/]+/view-url$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+        regex_priority: 10
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 300
+              limit_by: ip
+              policy: local
+      - name: media-upload-sessions
+        paths:
+          - /api/v1/media/upload-sessions
+          - '~/api/v1/media/upload-sessions/[^/]+/complete$'
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: media-direct-upload
+        paths:
+          - /api/v1/media/direct-upload
+        strip_path: false
+        methods: [POST, OPTIONS]
+      - name: media-file-reads
+        paths:
+          - '~/api/v1/media/[^/]+$'
+          - '~/api/v1/media/[^/]+/download-url$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: media-file-delete
+        paths:
+          - '~/api/v1/media/[^/]+$'
+        strip_path: false
+        methods: [DELETE, OPTIONS]
+
+  # ----------------------------------------------------------------------------
+  # MS-11: ANALYTICS SERVICE (dashboard + supply reports, read-only)
+  # Analytics verifies the employee JWT/session and ANALYTICS_*_VIEW#GLOBAL
+  # grants itself. Only the five implemented GET reports are allowlisted;
+  # health/metrics/recommendation routes stay off the gateway. The Coolify
+  # resource must be reachable as analytics-svc:8011 in the internal network.
+  # ----------------------------------------------------------------------------
+  - name: analytics-service
+    url: http://analytics-svc:8011
+    connect_timeout: 2000
+    read_timeout: 7000
+    write_timeout: 3000
+    retries: 0
+    routes:
+      - name: analytics-admin-reports
+        paths:
+          - '~/api/v1/admin/analytics/dashboard$'
+          - '~/api/v1/admin/analytics/metrics/[^/]+/series$'
+          - '~/api/v1/admin/analytics/supply/(workbench|velocity|expiry-risk)$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+        plugins:
+          - name: request-transformer
+            config:
+              remove:
+                headers:
+                  - X-User-Id
+                  - X-User-Role
+                  - X-User-Permissions
+                  - X-Internal-Token
+
+  # Catalog gRPC upstream (live Kong protocol: grpc).
+  - name: catalog
+    url: grpc://catalog-svc:8012
+    routes:
+      - name: catalog-api
+        protocols: [grpc, grpcs]
+        paths: [/]
+        strip_path: false
+
+  # ----------------------------------------------------------------------------
+  # AUDIT SERVICE (PostgREST read API, internal upstream)
+  # Reached only through this gateway path from the Web BFF. PostgREST verifies
+  # the forwarded Keycloak Bearer token itself (pg_role claim) and its anonymous
+  # role has zero privileges; Kong adds no identity headers (global transformer
+  # below strips X-User-*). The PostgREST Coolify resource must be reachable as
+  # audit-svc:8019 in the internal network (live Kong, 2026-12-24).
+  # ----------------------------------------------------------------------------
+  - name: audit-service
+    url: http://audit-svc:8019/
+    connect_timeout: 2000
+    read_timeout: 15000
+    write_timeout: 15000
+    retries: 0
+    routes:
+      - name: audit-read-routes
+        paths:
+          - /api/v1/audit
+        strip_path: true
+        methods: [GET, OPTIONS]
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 120
+              limit_by: ip
+              policy: local
+
+# ==============================================================================
+# 2. GLOBAL PLUGINS (SECURITY, TRACING, METRICS, CORS)
+# ==============================================================================
+plugins:
+  # 1. CORS plugin
+  - name: cors
+    config:
+      origins:
+        - "https://omama.hvduong.qzz.io"
+        - "https://pbl.npanhbao.dev"
+        - "http://localhost:3000"
+      methods:
+        - GET
+        - POST
+        - PUT
+        - PATCH
+        - DELETE
+        - OPTIONS
+      headers:
+        - Accept
+        - Accept-Version
+        - Content-Length
+        - Content-Type
+        - Authorization
+        - X-Request-Id
+        - X-Idempotency-Key
+        - Idempotency-Key
+        - If-Match
+        - X-Guest-Conversation-Token
+      exposed_headers:
+        - X-Request-Id
+        - Content-Range
+        - ETag
+        - Location
+        - Retry-After
+      credentials: true
+      max_age: 3600
+
+  # 2. Correlation ID plugin for distributed tracing
+  - name: correlation-id
+    config:
+      header_name: X-Request-Id
+      generator: uuid#counter
+      echo_downstream: true
+
+  # 3. Request Transformer: Zero-Trust Security (Header Sanitization)
+  - name: request-transformer
+    config:
+      remove:
+        headers:
+          - X-User-Id
+          - X-User-Role
+          - X-User-Permissions
+          - X-Internal-Caller
+          - X-Internal-Token
+          - X-Customer-ID
+
+  # 4. Global Rate Limiting
+  - name: rate-limiting
+    config:
+      minute: 300
+      limit_by: ip
+      policy: local
+      fault_tolerant: true
+      hide_client_headers: false
+
+  # 5. Prometheus Metrics Plugin
+  - name: prometheus
+    config:
+      per_consumer: false
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true

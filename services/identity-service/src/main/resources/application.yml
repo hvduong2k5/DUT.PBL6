@@ -1,0 +1,112 @@
+server:
+  port: 8016
+
+app:
+  return-goods-api:
+    enabled: ${IDENTITY_RETURN_GOODS_API_ENABLED:false}
+    examinations-enabled: ${IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED:false}
+    url: ${IDENTITY_RETURN_GOODS_API_URL:}
+    warehouse-id: ${IDENTITY_RETURN_GOODS_WAREHOUSE_ID:}
+    allow-insecure-http: ${IDENTITY_RETURN_GOODS_API_ALLOW_INSECURE_HTTP:false}
+  care-api:
+    media-complete-timeout-seconds: ${IDENTITY_CARE_MEDIA_COMPLETE_TIMEOUT_SECONDS:150}
+    staff-examination-read-enabled: ${IDENTITY_CARE_STAFF_EXAMINATION_READ_ENABLED:false}
+    staff-refund-read-enabled: ${IDENTITY_CARE_STAFF_REFUND_READ_ENABLED:false}
+    staff-disposal-read-enabled: ${IDENTITY_CARE_STAFF_DISPOSAL_READ_ENABLED:false}
+    staff-inspection-requests-enabled: ${IDENTITY_CARE_STAFF_INSPECTION_REQUESTS_ENABLED:false}
+    staff-custody-read-enabled: ${IDENTITY_CARE_STAFF_CUSTODY_READ_ENABLED:false}
+    staff-intake-cancellations-enabled: ${IDENTITY_CARE_STAFF_INTAKE_CANCELLATIONS_ENABLED:false}
+    staff-pickup-recovery-enabled: ${IDENTITY_CARE_STAFF_PICKUP_RECOVERY_ENABLED:false}
+    staff-returns-enabled: ${IDENTITY_CARE_STAFF_RETURNS_ENABLED:false}
+    returns-enabled: ${IDENTITY_CARE_RETURNS_ENABLED:false}
+    return-options-enabled: ${IDENTITY_CARE_RETURN_OPTIONS_ENABLED:false}
+    return-intake-history-enabled: ${IDENTITY_CARE_RETURN_INTAKE_HISTORY_ENABLED:false}
+    return-create-enabled: ${IDENTITY_CARE_RETURN_CREATE_ENABLED:false}
+    internal-token: ${IDENTITY_CARE_INTERNAL_TOKEN:}
+    enabled: ${IDENTITY_CARE_API_ENABLED:false}
+    url: ${IDENTITY_CARE_API_URL:}
+    allow-insecure-http: ${IDENTITY_CARE_API_ALLOW_INSECURE_HTTP:false}
+  procurement-api:
+    enabled: ${IDENTITY_PROCUREMENT_API_ENABLED:false}
+    url: ${IDENTITY_PROCUREMENT_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROCUREMENT_API_ALLOW_INSECURE_HTTP:false}
+  promotion-api:
+    enabled: ${IDENTITY_PROMOTION_API_ENABLED:false}
+    url: ${IDENTITY_PROMOTION_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROMOTION_API_ALLOW_INSECURE_HTTP:false}
+  profile-api:
+    enabled: ${IDENTITY_PROFILE_API_ENABLED:false}
+    url: ${IDENTITY_PROFILE_API_URL:}
+    allow-insecure-http: ${IDENTITY_PROFILE_API_ALLOW_INSECURE_HTTP:false}
+  shipping-api:
+    enabled: ${IDENTITY_SHIPPING_API_ENABLED:false}
+    url: ${IDENTITY_SHIPPING_API_URL:}
+    allow-insecure-http: ${IDENTITY_SHIPPING_API_ALLOW_INSECURE_HTTP:false}
+  auth:
+    jwt-clock-skew: 30s
+  customer-api:
+    gateway-url: ${CUSTOMER_API_GATEWAY_URL:}
+  frontend-url: ${FRONTEND_BASE_URL:http://localhost:3000}
+  session:
+    cookie-secure: ${COOKIE_SECURE:false}
+    cookie-domain: ${COOKIE_DOMAIN:}
+    cookie-same-site: ${COOKIE_SAME_SITE:Lax}
+  kafka:
+    topics:
+      identity-events: ${KAFKA_TOPIC_IDENTITY_EVENTS:identity.events.v1}
+      audit-events: ${KAFKA_TOPIC_AUDIT_EVENTS:audit.events.v1}
+  openapi:
+    server-url: ${OPENAPI_SERVER_URL:}
+    url: ${OPENAPI_URL:${FRONTEND_BASE_URL:http://localhost:3000}}
+
+spring:
+  application:
+    name: identity-service
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:identity_db}
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:12345678}
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+mybatis:
+  mapper-locations: classpath:mapper/sql/*.xml
+  type-handlers-package: com.hvduong.identity.infrastructure.persistence.mybatis.typehandler
+  configuration:
+    map-underscore-to-camel-case: true
+
+grpc:
+  server:
+    port: 9016
+
+spring.security.oauth2.resourceserver.jwt.issuer-uri: ${KEYCLOAK_PUBLIC_URL:https://keycloak.omama.vn}/realms/${KEYCLOAK_REALM:omama}
+
+keycloak:
+  mobile-client-id: ${KEYCLOAK_MOBILE_CLIENT_ID:mobile-app}
+  mobile-redirect-uri: ${KEYCLOAK_MOBILE_REDIRECT_URI:}
+  server-url: ${KEYCLOAK_SERVER_URL:https://keycloak.omama.vn}
+  public-url: ${KEYCLOAK_PUBLIC_URL:${keycloak.server-url}}
+  realm: ${KEYCLOAK_REALM:omama}
+  client-id: ${KEYCLOAK_CLIENT_ID:identity-service-admin}
+  client-secret: "${KEYCLOAK_CLIENT_SECRET:changeme}"
+  public-client-id: ${KEYCLOAK_PUBLIC_CLIENT_ID:frontend-web}
+  redirect-uri: ${AUTH_REDIRECT_URI:http://localhost:8016/api/v1/public/auth/callback}
+  scope: ${KEYCLOAK_SCOPE:openid}
+
+identity:
+  media:
+    grpc-enabled: ${MEDIA_GRPC_ENABLED:false}
+    grpc-target: ${MEDIA_GRPC_TARGET:localhost:9007}
+    cdn-base-url: ${MEDIA_CDN_BASE_URL:http://localhost:9000/om-catalog/}
