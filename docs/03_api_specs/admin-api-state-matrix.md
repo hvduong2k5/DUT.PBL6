@@ -838,6 +838,13 @@ Web session adapter or make private mutations a stable frontend contract.
 | `POST /api/v1/admin/coupons/{couponID}/pause` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500/503 |
 | `GET /api/v1/admin/customers` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | — | — | — | 500/503 |
 | `GET /api/v1/admin/customers/{customerID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | — | — | 500/503 |
+| `GET /api/v1/admin/promotion-api/coupons` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 502/503 |
+| `POST /api/v1/admin/promotion-api/coupons` | EPIC_17 | stable | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 502/503 |
+| `PUT /api/v1/admin/promotion-api/coupons/{couponID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 502/503 |
+| `POST /api/v1/admin/promotion-api/coupons/{couponID}/publish` | EPIC_17 | stable | 200 | N/A | —/— | 401 | 403 | 404 | 409 | — | 502/503 |
+| `POST /api/v1/admin/promotion-api/coupons/{couponID}/pause` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 502/503 |
+| `GET /api/v1/admin/profile-api/customers` | EPIC_17 | stable | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 502/503 |
+| `GET /api/v1/admin/profile-api/customers/{customerID}` | EPIC_17 | stable | 200 | N/A | 400/— | 401 | 403 | 404 | — | — | 502/503 |
 | `GET /api/v1/audit/audit_entries` | EPIC_22 | stable | 200 | 200 (empty array) | 400/— | 401 | 403 | — | — | 429 | 503 |
 | `GET /api/v1/audit/rpc/integrity` | EPIC_22 | stable | 200 | N/A | 400/— | 401 | 403 | — | — | 429 | 503 |
 
@@ -868,7 +875,7 @@ These rows are proposals. Backend may refine them, but must record the decision 
 | `GET /api/v1/admin/procurement/supply-plans/{supplyPlanID}/status-history` | EPIC_08 | draft | 200 | 200 (collection empty) | 400/— | 401 | 403 | 404 | — | — | 500 |
 | `POST /api/v1/admin/procurement/supply-plans/{supplyPlanID}/purchase-order` | EPIC_08 | draft | 201 | N/A | 400/— | 401 | 403 | 404 | 409 | — | 500 |
 
-Procurement supply plans (11 operations above) are implemented in the native service, documented in admin-draft-planned, allowlisted in Kong and exposed through the Identity/Web BFF facade and UI (draft lifecycle retained pending stable examples/contract tests); VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; both facades require the SSO staff JWT (no identity-BFF relay exists for promotion/profile) and answer 503 in identity-BFF mode.
+Procurement supply plans (11 operations above) are implemented in the native service, documented in admin-draft-planned, allowlisted in Kong and exposed through the Identity/Web BFF facade and UI (draft lifecycle retained pending stable examples/contract tests); VIEW#GLOBAL reads/preview, MANAGE#GLOBAL create/revise/submit/convert, APPROVE#GLOBAL approve/reject with maker-checker. Promotion coupons, profile admin customers and the audit gateway paths in the stable table are direct Kong backend routes (coupons GET/POST/PUT; customers GET list/detail requiring CUSTOMER_PROFILE_VIEW#GLOBAL, seeded by identity migration V50 for ADMIN; audit GET with strip_path and 120/minute/IP rate limit). Coupons and customers are consumed by the Web BFF facades /api/admin/coupons and /api/admin/customers with /admin/coupons and /admin/customers workspaces; in OIDC mode both facades forward the SSO staff JWT through Kong; in identity-BFF mode they relay through the Identity facades /api/v1/admin/promotion-api/coupons and /api/v1/admin/profile-api/customers (exact GLOBAL grant, allowlisted routes/query, IDENTITY_PROMOTION_API_*/IDENTITY_PROFILE_API_* env), mirroring the procurement-api relay.
 
 Gateway gaps verified 2026-12-25 (no route added): B2B quote-requests
 (customer `/api/v1/b2b/*`, admin `/api/v1/admin/b2b/quote-requests*`) and

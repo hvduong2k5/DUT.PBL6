@@ -56,11 +56,13 @@ func TestLoadPromotionStaffJWTConfiguration(t *testing.T) {
 	t.Setenv("PROMOTION_STAFF_JWT_ISSUER", " https://keycloak.example/realms/omama ")
 	t.Setenv("PROMOTION_STAFF_JWT_AUDIENCE", " omama-api ")
 	t.Setenv("PROMOTION_STAFF_JWT_PUBLIC_KEY_PATH", " /run/secrets/identity-public.pem ")
+	t.Setenv("PROMOTION_STAFF_JWT_JWKS_URL", " https://keycloak.example/realms/omama/protocol/openid-connect/certs ")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if cfg.StaffJWTIssuer != "https://keycloak.example/realms/omama" || cfg.StaffJWTAudience != "omama-api" || cfg.StaffJWTPublicKeyPath != "/run/secrets/identity-public.pem" {
+	if cfg.StaffJWTIssuer != "https://keycloak.example/realms/omama" || cfg.StaffJWTAudience != "omama-api" || cfg.StaffJWTPublicKeyPath != "/run/secrets/identity-public.pem" ||
+		cfg.StaffJWTJWKSURL != "https://keycloak.example/realms/omama/protocol/openid-connect/certs" {
 		t.Fatalf("unexpected Promotion JWT config: %+v", cfg)
 	}
 }

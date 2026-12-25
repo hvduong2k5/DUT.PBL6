@@ -7,7 +7,7 @@ import { applyTrustedAuthorization, getTrustedAccessToken } from "@/lib/auth/ser
 import { handleTraceability, readBoundedText } from "./server";
 import { evidenceFileId, type TraceProfile } from "./types";
 
-const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/u;
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
 const MIME = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
 function fail(status: number, message: string) { return NextResponse.json({ code: "TRACEABILITY_MEDIA_ERROR", message, requestId: crypto.randomUUID() }, { status, headers: { "Cache-Control": "no-store" } }); }
 export function checkedMediaURL(raw: unknown): string {
@@ -50,11 +50,14 @@ async function media(path: string, request: NextRequest, method = "GET", body?: 
   // its verifier, so also forward the raw OIDC access-token cookie when
   // present (server-side read only, never from a client header).
   if (!applyTrustedAuthorization(headers, request)) throw new Error("Missing trusted media credential");
+  // An identity-BFF session id is a UUID and must never be sent as a Bearer
+  // token (media-service would reject it and the pinned fallback below would
+  // be unreachable); mirror media/server/handler.ts and exclude UUIDs.
   const bearer = readAccessTokenCookie(request.cookies)?.trim();
-  if (bearer) headers.set("Authorization", `Bearer ${bearer}`);
+  if (bearer && !UUID.test(bearer)) headers.set("Authorization", `Bearer ${bearer}`);
   else if (!headers.has("authorization")) {
     const fallback = getTrustedAccessToken(request);
-    if (fallback && fallback !== bearer) headers.set("Authorization", `Bearer ${fallback}`);
+    if (fallback && fallback !== bearer && !UUID.test(fallback)) headers.set("Authorization", `Bearer ${fallback}`);
   }
   // Identity-BFF sessions are opaque to media-service (it verifies JWTs).
   // Trusted internal upstreams/fixtures may pin a server-side bearer via env;

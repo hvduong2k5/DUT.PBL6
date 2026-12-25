@@ -170,12 +170,12 @@ def main():
                  PREFIX + "supply-plans/preview/extra"):
         assert not matches(path, "GET") and not matches(path, "POST"), path
 
-    # The Identity procurement-api facade and the Analytics reports are the
-    # only other gateway additions; B2B quote-requests and inventory SKUs have
+    # The Identity procurement-api/promotion-api/profile-api facades and the
+    # Analytics reports are the only other gateway additions; B2B quote-requests and inventory SKUs have
     # no backend endpoint, so Kong must not invent routes for them.
     all_services = {s["name"]: s for s in kong["services"]}
     assert len(kong["services"]) == 19
-    assert sum(len(s.get("routes", [])) for s in kong["services"]) == 60
+    assert sum(len(s.get("routes", [])) for s in kong["services"]) == 62
     identity_routes = {r["name"]: r for r in all_services["identity-service"]["routes"]}
     assert identity_routes["identity-procurement-bff"]["paths"] == ["~/api/v1/admin/procurement-api(/|$)"]
     analytics = all_services["analytics-service"]

@@ -106,7 +106,9 @@ x-promotion-backend-authorization:
   identity-seed: services/identity-service/src/main/resources/db/migration/V32__seed_promotion_permissions.sql
   role-bypass: false
   rollout: Deploy seed, sync affected employees through IAM and refresh signed grants; a database seed cannot rewrite existing JWTs.
-  ui-facade: Web BFF /api/admin/coupons (session + GLOBAL grant + trusted origin on mutations) forwards the staff JWT through Kong; browser workspace /admin/coupons.
+  ui-facade: Web BFF /api/admin/coupons (session + GLOBAL grant + trusted origin on mutations) forwards the staff JWT through Kong in OIDC mode, or relays via Identity /api/v1/admin/promotion-api/coupons in identity-BFF mode; browser workspace /admin/coupons.
+  identity-relay-paths: [/api/v1/admin/promotion-api/coupons, '/api/v1/admin/promotion-api/coupons/{couponID}', '/api/v1/admin/promotion-api/coupons/{couponID}/publish', '/api/v1/admin/promotion-api/coupons/{couponID}/pause']
+  staff-jwt-verification: JWKS derived from PROMOTION_STAFF_JWT_ISSUER (or PROMOTION_STAFF_JWT_JWKS_URL), static PEM path keeps precedence.
   contract-paths: [/api/v1/admin/coupons, '/api/v1/admin/coupons/{couponID}', '/api/v1/admin/coupons/{couponID}/publish', '/api/v1/admin/coupons/{couponID}/pause']
 paths:
   /api/v1/admin/payments/care-refund-requests:
