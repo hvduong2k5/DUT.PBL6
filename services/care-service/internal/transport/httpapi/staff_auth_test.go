@@ -11,6 +11,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -112,6 +113,32 @@ func TestJWTStaffAuthenticatorRejectsWrongAudience(t *testing.T) {
 	})
 	_, err = authenticator.Authenticate(context.Background(), "Bearer "+token)
 	require.ErrorIs(t, err, errStaffUnauthenticated)
+}
+
+func TestJWTStaffAuthenticatorAcceptsSuperAdminSizedToken(t *testing.T) {
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	const keyID = "care-test-key"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(testJWKS(keyID, &privateKey.PublicKey)))
+	}))
+	defer server.Close()
+	authenticator, err := NewJWTStaffAuthenticator(server.URL+"/realms/omama", "omama-api", server.URL+"/jwks")
+	require.NoError(t, err)
+	grants := []string{"TICKET_QUEUE_VIEW#GLOBAL", "RETURN_CASE_VIEW#GLOBAL"}
+	for i := 0; i < 200; i++ {
+		grants = append(grants, "SOME_LONG_PERMISSION_NAME_"+strconv.Itoa(i)+"_MANAGE#GLOBAL")
+	}
+	token := signedCareTestToken(t, privateKey, keyID, map[string]any{
+		"iss": server.URL + "/realms/omama", "sub": uuid.NewString(), "aud": "omama-api",
+		"exp": time.Now().Add(time.Minute).Unix(), "iat": time.Now().Add(-time.Second).Unix(), "typ": "Bearer",
+		"user_id": uuid.NewString(), "principal_type": "EMPLOYEE", "permission_grants": grants,
+	})
+	require.Greater(t, len("Bearer "+token), 8192)
+	actor, err := authenticator.Authenticate(context.Background(), "Bearer "+token)
+	require.NoError(t, err)
+	require.Contains(t, actor.Permissions, "TICKET_QUEUE_VIEW")
+	require.Contains(t, actor.Permissions, "RETURN_CASE_VIEW")
 }
 
 func signedCareTestToken(t *testing.T, key *rsa.PrivateKey, keyID string, claims map[string]any) string {

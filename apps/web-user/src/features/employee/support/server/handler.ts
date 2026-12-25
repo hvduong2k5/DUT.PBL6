@@ -46,6 +46,7 @@ export async function handleAdminSupport(request: NextRequest, path: string[]) {
     const query = request.nextUrl.search;
     const response = await fetch(`${base}/admin/care-api/${suffix}${query}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
     if (response.status >= 300 && response.status < 400) return error(502, "CARE_INVALID_RESPONSE", "Upstream chuyển hướng không hợp lệ.");
+    if (!(response.headers.get("content-type") ?? "").includes("application/json")) return error(502, "CARE_INVALID_RESPONSE", careErrorMessage(502, "CARE_INVALID_RESPONSE"));
     const payload = await response.json();
     if (!response.ok) {
       const source = payload.error ?? payload;
