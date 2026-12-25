@@ -499,6 +499,12 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
 
     String calculatedAt = Instant.now().toString();
 
+    Map<UUID, List<ProductImage>> imagesByProduct = new HashMap<>();
+    if (!productIds.isEmpty()) {
+      for (ProductImage image : imageMapper.findByProductIds(productIds)) {
+        imagesByProduct.computeIfAbsent(image.getProductId(), k -> new ArrayList<>()).add(image);
+      }
+    }
     List<AdminProductListItemResponse> items =
         products.stream()
             .map(
@@ -506,7 +512,8 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
                     AdminCatalogMapper.toListItemResponse(
                         product,
                         variantsByProduct.getOrDefault(product.getId(), List.of()),
-                        currentPriceByVariant))
+                        currentPriceByVariant,
+                        imagesByProduct.getOrDefault(product.getId(), List.of())))
             .collect(Collectors.toList());
 
     List<AdminProductListResponse.StatusCount> statusCounts =
@@ -612,7 +619,7 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
         product.getListingStatus() == null ? null : product.getListingStatus().getValue());
     response.setImages(
         images.stream().map(AdminCatalogMapper::toAdminImageResponse).collect(Collectors.toList()));
-    response.setCoverImageUrl(AdminCatalogMapper.coverImageUrl(images));
+    response.setCoverImageUrl(AdminCatalogMapper.adminCoverImageUrl(images));
     response.setCoverImageAlt(AdminCatalogMapper.coverImageAlt(images, product.getName()));
 
     List<ProductVariant> variants = variantMapper.findAllByProductId(id);

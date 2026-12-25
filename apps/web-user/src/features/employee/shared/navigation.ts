@@ -19,7 +19,7 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   ] },
   { group: "Danh mục", items: [
     { href: "/admin/catalog/products", label: "Sản phẩm & SKU", icon: "◇", permission: "PRODUCT_VIEW" },
-    { href: "/admin/media", label: "Quản lý tệp media", icon: "▧", permission: "CATALOG_MANAGE" }
+    { href: "/admin/media", label: "Thư viện ảnh & tệp", icon: "▧", permission: "CATALOG_MANAGE" }
   ] },
   { group: "Vận hành", items: [
     { href: "/admin/traceability", label: "Hồ sơ nguồn gốc", icon: "◇", permission: "traceability.read_internal" },

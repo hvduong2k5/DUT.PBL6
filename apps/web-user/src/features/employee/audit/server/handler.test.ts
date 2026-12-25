@@ -130,6 +130,26 @@ describe("Audit BFF handler", () => {
     expect((await response.json()).code).toBe("AUDIT_AUTH_UNAVAILABLE");
   });
 
+
+  it("does not report a missing pg_role claim as an expired login", async () => {
+    const payload = Buffer.from(JSON.stringify({ sub: "staff-1" })).toString("base64url");
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    const response = await handleAudit(new NextRequest("https://store.test/api/admin/audit", {
+      headers: { Cookie: `oma_access_token=header.${payload}.signature` }
+    }), []);
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("AUDIT_PG_ROLE_MISSING");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("maps an upstream 401 to a configuration error, not a re-login loop", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}", { status: 401 })));
+    const response = await handleAudit(request(), []);
+    expect(response.status).toBe(503);
+    expect((await response.json()).code).toBe("AUDIT_PG_ROLE_MISSING");
+  });
+
   it("returns 503 when the audit read API is unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("connection refused")));
     const response = await handleAudit(request(), []);

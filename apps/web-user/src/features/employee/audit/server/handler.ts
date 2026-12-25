@@ -328,6 +328,25 @@ function jsonResponse(payload: unknown) {
   return NextResponse.json(payload, { headers: { "Cache-Control": "no-store" } });
 }
 
+
+// The employee session above is already verified with Identity, so a token
+// PostgREST rejects is not an expired login: it is almost always the missing
+// pg_role=audit_reader claim (Keycloak mapper / permission resync not done
+// yet). Reporting 401 here sent staff into a re-login loop that could never
+// fix the claim, so surface it as a configuration error instead.
+function jwtPgRole(token: string): string | undefined {
+  const parts = token.split(".");
+  if (parts.length !== 3) return undefined;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as Record<string, unknown>;
+    return typeof payload.pg_role === "string" ? payload.pg_role : "";
+  } catch {
+    return undefined;
+  }
+}
+
+const AUDIT_CLAIM_MESSAGE = "Tài khoản đã đăng nhập nhưng token chưa có quyền đọc nhật ký kiểm toán (thiếu claim pg_role). Cần cấu hình mapper pg_role trong Keycloak và đồng bộ lại quyền, đăng nhập lại không tự khắc phục được.";
+
 export async function handleAudit(request: NextRequest, segments: string[]) {
   const route = parseAuditRoute(request.method, segments);
   if (!route) return fail(404, "NOT_FOUND", "Không có thao tác nhật ký kiểm toán này.");
@@ -344,6 +363,10 @@ export async function handleAudit(request: NextRequest, segments: string[]) {
     if (!token) {
       return fail(503, "AUDIT_AUTH_UNAVAILABLE", "Phiên hiện tại không có token truy cập cho dịch vụ kiểm toán. Vui lòng đăng nhập lại bằng SSO.");
     }
+    const pgRole = jwtPgRole(token);
+    if (pgRole !== undefined && pgRole !== "audit_reader") {
+      return fail(503, "AUDIT_PG_ROLE_MISSING", AUDIT_CLAIM_MESSAGE);
+    }
     const base = auditReadApiUrl();
     if (!base) return fail(503, "AUDIT_UPSTREAM_UNAVAILABLE", "Chưa cấu hình dịch vụ đọc nhật ký kiểm toán.");
 
@@ -355,7 +378,7 @@ export async function handleAudit(request: NextRequest, segments: string[]) {
       return fail(503, "AUDIT_UPSTREAM_UNAVAILABLE", "Dịch vụ kiểm toán đang gián đoạn; vui lòng thử lại sau.");
     }
     if (upstream.status >= 300 && upstream.status < 400) return fail(503, "AUDIT_UPSTREAM_UNAVAILABLE", "Dịch vụ kiểm toán phản hồi chuyển hướng không hợp lệ.");
-    if (upstream.status === 401) return fail(401, "AUTH_REQUIRED", "Phiên đăng nhập đã hết hạn; vui lòng đăng nhập lại bằng tài khoản nhân viên.");
+    if (upstream.status === 401) return fail(503, "AUDIT_PG_ROLE_MISSING", AUDIT_CLAIM_MESSAGE);
     if (upstream.status === 403) return fail(403, "PERMISSION_DENIED", "Dịch vụ kiểm toán từ chối quyền đọc của phiên hiện tại.");
     if (upstream.status === 404) return fail(404, "AUDIT_EVENT_NOT_FOUND", "Không tìm thấy sự kiện kiểm toán.");
     if (!upstream.ok) {

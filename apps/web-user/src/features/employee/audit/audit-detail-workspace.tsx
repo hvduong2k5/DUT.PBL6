@@ -113,12 +113,12 @@ export function AuditDetailWorkspace({ eventId }: { eventId: string }) {
         <DetailField label="Kết quả"><span className={`audit-outcome audit-outcome-${(item.outcome ?? "unknown").toLowerCase()}`}>{auditOutcomeLabel(item.outcome)}</span></DetailField>
         <DetailField label="Đối tượng"><strong>{item.entityType}</strong> · {item.entityId}</DetailField>
         <DetailField label="Nguồn">{item.source}</DetailField>
-        <DetailField label="Request ID"><code>{item.requestId ?? "—"}</code></DetailField>
-        <DetailField label="Sequence">{item.sequence ?? "—"}</DetailField>
-        <DetailField label="IP"> {item.ipAddress ?? "—"}</DetailField>
-        <DetailField label="Subject">{item.subject}</DetailField>
-        <DetailField label="Event type">{item.eventType} · spec {item.specVersion}</DetailField>
-        <DetailField label="Traceparent"><code>{item.traceparent ?? "—"}</code></DetailField>
+        <DetailField label="Mã yêu cầu"><code>{item.requestId ?? "—"}</code></DetailField>
+        <DetailField label="Số thứ tự">{item.sequence ?? "—"}</DetailField>
+        <DetailField label="Địa chỉ mạng"> {item.ipAddress ?? "—"}</DetailField>
+        <DetailField label="Chủ thể">{item.subject}</DetailField>
+        <DetailField label="Loại sự kiện">{item.eventType} · phiên bản {item.specVersion}</DetailField>
+        <DetailField label="Mã truy vết"><code>{item.traceparent ?? "—"}</code></DetailField>
         <DetailField label="Lý do thay đổi">{item.changeReason ?? "—"}</DetailField>
       </dl>
     </section>
@@ -137,8 +137,8 @@ export function AuditDetailWorkspace({ eventId }: { eventId: string }) {
     <section className="admin-list-card">
       <h2 className="audit-section-title">Chuỗi hash của đối tượng</h2>
       <dl className="audit-detail-grid">
-        <DetailField label="Hash trước"><code className="audit-hash">{item.prevEntityHash ?? "—"}</code></DetailField>
-        <DetailField label="Hash hiện tại"><code className="audit-hash">{item.currentEntityHash ?? "—"}</code></DetailField>
+        <DetailField label="Dấu kiểm tra trước"><code className="audit-hash">{item.prevEntityHash ?? "—"}</code></DetailField>
+        <DetailField label="Dấu kiểm tra hiện tại"><code className="audit-hash">{item.currentEntityHash ?? "—"}</code></DetailField>
       </dl>
       <div className="audit-integrity">
         <button className="admin-primary-button" type="button" onClick={() => void checkChain()} disabled={integrity.status === "loading"}>

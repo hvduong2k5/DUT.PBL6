@@ -116,7 +116,7 @@ export function CreateOperations({ onChanged }: { onChanged: () => void }) {
     {!create.length && <p>Chưa có quyền tạo dữ liệu.</p>}
     {message && <p role="status">{message}</p>}
     {reference && <details className="staff-references"><summary>Mã tra cứu kết quả</summary>{reference}</details>}
-    {targetAction && <form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("ID nhà cung cấp phải là UUID hợp lệ."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>ID nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Mở form</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form>}
+    {targetAction && <form className="proc-actions" onSubmit={(event) => { event.preventDefault(); if (!UUID_PATTERN.test(supplierID.trim())) { setMessage("Mã nhà cung cấp chưa đúng định dạng."); return; } setForm(formSpec(targetAction, { id: supplierID.trim() })); setTargetAction(undefined); setMessage(""); }}><label>Mã nhà cung cấp <input required value={supplierID} onChange={(event) => setSupplierID(event.target.value)} /></label><button type="submit">Mở form</button><button type="button" onClick={() => setTargetAction(undefined)}>Hủy</button></form>}
     {form && <BusinessForm key={form.action} spec={form} onCancel={() => setForm(undefined)} onSuccess={async (result) => { setReference(result.id ? rowText(result.id) : ""); setForm(undefined); setMessage("Đã ghi nhận yêu cầu. Kiểm tra trạng thái trước khi tiếp tục."); onChanged(); }} />}
   </section>;
 }
@@ -132,15 +132,15 @@ export function DirectLookup({ onChanged }: { onChanged: () => void }) {
   useEffect(() => () => request.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); request.current?.abort(); setResult(undefined);
-    if (!options.some(([value]) => value === kind) || !UUID_PATTERN.test(id.trim())) { setMessage("Chọn loại bản ghi và UUID hợp lệ."); return; }
+    if (!options.some(([value]) => value === kind) || !UUID_PATTERN.test(id.trim())) { setMessage("Chọn loại bản ghi và nhập đúng mã bản ghi."); return; }
     const controller = new AbortController(); request.current = controller; setMessage("Đang tra cứu…");
     try { const row = await read(`${kind}/${id.trim()}`, controller.signal); if (!controller.signal.aborted) { setResult({ kind, row }); setMessage(""); } }
     catch (cause) { if (!controller.signal.aborted) setMessage(cause instanceof Error ? cause.message : "Không tải được dữ liệu."); }
   }
   if (!options.length) return null;
-  return <section className="proc-card" aria-label="Tra cứu theo ID"><h2>Tra cứu trực tiếp theo ID</h2><form onSubmit={(event) => void submit(event)} className="proc-actions">
+  return <section className="proc-card" aria-label="Tìm bản ghi theo mã"><h2>Tìm bản ghi theo mã</h2><form onSubmit={(event) => void submit(event)} className="proc-actions">
     <label>Loại bản ghi <select value={kind} onChange={(event) => { request.current?.abort(); setResult(undefined); setMessage(""); setKind(event.target.value as ResourceKind); }}>{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <label>ID bản ghi <input required value={id} onChange={(event) => setID(event.target.value)} /></label><button>Tra cứu</button>
+    <label>Mã bản ghi <input required value={id} onChange={(event) => setID(event.target.value)} /></label><button>Tìm bản ghi</button>
   </form><p>Quyền xử lý chênh lệch không tự cấp quyền đọc phiếu; cần VIEW hoặc RECEIVE phù hợp để xem chi tiết.</p>{message && <p role="status">{message}</p>}
     {result && <ResourceOperations key={`${result.kind}-${rowText(result.row.id)}-${rowText(result.row.updated_at)}`} kind={result.kind} row={result.row} onChanged={onChanged} />}
   </section>;
