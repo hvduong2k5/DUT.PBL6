@@ -24,3 +24,11 @@
 .procurement-workspace .admin-modal > header button { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; line-height: 1; }
 .procurement-workspace .admin-modal .proc-actions { margin: 0; align-items: center; }
 .procurement-workspace .admin-modal [role=alert] { flex-basis: 100%; margin: 0; }
+
+.procurement-workspace .proc-toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:end; margin:12px 0; }
+.procurement-workspace .proc-toolbar label { flex:1 1 260px; }
+.procurement-workspace .proc-toolbar button { flex:0 0 auto; min-height:42px; }
+.procurement-workspace .proc-pagination { align-items:center; }
+.procurement-workspace .admin-modal { max-height:90vh; overflow:auto; }
+.procurement-workspace .admin-modal > [role=alert] { margin:16px 22px 0; }
+.procurement-workspace .admin-modal .proc-card { margin:0; border:0; }

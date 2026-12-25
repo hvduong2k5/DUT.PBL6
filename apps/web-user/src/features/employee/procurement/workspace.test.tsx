@@ -18,13 +18,13 @@ describe("Procurement initial UI states", () => {
   it("lets receiving-only staff look up a receipt without granting master-data access", () => {
     identity.grants = ["PROCUREMENT_RECEIVE"];
     const html = renderToStaticMarkup(<ProcurementWorkspace />);
-    expect(html).toContain("Tra cứu phiếu nhận hàng"); expect(html).toContain("Chưa có quyền tra cứu danh mục/PO");
+    expect(html).toContain("Tra cứu phiếu nhận hàng"); expect(html).toContain("Chưa có quyền tra cứu danh mục/đơn mua hàng");
     expect(html).not.toContain("Danh mục <select");
   });
   it("does not turn manage or approve into read permission, while exposing permitted creates", () => {
     identity.grants = ["PROCUREMENT_MANAGE", "PROCUREMENT_APPROVE"];
     const html = renderToStaticMarkup(<ProcurementWorkspace />);
-    expect(html).toContain("Chưa có quyền tra cứu danh mục/PO"); expect(html).not.toContain("Tra cứu phiếu nhận hàng");
+    expect(html).toContain("Chưa có quyền tra cứu danh mục/đơn mua hàng"); expect(html).not.toContain("Tra cứu phiếu nhận hàng");
     expect(html).toContain("Tạo nhà cung cấp"); expect(html).toContain("Tạo nguyên liệu");
     expect(html).toContain("Tạo đơn mua hàng"); expect(html).toContain("Hợp đồng");
   });
@@ -42,9 +42,9 @@ describe("Procurement operation controls and forms", () => {
   it("shows approval to an independent approver, not to the creator", () => {
     identity.grants = ["PROCUREMENT_APPROVE"];
     const html = renderToStaticMarkup(<ResourceOperations kind="purchase-orders" row={{ ...source, status: "PENDING_APPROVAL", created_by: other }} />);
-    expect(html).toContain("Duyệt PO"); expect(html).toContain("Từ chối PO"); expect(html).not.toContain("Sửa bản nháp PO");
+    expect(html).toContain("Duyệt đơn mua hàng"); expect(html).toContain("Từ chối đơn mua hàng"); expect(html).not.toContain("Sửa bản nháp đơn mua hàng");
     const self = renderToStaticMarkup(<ResourceOperations kind="purchase-orders" row={{ ...source, status: "PENDING_APPROVAL", created_by: identity.actor }} />);
-    expect(self).toContain("không được tự duyệt"); expect(self).not.toContain(">Duyệt PO<");
+    expect(self).toContain("không được tự duyệt"); expect(self).not.toContain(">Duyệt đơn mua hàng<");
   });
   it("shows contract and receiving controls only with the corresponding permissions", () => {
     identity.grants = ["PROCUREMENT_VIEW"];
@@ -53,7 +53,7 @@ describe("Procurement operation controls and forms", () => {
     expect(renderToStaticMarkup(<ResourceOperations kind="contracts" row={source} />)).toContain("Kích hoạt hợp đồng");
     identity.grants = ["PROCUREMENT_RECEIVE"];
     const html = renderToStaticMarkup(<ResourceOperations kind="goods-receipts" row={source} />);
-    expect(html).toContain("Kiểm nhận nguyên liệu"); expect(html).toContain("QUARANTINE");
+    expect(html).toContain("Kiểm nhận nguyên liệu"); expect(html).toContain("khu cách ly");
     expect(html).not.toContain("Xử lý chênh lệch</button>");
   });
   it("exposes only unresolved variance controls and uses the receipt version", () => {
