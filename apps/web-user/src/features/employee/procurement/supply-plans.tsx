@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { CommandError, createCommandRunner } from "./commands";
 import type { RecordData } from "./forms";
+import { ProcurementModal } from "./operations";
 
 type Row = RecordData;
 const text = (value: unknown) => typeof value === "string" || typeof value === "number" ? String(value) : "—";
 const rows = (value: unknown): Row[] => Array.isArray(value) ? value.filter((item): item is Row => Boolean(item) && typeof item === "object" && !Array.isArray(item)) : [];
-const STATUS: Record<string, string> = { DRAFT: "Bản nháp", PENDING_APPROVAL: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Đã từ chối", CONVERTED: "Đã chuyển PO" };
+const STATUS: Record<string, string> = { DRAFT: "Bản nháp", PENDING_APPROVAL: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Đã từ chối", CONVERTED: "Đã chuyển thành đơn mua hàng" };
 
 async function read(path: string, signal?: AbortSignal): Promise<Row> {
   const response = await fetch(`/api/admin/procurement/${path}`, { credentials: "same-origin", cache: "no-store", signal });
@@ -41,7 +42,7 @@ export function SupplyPlans() {
   const [reason, setReason] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [lines, setLines] = useState<LineInput[]>([emptyLine()]);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false); const [detailOpen, setDetailOpen] = useState(false); const [detailMessage, setDetailMessage] = useState("");
   const runner = useRef<ReturnType<typeof createCommandRunner> | null>(null);
 
   useEffect(() => {
@@ -65,27 +66,27 @@ export function SupplyPlans() {
     setBusy(true); setPopupMessage("");
     try {
       const result = await run();
-      setMessage(`${label} thành công.`);
+      setMessage(`${label} thành công.`); setDetailMessage(`${label} thành công.`);
       setReload((value) => value + 1);
       if (detail && text(result.id) === text(detail.id)) await showDetail(text(detail.id));
       else if (result.id && result.snapshot) setDetail(result);
     } catch (cause) {
-      setMessage(cause instanceof CommandError || cause instanceof Error ? cause.message : `${label} chưa thành công.`);
+      const msg = cause instanceof CommandError || cause instanceof Error ? cause.message : `${label} chưa thành công.`; if (detailOpen) setDetailMessage(msg); else setMessage(msg);
     } finally { setBusy(false); }
   }
 
   async function showDetail(id: string) {
-    setMessage("Đang tải chi tiết…"); setHistory(undefined);
+    setDetailOpen(true); setDetailMessage("Đang tải chi tiết…"); setHistory(undefined);
     try {
       const [plan, revisions, events] = await Promise.all([
         read(`supply-plans/${encodeURIComponent(id)}`),
         read(`supply-plans/${encodeURIComponent(id)}/revisions`),
         read(`supply-plans/${encodeURIComponent(id)}/status-history`),
       ]);
-      setDetail(plan);
+      setDetail(plan); setDetailMessage("");
       setHistory({ revisions: rows(revisions.items), events: rows(events.items) });
       setMessage("");
-    } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Không tải được chi tiết."); }
+    } catch (cause) { setDetailMessage(cause instanceof Error ? cause.message : "Không tải được chi tiết."); }
   }
 
   function planPayload(form: FormData, expectedVersion?: number): Row {
@@ -139,7 +140,7 @@ export function SupplyPlans() {
     <h2>Kế hoạch cung ứng</h2>
     <p>Dự báo nhu cầu nguyên liệu theo kỳ; người tạo/trình không tự duyệt được kế hoạch của mình.</p>
     {message && <p role="status">{message}</p>}
-    <button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button> <button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button>
+    <div className="proc-actions"><button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button><button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button></div>
     {!items ? <p role="status">Đang tải kế hoạch…</p> : items.length === 0 ? <p>Chưa có kế hoạch cung ứng ở trang này.</p> : <>
       <table><caption>Kế hoạch cung ứng</caption>
         <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Phiên bản</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
@@ -149,14 +150,14 @@ export function SupplyPlans() {
       <span> Trang {offset / 20 + 1} </span>
       <button type="button" disabled={items.length < 20} onClick={() => { setItems(undefined); setOffset((value) => value + 20); }}>Trang sau</button>
     </>}
-    {detail && <article aria-label="Chi tiết kế hoạch cung ứng">
+    {detailOpen && <ProcurementModal title="Chi tiết kế hoạch cung ứng" onClose={() => setDetailOpen(false)}>{detailMessage && <p role="alert">{detailMessage}</p>}{detail && <article aria-label="Chi tiết kế hoạch cung ứng">
       <h3>{text(detail.number ?? detail.id)} — {STATUS[text(detail.status)] ?? text(detail.status)}</h3>
       <p>Phiên bản {text(detail.revision)} · Dữ liệu {text(detail.version)} · Nguồn dự báo {text(snapshot?.forecast_source)} · Nguồn tồn {text(snapshot?.inventory_source)} · Chính sách {text(snapshot?.policy_version)}</p>
       {Array.isArray(snapshot?.warnings) && snapshot.warnings.length > 0 && <p role="alert">Cảnh báo dữ liệu đầu vào: {snapshot.warnings.map((warning) => text(warning)).join("; ")}</p>}
       {lineTable(snapshotLines)}
       {history && <>
         <h4>Lịch sử trạng thái</h4>
-        {history.events.length ? <ul>{history.events.map((event, index) => <li key={index}>{text(event.action)}: {text(event.from_status)} → {text(event.to_status)} · {text(event.created_at)}</li>)}</ul> : <p>Chưa có sự kiện trạng thái.</p>}
+        {history.events.length ? <ul>{history.events.map((event, index) => <li key={index}>{({CREATED:"Tạo",SUBMITTED:"Trình duyệt",APPROVED:"Duyệt",REJECTED:"Từ chối",CONVERTED:"Chuyển thành đơn mua hàng"} as Record<string,string>)[text(event.action)] ?? text(event.action)}: {STATUS[text(event.from_status)] ?? text(event.from_status)} → {STATUS[text(event.to_status)] ?? text(event.to_status)} · {text(event.created_at)}</li>)}</ul> : <p>Chưa có sự kiện trạng thái.</p>}
         <h4>Phiên bản đã lưu</h4>
         {history.revisions.length ? <ul>{history.revisions.map((revision, index) => <li key={index}>Phiên bản {text(revision.revision)} · {text(revision.created_at)}</li>)}</ul> : <p>Chưa có phiên bản lưu trữ.</p>}
       </>}
@@ -172,7 +173,7 @@ export function SupplyPlans() {
           <button type="button" disabled={busy || !supplierId.trim()} onClick={() => void act("Chuyển thành đơn mua hàng", async () => { const { resolveSupplierIdForPlan } = await import("./operations"); const supplier_id = await resolveSupplierIdForPlan(supplierId); return command(`supply-plans/${text(detail.id)}/purchase-order`, { supplier_id, expected_version: Number(detail.version) }); })}>Chuyển thành đơn mua hàng</button>
         </>}
       </div>
-    </article>}
+    </article>}</ProcurementModal>}
     {createOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label="Tạo kế hoạch cung ứng"><header><div><h2>Tạo kế hoạch cung ứng</h2></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng popup">×</button></header>
     {popupMessage && <p role="alert">{popupMessage}</p>}<form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" onSubmit={(event) => void submitPlan(event)}>
       <h3>{detail?.status === "DRAFT" && manage ? "Sửa bản nháp hoặc tạo kế hoạch mới" : "Tạo kế hoạch mới"}</h3>
