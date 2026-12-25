@@ -60,10 +60,13 @@ class AdminPromotionApiProxyTest {
         String[][] allowed = {{"GET", "coupons"}, {"POST", "coupons"}, {"PUT", "coupons/" + id},
                 {"POST", "coupons/" + id + "/publish"}, {"POST", "coupons/" + id + "/pause"}};
         for (String[] route : allowed) assertThat(AdminPromotionApiProxyController.allowedRoute(route[0], route[1])).as(String.join(" ", route)).isTrue();
-        for (String path : new String[]{"coupons/" + id, "coupons/" + id + "/delete", "coupons/%2e%2e", "../internal",
+        for (String path : new String[]{"coupons/" + id + "/delete", "coupons/%2e%2e", "../internal",
                 "coupons/00000000-0000-0000-0000-000000000000/publish", "coupons/" + id + "/publish/extra", "vouchers"})
             for (String method : new String[]{"GET", "POST", "PUT", "PATCH", "DELETE"})
                 assertThat(AdminPromotionApiProxyController.allowedRoute(method, path)).as(method + " " + path).isFalse();
+        // Detail path is update-only: PUT coupons/{id} is allowed above, reads are not.
+        for (String method : new String[]{"GET", "POST", "PATCH", "DELETE"})
+            assertThat(AdminPromotionApiProxyController.allowedRoute(method, "coupons/" + id)).as(method + " coupons/" + id).isFalse();
         assertThat(AdminPromotionApiProxyController.allowedRoute("GET", "coupons/" + id + "/publish")).isFalse();
         assertThat(AdminPromotionApiProxyController.allowedRoute("PUT", "coupons")).isFalse();
     }
