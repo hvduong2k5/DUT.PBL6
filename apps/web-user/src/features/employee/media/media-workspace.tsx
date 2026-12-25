@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import { useEffect, useRef, useState } from "react";
 import { adminMediaService } from "./service";
 import {
@@ -201,10 +203,11 @@ export function MediaWorkspace() {
           </label>
           <label>
             Tệp (tối đa {ADMIN_MEDIA_MAX_BYTES / 1024 / 1024} MiB)
-            <input
-              ref={fileInput}
-              type="file"
+            <FilePicker
+              inputRef={fileInput}
               accept={ADMIN_MEDIA_ACCEPT[purpose]}
+              ariaLabel="Tệp tải lên thư viện"
+              selectedLabel={selected?.name ?? ""}
               onChange={(event) => setSelected(event.target.files?.[0] ?? null)}
             />
           </label>

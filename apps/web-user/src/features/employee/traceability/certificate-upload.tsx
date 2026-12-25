@@ -1,5 +1,7 @@
 "use client";
 
+import { FilePicker } from "@/components/file-picker";
+
 import { useRef, useState } from "react";
 import type { Certificate, Evidence } from "./types";
 
@@ -76,7 +78,7 @@ export function CertificateUpload({ productId, onAdd }: { productId: string; onA
       <label>Ngày cấp<input type="date" value={issued} onChange={(event) => { setIssued(event.target.value); setVerified(undefined); }} /></label>
       <label>Ngày hết hạn<input type="date" value={until} onChange={(event) => { setUntil(event.target.value); setVerified(undefined); }} /></label>
       <label>Hạng OCOP<select value={stars} onChange={(event) => { setStars(Number(event.target.value)); setVerified(undefined); }}>{[1, 2, 3, 4, 5].map((value) => <option key={value} value={value}>{value} sao</option>)}</select></label>
-      <label>Bản scan<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={(event) => { setFile(event.target.files?.[0]); setVerified(undefined); }} /></label>
+      <label>Bản scan<FilePicker accept="application/pdf,image/jpeg,image/png,image/webp" ariaLabel="Bản scan chứng nhận" selectedLabel={file?.name ?? ""} onChange={(event) => { setFile(event.target.files?.[0]); setVerified(undefined); }} /></label>
     </div>
     <label className="trace-check"><input type="checkbox" checked={publicConsent} onChange={(event) => setPublicConsent(event.target.checked)} />Bản scan này được phép công khai, không chứa tài liệu nội bộ hoặc thông tin cá nhân cần giữ kín.</label>
     <label className="trace-check"><input type="checkbox" checked={Boolean(verified)} onChange={(event) => setVerified(event.target.checked ? new Date().toISOString() : undefined)} />Tôi đã đối chiếu số, đơn vị cấp, hạng và thời hạn với bản scan.</label>
