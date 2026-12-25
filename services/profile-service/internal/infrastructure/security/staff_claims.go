@@ -50,32 +50,32 @@ func (c staffAuthorizationClaims) staffGrants() ([]domain.PermissionGrant, bool,
 	if c.PermissionGrants == nil {
 		return nil, false, nil
 	}
-	if len(c.PermissionGrants) > 512 {
+	if len(c.PermissionGrants) > 1024 {
 		return nil, true, invalid
 	}
 	grants := make([]domain.PermissionGrant, 0, len(c.PermissionGrants))
 	for _, raw := range c.PermissionGrants {
 		parts := strings.Split(raw, "#")
 		if len(parts) < 2 || len(parts) > 3 {
-			return nil, true, invalid
+			continue
 		}
 		code, scopeType := parts[0], parts[1]
 		if !staffPermissionCode.MatchString(code) {
-			return nil, true, invalid
+			continue
 		}
 		var scopeID string
 		switch scopeType {
 		case "GLOBAL":
 			if len(parts) != 2 {
-				return nil, true, invalid
+				continue
 			}
-		case "WAREHOUSE", "DEPARTMENT", "BRANCH", "CHANNEL":
+		case "WAREHOUSE", "DEPARTMENT", "BRANCH", "CHANNEL", "STORE", "REGION", "BUSINESS_UNIT":
 			if len(parts) != 3 || !authorizationValue(parts[2]) {
-				return nil, true, invalid
+				continue
 			}
 			scopeID = parts[2]
 		default:
-			return nil, true, invalid
+			continue
 		}
 		grants = append(grants, domain.PermissionGrant{PermissionCode: code, ScopeType: scopeType, ScopeID: scopeID})
 	}
