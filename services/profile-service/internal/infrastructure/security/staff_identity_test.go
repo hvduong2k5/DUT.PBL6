@@ -10,9 +10,11 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/profile-service/internal/config"
+	"github.com/omamx/profile-service/internal/domain"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -46,7 +48,7 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	sign := func(edit func(jwt.MapClaims)) string {
 		claims := jwt.MapClaims{"iss": server.URL, "aud": "omama-api", "sub": subject, "user_id": id, "typ": "Bearer", "iat": time.Now().Add(-time.Minute).Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 			"permission_grants": []string{"EMPLOYEE_PROFILE_VIEW#GLOBAL", "EMPLOYEE_PROFILE_SENSITIVE_VIEW#DEPARTMENT#B"},
-			"realm_access": map[string]any{"roles": []string{"ADMIN", "CUSTOMER"}}, "permissions": []string{"EMPLOYEE_PROFILE_SENSITIVE_VIEW"}}
+			"realm_access":      map[string]any{"roles": []string{"ADMIN", "CUSTOMER"}}, "permissions": []string{"EMPLOYEE_PROFILE_SENSITIVE_VIEW"}}
 		if edit != nil {
 			edit(claims)
 		}
@@ -93,14 +95,34 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	if identityCalls.Load() != 0 {
 		t.Fatal("malformed staff token fell back to Identity")
 	}
-	// Malformed/foreign grants (other services' scopes or dotted codes in the
-	// full 152-code catalogue) are skipped, never elevate, never fail token.
+	// Identity V20 defines dotted codes. Keep well-formed signed grants from
+	// other services, but never interpret them as Profile permissions.
 	foreign := sign(func(c jwt.MapClaims) {
-		c["permission_grants"] = []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1", "ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL", "BAD#UNKNOWN#A", "NO_SCOPE"}
+		c["permission_grants"] = []string{
+			"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1",
+			"ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL",
+			"BAD#UNKNOWN#A", "NO_SCOPE", "#GLOBAL", "EMPLOYEE_PROFILE_VIEW#GLOBAL#A",
+			"EMPLOYEE_PROFILE_VIEW#DEPARTMENT", "EMPLOYEE_PROFILE_VIEW#UNKNOWN#A",
+		}
 	})
 	p, err = verifier.Authenticate(context.Background(), foreign)
-	if err != nil || len(p.Grants) != 4 {
-		t.Fatalf("foreign grants token: %+v %v", p, err)
+	want := []domain.PermissionGrant{
+		{PermissionCode: "CUSTOMER_PROFILE_VIEW", ScopeType: "GLOBAL"},
+		{PermissionCode: "ORDER_VIEW", ScopeType: "STORE", ScopeID: "S1"},
+		{PermissionCode: "ORDER_VIEW", ScopeType: "REGION", ScopeID: "R1"},
+		{PermissionCode: "ORDER_VIEW", ScopeType: "BUSINESS_UNIT", ScopeID: "B1"},
+		{PermissionCode: "traceability.edit", ScopeType: "GLOBAL"},
+	}
+	if err != nil || p.Role != "EMPLOYEE" || len(p.Grants) != len(want) || identityCalls.Load() != 0 {
+		t.Fatalf("unexpected signed staff grants: %v %v", p.Grants, err)
+	}
+	for _, grant := range want {
+		if !slices.Contains(p.Grants, grant) {
+			t.Errorf("missing signed grant %+v", grant)
+		}
+	}
+	if domain.ScopeFor(p.Grants, "EMPLOYEE_PROFILE_VIEW", "DEPARTMENT").Allows("A") {
+		t.Fatal("unrelated or malformed grants enabled employee profile access")
 	}
 	// SUPER_ADMIN carries the whole permission catalogue (139 grants after
 	// V52), so its token exceeds the old 8192-byte / 128-grant caps and may
