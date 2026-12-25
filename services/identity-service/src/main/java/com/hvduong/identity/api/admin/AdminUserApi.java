@@ -2,7 +2,9 @@ package com.hvduong.identity.api.admin;
 
 import com.hvduong.identity.common.response.ApiResponse;
 import com.hvduong.identity.common.response.PageResponse;
+import com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest;
 import com.hvduong.identity.application.dto.request.ResetPasswordRequest;
+import com.hvduong.identity.application.dto.response.CreateEmployeeAccountResponse;
 import com.hvduong.identity.application.dto.response.AdminUserDetailResponse;
 import com.hvduong.identity.application.dto.response.AdminUserItemResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -43,6 +45,15 @@ public interface AdminUserApi {
     @GetMapping("/{principalId}")
     ResponseEntity<ApiResponse<AdminUserDetailResponse>> getUserDetail(
             @Parameter(description = "ID người dùng", required = true) @PathVariable UUID principalId,
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
+    );
+
+    @Operation(summary = "Tạo tài khoản nhân viên trực tiếp", description = "Tạo Keycloak user + principal EMPLOYEE ACTIVE và gán role/scope tùy chọn. Email đã tồn tại dạng CUSTOMER sẽ được chuyển thành EMPLOYEE thay vì tạo trùng. Cần EMPLOYEE_INVITE và ROLE_ASSIGN.")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/employee")
+    ResponseEntity<ApiResponse<CreateEmployeeAccountResponse>> createEmployeeAccount(
+            @Valid @RequestBody CreateEmployeeAccountRequest request,
             @AuthenticationPrincipal Jwt jwt,
             @RequestHeader(value = "X-Actor-Principal-Id", required = false) String actorHeader
     );

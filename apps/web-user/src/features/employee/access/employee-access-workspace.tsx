@@ -44,6 +44,7 @@ export function EmployeeAccessWorkspace() {
   const [sessionsTarget, setSessionsTarget] = useState<EmployeeAccessSummary | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<{ employee: EmployeeAccessSummary; assignment: EmployeeRoleAssignment } | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true); setLoadError("");
@@ -83,7 +84,7 @@ export function EmployeeAccessWorkspace() {
   if (!data) return <div className="admin-page"><section className="admin-error-state"><span>!</span><h1>Chưa thể tải quản trị tài khoản</h1><p>{loadError}</p><button className="admin-primary-button" onClick={() => void load()}>Thử lại</button></section></div>;
 
   return <div className="admin-page">
-    <header className="admin-page-header"><div><nav>Admin <span>›</span> Quản trị <span>›</span> Nhân viên</nav><h1>Tài khoản và quyền nhân viên</h1><p>Kiểm tra System Access, Role Assignment và quyền hiệu lực. Hồ sơ nhân sự vẫn do EPIC 02 quản lý.</p></div><div className="admin-page-actions">{canInvite ? <button className="admin-primary-button" type="button" onClick={() => { setNotice(""); setInviteOpen(true); }}>Mời nhân viên</button> : null}<button className="admin-secondary-button" type="button" onClick={() => void load()}>Làm mới</button></div></header>
+    <header className="admin-page-header"><div><nav>Admin <span>›</span> Quản trị <span>›</span> Nhân viên</nav><h1>Tài khoản và quyền nhân viên</h1><p>Kiểm tra System Access, Role Assignment và quyền hiệu lực. Hồ sơ nhân sự vẫn do EPIC 02 quản lý.</p></div><div className="admin-page-actions">{canInvite && canAssign ? <button className="admin-primary-button" type="button" onClick={() => { setNotice(""); setCreateOpen(true); }}>Tạo tài khoản nhân viên</button> : null}{canInvite ? <button className="admin-primary-button" type="button" onClick={() => { setNotice(""); setInviteOpen(true); }}>Mời nhân viên</button> : null}<button className="admin-secondary-button" type="button" onClick={() => void load()}>Làm mới</button></div></header>
 
     {notice ? <p className="admin-section-note">✓ {notice}</p> : null}
     <p className="admin-section-note">Đây là cấu hình quyền hiện tại. Phiên đã đăng nhập có thể giữ quyền cũ đến khi token hết hạn.</p>
@@ -101,6 +102,7 @@ export function EmployeeAccessWorkspace() {
     {passwordTarget ? <PasswordResetModal employee={passwordTarget} onClose={() => setPasswordTarget(null)} onSubmit={async (input) => { await adminAccessService.resetPassword(passwordTarget.employeeId, input); await afterEmployeeMutation(`Đã đặt lại mật khẩu cho ${passwordTarget.displayName}.`, passwordTarget.employeeId); }} /> : null}
     {sessionsTarget ? <ConfirmActionModal title={`Thu hồi phiên · ${sessionsTarget.displayName}`} body="Mọi phiên đăng nhập hiện tại của nhân viên này sẽ bị đăng xuất ngay. Nhân viên phải đăng nhập lại để tiếp tục làm việc." confirmLabel="Thu hồi phiên" onClose={() => setSessionsTarget(null)} onConfirm={async () => { await adminAccessService.revokeSessions(sessionsTarget.employeeId); await afterEmployeeMutation(`Đã thu hồi mọi phiên đăng nhập của ${sessionsTarget.displayName}.`, sessionsTarget.employeeId); }} /> : null}
     {revokeTarget ? <ConfirmActionModal title={`Thu hồi Role · ${revokeTarget.assignment.roleName}`} body={`Thu hồi Role ${revokeTarget.assignment.roleCode} (${revokeTarget.assignment.scopeLabel}) khỏi ${revokeTarget.employee.displayName}? Quyền tương ứng sẽ bị gỡ ở lần đăng nhập/refresh token kế tiếp.`} confirmLabel="Thu hồi Role" onClose={() => setRevokeTarget(null)} onConfirm={async () => { await adminAccessService.revokeAssignment(revokeTarget.employee.employeeId, revokeTarget.assignment.assignmentId); await afterEmployeeMutation(`Đã thu hồi Role ${revokeTarget.assignment.roleCode} khỏi ${revokeTarget.employee.displayName}.`, revokeTarget.employee.employeeId); }} /> : null}
+    {createOpen ? <CreateEmployeeModal onClose={() => setCreateOpen(false)} onDone={() => { void load(); }} /> : null}
     {inviteOpen ? <InviteEmployeeModal canRevoke={canRevokeInvite} onClose={() => setInviteOpen(false)} /> : null}
   </div>;
 }
@@ -166,13 +168,14 @@ function ConfirmActionModal({ title, body, confirmLabel, onClose, onConfirm }: {
 
 function InviteEmployeeModal({ canRevoke, onClose }: { canRevoke: boolean; onClose: () => void }) {
   const [validDays, setValidDays] = useState(7);
+  const [inviteEmail, setInviteEmail] = useState("");
   const [created, setCreated] = useState<InvitationCreated | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [revoked, setRevoked] = useState(false);
   async function submit(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
-    try { setCreated(await adminAccessService.createInvitation(validDays)); }
+    try { setCreated(await adminAccessService.createInvitation(validDays, inviteEmail.trim() || undefined)); }
     catch (cause) { setError(cause instanceof AdminAccessApiError ? cause.message : "Không thể tạo thư mời."); }
     finally { setBusy(false); }
   }
@@ -187,13 +190,56 @@ function InviteEmployeeModal({ canRevoke, onClose }: { canRevoke: boolean; onClo
     {created ? <div className="admin-action-form">
       <details className="staff-references"><summary>Mã tra cứu thư mời</summary><dl><div><dt>Mã thư mời</dt><dd>{created.invitationId}</dd></div><div><dt>Mã tài khoản chờ kích hoạt</dt><dd>{created.principalId}</dd></div></dl></details>
       <dl><div><dt>Trạng thái</dt><dd>{revoked ? "Đã thu hồi" : created.status}</dd></div><div><dt>Hết hạn</dt><dd>{DATE_TIME.format(new Date(created.expiresAt))}</dd></div></dl>
-      <p className="admin-section-note">Giới hạn hiện tại của backend: Identity chưa phơi endpoint chấp nhận thư mời và realm chưa cấu hình email (F-46), nên người được mời chưa thể tự kích hoạt bằng mã này. Thư mời hiện đóng vai trò bản ghi theo dõi cho đến khi luồng chấp nhận được bổ sung.</p>
+      {created.email ? <dl><div><dt>Email đích</dt><dd>{created.email}</dd></div><div><dt>Gửi mail qua Keycloak</dt><dd>{created.emailDeliveryStatus === "SENT" ? "Đã gửi link đặt mật khẩu" : "Chưa gửi được — kiểm tra SMTP trong Keycloak Realm settings > Email"}</dd></div></dl> : <p className="admin-section-note">Thư mời không gắn email chỉ là bản ghi theo dõi. Nhập email đích để Keycloak gửi link đặt mật khẩu qua SMTP của realm.</p>}
       {error ? <div className="admin-inline-error">{error}</div> : null}
       <footer>{canRevoke && !revoked ? <button className="admin-secondary-button" type="button" disabled={busy} onClick={() => void revoke()}>Thu hồi thư mời</button> : null}<button className="admin-primary-button" type="button" onClick={onClose}>Đóng</button></footer>
     </div> : <form className="admin-action-form" onSubmit={(event) => void submit(event)}>
+      <label><span>Email người được mời</span><input type="email" value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} placeholder="nhanvien@example.com" /><small>Keycloak gửi link đặt mật khẩu qua SMTP của realm.</small></label>
       <label><span>Số ngày hiệu lực</span><input type="number" min={1} max={30} value={validDays} onChange={(event) => setValidDays(Number(event.target.value))} required /><small>Từ 1 đến 30 ngày, mặc định 7.</small></label>
       {error ? <div className="admin-inline-error">{error}</div> : null}
       <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang tạo…" : "Tạo thư mời"}</button></footer>
+    </form>}
+  </Modal>;
+}
+
+function CreateEmployeeModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [roleCode, setRoleCode] = useState("SUPER_ADMIN");
+  const [scopeType, setScopeType] = useState("GLOBAL");
+  const [scopeId, setScopeId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<{ email: string; created: boolean; reusedExistingAccount: boolean; temporaryPassword?: string; roleCode?: string } | null>(null);
+  async function submit(event: React.FormEvent) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const created = await adminAccessService.createEmployee({
+        email: email.trim(), firstName: firstName.trim() || undefined, lastName: lastName.trim() || undefined,
+        temporaryPassword: temporaryPassword || undefined, roleCode: roleCode.trim() || undefined,
+        scopeType, scopeId: scopeId.trim() || undefined,
+      });
+      setResult(created); onDone();
+    } catch (cause) { setError(cause instanceof AdminAccessApiError ? cause.message : "Không thể tạo tài khoản nhân viên."); }
+    finally { setBusy(false); }
+  }
+  return <Modal title="Tạo tài khoản nhân viên" subtitle="Tạo trực tiếp, không cần thư mời. Email đã có tài khoản đăng nhập sẽ được tái sử dụng cho nhân viên, không tạo trùng." onClose={onClose}>
+    {result ? <div className="admin-action-form">
+      <dl><div><dt>Email</dt><dd>{result.email}</dd></div><div><dt>Trạng thái</dt><dd>{result.reusedExistingAccount ? "Đã tái sử dụng tài khoản đăng nhập đã có cho nhân viên" : result.created ? "Đã tạo mới" : "Đã cập nhật tài khoản nhân viên"}</dd></div>{result.roleCode ? <div><dt>Role</dt><dd>{result.roleCode}</dd></div> : null}{result.temporaryPassword ? <div><dt>Mật khẩu tạm</dt><dd>{result.temporaryPassword}</dd></div> : null}</dl>
+      <p className="admin-section-note">Gửi mật khẩu tạm cho người dùng qua kênh riêng; hệ thống yêu cầu đổi mật khẩu khi đăng nhập lần đầu. Người dùng cần đăng nhập lại để nhận quyền mới.</p>
+      <footer><button className="admin-primary-button" type="button" onClick={onClose}>Đóng</button></footer>
+    </div> : <form className="admin-action-form" onSubmit={(event) => void submit(event)}>
+      <label><span>Email</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required placeholder="admin@local.com" /></label>
+      <label><span>Họ</span><input value={lastName} onChange={(event) => setLastName(event.target.value)} /></label>
+      <label><span>Tên</span><input value={firstName} onChange={(event) => setFirstName(event.target.value)} /></label>
+      <label><span>Mật khẩu tạm (để trống để hệ thống sinh)</span><input value={temporaryPassword} onChange={(event) => setTemporaryPassword(event.target.value)} minLength={8} /></label>
+      <label><span>Role</span><input value={roleCode} onChange={(event) => setRoleCode(event.target.value)} placeholder="SUPER_ADMIN" /></label>
+      <label><span>Scope</span><select value={scopeType} onChange={(event) => setScopeType(event.target.value)}><option value="GLOBAL">GLOBAL</option><option value="WAREHOUSE">WAREHOUSE</option><option value="DEPARTMENT">DEPARTMENT</option></select></label>
+      {scopeType !== "GLOBAL" ? <label><span>Scope ID</span><input value={scopeId} onChange={(event) => setScopeId(event.target.value)} required /></label> : null}
+      {error ? <div className="admin-inline-error">{error}</div> : null}
+      <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang tạo…" : "Tạo tài khoản"}</button></footer>
     </form>}
   </Modal>;
 }

@@ -125,6 +125,16 @@ describe("live IAM write forwarding (F-47)", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it("creates an employee account directly with role and scope", async () => {
+    const { fetcher } = router({
+      [`POST ${BASE}/admin/users/employee`]: { status: 200, payload: { success: true, data: { principalId: EMPLOYEE_ID, email: "admin@local.com", created: false, reusedExistingAccount: true, roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" } } },
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const response = await handleLiveAdminAccess(writeRequest("POST", "create-employee", { email: "Admin@Local.com", roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" }), ["create-employee"]);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ principalId: EMPLOYEE_ID, email: "admin@local.com", created: false, reusedExistingAccount: true, temporaryPassword: undefined, roleCode: "SUPER_ADMIN", scopeType: "GLOBAL" });
+  });
+
   it("creates an invitation and returns its tracking fields", async () => {
     const { fetcher } = router({
       [`POST ${BASE}/admin/employee-invitations`]: { status: 200, payload: { success: true, data: { invitationId: "814fd90b-08ac-4fb4-a04e-52eb444ad95c", principalId: "9821918d-de1f-4420-b66e-57274264f85", status: "PENDING", expiresAt: "2026-11-20T13:46:37Z" } } },

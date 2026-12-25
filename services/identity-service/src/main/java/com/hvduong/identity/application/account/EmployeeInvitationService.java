@@ -14,6 +14,8 @@ public interface EmployeeInvitationService {
 
     InviteEmployeeResponse inviteEmployee(UUID invitedBy, int validDays, String idpSubject);
 
+    InviteEmployeeResponse inviteEmployee(UUID invitedBy, int validDays, String idpSubject, String email);
+
     void acceptInvitation(UUID invitationId, String issuer, String idpSubject);
 
     boolean revokeInvitation(UUID invitationId, UUID revokedBy);

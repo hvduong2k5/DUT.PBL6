@@ -31,7 +31,12 @@ import com.hvduong.identity.application.dto.response.AdminUserItemResponse;
 import com.hvduong.identity.application.dto.response.PermissionGrantResponse;
 import com.hvduong.identity.application.dto.response.UserProfileResponse;
 import com.hvduong.identity.application.dto.response.UserRoleScopeResponse;
+import com.hvduong.identity.application.dto.request.AssignRoleRequest;
+import com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest;
+import com.hvduong.identity.application.dto.response.CreateEmployeeAccountResponse;
 import com.hvduong.identity.application.iam.PermissionSyncService;
+import com.hvduong.identity.application.iam.RoleAssignmentService;
+import com.hvduong.identity.common.enums.PrincipalType;
 import com.hvduong.identity.common.enums.ProvisioningStatus;
 import com.hvduong.identity.common.response.PageResponse;
 import com.hvduong.identity.domain.entity.IamRoleAssignmentRow;
@@ -67,6 +72,10 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
 
     private final BffSessionStore bffSessionStore;
     private final PermissionSyncService permissionSyncService;
+    private final RoleAssignmentService roleAssignmentService;
+
+    @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri}")
+    private String issuer;
 
     @Value("${keycloak.server-url}")
     private String serverUrl;
@@ -441,6 +450,165 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 .updatedAt(principal.getUpdatedAt())
                 .roles(roleDtos)
                 .permissions(new ArrayList<>(effectivePermissions))
+                .build();
+    }
+
+    /**
+     * Reuses an existing Keycloak account inside the direct employee
+     * provisioning flow: the same login becomes the EMPLOYEE principal
+     * instead of creating a duplicate Keycloak user. There is no standalone
+     * customer-to-employee promotion endpoint or UI.
+     */
+    private void reuseExistingAccountAsEmployee(UUID principalId, UUID actorId) {
+        IdentityPrincipalRow principal = principalMapper.findById(principalId);
+        if (principal == null) {
+            throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + principalId);
+        }
+        if (PrincipalType.EMPLOYEE.matches(principal.getPrincipalType())
+                && ProvisioningStatus.ACTIVE.matches(principal.getProvisioningStatus())) {
+            return;
+        }
+        if (!PrincipalType.CUSTOMER.matches(principal.getPrincipalType())) {
+            throw new IllegalStateException("Chỉ tài khoản CUSTOMER mới chuyển thành nhân viên được.");
+        }
+        if (principal.getIdpSubject() == null || principal.getIdpSubject().isBlank()) {
+            throw new IllegalStateException("Tài khoản chưa được liên kết với Identity Provider.");
+        }
+        int updated = principalMapper.reuseAsEmployee(principalId, principal.getVersion());
+        if (updated != 1) {
+            throw new IllegalStateException("Tài khoản vừa thay đổi, vui lòng tải lại rồi thử lại.");
+        }
+        var sync = permissionSyncService.syncPrincipal(
+                principalId, false, PermissionSyncService.Trigger.ACCOUNT_STATUS_CHANGE, actorId);
+        if (!sync.success()) {
+            throw new IllegalStateException("Đồng bộ quyền sang Identity Provider thất bại.");
+        }
+        auditService.recordAudit(
+                actorId == null ? "SYSTEM" : "EMPLOYEE",
+                actorId,
+                null,
+                "EMPLOYEE_ACCOUNT_REUSE_EXISTING_LOGIN",
+                "PRINCIPAL",
+                principalId.toString(),
+                "SUCCESS",
+                null,
+                null,
+                null,
+                Map.of("fromPrincipalType", PrincipalType.CUSTOMER.name(),
+                        "toPrincipalType", PrincipalType.EMPLOYEE.name()));
+    }
+
+    @Override
+    @Transactional
+    public CreateEmployeeAccountResponse createEmployeeAccount(CreateEmployeeAccountRequest request, UUID actorId) {
+        String email = request.getEmail().trim().toLowerCase();
+        boolean created = false;
+        boolean reusedExistingAccount = false;
+        String temporaryPassword = null;
+        IdentityPrincipalRow principal = null;
+
+        var existingUser = keycloakAdminClient.findUserByEmail(email);
+        if (existingUser.isPresent()) {
+            principal = principalMapper.findBySubject(existingUser.get().getId());
+            if (principal == null) {
+                principal = new IdentityPrincipalRow();
+                principal.setPrincipalId(UUID.randomUUID());
+                principal.setIdpIssuer(issuer);
+                principal.setIdpSubject(existingUser.get().getId());
+                principal.setPrincipalType(PrincipalType.EMPLOYEE.name());
+                principal.setProvisioningStatus(ProvisioningStatus.ACTIVE.name());
+                principal.setVersion(0L);
+                principalMapper.insert(principal);
+                created = true;
+            } else if (PrincipalType.CUSTOMER.matches(principal.getPrincipalType())) {
+                reuseExistingAccountAsEmployee(principal.getPrincipalId(), actorId);
+                reusedExistingAccount = true;
+                principal = principalMapper.findById(principal.getPrincipalId());
+            } else if (!ProvisioningStatus.ACTIVE.matches(principal.getProvisioningStatus())) {
+                int updated = principalMapper.updateProvisioningStatus(
+                        principal.getPrincipalId(), ProvisioningStatus.ACTIVE.name(), null, principal.getVersion());
+                if (updated != 1) {
+                    throw new IllegalStateException("Tài khoản vừa thay đổi, vui lòng tải lại rồi thử lại.");
+                }
+                principal = principalMapper.findById(principal.getPrincipalId());
+            }
+            if (request.getTemporaryPassword() != null && !request.getTemporaryPassword().isBlank()) {
+                keycloakAdminClient.resetUserPassword(
+                        principal.getIdpSubject(), request.getTemporaryPassword(), true);
+                temporaryPassword = request.getTemporaryPassword();
+            }
+        } else {
+            temporaryPassword = request.getTemporaryPassword() != null && !request.getTemporaryPassword().isBlank()
+                    ? request.getTemporaryPassword()
+                    : "Tmp-" + UUID.randomUUID() + "!9";
+            principal = new IdentityPrincipalRow();
+            principal.setPrincipalId(UUID.randomUUID());
+            principal.setIdpIssuer(issuer);
+            principal.setPrincipalType(PrincipalType.EMPLOYEE.name());
+            principal.setProvisioningStatus(ProvisioningStatus.ACTIVE.name());
+            principal.setVersion(0L);
+            String subject = keycloakAdminClient.createUser(
+                    principal.getPrincipalId(), email,
+                    request.getFirstName() == null ? "" : request.getFirstName(),
+                    request.getLastName() == null ? "" : request.getLastName(),
+                    temporaryPassword, PrincipalType.EMPLOYEE.name());
+            principal.setIdpSubject(subject);
+            principalMapper.insert(principal);
+            // Force a password change on first sign-in for the temporary credential.
+            keycloakAdminClient.resetUserPassword(subject, temporaryPassword, true);
+            created = true;
+        }
+
+        UUID assignmentId = null;
+        String roleCode = request.getRoleCode() == null ? null : request.getRoleCode().trim().toUpperCase();
+        String scopeType = request.getScopeType() == null || request.getScopeType().isBlank()
+                ? "GLOBAL" : request.getScopeType().trim().toUpperCase();
+        if (roleCode != null && !roleCode.isBlank()) {
+            IamRoleRow role = roleMapper.findByCode(roleCode);
+            if (role == null) {
+                throw new IllegalArgumentException("Không tìm thấy role: " + roleCode);
+            }
+            assignmentId = roleAssignmentService.assignRole(AssignRoleRequest.builder()
+                    .principalId(principal.getPrincipalId())
+                    .roleId(role.getRoleId())
+                    .scopeType(scopeType)
+                    .scopeId(request.getScopeId())
+                    .reason("Direct employee account provisioning")
+                    .build(), actorId);
+        } else {
+            var sync = permissionSyncService.syncPrincipal(
+                    principal.getPrincipalId(), false,
+                    PermissionSyncService.Trigger.ACCOUNT_STATUS_CHANGE, actorId);
+            if (!sync.success()) {
+                throw new IllegalStateException("Đồng bộ quyền sang Identity Provider thất bại.");
+            }
+        }
+
+        auditService.recordAudit(
+                actorId == null ? "SYSTEM" : "EMPLOYEE",
+                actorId,
+                null,
+                "EMPLOYEE_ACCOUNT_PROVISION",
+                "PRINCIPAL",
+                principal.getPrincipalId().toString(),
+                "SUCCESS",
+                null,
+                null,
+                null,
+                Map.of("created", created, "reusedExistingAccount", reusedExistingAccount,
+                        "roleCode", roleCode == null ? "" : roleCode));
+
+        return CreateEmployeeAccountResponse.builder()
+                .principalId(principal.getPrincipalId())
+                .email(email)
+                .principalType(PrincipalType.EMPLOYEE.name())
+                .provisioningStatus(ProvisioningStatus.ACTIVE.name())
+                .created(created)
+                .reusedExistingAccount(reusedExistingAccount)
+                .temporaryPassword(temporaryPassword)
+                .assignmentId(assignmentId)
+                .roleCode(roleCode)
+                .scopeType(roleCode == null ? null : scopeType)
                 .build();
     }
 

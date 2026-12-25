@@ -4,7 +4,9 @@ import com.hvduong.identity.api.admin.AdminUserApi;
 import com.hvduong.identity.application.account.UserLifecycleService;
 import com.hvduong.identity.common.response.ApiResponse;
 import com.hvduong.identity.common.response.PageResponse;
+import com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest;
 import com.hvduong.identity.application.dto.request.ResetPasswordRequest;
+import com.hvduong.identity.application.dto.response.CreateEmployeeAccountResponse;
 import com.hvduong.identity.application.dto.response.AdminUserDetailResponse;
 import com.hvduong.identity.application.dto.response.AdminUserItemResponse;
 import jakarta.validation.Valid;
@@ -60,6 +62,18 @@ public class AdminUserController implements AdminUserApi {
         UUID actorId = extractActorId(jwt, actorHeader);
         AdminUserDetailResponse detail = userLifecycleService.getUserDetail(principalId, actorId);
         return ResponseEntity.ok(ApiResponse.success(detail));
+    }
+
+    @Override
+    @PreAuthorize("hasAuthority('EMPLOYEE_INVITE') and hasAuthority('ROLE_ASSIGN')")
+    public ResponseEntity<ApiResponse<CreateEmployeeAccountResponse>> createEmployeeAccount(
+            @Valid @RequestBody CreateEmployeeAccountRequest request,
+            @AuthenticationPrincipal Jwt jwt,
+            String actorHeader
+    ) {
+        UUID actorId = extractActorId(jwt, actorHeader);
+        CreateEmployeeAccountResponse result = userLifecycleService.createEmployeeAccount(request, actorId);
+        return ResponseEntity.ok(ApiResponse.success("Đã tạo tài khoản nhân viên", result));
     }
 
     @Override

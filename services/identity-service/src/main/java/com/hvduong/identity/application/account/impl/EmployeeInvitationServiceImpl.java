@@ -22,6 +22,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,6 +43,33 @@ public class EmployeeInvitationServiceImpl implements EmployeeInvitationService 
     @Override
     @Transactional
     public InviteEmployeeResponse inviteEmployee(UUID invitedBy, int validDays, String idpSubject) {
+        return inviteEmployee(invitedBy, validDays, idpSubject, null);
+    }
+
+    @Override
+    @Transactional
+    public InviteEmployeeResponse inviteEmployee(UUID invitedBy, int validDays, String idpSubject, String email) {
+        String normalizedEmail = email == null ? null : email.trim().toLowerCase();
+        if (normalizedEmail != null && !normalizedEmail.isBlank()
+                && (idpSubject == null || idpSubject.isBlank())) {
+            var existing = keycloakAdminClient.findUserByEmail(normalizedEmail);
+            if (existing.isPresent()) {
+                idpSubject = existing.get().getId();
+            } else {
+                UUID newPrincipalId = UUID.randomUUID();
+                String generated = "Tmp-" + UUID.randomUUID() + "!9";
+                idpSubject = keycloakAdminClient.createUser(
+                        newPrincipalId, normalizedEmail, "", "", generated, PrincipalType.EMPLOYEE.name());
+                IdentityPrincipalRow pending = new IdentityPrincipalRow();
+                pending.setPrincipalId(newPrincipalId);
+                pending.setIdpIssuer(issuer);
+                pending.setIdpSubject(idpSubject);
+                pending.setPrincipalType(PrincipalType.EMPLOYEE.name());
+                pending.setProvisioningStatus(ProvisioningStatus.PENDING.name());
+                pending.setVersion(0L);
+                principalMapper.insert(pending);
+            }
+        }
         if (idpSubject != null && (idpSubject.isBlank() || idpSubject.length() > 255
                 || keycloakAdminClient.getUserById(idpSubject).isEmpty())) {
             throw new IdentityException(ErrorCode.INVALID_ARGUMENT);
@@ -109,11 +137,31 @@ public class EmployeeInvitationServiceImpl implements EmployeeInvitationService 
                 Map.of("principalId", principalId.toString(), "expiresAt", expiresAt.toString())
         );
 
+        String emailDeliveryStatus = "NOT_REQUESTED";
+        if (normalizedEmail != null && !normalizedEmail.isBlank()) {
+            if (idpSubject == null || idpSubject.isBlank()) {
+                emailDeliveryStatus = "NO_KEYCLOAK_ACCOUNT";
+            } else {
+                try {
+                    int lifespan = (validDays > 0 ? validDays : 7) * 24 * 60 * 60;
+                    keycloakAdminClient.executeActionsEmail(
+                            idpSubject, List.of("UPDATE_PASSWORD"), lifespan);
+                    emailDeliveryStatus = "SENT";
+                } catch (Exception ex) {
+                    // Realm SMTP not configured or Keycloak rejected the send:
+                    // report honestly instead of pretending the mail went out.
+                    emailDeliveryStatus = "FAILED_SMTP_NOT_CONFIGURED_OR_REJECTED";
+                }
+            }
+        }
+
         return InviteEmployeeResponse.builder()
                 .invitationId(invitationId)
                 .principalId(principalId)
                 .status(InvitationStatus.PENDING.name())
                 .expiresAt(expiresAt)
+                .email(normalizedEmail)
+                .emailDeliveryStatus(emailDeliveryStatus)
                 .build();
     }
 

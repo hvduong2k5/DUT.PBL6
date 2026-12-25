@@ -181,13 +181,34 @@ export async function handleLiveAdminAccessWrite(request: NextRequest, path: str
         const body: Rec = await readBody(request).catch((): Rec => ({}));
         const validDays = typeof body.validDays === "number" && Number.isFinite(body.validDays) ? Math.trunc(body.validDays) : 7;
         if (validDays < 1 || validDays > 30) throw invalid("Số ngày hiệu lực của thư mời phải từ 1 đến 30.");
-        const result = await client.request("POST", "/admin/employee-invitations", { validDays });
+        const email = str(body.email).trim().toLocaleLowerCase("en");
+        const result = await client.request("POST", "/admin/employee-invitations", email ? { validDays, email } : { validDays });
         const data = rec(result.data);
         return ok(result.status, {
           invitationId: str(data.invitationId),
           principalId: str(data.principalId),
           status: str(data.status),
           expiresAt: str(data.expiresAt),
+          email: str(data.email) || undefined,
+          emailDeliveryStatus: str(data.emailDeliveryStatus) || undefined,
+        });
+      }
+      case "create-employee": {
+        const body = await readBody(request);
+        const email = textField(body, "email", 254).toLocaleLowerCase("en");
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) throw invalid("Email không hợp lệ.");
+        const payload: Rec = { email };
+        for (const field of ["firstName", "lastName", "temporaryPassword", "roleCode", "scopeType", "scopeId"]) {
+          const value = str(body[field]).trim();
+          if (value) payload[field] = value;
+        }
+        const result = await client.request("POST", "/admin/users/employee", payload);
+        const data = rec(result.data);
+        return ok(result.status, {
+          principalId: str(data.principalId), email: str(data.email),
+          created: data.created === true, reusedExistingAccount: data.reusedExistingAccount === true,
+          temporaryPassword: str(data.temporaryPassword) || undefined,
+          roleCode: str(data.roleCode) || undefined, scopeType: str(data.scopeType) || undefined,
         });
       }
       case "revoke-invitation": {

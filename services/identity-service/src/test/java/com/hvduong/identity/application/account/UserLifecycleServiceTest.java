@@ -58,6 +58,9 @@ class UserLifecycleServiceTest {
     @Mock
     private com.hvduong.identity.application.iam.PermissionSyncService permissionSyncService;
 
+    @Mock
+    private com.hvduong.identity.application.iam.RoleAssignmentService roleAssignmentService;
+
     private ObjectMapper objectMapper = new ObjectMapper();
 
     private UserLifecycleService service;
@@ -75,7 +78,8 @@ class UserLifecycleServiceTest {
                 objectMapper,
                 restTemplate,
                 bffSessionStore,
-                permissionSyncService
+                permissionSyncService,
+                roleAssignmentService
         );
     }
 
@@ -302,5 +306,42 @@ class UserLifecycleServiceTest {
         );
         verify(outboxEventMapper).insert(any(OutboxEventRow.class));
     }
-}
 
+    @Test
+    void createEmployeeAccountReusesExistingLoginAndAssignsRole() {
+        UUID principalId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID roleId = UUID.randomUUID();
+        UUID assignmentId = UUID.randomUUID();
+        IdentityPrincipalRow principal = new IdentityPrincipalRow();
+        principal.setPrincipalId(principalId);
+        principal.setPrincipalType("CUSTOMER");
+        principal.setProvisioningStatus("ACTIVE");
+        principal.setIdpSubject("kc-subject-1");
+        principal.setVersion(3L);
+        var kcUser = new org.keycloak.representations.idm.UserRepresentation();
+        kcUser.setId("kc-subject-1");
+        kcUser.setEmail("admin@local.com");
+        IamRoleRow role = new IamRoleRow();
+        role.setRoleId(roleId);
+        role.setRoleCode("SUPER_ADMIN");
+        when(keycloakAdminClient.findUserByEmail("admin@local.com")).thenReturn(Optional.of(kcUser));
+        when(principalMapper.findBySubject("kc-subject-1")).thenReturn(principal);
+        when(principalMapper.findById(principalId)).thenReturn(principal);
+        when(principalMapper.reuseAsEmployee(principalId, 3L)).thenReturn(1);
+        when(permissionSyncService.syncPrincipal(eq(principalId), eq(false), any(), eq(actorId)))
+                .thenReturn(com.hvduong.identity.application.iam.PermissionSyncService.SyncResult.ok(principalId, 0, 0));
+        when(roleMapper.findByCode("SUPER_ADMIN")).thenReturn(role);
+        when(roleAssignmentService.assignRole(any(), eq(actorId))).thenReturn(assignmentId);
+
+        var result = service.createEmployeeAccount(
+                com.hvduong.identity.application.dto.request.CreateEmployeeAccountRequest.builder()
+                        .email("admin@local.com").roleCode("SUPER_ADMIN").scopeType("GLOBAL").build(),
+                actorId);
+
+        assertTrue(result.isReusedExistingAccount());
+        assertEquals(assignmentId, result.getAssignmentId());
+        verify(principalMapper).reuseAsEmployee(principalId, 3L);
+        verify(keycloakAdminClient, never()).createUser(any(), anyString(), anyString(), anyString(), anyString(), anyString());
+    }
+}
