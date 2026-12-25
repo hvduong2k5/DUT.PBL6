@@ -90,7 +90,9 @@ tags:
 - name: Procurement
   description: Direct supplier, material and supplier-price reads; no Web/BFF adapter is implied.
 - name: Audit
-  description: Employee audit-ledger reads through the Web BFF and the internal PostgREST API.
+  description: Employee audit-ledger reads through the Web BFF, the Kong gateway path /api/v1/audit and the internal PostgREST API.
+- name: Promotions
+  description: Promotion staff coupon backend routes registered in Kong; no coupon UI/BFF facade is implied.
 security:
 - bearerAuth: []
 - adminSession: []
@@ -103,6 +105,7 @@ x-promotion-backend-authorization:
   role-bypass: false
   rollout: Deploy seed, sync affected employees through IAM and refresh signed grants; a database seed cannot rewrite existing JWTs.
   ui-facade: Separate from the historical UI-format operations in this contract.
+  contract-paths: [/api/v1/admin/coupons, '/api/v1/admin/coupons/{couponID}', '/api/v1/admin/coupons/{couponID}/publish', '/api/v1/admin/coupons/{couponID}/pause']
 paths:
   /api/v1/admin/payments/care-refund-requests:
     get:
@@ -1673,6 +1676,104 @@ paths:
       - error
       - unauthorized
       - forbidden
+  /api/admin/support/tickets/{ticketId}/release:
+    post:
+      operationId: webPostCareTicketticketIdrelease
+      tags:
+      - Customer support
+      summary: Release an assigned ticket back to the queue (TICKET_CLAIM) through the Identity Care relay
+      description: Web employee Ticket adapter. Uses trusted HttpOnly OIDC or identity-bff credentials,
+        active employee profile and per-action permission; downstream Identity enforces exact GLOBAL grants.
+        POST requires Origin equal to WEB_PUBLIC_URL and stable Idempotency-Key. Native Care nested errors
+        are normalized to Error. No client identity headers, redirect following, external replies or money
+        movements. Local mock read-only mode is explicitly opt-in and forbidden in production.
+      security:
+      - adminSession: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://omama.vn
+        description: Web BFF; never call Care directly from browser
+      x-ui-states:
+      - loading
+      - success
+      - empty
+      - error
+      - unauthorized
+      - forbidden
   /api/admin/support/tickets/{ticketId}/internal-notes:
     post:
       operationId: webPostCareTicketticketIdinternalnotes
@@ -2154,6 +2255,98 @@ paths:
       summary: TICKET_CLAIM through the Identity Care relay
       description: Requires active EMPLOYEE and exact TICKET_CLAIM#GLOBAL. Relay defaults off (404). No
         role bypass or scoped fallback. Care owns assignment/version rules. Returns native Care data envelope,
+        not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
+        without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
+        Cursor pages have no global totals. In-app delivery only.
+      security:
+      - adminSession: []
+      - bearerAuth: []
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      parameters:
+      - name: ticketId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[!-~]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - expected_version
+              - reason
+              properties:
+                expected_version:
+                  type: integer
+                  minimum: 1
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+              additionalProperties: false
+      responses:
+        '200':
+          description: Native Care JSON object containing data; queue also contains meta.next_cursor. Retry
+            replays existing result.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                properties:
+                  data:
+                    oneOf:
+                    - type: object
+                    - type: array
+                      items:
+                        type: object
+                  meta:
+                    type: object
+                additionalProperties: false
+        '400':
+          $ref: '#/components/responses/CareTicketError'
+        '401':
+          $ref: '#/components/responses/CareTicketError'
+        '403':
+          $ref: '#/components/responses/CareTicketError'
+        '404':
+          $ref: '#/components/responses/CareTicketError'
+        '409':
+          $ref: '#/components/responses/CareTicketError'
+        '413':
+          $ref: '#/components/responses/CareTicketError'
+        '415':
+          $ref: '#/components/responses/CareTicketError'
+        '429':
+          $ref: '#/components/responses/CareTicketError'
+        '502':
+          $ref: '#/components/responses/CareTicketError'
+        '503':
+          $ref: '#/components/responses/CareTicketError'
+      servers:
+      - url: https://identity.internal
+        description: Identity service origin, not a gateway route
+  /api/v1/admin/care-api/tickets/{ticketId}/release:
+    post:
+      operationId: postCareTicketticketIdrelease
+      tags:
+      - Customer support
+      summary: Release an assigned ticket back to the queue (TICKET_CLAIM) through the Identity Care relay
+      description: Requires active EMPLOYEE and exact TICKET_CLAIM#GLOBAL. Relay defaults off (404). No
+        role bypass or scoped fallback. Care owns assignment/version rules - only the current assignee may release an ASSIGNED ticket, which becomes TRIAGED and unassigned keeping its queue; stale version, non-ASSIGNED status or a different assignee is 409, and an idempotent replay returns the stored result. Returns native Care data envelope,
         not the legacy management projection. Detailed reads redact messages, internal_notes and order_id
         without TICKET_CONVERSATION_VIEW, TICKET_INTERNAL_NOTE_VIEW and TICKET_CONTEXT_VIEW respectively.
         Cursor pages have no global totals. In-app delivery only.
@@ -21650,8 +21843,9 @@ paths:
         '502': {$ref: '#/components/responses/AuditBadGateway'}
         '503': {$ref: '#/components/responses/AuditUnavailable'}
   # ---------------------------------------------------------------------------
-  # Internal audit read API (PostgREST over audit_db). Never published through
-  # Kong: only the Web BFF calls it with the trusted Bearer credential.
+  # Internal audit read API (PostgREST over audit_db). The Web BFF reaches it
+  # through the Kong gateway prefix /api/v1/audit (documented below) with the
+  # trusted Bearer credential; the bare paths here are the upstream form.
   # ---------------------------------------------------------------------------
   /audit_entries:
     servers:
@@ -21724,6 +21918,423 @@ paths:
         '400': {$ref: '#/components/responses/AuditBadRequest'}
         '401': {$ref: '#/components/responses/AuditUnauthorized'}
         '403': {$ref: '#/components/responses/AuditForbidden'}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/v1/admin/support/tickets/{ticketId}/release:
+    post:
+      operationId: releaseStaffSupportTicket
+      tags: [Customer support]
+      summary: Return the authenticated staff member's own ASSIGNED ticket to the queue
+      description: >-
+        Native Care route. Requires EMPLOYEE with TICKET_CLAIM#GLOBAL (trusted
+        gateway or staff JWT). Only the current assignee may release an ASSIGNED
+        ticket; it becomes TRIAGED and unassigned, keeping its queue. Assignment
+        history, status history, audit and the ticket-released outbox event commit
+        atomically. expected_version provides optimistic concurrency and the
+        Idempotency-Key replays the stored result. Reassignment to another staff
+        member or queue is not offered.
+      x-lifecycle: stable
+      x-permission: TICKET_CLAIM#GLOBAL
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      servers: [{url: 'https://care.internal', description: Care service origin; browsers use the Web BFF path}]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: ticketId, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: {type: string, minLength: 16, maxLength: 128, pattern: '^[!-~]+$'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expected_version, reason]
+              properties:
+                expected_version: {type: integer, minimum: 1}
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200':
+          description: Ticket released (TRIAGED, unassigned), or the stored result on idempotent replay
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: {type: object}
+                additionalProperties: false
+        '400': {$ref: '#/components/responses/CareTicketError'}
+        '401': {$ref: '#/components/responses/CareTicketError'}
+        '403': {$ref: '#/components/responses/CareTicketError'}
+        '404': {$ref: '#/components/responses/CareTicketError'}
+        '409': {$ref: '#/components/responses/CareTicketError'}
+        '429': {$ref: '#/components/responses/CareTicketError'}
+        '503': {$ref: '#/components/responses/CareTicketError'}
+  # Promotion staff coupons: direct backend routes registered in Kong
+  # (promotion-staff-coupons, GET/POST/PUT). No coupon UI/BFF facade is implied.
+  /api/v1/admin/coupons:
+    get:
+      operationId: listPromotionCoupons
+      tags: [Promotions]
+      summary: List promotion coupons
+      description: >-
+        Requires a signed EMPLOYEE JWT with PROMOTION_VIEW#GLOBAL. limit 1..100
+        (default 50), offset >= 0 (default 0). Errors use the nested Promotion
+        envelope {error: {code, message}}.
+      x-lifecycle: stable
+      x-required-grants: [PROMOTION_VIEW#GLOBAL]
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Coupon page; items is [] when empty
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/PromotionCoupon'}}
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '400':
+          description: INVALID_PAGINATION
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '403':
+          description: EMPLOYEE_REQUIRED or FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '503':
+          description: AUTH_UNAVAILABLE when the staff JWT verifier is not configured
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+    post:
+      operationId: createPromotionCoupon
+      tags: [Promotions]
+      summary: Create a DRAFT promotion coupon
+      description: >-
+        Requires PROMOTION_MANAGE#GLOBAL. Code is 3..64 chars of A-Z, 0-9, _ or -;
+        ends_at must be after starts_at. FIXED_AMOUNT requires discount_value > 0,
+        PERCENTAGE 1..100, FREE_SHIPPING exactly 0. Optional caps/limits must be
+        positive and per-customer must not exceed total. No Idempotency-Key is read.
+      x-lifecycle: stable
+      x-required-grants: [PROMOTION_MANAGE#GLOBAL]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PromotionCouponInput'}
+      responses:
+        '201':
+          description: Created DRAFT coupon
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionCoupon'}
+        '400':
+          description: INVALID_REQUEST or INVALID_COUPON
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '403':
+          description: EMPLOYEE_REQUIRED or FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '409':
+          description: COUPON_CODE_EXISTS
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '503':
+          description: AUTH_UNAVAILABLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+  /api/v1/admin/coupons/{couponID}:
+    put:
+      operationId: updatePromotionCouponDraft
+      tags: [Promotions]
+      summary: Replace a DRAFT promotion coupon
+      description: >-
+        Requires PROMOTION_MANAGE#GLOBAL. Full replacement with the create
+        validation rules; only DRAFT coupons are editable (409 COUPON_NOT_EDITABLE).
+      x-lifecycle: stable
+      x-required-grants: [PROMOTION_MANAGE#GLOBAL]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: couponID, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PromotionCouponInput'}
+      responses:
+        '200':
+          description: Updated DRAFT coupon
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionCoupon'}
+        '400':
+          description: INVALID_REQUEST or INVALID_COUPON
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '403':
+          description: EMPLOYEE_REQUIRED or FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '404':
+          description: COUPON_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '409':
+          description: COUPON_NOT_EDITABLE or COUPON_CODE_EXISTS
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '503':
+          description: AUTH_UNAVAILABLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+  /api/v1/admin/coupons/{couponID}/publish:
+    post:
+      operationId: publishPromotionCoupon
+      tags: [Promotions]
+      summary: Publish or reactivate a promotion coupon
+      description: >-
+        Requires PROMOTION_MANAGE#GLOBAL. No request body is read. DRAFT/PAUSED
+        becomes ACTIVE, or SCHEDULED when starts_at is in the future; publishing an
+        already ACTIVE/SCHEDULED coupon returns it unchanged. Expired coupons are
+        409 COUPON_EXPIRED, other states 409 INVALID_COUPON_STATE.
+      x-lifecycle: stable
+      x-required-grants: [PROMOTION_MANAGE#GLOBAL]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: couponID, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: ACTIVE or SCHEDULED coupon
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionCoupon'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '403':
+          description: EMPLOYEE_REQUIRED or FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '404':
+          description: COUPON_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '409':
+          description: INVALID_COUPON_STATE or COUPON_EXPIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '503':
+          description: AUTH_UNAVAILABLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+  /api/v1/admin/coupons/{couponID}/pause:
+    post:
+      operationId: pausePromotionCoupon
+      tags: [Promotions]
+      summary: Pause an ACTIVE or SCHEDULED promotion coupon
+      description: >-
+        Requires PROMOTION_MANAGE#GLOBAL and a non-blank reason of at most 500
+        characters (audited). Pausing an already PAUSED coupon returns it
+        unchanged; expired coupons are 409 COUPON_EXPIRED, other states
+        409 INVALID_COUPON_STATE.
+      x-lifecycle: stable
+      x-required-grants: [PROMOTION_MANAGE#GLOBAL]
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: couponID, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1, maxLength: 500}
+      responses:
+        '200':
+          description: PAUSED coupon
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionCoupon'}
+        '400':
+          description: INVALID_REQUEST or INVALID_COUPON (blank/overlong reason)
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '401':
+          description: UNAUTHENTICATED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '403':
+          description: EMPLOYEE_REQUIRED or FORBIDDEN
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '404':
+          description: COUPON_NOT_FOUND
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '409':
+          description: INVALID_COUPON_STATE or COUPON_EXPIRED
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '503':
+          description: AUTH_UNAVAILABLE
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+  # Gateway exposure of the same PostgREST read API: Kong route audit-read-routes
+  # matches the /api/v1/audit prefix with strip_path, so /api/v1/audit/audit_entries
+  # reaches PostgREST as /audit_entries and /api/v1/audit/rpc/integrity as
+  # /rpc/integrity. GET/OPTIONS only, rate-limited to 120 requests/minute per IP.
+  # Kong adds no identity headers; PostgREST verifies the forwarded Keycloak
+  # bearer itself (pg_role claim) and its anonymous role has zero privileges.
+  # The Web BFF calls this gateway path; browsers use /api/admin/audit instead.
+  /api/v1/audit/audit_entries:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      operationId: gatewayListAuditEntries
+      summary: List or fetch audit ledger entries through the gateway (PostgREST)
+      description: >-
+        Gateway form of the internal /audit_entries read. Filters use PostgREST
+        syntax (column=operator.value); the detail view is the same path with
+        event_id=eq.<id>. Empty results are 200 with [].
+      security:
+        - auditInternalBearer: []
+      parameters:
+        - {name: event_id, in: query, required: false, schema: {type: string}, example: eq.5f0f4c9e-2a5d-4a1e-9d7b-2f2b7a0f9f10}
+        - {name: entity_type, in: query, required: false, schema: {type: string}, example: eq.FULFILLMENT_ORDER}
+        - {name: entity_id, in: query, required: false, schema: {type: string}}
+        - {name: actor_id, in: query, required: false, schema: {type: string}}
+        - {name: action, in: query, required: false, schema: {type: string}}
+        - {name: outcome, in: query, required: false, schema: {type: string, enum: [eq.SUCCESS, eq.DENIED, eq.FAILED]}}
+        - {name: sequence, in: query, required: false, schema: {type: string}, example: gte.1}
+        - {name: occurred_at, in: query, required: false, schema: {type: string}, example: gte.2026-01-01T00:00:00Z}
+        - {name: order, in: query, required: false, schema: {type: string, default: occurred_at.desc}}
+        - {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 1000, default: 50}}
+        - {name: offset, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+        - {name: select, in: query, required: false, schema: {type: string}, description: Column list; request detail columns only for event_id lookups.}
+      responses:
+        '200':
+          description: Matching audit entries (summary columns by default, detail columns when selected).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  oneOf:
+                    - $ref: '#/components/schemas/AuditEntrySummary'
+                    - $ref: '#/components/schemas/AuditEntryDetail'
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '429': {description: Kong rate limit (120 requests/minute per IP) exceeded}
+        '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/v1/audit/rpc/integrity:
+    get:
+      tags: [Audit]
+      x-lifecycle: stable
+      x-required-grants: [AUDIT_VIEW#GLOBAL]
+      operationId: gatewayVerifyAuditIntegrity
+      summary: Verify the hash chain of one entity through the gateway (PostgREST RPC)
+      description: >-
+        Gateway form of the internal /rpc/integrity read. Walks audit entries for
+        the entity in sequence order and compares each prev_entity_hash with the
+        previous current_entity_hash.
+      security:
+        - auditInternalBearer: []
+      parameters:
+        - {name: p_entity_type, in: query, required: true, schema: {type: string}, example: FULFILLMENT_ORDER}
+        - {name: p_entity_id, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Integrity verdict for the entity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuditIntegrityResult'}
+        '400': {$ref: '#/components/responses/AuditBadRequest'}
+        '401': {$ref: '#/components/responses/AuditUnauthorized'}
+        '403': {$ref: '#/components/responses/AuditForbidden'}
+        '429': {description: Kong rate limit (120 requests/minute per IP) exceeded}
         '503': {$ref: '#/components/responses/AuditUnavailable'}
 components:
   securitySchemes:
@@ -21800,6 +22411,49 @@ components:
         type: string
         format: uuid
   schemas:
+    PromotionCouponInput:
+      type: object
+      additionalProperties: false
+      required: [code, discount_type, discount_value, minimum_order_amount, starts_at, ends_at]
+      properties:
+        code: {type: string, minLength: 3, maxLength: 64, pattern: '^[A-Z0-9_-]+$'}
+        discount_type: {type: string, enum: [FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING]}
+        discount_value: {type: integer, format: int64, description: 'VND for FIXED_AMOUNT, 1..100 for PERCENTAGE, 0 for FREE_SHIPPING'}
+        max_discount_amount: {type: [integer, 'null'], format: int64, minimum: 1}
+        minimum_order_amount: {type: integer, format: int64, minimum: 0}
+        max_redemptions: {type: [integer, 'null'], format: int64, minimum: 1}
+        max_redemptions_per_customer: {type: [integer, 'null'], format: int64, minimum: 1}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time, description: Must be after starts_at; end is exclusive}
+    PromotionCoupon:
+      type: object
+      required: [id, code, discount_type, discount_value, minimum_order_amount, starts_at, ends_at, status, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        code: {type: string}
+        discount_type: {type: string, enum: [FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING]}
+        discount_value: {type: integer, format: int64}
+        max_discount_amount: {type: integer, format: int64, description: Omitted when unset}
+        minimum_order_amount: {type: integer, format: int64}
+        max_redemptions: {type: integer, format: int64, description: Omitted when unset}
+        max_redemptions_per_customer: {type: integer, format: int64, description: Omitted when unset}
+        starts_at: {type: string, format: date-time}
+        ends_at: {type: string, format: date-time}
+        status: {type: string, enum: [DRAFT, SCHEDULED, ACTIVE, PAUSED, EXPIRED]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    PromotionError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+          additionalProperties: false
+      additionalProperties: false
     FinanceCareRefund:
       type: object
       required: [request_id, order_id, receipt_id, amount_minor, currency, state]

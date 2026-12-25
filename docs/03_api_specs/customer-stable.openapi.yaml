@@ -7553,6 +7553,60 @@ paths:
           minimum: 1
           maximum: 100
           default: 20
+  /api/v1/promotions/active:
+    get:
+      tags: [Promotions]
+      operationId: getPromotionsActive
+      summary: Danh sách khuyến mãi đang hoạt động (public)
+      description: >-
+        Public, no authentication. Returns currently active promotions only
+        (ACTIVE within their start/end window; end is exclusive), registered in
+        Kong alongside /api/v1/promotions/vouchers. limit 1..100 (default 50),
+        offset >= 0 (default 0). Unlike vouchers this projection has no title and
+        keeps the backend discount_type values. Errors use the nested Promotion
+        envelope {error: {code, message}}.
+      x-lifecycle: stable
+      x-backlog: [EPIC_17]
+      x-ui-states: [loading, success, empty, error]
+      security: []
+      parameters:
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+        - {name: offset, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          description: Active promotion page; items is [] when none
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, limit, offset]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [voucher_code, discount_type, discount_value, minimum_order_amount, starts_at, ends_at]
+                      properties:
+                        voucher_code: {type: string}
+                        discount_type: {type: string, enum: [FIXED_AMOUNT, PERCENTAGE, FREE_SHIPPING]}
+                        discount_value: {type: integer, format: int64}
+                        max_discount_amount: {type: integer, format: int64, description: Omitted when unset}
+                        minimum_order_amount: {type: integer, format: int64}
+                        starts_at: {type: string, format: date-time}
+                        ends_at: {type: string, format: date-time}
+                      additionalProperties: false
+                  limit: {type: integer}
+                  offset: {type: integer}
+        '400':
+          description: INVALID_PAGINATION
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
+        '500':
+          description: INTERNAL_ERROR
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PromotionError'}
   /api/v1/returns:
     post:
       tags:
@@ -9747,6 +9801,18 @@ components:
         type: string
         format: uuid
   schemas:
+    PromotionError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: {type: string}
+            message: {type: string}
+          additionalProperties: false
+      additionalProperties: false
     OwnedCareReturn:
       type: object
       required: [case_id, case_number, order_id, status, revision, lines]
