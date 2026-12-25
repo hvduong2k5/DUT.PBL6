@@ -6,6 +6,7 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/omamx/profile-service/internal/config"
@@ -106,6 +107,23 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	}
 	if identityCalls.Load() != 0 {
 		t.Fatal("malformed staff token fell back to Identity")
+	}
+	// SUPER_ADMIN carries the whole permission catalogue (139 grants after
+	// V52), so its token exceeds the old 8192-byte / 128-grant caps and may
+	// include BRANCH/CHANNEL scoped grants identity can issue.
+	superAdmin := sign(func(c jwt.MapClaims) {
+		grants := []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#BRANCH#HUE", "PROMOTION_VIEW#CHANNEL#WEB"}
+		for i := len(grants); i < 139; i++ {
+			grants = append(grants, fmt.Sprintf("CATALOGUE_PERMISSION_%03d_WITH_A_LONGER_CODE#GLOBAL", i))
+		}
+		c["permission_grants"] = grants
+	})
+	if len(superAdmin) <= 8192 {
+		t.Fatalf("super admin fixture token too small: %d bytes", len(superAdmin))
+	}
+	p, err = verifier.Authenticate(context.Background(), superAdmin)
+	if err != nil || p.Role != "EMPLOYEE" || len(p.Grants) != 139 {
+		t.Fatalf("super admin token: %+v %v", p, err)
 	}
 	legacyEmployee.Store(true)
 	legacy := sign(func(c jwt.MapClaims) {
