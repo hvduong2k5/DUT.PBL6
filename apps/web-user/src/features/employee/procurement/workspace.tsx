@@ -82,7 +82,7 @@ export function ProcurementWorkspace() {
 
   return <main className="admin-workspace procurement-workspace">
     <h1>Thu mua & nhận nguyên liệu</h1>
-    <p>Dữ liệu từ Procurement. Quyền và phạm vi kho được kiểm tra lại ở dịch vụ, gồm kế hoạch cung ứng theo kỳ.</p>
+    <p>Dữ liệu thu mua. Quyền và phạm vi kho được kiểm tra lại trong hệ thống, gồm kế hoạch cung ứng theo kỳ.</p>
     <CreateOperations onChanged={afterChange} />
     {view ? <section aria-label="Tìm kiếm mua hàng">
       <label>Danh mục <select value={resource} onChange={(event) => { resetList(); setResource(event.target.value as Resource); setOffset(0); }}>

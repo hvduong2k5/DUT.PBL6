@@ -46,9 +46,9 @@ export function BusinessForm({ spec, onSuccess, onCancel }: { spec: FormSpec; on
   return <section className="proc-card" aria-label={spec.title}>
     <h3>{spec.title}</h3>
     <p>Kiểm tra kỹ trước khi xác nhận. Quyền, phạm vi và trạng thái được backend kiểm tra lại.</p>
-    {spec.action === "po-send" && <p>Thao tác này ghi nhận nhân viên đã gửi PO; hệ thống không tự gửi email cho nhà cung cấp.</p>}
+    {spec.action === "po-send" && <p>Thao tác này ghi nhận nhân viên đã gửi đơn mua hàng; hệ thống không tự gửi email cho nhà cung cấp.</p>}
     {spec.action === "po-close" && <p>Đóng phần chưa nhận còn lại. Không xóa lượng đã nhận, không hoàn tiền hay điều chỉnh tồn kho.</p>}
-    {spec.action === "receipt-inspect" && <p>Chấp nhận ở Procurement không đồng nghĩa hàng được bán: Inventory vẫn quản lý QUARANTINE và QC riêng.</p>}
+    {spec.action === "receipt-inspect" && <p>Chấp nhận khi nhận hàng không đồng nghĩa hàng được bán: kho vẫn quản lý cách ly và kiểm tra chất lượng riêng.</p>}
     {spec.action.startsWith("contract-") && <p>Chỉ quản lý dữ liệu hợp đồng; chưa hỗ trợ tải tệp hoặc ký điện tử.</p>}
     <form onSubmit={(event) => void submit(event)}>
       <div className="proc-fields">{spec.fields.map((field) => input(field, field.locked ? spec.initial[field.name] : draft.values[field.name], (value) => setValue(field.name, value), "header"))}</div>
@@ -65,7 +65,7 @@ export function BusinessForm({ spec, onSuccess, onCancel }: { spec: FormSpec; on
         {completed && <p role="status">Yêu cầu đã được ghi nhận. Không gửi lại.</p>}
       </div>
       <div className="proc-actions"><button type="submit" disabled={busy || completed || conflict && !pending}>{busy ? "Đang xử lý…" : pending ? "Thử lại đúng yêu cầu" : "Xác nhận thao tác"}</button>
-        <button type="button" disabled={busy} onClick={onCancel}>{pending ? "Đóng form (giữ nhật ký retry)" : completed ? "Đóng" : conflict ? "Đóng và tải lại dữ liệu" : "Hủy nhập"}</button></div>
+        <button type="button" disabled={busy} onClick={onCancel}>{pending ? "Đóng form (giữ nhật ký thử lại)" : completed ? "Đóng" : conflict ? "Đóng và tải lại dữ liệu" : "Hủy nhập"}</button></div>
     </form>
   </section>;
 }
