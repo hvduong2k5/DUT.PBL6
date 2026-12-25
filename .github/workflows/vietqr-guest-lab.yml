@@ -1,0 +1,11 @@
+name: Guest VietQR regression
+on:
+  push:
+    branches: [codex/vietqr-guest-e2e-2512]
+permissions:
+  contents: read
+jobs:
+  guest:
+    uses: ./.github/workflows/web-identity.yml
+    with:
+      guest_checkout: true
