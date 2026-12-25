@@ -30,6 +30,7 @@ import com.hvduong.identity.infrastructure.keycloak.KeycloakAdminClient;
 import com.hvduong.identity.domain.entity.IamRoleAssignmentRow;
 import com.hvduong.identity.domain.entity.IamRolePermissionRow;
 import com.hvduong.identity.domain.entity.IamRoleRow;
+import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamPermissionMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRoleAssignmentMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRoleMapper;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IamRolePermissionMapper;
@@ -55,6 +56,9 @@ class RoleManagementServiceTest {
     @Mock
     private PermissionSyncService permissionSyncService;
 
+    @Mock
+    private IamPermissionMapper permissionMapper;
+
     private RoleManagementService service;
 
     @BeforeEach
@@ -65,7 +69,8 @@ class RoleManagementServiceTest {
                 roleAssignmentMapper,
                 keycloakAdminClient,
                 auditService,
-                permissionSyncService
+                permissionSyncService,
+                permissionMapper
         );
     }
 
@@ -400,6 +405,19 @@ class RoleManagementServiceTest {
                 permissionRow(roleId, "ROLE_VIEW")));
 
         assertEquals(List.of("ROLE_VIEW"), service.getPermissionsForRole(roleId));
+    }
+
+    @Test
+    void getPermissionsForRole_SuperAdmin_ReturnsWholeCatalogue() {
+        UUID roleId = UUID.randomUUID();
+        IamRoleRow row = new IamRoleRow();
+        row.setRoleId(roleId);
+        row.setRoleCode("SUPER_ADMIN");
+        when(roleMapper.findUnarchivedById(roleId)).thenReturn(row);
+        when(permissionMapper.findAllCodes()).thenReturn(List.of("AUDIT_VIEW", "ROLE_VIEW", "USER_VIEW"));
+
+        assertEquals(List.of("AUDIT_VIEW", "ROLE_VIEW", "USER_VIEW"), service.getPermissionsForRole(roleId));
+        verify(rolePermissionMapper, never()).findByRoleId(roleId);
     }
 
     @Test

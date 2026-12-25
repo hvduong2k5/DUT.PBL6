@@ -26,4 +26,10 @@
         WHERE permission_code = #{permissionCode}
     </select>
 
+    <select id="findAllCodes" resultType="java.lang.String">
+        SELECT permission_code
+        FROM iam_permissions
+        ORDER BY permission_code
+    </select>
+
 </mapper>
