@@ -2735,7 +2735,7 @@ paths:
       responses:
         '200': {description: Archived media file}
         '401': {description: Employee session required}
-        '403': {description: Missing CATALOG_MANAGE, untrusted Origin, or file not manageable by the actor}
+        '403': {description: "Missing CATALOG_MANAGE, untrusted Origin, or file not manageable by the actor"}
         '404': {description: Media file not found}
         '503': {description: Media upstream or credential unavailable}
   /api/admin/media/files/{fileId}/download-url:
