@@ -54,7 +54,7 @@
 .admin-scope small, .admin-scope span { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; }
 .admin-scope strong { font-size: 13px; }
 .admin-scope span { margin-top: 5px; color: var(--success); font-weight: 800; }
-.admin-sidebar nav { display: grid; gap: 20px; }
+.admin-sidebar nav { display: grid; gap: 20px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
 .admin-sidebar nav section { display: grid; gap: 4px; }
 .admin-sidebar h2 { margin: 0 11px 5px; color: #9a8b80; font-size: 13px; text-transform: uppercase; letter-spacing: .13em; }
 .admin-sidebar nav a { display: grid; grid-template-columns: 25px 1fr auto; align-items: center; gap: 9px; min-height: 43px; padding: 0 12px; border-radius: 3px; color: #58483e; text-decoration: none; font-size: 13px; font-weight: 650; }
@@ -62,7 +62,7 @@
 .admin-sidebar nav a.active { color: #fff; background: var(--primary); box-shadow: 0 7px 15px rgba(86,58,38,.18); }
 .admin-sidebar nav a > span { font-size: 17px; text-align: center; }
 .admin-sidebar nav a b { font-size: 16px; }
-.admin-sidebar footer { display: grid; gap: 2px; margin-top: auto; padding: 13px; border-top: 1px solid var(--border); }
+.admin-sidebar footer { display: grid; gap: 2px; margin-top: 12px; flex: 0 0 auto; padding: 13px; border-top: 1px solid var(--border); }
 .admin-sidebar footer span, .admin-sidebar footer small { color: var(--muted); font-size: 13px; }
 .admin-sidebar footer strong { font-size: 13px; }
 .admin-content { min-height: 100vh; padding: var(--topbar) 0 0 var(--sidebar); }

@@ -7,6 +7,7 @@ import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
 import "./globals.css";
+import "@/styles/scrollbar.css";
 import "@/styles/heritage.css";
 import "@/styles/heritage-shell.css";
 import "@/styles/heritage-home.css";

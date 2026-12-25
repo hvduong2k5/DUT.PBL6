@@ -117,13 +117,26 @@ export async function handleAdminCatalog(request: NextRequest, path: string[]) {
       return responseError("PERMISSION_FORBIDDEN", isWrite ? "Nhân viên không có quyền cập nhật danh mục sản phẩm." : "Nhân viên không có quyền xem danh mục sản phẩm.", 403);
     }
     if (route.kind === "product-list") {
-      if (method !== "GET") return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
-      return NextResponse.json(mapList(await upstream(request, `admin/catalog/products${forwardQuery(request)}`)));
+      if (method === "GET") return NextResponse.json(mapList(await upstream(request, `admin/catalog/products${forwardQuery(request)}`)));
+      if (method === "POST") { const body = await request.text(); return NextResponse.json(await upstream(request, "admin/catalog/products", { method, body: body || undefined })); }
+      return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
+    }
+    if (route.kind === "category-list") {
+      if (method === "GET") { const data = await upstream(request, "admin/catalog/categories?format=flat"); const payload = record(data.data) ? data.data : data; const items = array(payload.categories).map((value) => { const item = record(value) ? value : {}; return { categoryId: string(item.categoryId), parentId: typeof item.parentId === "string" ? item.parentId : null, name: string(item.name), slug: string(item.slug), description: string(item.description), imageUrl: typeof item.imageUrl === "string" ? item.imageUrl : null, position: number(item.position), isActive: item.isActive !== false, productCount: number(item.productCount), version: number(item.version), updatedAt: date(item.updatedAt) }; }).filter((item) => item.categoryId); return NextResponse.json({ items }); }
+      if (method === "POST") { const body = await request.text(); return NextResponse.json(await upstream(request, "admin/catalog/categories", { method, body: body || undefined })); }
+      return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
+    }
+    if (route.kind === "category-detail") {
+      if (!["GET", "PUT", "PATCH", "DELETE"].includes(method)) return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
+      const categoryPath = `admin/catalog/categories/${encodeURIComponent(route.categoryId)}`;
+      if (method === "GET" || method === "DELETE") return NextResponse.json(await upstream(request, categoryPath, { method }));
+      const body = await request.text(); return NextResponse.json(await upstream(request, categoryPath, { method, body: body || undefined }));
     }
     const productPath = `admin/catalog/products/${encodeURIComponent(route.productId)}`;
     if (route.kind === "product-detail") {
-      if (method !== "GET") return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
-      return NextResponse.json(mapDetail(await upstream(request, productPath)));
+      if (method === "GET") return NextResponse.json(mapDetail(await upstream(request, productPath)));
+      if (method === "PATCH" || method === "PUT") { const body = await request.text(); return NextResponse.json(await upstream(request, productPath, { method, body: body || undefined })); }
+      return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
     }
     const methods = allowedMethods(route.segments);
     if (!methods.includes(method)) return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);

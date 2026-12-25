@@ -612,6 +612,16 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                 .build();
     }
 
+
+    private void assertNotSelf(IdentityPrincipalRow principal, UUID principalId, UUID actorId, String action) {
+        if (actorId != null && (actorId.equals(principalId)
+                || (principal.getIdpSubject() != null && principal.getIdpSubject().equals(actorId.toString())))) {
+            throw new IllegalArgumentException(
+                    "Quản trị viên không được " + action + " tài khoản của chính mình qua giao diện quản trị. "
+                            + "Hãy dùng tính năng cá nhân (đổi mật khẩu ở header) hoặc nhờ quản trị viên khác.");
+        }
+    }
+
     @Override
     @Transactional
     public void adminResetPassword(UUID principalId, String newPassword, boolean temporary, UUID actorId) {
@@ -620,6 +630,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         if (principal == null) {
             throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + principalId);
         }
+        assertNotSelf(principal, principalId, actorId, "đặt lại mật khẩu cho");
 
         if (principal.getIdpSubject() == null || principal.getIdpSubject().isBlank()) {
             throw new IllegalStateException("Tài khoản chưa được liên kết với Identity Provider.");
@@ -649,6 +660,7 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         if (principal == null) {
             throw new IllegalArgumentException("Không tìm thấy người dùng với ID: " + principalId);
         }
+        assertNotSelf(principal, principalId, actorId, "thu hồi phiên đăng nhập của");
 
         if (principal.getIdpSubject() != null) {
             keycloakAdminClient.logoutUser(principal.getIdpSubject());

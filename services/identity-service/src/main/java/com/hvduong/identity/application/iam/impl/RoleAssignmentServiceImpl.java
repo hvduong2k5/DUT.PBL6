@@ -120,6 +120,9 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
         if (existing == null) {
             return false;
         }
+        if (revokedBy != null && revokedBy.equals(existing.getPrincipalId())) {
+            throw new IllegalArgumentException("Quản trị viên không được thu hồi Role của chính mình qua giao diện quản trị.");
+        }
 
         // Last-admin protection: prevent revoking the last active ADMIN
         if (existing.getRoleId() != null && roleMapper != null) {
@@ -184,6 +187,9 @@ public class RoleAssignmentServiceImpl implements RoleAssignmentService {
             throw new NoSuchElementException("Không tìm thấy bản ghi gán vai trò: " + assignmentId);
         }
 
+        if (updatedBy != null && updatedBy.equals(existing.getPrincipalId())) {
+            throw new IllegalArgumentException("Quản trị viên không được cập nhật Role của chính mình qua giao diện quản trị.");
+        }
         if (!"ACTIVE".equals(existing.getAssignmentStatus())) {
             throw new IllegalStateException("Chỉ có thể cập nhật bản ghi gán vai trò đang ở trạng thái ACTIVE");
         }
