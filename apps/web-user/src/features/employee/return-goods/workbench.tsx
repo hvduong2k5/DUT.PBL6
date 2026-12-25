@@ -9,7 +9,7 @@ import styles from "../care-returns/workspace.module.css";
 
 export function ReturnGoodsLink() {
   const { hasPermission } = useEmployeeSession();
-  return hasPermission("RETURN_GOODS_VIEW") ? <Link href="/admin/work/warehouse/returns">Nhận hàng hoàn — chờ kiểm nhận</Link> : null;
+  return hasPermission("RETURN_GOODS_VIEW") ? <Link className="warehouse-return-card" href="/admin/work/warehouse/returns"><span>Bước 1 · Hàng hoàn</span><strong>Nhận hàng hoàn — chờ kiểm nhận</strong><small>Xác nhận kiện hàng khách trả đã về kho theo đăng ký kiểm nhận.</small><b>Mở danh sách nhận hàng ›</b></Link> : null;
 }
 
 export function GoodsSnapshot({ context, receipt }: { context: GoodsContext; receipt?: GoodsReceipt }) {
