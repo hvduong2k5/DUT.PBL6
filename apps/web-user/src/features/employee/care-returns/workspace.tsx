@@ -45,17 +45,17 @@ export function StaffReturnWorkspace() {
     return () => controller.abort();
   }, [page, status, version]);
   return <main className={styles.workspace}>
-    <header><h1>Hồ sơ Return — Care</h1><p>Xem xét yêu cầu và ghi quyết định. Đây không phải màn hình thực thi hoàn tiền.</p></header>
+    <header><h1>Hồ sơ đổi trả và hoàn tiền</h1><p>Xem xét yêu cầu và ghi quyết định. Đây không phải màn hình thực thi hoàn tiền.</p></header>
     <div className={styles.toolbar}>
       <label>Trạng thái <select value={status} disabled={locked} onChange={event => { setPage(1); setStatus(event.target.value); }}><option value="">Tất cả</option>{returnStatuses.map(value => <option key={value} value={value}>{statusLabels[value]}</option>)}</select></label>
-      <button disabled={loading || locked} onClick={() => setVersion(value => value + 1)}>Tải lại danh sách</button>
+      <button className="admin-secondary-button" disabled={loading || locked} onClick={() => setVersion(value => value + 1)}>Tải lại danh sách</button>
       <span>{queue ? `${queue.total} hồ sơ · trang ${page}` : ""}</span>
     </div>
     {loading && <p role="status">Đang tải hồ sơ…</p>}
     {error && <p role="alert">{error}</p>}
     {!loading && queue && !queue.items.length && <p>Không có hồ sơ phù hợp.</p>}
-    {!loading && queue && !!queue.items.length && <div className={styles.scroll}><table><thead><tr><th>Hồ sơ</th><th>Đơn hàng</th><th>Trạng thái</th><th>Phiên bản</th></tr></thead><tbody>{queue.items.map(item => <tr key={item.case_id}><td><button disabled={locked} aria-pressed={selected === item.case_id} onClick={() => setSelected(item.case_id)}>{item.case_number}</button></td><td>{item.order_number || displayReference(item.order_id)}</td><td>{statusLabels[item.status] ?? item.status}</td><td>{item.revision}</td></tr>)}</tbody></table></div>}
-    <div className={styles.toolbar}><button disabled={page <= 1 || loading || locked} onClick={() => setPage(value => value - 1)}>Trang trước</button><button disabled={!queue || page * 20 >= queue.total || loading || locked} onClick={() => setPage(value => value + 1)}>Trang sau</button></div>
+    {!loading && queue && !!queue.items.length && <div className={styles.scroll}><table><thead><tr><th>Hồ sơ</th><th>Đơn hàng</th><th>Trạng thái</th><th>Phiên bản</th></tr></thead><tbody>{queue.items.map(item => <tr key={item.case_id}><td><button className="admin-secondary-button" disabled={locked} aria-pressed={selected === item.case_id} onClick={() => setSelected(item.case_id)}>{item.case_number}</button></td><td>{item.order_number || displayReference(item.order_id)}</td><td>{statusLabels[item.status] ?? item.status}</td><td>{item.revision}</td></tr>)}</tbody></table></div>}
+    <div className={styles.toolbar}><button className="admin-secondary-button" disabled={page <= 1 || loading || locked} onClick={() => setPage(value => value - 1)}>Trang trước</button><button className="admin-secondary-button" disabled={!queue || page * 20 >= queue.total || loading || locked} onClick={() => setPage(value => value + 1)}>Trang sau</button></div>
     {selected ? <CaseDetail key={selected} caseId={selected} onLock={setLocked} onChanged={() => setVersion(value => value + 1)} /> : <p>Chọn một hồ sơ để xem chi tiết và thao tác.</p>}
   </main>;
 }
@@ -76,7 +76,7 @@ function CaseDetail({ caseId, onLock, onChanged }: {caseId: string; onLock: (val
     })();
     return () => controller.abort();
   }, [caseId, version]);
-  if (error) return <section role="alert"><p>{error}</p><button onClick={() => setVersion(value => value + 1)}>Tải lại chi tiết</button></section>;
+  if (error) return <section role="alert"><p>{error}</p><button className="admin-secondary-button" onClick={() => setVersion(value => value + 1)}>Tải lại chi tiết</button></section>;
   if (!detail) return <p role="status">Đang tải chi tiết…</p>;
   return <ReturnEditor key={`${detail.case_id}:${detail.revision}`} detail={detail} onLock={onLock} onReload={() => setVersion(value => value + 1)} onSaved={value => { setDetail(value); onChanged(); }} />;
 }
@@ -132,35 +132,35 @@ export function ReturnEditor({ detail, onLock, onReload, onSaved }: {detail: Sta
     <h2>{detail.case_number} · {statusLabels[detail.status] ?? detail.status}</h2>
     <p>Đơn {detail.order_number || detail.order_id}</p>
     <ReturnShipment key={`${detail.case_id}:${detail.revision}:${detail.reverse_shipment_id}`} caseId={detail.case_id} shipmentId={detail.reverse_shipment_id} />
-    {exchange && <p><strong>Đổi hàng cùng SKU</strong> · {exchangeProgress(detail)}</p>}
+    {exchange && <p><strong>Đổi hàng cùng mã hàng</strong> · {exchangeProgress(detail)}</p>}
     <p>Lý do khách: {detail.reason_code} — {detail.customer_note || "Không có ghi chú."}</p>
-    {hasPermission("RETURN_EVIDENCE_VIEW") ? <ReturnEvidence caseId={detail.case_id} fileIds={detail.evidence_file_ids ?? []} /> : <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Cần quyền RETURN_EVIDENCE_VIEW để mở; không dùng URL do khách cung cấp.</p>}
+    {hasPermission("RETURN_EVIDENCE_VIEW") ? <ReturnEvidence caseId={detail.case_id} fileIds={detail.evidence_file_ids ?? []} /> : <p>Bằng chứng: {detail.evidence_file_ids?.length ?? 0} tệp. Cần quyền xem bằng chứng đổi trả để mở; không dùng URL do khách cung cấp.</p>}
     {detail.supplements.map(item => <blockquote key={item.messageId}><p>{item.message}</p><small>{item.occurredAt} · {item.fileIds.length} tệp bổ sung</small></blockquote>)}
     <div className={styles.scroll}><table><thead><tr><th>Sản phẩm</th><th>Yêu cầu</th><th>Hạn mức / đơn vị</th><th>Hạn mức dòng</th></tr></thead><tbody>{detail.lines.map(line => <tr key={line.case_line_id}><td>{line.product_name}<br />{line.sku}</td><td>{line.requested_quantity} / đã mua {line.purchased_quantity}</td><td>{money(line.refundable_unit_ceiling_minor, line.currency)}</td><td>{money(line.refundable_ceiling_minor, line.currency)}</td></tr>)}</tbody></table></div>
     {detail.decision && <aside><h3>Quyết định đã ghi</h3><p>{statusLabels[detail.decision.outcome] ?? detail.decision.outcome} — {detail.decision.reason}</p><p>{!exchange && <>Hạn mức được duyệt: {money(detail.decision.approved_total_minor, detail.decision.currency)}.</>} {detail.decision.return_required ? "Yêu cầu trả hàng." : "Không yêu cầu trả hàng."}</p><p>Chuyến lấy hàng hoàn: {detail.reverse_shipment_id || "Chưa có mã liên kết."}</p><strong>Không đồng nghĩa với đã nhận hàng hoặc đã hoàn tiền.</strong></aside>}
     {(detail.status === "REQUESTED" && review || detail.status === "REVIEWING" && (review || decide) || detail.status === "REJECTED" && review) && <fieldset disabled={busy || !!pending || stale}>
       <legend>Xem xét hồ sơ</legend>
       <label>Nội dung / lý do xử lý (bắt buộc)<textarea value={note} onChange={event => { setNote(event.target.value); setConfirmed(false); }} rows={3} /></label>
-      {detail.status === "REQUESTED" && review && <button onClick={() => void send("START_REVIEW")}>Bắt đầu duyệt</button>}
-      {detail.status === "REVIEWING" && review && <button onClick={() => void send("REQUEST_INFORMATION")}>Yêu cầu khách bổ sung</button>}
+      {detail.status === "REQUESTED" && review && <button className="admin-primary-button" onClick={() => void send("START_REVIEW")}>Bắt đầu duyệt</button>}
+      {detail.status === "REVIEWING" && review && <button className="admin-primary-button" onClick={() => void send("REQUEST_INFORMATION")}>Yêu cầu khách bổ sung</button>}
       {detail.status === "REJECTED" && review && <>
-        <p>Chỉ đóng hồ sơ đã từ chối. Không xác nhận hoàn tiền hoặc nhận hàng hoàn. Order chỉ bỏ chặn sau khi xác minh sự kiện và không còn hồ sơ khác đang mở.</p>
+        <p>Chỉ đóng hồ sơ đã từ chối. Không xác nhận hoàn tiền hoặc nhận hàng hoàn. Đơn hàng chỉ bỏ chặn sau khi xác minh sự kiện và không còn hồ sơ khác đang mở.</p>
         <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Tôi đã kiểm tra quyết định từ chối và xác nhận đóng hồ sơ.</label>
-        <button disabled={!confirmed} onClick={() => void send("CLOSE_REJECTED")}>Đóng hồ sơ đã từ chối</button>
+        <button className="admin-primary-button" disabled={!confirmed} onClick={() => void send("CLOSE_REJECTED")}>Đóng hồ sơ đã từ chối</button>
       </>}
       {detail.status === "REVIEWING" && decide && <>
         <h3>Quyết định theo từng dòng</h3><p>Mặc định số lượng và số tiền duyệt bằng 0 (từ chối toàn bộ, không yêu cầu trả hàng). Kiểm tra toàn bộ dòng; dùng đơn vị tiền nhỏ nhất, không nhập số thập phân.</p>
         <label>Mã lý do quyết định<input value={reason} onChange={event => { setReason(event.target.value); setConfirmed(false); }} /></label>
         <label><input type="checkbox" checked={required} onChange={event => { setRequired(event.target.checked); setConfirmed(false); }} disabled={exchange || !hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN")} /> Yêu cầu trả hàng khi có số lượng được duyệt</label>
         {exchange && <small>Phải thu hồi hàng cũ. Không hoàn tiền cho đơn đổi.</small>}
-        {!exchange && !hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN") && <small>Miễn trả hàng cần quyền ngoại lệ riêng; không tự cấp theo vai trò ADMIN.</small>}
+        {!exchange && !hasPermission("RETURN_CASE_REFUND_WITHOUT_RETURN") && <small>Miễn trả hàng cần quyền ngoại lệ riêng; không tự cấp theo vai trò quản trị.</small>}
         {lines.map((line, index) => <div className={styles.line} key={line.return_case_line_id}><strong>{detail.lines[index].product_name}</strong><label>Số lượng duyệt<input type="number" min={0} max={detail.lines[index].requested_quantity} step={1} value={Number.isNaN(line.approved_quantity) ? "" : line.approved_quantity} onChange={event => update(index, "approved_quantity", event.target.value)} /></label>{!exchange && <label>Số tiền duyệt<input type="number" min={0} step={1} value={Number.isNaN(line.approved_amount_minor) ? "" : line.approved_amount_minor} onChange={event => update(index, "approved_amount_minor", event.target.value)} /></label>}<label>Lý do dòng<input value={line.reason_code} onChange={event => { setConfirmed(false); setLines(current => current.map((item, i) => i === index ? {...item, reason_code: event.target.value} : item)); }} /></label></div>)}
         <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> Tôi đã kiểm tra mọi dòng, hạn mức và yêu cầu trả hàng; thao tác này không thực thi hoàn tiền.</label>
-        <button disabled={!confirmed} onClick={() => void send("DECIDE")}>Ghi quyết định</button>
+        <button className="admin-primary-button" disabled={!confirmed} onClick={() => void send("DECIDE")}>Ghi quyết định</button>
       </>}
     </fieldset>}
     {error && <p role="alert">{error}</p>}
-    {pending && <aside role="status"><p>Giữ nguyên trang này: yêu cầu có thể đã được lưu. Mọi trường đã khóa để tránh tạo quyết định khác.</p><p>Khóa retry: <code>{pending.key}</code></p><button disabled={busy || retryWait > 0} onClick={() => void send()}>{busy ? "Đang xử lý…" : retryWait > 0 ? `Chờ ${retryWait} giây` : "Thử lại đúng yêu cầu cũ"}</button></aside>}
-    {!pending && <button disabled={busy} onClick={onReload}>Tải lại chi tiết trước thao tác mới</button>}
+    {pending && <aside role="status"><p>Giữ nguyên trang này: yêu cầu có thể đã được lưu. Mọi trường đã khóa để tránh tạo quyết định khác.</p><p>Mã chống gửi trùng: <code>{pending.key}</code></p><button className="admin-primary-button" disabled={busy || retryWait > 0} onClick={() => void send()}>{busy ? "Đang xử lý…" : retryWait > 0 ? `Chờ ${retryWait} giây` : "Thử lại đúng yêu cầu cũ"}</button></aside>}
+    {!pending && <button className="admin-secondary-button" disabled={busy} onClick={onReload}>Tải lại chi tiết trước thao tác mới</button>}
   </section>;
 }

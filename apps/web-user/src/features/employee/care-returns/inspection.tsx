@@ -47,6 +47,6 @@ export function InspectionRegistrationPanel() {
     {frozen && <section><p>Bản gốc đang giữ trong bộ nhớ trang. Không rời trang, đổi nhân viên hay tạo yêu cầu khác.</p>
       <button disabled={busy || wait > 0 || state.retryAllowed === false || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void session.submit()}>Gửi lại đúng đăng ký gốc</button></section>}
     {!hasPermission("RETURN_CASE_REVIEW") && <p>Chỉ xem: cần RETURN_CASE_REVIEW phạm vi GLOBAL để đăng ký.</p>}
-    <p>Không tự retry hoặc lưu lệnh/khóa/hồ sơ trong trình duyệt. Chỉ lưu dấu chặn ngẫu nhiên; mất trang cần đối soát thủ công, không xóa dấu để tạo khóa mới. Nhận hàng, kiểm nhận, nhập tồn và hoàn tiền là các bước riêng.</p>
+    <p>Không tự gửi lại hoặc lưu lệnh/khóa/hồ sơ trong trình duyệt. Chỉ lưu dấu chặn ngẫu nhiên; mất trang cần đối soát thủ công, không xóa dấu để tạo khóa mới. Nhận hàng, kiểm nhận, nhập tồn và hoàn tiền là các bước riêng.</p>
   </section>;
 }

@@ -37,7 +37,7 @@ function CustodyReader({owner}:{owner:string}){
   useEffect(()=>{if(!state.retryAt)return;const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[state.retryAt]);
   const wait=Math.max(0,Math.ceil(((state.retryAt??0)-now)/1000));
   return <section className={styles.workspace} aria-label="Tra cứu nhận hàng hoàn"><h2>Tình trạng nhận hàng hoàn tại kho</h2>
-    <p>Chỉ đọc từ Inventory qua Care. Không có thao tác nhận hàng, kiểm nhận, nhập tồn hoặc hoàn tiền.</p>
+    <p>Chỉ đọc từ kho qua hệ thống chăm sóc khách hàng. Không có thao tác nhận hàng, kiểm nhận, nhập tồn hoặc hoàn tiền.</p>
     <label>Mã hồ sơ nhận hàng <input value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
     <button disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tình trạng nhận hàng{wait>0?` (${wait}s)`:""}</button>
     {state.message&&<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
