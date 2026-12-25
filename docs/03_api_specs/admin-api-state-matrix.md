@@ -1516,3 +1516,28 @@ Contract nằm trong `admin-stable.openapi.yaml` (`/audit_entries`, `/rpc/integr
 | Empty | Không có bản ghi khớp: 200 `[]`; không suy diễn là không có hành động ngoài phạm vi đã lọc. |
 | Error | 400 filter/parameter sai; 503 DB hoặc PostgREST không sẵn sàng. |
 | Auth | 401 thiếu/sai JWT; 403 JWT hợp lệ nhưng role không phải `audit_reader`. Request ẩn danh dùng `audit_anon` với 0 quyền. |
+
+## Quản lý tệp media trên Web (`/admin/media`)
+
+Web BFF `/api/admin/media` relay tới media-service (`MEDIA_SERVICE_UPSTREAM_URL`,
+đường Kong `/api/v1/media/*` khi trỏ vào gateway): `POST direct-upload`,
+`GET files/{fileId}`, `GET files/{fileId}/download-url`, `DELETE files/{fileId}`.
+Truy cập theo `CATALOG_MANAGE` — cùng grant media-service yêu cầu để tải lên và
+quản lý tệp catalog/chứng nhận của chủ khác (`CATALOG_MANAGE#GLOBAL`); menu chỉ
+hiện khi có quyền. Chỉ mục đích `CATALOG_PRODUCT`, `CATALOG_CATEGORY`,
+`OCOP_CERTIFICATE` với MIME allowlist của media-service và trần 25 MiB cho tải
+lên trực tiếp. Chỉ credential tin cậy phía server (cookie `oma_access_token`,
+token OIDC, hoặc `MEDIA_SERVICE_BEARER` ghim phía server trong chế độ
+Identity-BFF) được chuyển thành bearer; header client gửi bị bỏ qua. Phản hồi
+chiếu sang schema đóng: `bucket`, `objectKey` và URL ký sẵn trong phản hồi đọc
+tệp không bao giờ trả về trình duyệt; tải xuống chỉ qua `download-url`.
+media-service không có endpoint danh sách: UI ghi nhớ tệp đã tải lên/tra cứu
+trên trình duyệt và tra cứu theo `fileId`.
+
+| State | Required behavior |
+|---|---|
+| Success | Upload 201 tệp `PROCESSING`; đọc/làm mới 200 metadata; download-url 200 `{fileId, url, disposition, expiresAt}` rồi mở liên kết; xóa sau xác nhận 200 tệp `ARCHIVED`, nút tải/xóa bị khóa với tệp đã lưu trữ. |
+| Loading | Khóa nút thao tác đang chạy, nhãn tiến trình trên nút; không tự thử lại upload/xóa. |
+| Empty | Chưa có tệp trên trình duyệt hiển thị hướng dẫn tải lên hoặc tra cứu theo fileId; không suy ra hệ thống không có tệp. |
+| Error | 400 mục đích/tệp không hợp lệ hoặc fileId không phải UUID; 404 tệp/route không tồn tại; 413 vượt 25 MiB; 415 MIME không thuộc mục đích; 502 URL tải xuống upstream không hợp lệ; 503 upstream/credential không khả dụng. Lỗi hiển thị tại trang, danh sách giữ nguyên. |
+| Auth | 401 chưa đăng nhập hoặc phiên hết hạn → đăng nhập lại. 403 thiếu `CATALOG_MANAGE`, Origin không tin cậy (mutation), hoặc media-service từ chối theo chủ tệp/phạm vi. 503 `MEDIA_AUTH_UNAVAILABLE` khi không có credential media phía server. |
