@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readAccessTokenCookie } from "@/lib/auth/access-token-cookie";
 import { usesIdentityBff } from "@/lib/auth/oidc-config";
+import { applyTrustedSessionCookie } from "@/lib/auth/server-credential";
 import { readBoundedText } from "@/lib/server/read-bounded-text";
 import { gatewayUpstreamUrl } from "@/lib/upstream";
 
@@ -50,35 +51,77 @@ function upstreamError(payload: unknown): { code?: string; message?: string } {
 }
 
 /**
+ * Staff routes identity can relay in identity-BFF mode, where the credential
+ * is an opaque OMAMA_SESSION cookie only identity can translate into a
+ * principal. Identity exposes these translating proxies under
+ * `{IDENTITY_UPSTREAM_URL}/admin/<service>-api/...`; any other staff route
+ * has no relay and keeps answering a clear 503 instead of forwarding the
+ * session id as a bearer token.
+ */
+const IDENTITY_BFF_RELAYS: ReadonlyArray<{ prefix: string; relay: string }> = [
+  { prefix: "/admin/coupons", relay: "/admin/promotion-api/coupons" },
+  { prefix: "/admin/customers", relay: "/admin/profile-api/customers" }
+];
+
+function identityBffRelayPath(path: string): string | undefined {
+  for (const { prefix, relay } of IDENTITY_BFF_RELAYS) {
+    if (path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`)) {
+      return `${relay}${path.slice(prefix.length)}`;
+    }
+  }
+  return undefined;
+}
+
+/**
  * Calls a staff backend route behind the API gateway (`/api/v1/admin/...`)
- * with the employee access token. There is no identity-BFF relay for these
- * services, so identity-BFF mode answers a clear 503 instead of forwarding
- * an opaque session id as a bearer token.
+ * with the employee access token. In identity-BFF mode the known routes
+ * above relay through identity with the session cookie and trusted Origin;
+ * unknown routes answer a clear 503.
  */
 export async function gatewayAdminFetch(
   request: NextRequest,
   path: string,
   init: { method?: string; body?: unknown } = {}
 ): Promise<{ status: number; payload: unknown }> {
+  const headers = new Headers({ Accept: "application/json" });
+  let base: string;
+  let upstreamPath = path;
   if (usesIdentityBff()) {
-    throw new GatewayAdminError(503, "STAFF_JWT_REQUIRED", "Chức năng này cần phiên đăng nhập SSO; chế độ identity-BFF chưa có relay cho dịch vụ này.");
+    const relayPath = identityBffRelayPath(path);
+    if (!relayPath) {
+      throw new GatewayAdminError(503, "STAFF_JWT_REQUIRED", "Chức năng này cần phiên đăng nhập SSO; chế độ identity-BFF chưa có relay cho dịch vụ này.");
+    }
+    upstreamPath = relayPath;
+    base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/+$/u, "");
+    let session: string | undefined;
+    try {
+      // Sets Cookie: OMAMA_SESSION=... plus the trusted Origin identity
+      // requires for session-authenticated calls; never an Authorization
+      // header carrying the opaque session id.
+      session = applyTrustedSessionCookie(headers, request);
+    } catch {
+      throw new GatewayAdminError(503, "UPSTREAM_UNAVAILABLE", "Chưa cấu hình địa chỉ web công khai cho quản trị.");
+    }
+    if (!session) {
+      throw new GatewayAdminError(503, "STAFF_TOKEN_UNAVAILABLE", "Phiên hiện tại không có cookie đăng nhập nhân viên. Vui lòng đăng nhập lại.");
+    }
+  } else {
+    const token = readAccessTokenCookie(request.cookies);
+    if (!token) {
+      throw new GatewayAdminError(503, "STAFF_TOKEN_UNAVAILABLE", "Phiên hiện tại không có token truy cập nhân viên. Vui lòng đăng nhập lại bằng SSO.");
+    }
+    headers.set("Authorization", `Bearer ${token}`);
+    base = gatewayUpstreamUrl();
   }
-  const token = readAccessTokenCookie(request.cookies);
-  if (!token) {
-    throw new GatewayAdminError(503, "STAFF_TOKEN_UNAVAILABLE", "Phiên hiện tại không có token truy cập nhân viên. Vui lòng đăng nhập lại bằng SSO.");
-  }
-  const base = gatewayUpstreamUrl();
   let url: URL;
   try {
-    url = new URL(`${base}${path}`);
+    url = new URL(`${base}${upstreamPath}`);
   } catch {
     throw new GatewayAdminError(503, "UPSTREAM_UNAVAILABLE", "Chưa cấu hình API gateway cho quản trị.");
   }
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password) {
     throw new GatewayAdminError(503, "UPSTREAM_UNAVAILABLE", "Chưa cấu hình API gateway cho quản trị.");
   }
-
-  const headers = new Headers({ Accept: "application/json", Authorization: `Bearer ${token}` });
   let body: string | undefined;
   if (init.body !== undefined) {
     headers.set("Content-Type", "application/json");

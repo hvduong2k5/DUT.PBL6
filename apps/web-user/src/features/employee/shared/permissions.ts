@@ -16,3 +16,17 @@ export function hasGlobalPermission(
     (grant) => grant.permissionCode === permission && grant.scopeType === "GLOBAL" && !grant.scopeId
   );
 }
+
+/**
+ * Supply analytics gate, shared by the page and its BFF route. The backend
+ * scoped mode requires ANALYTICS_SUPPLY_VIEW#GLOBAL; the legacy inventory
+ * pair (INVENTORY_MANAGEMENT_VIEW + BATCH_VIEW) keeps opening the workspace
+ * for warehouse staff who predate the analytics grant.
+ */
+export function canViewSupplyAnalytics(
+  session: Pick<EmployeeSession, "permissions" | "permissionGrants">
+): boolean {
+  if (hasGlobalPermission(session, "ANALYTICS_SUPPLY_VIEW")) return true;
+  const permissions = session.permissions as readonly string[];
+  return permissions.includes("INVENTORY_MANAGEMENT_VIEW") && permissions.includes("BATCH_VIEW");
+}

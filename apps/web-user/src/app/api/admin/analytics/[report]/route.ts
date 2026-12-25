@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { employeeAuthorizationFailure, requireEmployeeSession } from "@/features/employee/auth/server";
 import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { canViewSupplyAnalytics } from "@/features/employee/shared/permissions";
 import { analyticsAdminUpstreamUrl } from "@/lib/upstream";
 
 const reportNames = new Set(["workbench", "velocity", "expiry-risk"]);
@@ -12,9 +13,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!base || !reportNames.has(report)) return NextResponse.json({ message: "Báo cáo không khả dụng." }, { status: 404, headers });
 
   try {
-    const { permissions } = await requireEmployeeSession(request);
-    if (!permissions.includes("INVENTORY_MANAGEMENT_VIEW") || !permissions.includes("BATCH_VIEW")) {
-      return NextResponse.json({ message: "Bạn cần quyền xem quản lý tồn kho và lô hàng." }, { status: 403, headers });
+    const session = await requireEmployeeSession(request);
+    // Backend scoped mode requires ANALYTICS_SUPPLY_VIEW#GLOBAL; the legacy
+    // INVENTORY_MANAGEMENT_VIEW + BATCH_VIEW pair remains accepted.
+    if (!canViewSupplyAnalytics(session)) {
+      return NextResponse.json({ message: "Bạn cần quyền ANALYTICS_SUPPLY_VIEW (GLOBAL) hoặc quyền xem quản lý tồn kho và lô hàng." }, { status: 403, headers });
     }
   } catch (cause) {
     const failure = employeeAuthorizationFailure(cause);
