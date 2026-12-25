@@ -83,7 +83,7 @@ async function metadata(): Promise<Metadata> {
 }
 
 async function verify(raw: string, audience: string, required: string[]): Promise<JWTPayload> {
-  if (typeof raw !== "string" || raw.length > 8192) throw new OidcError(401, "OIDC_TOKEN_INVALID");
+  if (typeof raw !== "string" || raw.length > 16384) throw new OidcError(401, "OIDC_TOKEN_INVALID");
   const config = oidcConfig();
   const doc = await metadata();
   let keys = keySets.get(doc.jwks_uri);
