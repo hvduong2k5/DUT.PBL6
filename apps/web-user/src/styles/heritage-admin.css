@@ -103,6 +103,9 @@
 .admin-action-cell > button:not([aria-label^="Tùy chọn"]):focus-visible { outline: 3px solid var(--nau-dam); outline-offset: 2px; }
 /* Keep an open row menu above the rows below it. */
 .admin-table td:has(> .admin-row-menu) { z-index: 20; }
+/* Fixed variant (category menu inside the scrolling modal): anchored under its button via inline
+   top/left, above the modal backdrop so the modal scroll area cannot clip it. */
+.admin-row-menu-fixed { position: fixed; z-index: 120; right: auto; }
 /* Permission catalog: the Action column was 8% wide, too narrow for 14-character codes in Be Vietnam Pro. */
 .admin-permission-catalog-table { min-width: 1060px; }
 .admin-permission-catalog-table th, .admin-permission-catalog-table td { padding-inline: 6px; }

@@ -104,6 +104,24 @@ function ProductFormModal({ product, categories, onClose, onDone }: { product: A
 }
 function CategoriesModal({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [items, setItems] = useState<AdminCategory[]>([]); const [menuId, setMenuId] = useState("");
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  // Anchor the row menu to the button with fixed positioning: the categories table sits inside a
+  // scrolling modal, so an absolutely positioned menu is clipped and drifts from the button.
+  function toggleMenu(item: AdminCategory, button: HTMLButtonElement) {
+    if (menuId === item.categoryId) { setMenuId(""); setMenuPos(null); return; }
+    const rect = button.getBoundingClientRect();
+    const menuHeight = 110;
+    const top = rect.bottom + 6 + menuHeight > window.innerHeight ? Math.max(8, rect.top - menuHeight - 6) : rect.bottom + 6;
+    setMenuPos({ top, left: Math.max(8, rect.right - 190) });
+    setMenuId(item.categoryId);
+  }
+  useEffect(() => {
+    if (!menuId) return;
+    const close = () => { setMenuId(""); setMenuPos(null); };
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => { window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
+  }, [menuId]);
   const [formTarget, setFormTarget] = useState<AdminCategory | "new" | null>(null);
   const [error, setError] = useState("");
   const reload = useCallback(async () => { try { setItems((await adminCatalogService.categories()).items); } catch (cause) { setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể tải danh mục."); } }, []);
@@ -112,7 +130,7 @@ function CategoriesModal({ onClose, onChanged }: { onClose: () => void; onChange
     <div><button className="admin-primary-button" type="button" onClick={() => setFormTarget("new")}>Thêm danh mục</button></div>
     {error ? <div className="admin-inline-error">{error}</div> : null}
     <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Danh mục</th><th>Sản phẩm</th><th>Trạng thái</th><th aria-label="Tùy chọn" /></tr></thead><tbody>
-    {items.map((item) => <tr key={item.categoryId}><td><strong>{item.name}</strong><small>{item.description || item.slug}</small></td><td>{item.productCount}</td><td>{item.isActive ? "Đang hoạt động" : "Đã tắt"}</td><td className="admin-action-cell"><button type="button" aria-label={`Tùy chọn ${item.name}`} onClick={() => setMenuId((current) => current === item.categoryId ? "" : item.categoryId)}>•••</button>{menuId === item.categoryId ? <div className="admin-row-menu"><button type="button" onClick={() => { setMenuId(""); setFormTarget(item); }}>Sửa danh mục</button><button type="button" onClick={() => { setMenuId(""); if (window.confirm(`Xóa danh mục ${item.name}?`)) void adminCatalogService.deleteCategory(item.categoryId).then(async () => { await reload(); onChanged(); }).catch((cause) => setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể xóa danh mục (có thể đang có sản phẩm hoặc danh mục con).")); }}>Xóa danh mục</button></div> : null}</td></tr>)}
+    {items.map((item) => <tr key={item.categoryId}><td><strong>{item.name}</strong><small>{item.description || item.slug}</small></td><td>{item.productCount}</td><td>{item.isActive ? "Đang hoạt động" : "Đã tắt"}</td><td className="admin-action-cell"><button type="button" aria-label={`Tùy chọn ${item.name}`} aria-haspopup="menu" aria-expanded={menuId === item.categoryId} onClick={(event) => toggleMenu(item, event.currentTarget)}>•••</button>{menuId === item.categoryId && menuPos ? <div className="admin-row-menu admin-row-menu-fixed" role="menu" style={{ top: menuPos.top, left: menuPos.left }}><button type="button" onClick={() => { setMenuId(""); setFormTarget(item); }}>Sửa danh mục</button><button type="button" onClick={() => { setMenuId(""); if (window.confirm(`Xóa danh mục ${item.name}?`)) void adminCatalogService.deleteCategory(item.categoryId).then(async () => { await reload(); onChanged(); }).catch((cause) => setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể xóa danh mục (có thể đang có sản phẩm hoặc danh mục con).")); }}>Xóa danh mục</button></div> : null}</td></tr>)}
     </tbody></table></div>
     <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Đóng</button></footer></div>
     {formTarget ? <CategoryFormPopup category={formTarget === "new" ? null : formTarget} items={items} onClose={() => setFormTarget(null)} onDone={async () => { setFormTarget(null); await reload(); onChanged(); }} /> : null}
