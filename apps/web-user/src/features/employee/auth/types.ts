@@ -158,7 +158,9 @@ export interface AdminSession {
   authenticated: true;
   employee: { employeeId: string; displayName: string; email: string; jobTitle: string; department: string };
   roles: AdminRole[];
-  permissions: AdminPermission[];
+  // Identity catalogue is the source of truth: codes seeded after this
+  // registry was written must still count (live catalogue 152 vs registry 139).
+  permissions: string[];
   scopes: Array<{ resource: string; level: "ALL" | "ASSIGNED_ONLY" }>;
   version: number;
 }
@@ -193,7 +195,7 @@ export function toEmployeeSession(profile: IdentityProfile): EmployeeSession | u
     .filter((permission) => permission !== "AUDIT_VIEW" || auditGrants.length > 0)
     .filter((permission) => permission !== "FULFILLMENT_TASK_READ" || canUseFulfillment(profile))
     .flatMap((item) => IAM_GRANT_ALIASES[item] ?? [item])
-    .filter((item): item is EmployeePermission => ADMIN_PERMISSIONS.includes(item as EmployeePermission))
+    .filter((item) => /^[A-Za-z][A-Za-z0-9_.]*$/u.test(item))
     // Alias expansion can duplicate a code that is also granted directly
     // (e.g. USER_VIEW -> EMPLOYEE_ACCOUNT_VIEW); count each permission once.
     .filter((item, index, all) => all.indexOf(item) === index);
@@ -232,7 +234,7 @@ export function parseAdminSession(value: unknown): AdminSession | undefined {
   const employee = source.employee && typeof source.employee === "object" && !Array.isArray(source.employee) ? source.employee as Record<string, unknown> : undefined;
   if (source.authenticated !== true || !employee || !Array.isArray(source.roles) || !Array.isArray(source.permissions) || !Array.isArray(source.scopes) || !Number.isInteger(source.version)) return undefined;
   const roles = source.roles.filter((item): item is AdminRole => typeof item === "string" && Boolean(item.trim()));
-  const permissions = source.permissions.filter((item): item is AdminPermission => ADMIN_PERMISSIONS.includes(item as AdminPermission));
+  const permissions = source.permissions.filter((item): item is string => typeof item === "string" && /^[A-Za-z][A-Za-z0-9_.]*$/u.test(item));
   if (roles.length !== source.roles.length || permissions.length !== source.permissions.length) return undefined;
   const scopes: AdminSession["scopes"] = source.scopes.flatMap((item): AdminSession["scopes"] => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return [];
