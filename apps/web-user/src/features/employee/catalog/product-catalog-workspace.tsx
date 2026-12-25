@@ -103,35 +103,45 @@ function ProductFormModal({ product, categories, onClose, onDone }: { product: A
     <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy || loadingDetail}>{busy ? "Đang lưu…" : "Lưu sản phẩm"}</button></footer></form></Modal>;
 }
 function CategoriesModal({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
-  const [items, setItems] = useState<AdminCategory[]>([]); const [name, setName] = useState(""); const [editing, setEditing] = useState<AdminCategory | null>(null);
-  const [description, setDescription] = useState(""); const [slug, setSlug] = useState(""); const [parentId, setParentId] = useState(""); const [position, setPosition] = useState("0"); const [isActive, setIsActive] = useState(true);
-  const [imageUrl, setImageUrl] = useState(""); const [imageFile, setImageFile] = useState<File | null>(null);
-  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
+  const [items, setItems] = useState<AdminCategory[]>([]); const [menuId, setMenuId] = useState("");
+  const [formTarget, setFormTarget] = useState<AdminCategory | "new" | null>(null);
+  const [error, setError] = useState("");
   const reload = useCallback(async () => { try { setItems((await adminCatalogService.categories()).items); } catch (cause) { setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể tải danh mục."); } }, []);
   useEffect(() => { void Promise.resolve().then(reload); }, [reload]);
-  function startEdit(item: AdminCategory | null) { setEditing(item); setName(item?.name ?? ""); setDescription(item?.description ?? ""); setSlug(item?.slug ?? ""); setParentId(item?.parentId ?? ""); setPosition(String(item?.position ?? 0)); setIsActive(item?.isActive ?? true); setImageUrl(item?.imageUrl ?? ""); setImageFile(null); }
+  return <Modal title="Danh mục sản phẩm" subtitle="Bấm nút ba chấm ở mỗi danh mục để sửa hoặc xóa" onClose={onClose}><div className="admin-action-form">
+    <div><button className="admin-primary-button" type="button" onClick={() => setFormTarget("new")}>Thêm danh mục</button></div>
+    {error ? <div className="admin-inline-error">{error}</div> : null}
+    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Danh mục</th><th>Sản phẩm</th><th>Trạng thái</th><th aria-label="Tùy chọn" /></tr></thead><tbody>
+    {items.map((item) => <tr key={item.categoryId}><td><strong>{item.name}</strong><small>{item.description || item.slug}</small></td><td>{item.productCount}</td><td>{item.isActive ? "Đang hoạt động" : "Đã tắt"}</td><td className="admin-action-cell"><button type="button" aria-label={`Tùy chọn ${item.name}`} onClick={() => setMenuId((current) => current === item.categoryId ? "" : item.categoryId)}>•••</button>{menuId === item.categoryId ? <div className="admin-row-menu"><button type="button" onClick={() => { setMenuId(""); setFormTarget(item); }}>Sửa danh mục</button><button type="button" onClick={() => { setMenuId(""); if (window.confirm(`Xóa danh mục ${item.name}?`)) void adminCatalogService.deleteCategory(item.categoryId).then(async () => { await reload(); onChanged(); }).catch((cause) => setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể xóa danh mục (có thể đang có sản phẩm hoặc danh mục con).")); }}>Xóa danh mục</button></div> : null}</td></tr>)}
+    </tbody></table></div>
+    <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Đóng</button></footer></div>
+    {formTarget ? <CategoryFormPopup category={formTarget === "new" ? null : formTarget} items={items} onClose={() => setFormTarget(null)} onDone={async () => { setFormTarget(null); await reload(); onChanged(); }} /> : null}
+  </Modal>;
+}
+function CategoryFormPopup({ category, items, onClose, onDone }: { category: AdminCategory | null; items: AdminCategory[]; onClose: () => void; onDone: () => Promise<void> }) {
+  const [name, setName] = useState(category?.name ?? ""); const [description, setDescription] = useState(category?.description ?? "");
+  const [slug, setSlug] = useState(category?.slug ?? ""); const [parentId, setParentId] = useState(category?.parentId ?? "");
+  const [position, setPosition] = useState(String(category?.position ?? 0)); const [isActive, setIsActive] = useState(category?.isActive ?? true);
+  const [imageUrl, setImageUrl] = useState(category?.imageUrl ?? ""); const [imageFile, setImageFile] = useState<File | null>(null);
+  const [error, setError] = useState(""); const [busy, setBusy] = useState(false);
   async function submit(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError("");
     try { let nextImageUrl = imageUrl.trim() || undefined;
       if (imageFile) { const uploaded = await adminMediaService.directUpload(imageFile, "CATALOG_CATEGORY"); nextImageUrl = uploaded.objectKey ?? nextImageUrl; }
       const input = { name: name.trim(), slug: slug.trim() || slugify(name), description: description.trim() || undefined, parentId: parentId || undefined, imageUrl: nextImageUrl, position: Number(position) || 0, isActive };
-      if (editing) await adminCatalogService.updateCategory(editing.categoryId, { ...input, expectedVersion: editing.version });
+      if (category) await adminCatalogService.updateCategory(category.categoryId, { ...input, expectedVersion: category.version });
       else await adminCatalogService.createCategory(input);
-      startEdit(null); await reload(); onChanged();
-    } catch (cause) { setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể lưu danh mục."); } finally { setBusy(false); } }
-  return <Modal title="Danh mục sản phẩm" subtitle="Tạo, sửa thông tin và ảnh, hoặc xóa danh mục" onClose={onClose}><div className="admin-action-form">
-    <form onSubmit={(e) => void submit(e)}>
-    <label><span>{editing ? `Sửa danh mục · ${editing.name}` : "Tên danh mục mới"} *</span><input value={name} onChange={(e) => setName(e.target.value)} required /></label>
+      await onDone();
+    } catch (cause) { setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể lưu danh mục."); setBusy(false); } }
+  return <Modal title={category ? `Sửa danh mục · ${category.name}` : "Thêm danh mục"} subtitle="Thông tin và ảnh danh mục" onClose={onClose}>
+    <form className="admin-action-form" onSubmit={(e) => void submit(e)}>
+    <label><span>Tên danh mục *</span><input value={name} onChange={(e) => setName(e.target.value)} required /></label>
     <label><span>Đường dẫn thân thiện (slug)</span><input value={slug} onChange={(e) => setSlug(e.target.value)} placeholder={slugify(name) || "tu-dong-theo-ten"} /></label>
     <label><span>Mô tả danh mục</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} /></label>
-    <label><span>Danh mục cha</span><select value={parentId} onChange={(e) => setParentId(e.target.value)}><option value="">Không có (danh mục gốc)</option>{items.filter((i) => i.categoryId !== editing?.categoryId).map((i) => <option value={i.categoryId} key={i.categoryId}>{i.name}</option>)}</select></label>
+    <label><span>Danh mục cha</span><select value={parentId} onChange={(e) => setParentId(e.target.value)}><option value="">Không có (danh mục gốc)</option>{items.filter((i) => i.categoryId !== category?.categoryId).map((i) => <option value={i.categoryId} key={i.categoryId}>{i.name}</option>)}</select></label>
     <label><span>Thứ tự hiển thị</span><input type="number" min="0" value={position} onChange={(e) => setPosition(e.target.value)} /></label>
     <label><span>Trạng thái</span><select value={isActive ? "on" : "off"} onChange={(e) => setIsActive(e.target.value === "on")}><option value="on">Đang hoạt động</option><option value="off">Đã tắt</option></select></label>
     <ImagePicker label="Ảnh danh mục" currentUrl={imageUrl && /^https?:\/\//.test(imageUrl) ? imageUrl : null} file={imageFile} onFile={setImageFile} />
     <label><span>Hoặc dán liên kết ảnh có sẵn</span><input value={/^https?:\/\//.test(imageUrl) ? imageUrl : ""} onChange={(e) => setImageUrl(e.target.value)} placeholder="https://…" /></label>
-    <footer>{editing ? <button className="admin-secondary-button" type="button" onClick={() => startEdit(null)}>Hủy sửa</button> : null}<button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang lưu…" : editing ? "Lưu danh mục" : "Tạo danh mục"}</button></footer></form>
     {error ? <div className="admin-inline-error">{error}</div> : null}
-    <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Danh mục</th><th>Sản phẩm</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>
-    {items.map((item) => <tr key={item.categoryId}><td><strong>{item.name}</strong><small>{item.description || item.slug}</small></td><td>{item.productCount}</td><td>{item.isActive ? "Đang hoạt động" : "Đã tắt"}</td><td className="admin-action-cell"><button type="button" onClick={() => startEdit(item)}>Sửa</button><button type="button" onClick={() => { if (window.confirm(`Xóa danh mục ${item.name}?`)) void adminCatalogService.deleteCategory(item.categoryId).then(async () => { await reload(); onChanged(); }).catch((cause) => setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể xóa danh mục (có thể đang có sản phẩm hoặc danh mục con).")); }}>Xóa</button></td></tr>)}
-    </tbody></table></div>
-    <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Đóng</button></footer></div></Modal>;
+    <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy}>{busy ? "Đang lưu…" : category ? "Lưu danh mục" : "Thêm danh mục"}</button></footer></form></Modal>;
 }
