@@ -11,8 +11,8 @@ export function MediaAccessGate({ children }: { children: ReactNode }) {
   return (
     <main className="admin-state" role="alert">
       <span>!</span>
-      <h1>Không đủ quyền quản lý tệp media</h1>
-      <p>Cần permission <strong>CATALOG_MANAGE</strong> để tải lên, tải xuống và xóa tệp media danh mục/chứng nhận.</p>
+      <h1>Không đủ quyền dùng thư viện ảnh & tệp</h1>
+      <p>Cần quyền quản lý danh mục để tải lên, tải xuống và xóa ảnh sản phẩm, ảnh danh mục và chứng nhận.</p>
       <Link className="admin-primary-button" href="/admin">Về bảng điều khiển</Link>
     </main>
   );

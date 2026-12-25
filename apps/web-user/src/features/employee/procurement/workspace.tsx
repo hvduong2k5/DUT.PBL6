@@ -84,7 +84,7 @@ export function ProcurementWorkspace() {
     <h1>Thu mua & nhận nguyên liệu</h1>
     <p>Dữ liệu từ Procurement. Quyền và phạm vi kho được kiểm tra lại ở dịch vụ, gồm kế hoạch cung ứng theo kỳ.</p>
     <CreateOperations onChanged={afterChange} />
-    {view ? <section aria-label="Tra cứu Procurement">
+    {view ? <section aria-label="Tìm kiếm mua hàng">
       <label>Danh mục <select value={resource} onChange={(event) => { resetList(); setResource(event.target.value as Resource); setOffset(0); }}>
         {Object.entries(resources).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select></label> <button onClick={() => { resetList(); setReload((value) => value + 1); }}>Tải lại</button>
@@ -104,8 +104,8 @@ export function ProcurementWorkspace() {
       {detailStatus && <p role="status">{detailStatus}</p>}
       {detail && <ResourceOperations key={`${resource}-${String(detail.id)}-${String(detail.updated_at)}`} kind={resource} row={detail} onChanged={afterChange} />}
     </section> : <p>Chưa có quyền tra cứu danh mục/PO. Các quyền thao tác không tự cấp quyền đọc danh mục.</p>}
-    {(view || receive) && <section aria-label="Tra cứu phiếu nhận hàng"><h2>Phiếu nhận hàng</h2><p>Tra cứu bằng ID phiếu; chỉ trả dữ liệu trong phạm vi được cấp.</p>
-      <form onSubmit={(event) => void lookupReceipt(event)}><label>ID phiếu <input required value={receiptId} onChange={(event) => setReceiptId(event.target.value)} pattern="[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}" /></label><button>Tra cứu</button></form>
+    {(view || receive) && <section aria-label="Tra cứu phiếu nhận hàng"><h2>Phiếu nhận hàng</h2><p>Tìm bằng mã phiếu; chỉ hiển thị dữ liệu trong phạm vi được cấp.</p>
+      <form onSubmit={(event) => void lookupReceipt(event)}><label>Mã phiếu <input required value={receiptId} onChange={(event) => setReceiptId(event.target.value)} pattern="[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}" /></label><button>Tìm phiếu</button></form>
       {receiptStatus && <p role="status">{receiptStatus}</p>}
       {receipt && <ResourceOperations key={`receipt-${String(receipt.id)}-${String(receipt.updated_at)}`} kind="goods-receipts" row={receipt} onChanged={afterChange} />}
     </section>}

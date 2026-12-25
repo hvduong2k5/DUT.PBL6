@@ -38,7 +38,10 @@ export interface AdminProductSku {
   revision: number;
 }
 
+export interface AdminProductImage { imageId: string; url: string | null; altText: string; role: string; position: number; }
 export interface AdminProductDetail extends AdminProductSummary {
+  slug: string; description: string; ocopStar: number | null; ocopCertificateNo: string; story: string;
+  images: AdminProductImage[];
   shortDescription: string;
   longDescription: string;
   coverImageUrl: string | null;
@@ -69,5 +72,5 @@ export class AdminCatalogApiError extends Error {
 
 export interface AdminCategory { categoryId: string; parentId: string | null; name: string; slug: string; description: string; imageUrl: string | null; position: number; isActive: boolean; productCount: number; version: number; updatedAt: string; }
 export interface AdminCategoryList { items: AdminCategory[]; }
-export interface ProductWriteInput { categoryId: string; name: string; slug?: string; description?: string; ingredients?: string; storageGuide?: string; ocopStar?: number; }
+export interface ProductWriteInput { categoryId: string; name: string; slug?: string; description?: string; ingredients?: string; storageGuide?: string; ocopStar?: number; ocopCertificateNo?: string; story?: string; }
 export interface CategoryWriteInput { name: string; slug: string; parentId?: string; description?: string; imageUrl?: string; position?: number; isActive?: boolean; expectedVersion?: number; }

@@ -96,9 +96,9 @@ async function upstream(
 }
 
 /**
- * Whitelist projection: bucket/objectKey and the presigned view/download
- * URLs that GET /api/v1/media/{fileId} also returns never reach the
- * browser; downloads go through the dedicated download-url operation.
+ * Whitelist projection: bucket and the presigned view/download URLs never
+ * reach the browser. objectKey is included because this BFF is gated on
+ * CATALOG_MANAGE and catalog product/category image attach needs it.
  */
 export function shapeMediaFile(record: Record<string, unknown>): AdminMediaFile {
   const fileId = typeof record.fileId === "string" ? record.fileId : "";
@@ -114,6 +114,7 @@ export function shapeMediaFile(record: Record<string, unknown>): AdminMediaFile 
     accessLevel: typeof record.accessLevel === "string" ? record.accessLevel : "",
     status: String(record.status),
     sha256Checksum: typeof record.sha256Checksum === "string" ? record.sha256Checksum : null,
+    objectKey: typeof record.objectKey === "string" ? record.objectKey : undefined,
     createdAt: typeof record.createdAt === "string" ? record.createdAt : "",
     updatedAt: typeof record.updatedAt === "string" ? record.updatedAt : ""
   };
@@ -191,12 +192,12 @@ export async function handleAdminMedia(request: NextRequest, segments: string[])
   const fileDownload = request.method === "GET" && segments.length === 3 && segments[0] === "files" && UUID.test(segments[1]) && segments[2] === "download-url";
   const fileDelete = request.method === "DELETE" && segments.length === 2 && segments[0] === "files" && UUID.test(segments[1]);
   if (!upload && !fileRead && !fileDownload && !fileDelete) {
-    return fail("NOT_FOUND", "Media route không tồn tại.", 404);
+    return fail("NOT_FOUND", "Đường dẫn thư viện ảnh & tệp không tồn tại.", 404);
   }
   try {
     const session = await requireEmployeeSession(request);
     if (!session.permissions.includes("CATALOG_MANAGE")) {
-      return fail("PERMISSION_FORBIDDEN", "Cần permission CATALOG_MANAGE để quản lý tệp media.", 403);
+      return fail("PERMISSION_FORBIDDEN", "Cần quyền quản lý danh mục để dùng thư viện ảnh & tệp.", 403);
     }
     if (request.method !== "GET" && !hasTrustedOrigin(request)) {
       return fail("UNTRUSTED_ORIGIN", "Origin không hợp lệ.", 403);
