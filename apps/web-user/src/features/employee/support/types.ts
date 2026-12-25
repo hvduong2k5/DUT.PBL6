@@ -1,3 +1,4 @@
+import { careErrorMessage } from "@/features/employee/care-error";
 export const TICKET_STATUSES = ["NEW", "TRIAGED", "ASSIGNED", "IN_PROGRESS", "WAITING_CUSTOMER", "WAITING_INTERNAL", "RESOLVED", "CLOSED"] as const;
 export type TicketStatus = (typeof TICKET_STATUSES)[number];
 export const ticketStatusLabels: Record<TicketStatus, string> = {
@@ -35,5 +36,5 @@ export interface SupportTicketDetail extends SupportTicketSummary {
 interface AdminSupportErrorBody { code?: string; message?: string; errors?: Array<{ field: string; message: string }> }
 export class AdminSupportApiError extends Error {
   readonly code: string; readonly status: number; readonly errors: Array<{ field: string; message: string }>;
-  constructor(status: number, body: AdminSupportErrorBody) { super(body.message || "Không thể xử lý yêu cầu quản lý Ticket."); this.name = "AdminSupportApiError"; this.status = status; this.code = body.code || "UNKNOWN_ERROR"; this.errors = body.errors ?? []; }
+  constructor(status: number, body: AdminSupportErrorBody) { super(body.message || careErrorMessage(status, body.code)); this.name = "AdminSupportApiError"; this.status = status; this.code = body.code || "UNKNOWN_ERROR"; this.errors = body.errors ?? []; }
 }

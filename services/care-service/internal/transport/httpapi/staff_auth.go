@@ -92,7 +92,7 @@ func secureOIDCURL(value *url.URL) bool {
 
 func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization string) (Actor, error) {
 	parts := strings.Fields(authorization)
-	if len(authorization) > 8192 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(authorization) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return Actor{}, errStaffUnauthenticated
 	}
 	jwtParts := strings.Split(parts[1], ".")
@@ -125,7 +125,7 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 	if err != nil || userID == uuid.Nil {
 		return Actor{}, errStaffUnauthenticated
 	}
-	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 128 {
+	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 512 {
 		return Actor{}, errStaffForbidden
 	}
 	permissions := make(map[string]struct{})
