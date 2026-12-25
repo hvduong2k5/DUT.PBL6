@@ -261,7 +261,7 @@ func (s *Store) insertIntent(ctx context.Context, tx pgx.Tx, id, orderID, connec
 		err = tx.QueryRow(ctx, `INSERT INTO payment_intents(id,order_id,connection_id,receiver_profile_id,payment_code,amount,currency,status,expires_at)
  VALUES($1,$2,$3,$4,$5,$6,'VND','ACTIVE',$7) ON CONFLICT(connection_id,payment_code) DO NOTHING RETURNING id`, id, orderID, connection, *input.Payment.ReceiverProfileID, code, input.Money.FinalAmount, *input.Payment.ExpiresAt).Scan(&stored)
 		if err == nil {
-			return nil
+			return wakePaymentSync(ctx, tx, *input.Payment.ReceiverProfileID)
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -304,5 +304,26 @@ func (s *Store) appendPlaced(ctx context.Context, tx pgx.Tx, a core.Aggregate, e
 	_, err = tx.Exec(ctx, `INSERT INTO outbox_events(event_id,stream_id,aggregate_type,aggregate_id,aggregate_version,ordinal,stream_sequence,order_id,
  event_type,schema_ref,schema_hash,payload_bytes,payload_hash,headers,occurred_at)
  VALUES($1,$2,'ORDER',$3,1,0,1,$3,'vn.omama.order.placed.v3',$4,$5,$6,$7,'{}',$8)`, eventID, streamID, a.ID(), PlacedSchemaRef, PlacedSchemaHash, payload, hash(payload), at)
+	return err
+}
+
+// wakePaymentSync switches the receiver from idle to active polling as part of
+// the intent transaction. Lock before checking the status: a finishing scan
+// fences this same job before checking for active intents and may still see
+// an idle receiver until placement commits. Never take over an in-flight scan.
+func wakePaymentSync(ctx context.Context, tx pgx.Tx, receiver string) error {
+	key := "sepay:sync:" + receiver + ":FAST"
+	if _, err := tx.Exec(ctx, `SELECT id FROM jobs WHERE cohort=$1 AND kind='PAYMENT_SYNC' AND key=$2 FOR UPDATE`, Cohort, key); err != nil {
+		return err
+	}
+	// Only shorten a successful idle wait. Keep the active cadence, retry
+	// backoff, dispatch quota and freshness check independent of checkout.
+	_, err := tx.Exec(ctx, `UPDATE jobs j SET run_after=GREATEST(clock_timestamp(),c.last_scanned_end+interval '5 seconds')
+FROM payment_sync_checkpoints c
+WHERE j.cohort=$1 AND j.kind='PAYMENT_SYNC' AND j.key=$2
+AND j.status='RETRY_WAIT' AND j.error_code IS NULL
+AND c.receiver_id=$3 AND c.stream='FAST' AND c.circuit='HEALTHY'
+AND c.last_scanned_end IS NOT NULL AND j.run_after>clock_timestamp()
+AND j.run_after>c.last_scanned_end+interval '5 seconds'`, Cohort, key, receiver)
 	return err
 }
