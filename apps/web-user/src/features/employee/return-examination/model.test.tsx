@@ -23,6 +23,6 @@ describe("warehouse examination model and immutable display", () => {
     expect(() => bindExamination({ ...examination, inspected_by: requestID }, context, prepareExaminationCommand(context, counts, "Observed"), ownerID)).toThrow();
     expect(() => prepareExaminationCommand({ ...context, examination }, counts, "Cannot edit")).toThrow();
     const html = renderToStaticMarkup(<ExaminationSnapshot context={context} examination={examination} />);
-    expect(html).toContain("QUARANTINE"); expect(html).toContain("RECORDED_PENDING_DISPOSITION"); expect(html).toContain("không xác nhận an toàn thực phẩm"); expect(html).not.toContain("Hoàn tiền thành công");
+    expect(html).toContain("hàng đang cách ly, chờ quyết định xử lý"); expect(html).not.toContain("QUARANTINE"); expect(html).not.toContain("RECORDED_PENDING_DISPOSITION"); expect(html).toContain("không xác nhận an toàn thực phẩm"); expect(html).not.toContain("Hoàn tiền thành công");
   });
 });
