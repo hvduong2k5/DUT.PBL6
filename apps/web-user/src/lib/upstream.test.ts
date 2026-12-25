@@ -5,6 +5,28 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+describe("aiAgentUpstreamUrl", () => {
+  it("prefers AI_AGENT_UPSTREAM_URL, else derives the gateway origin", () => {
+    vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
+    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://gateway.test/api/v1");
+    vi.stubEnv("AI_AGENT_UPSTREAM_URL", "");
+    expect(aiAgentUpstreamUrl()).toBe("https://gateway.test");
+    vi.stubEnv("AI_AGENT_UPSTREAM_URL", "http://ai.test:8018/");
+    expect(aiAgentUpstreamUrl()).toBe("http://ai.test:8018");
+  });
+});
+
+describe("traceabilityPublicUpstreamUrl", () => {
+  it("defaults to the gateway /api/v2/trace prefix, explicit override wins", () => {
+    vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
+    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://gateway.test/api/v1");
+    vi.stubEnv("TRACEABILITY_UPSTREAM_URL", "");
+    expect(traceabilityPublicUpstreamUrl()).toBe("https://gateway.test/api/v2/trace");
+    vi.stubEnv("TRACEABILITY_UPSTREAM_URL", "http://127.0.0.1:4010/api/v1/trace/");
+    expect(traceabilityPublicUpstreamUrl()).toBe("http://127.0.0.1:4010/api/v1/trace");
+  });
+});
+
 describe("gatewayUpstreamUrl", () => {
   it("prefers an explicit API_GATEWAY_UPSTREAM_URL over every other source", () => {
     vi.stubEnv("WEB_AUTH_MODE", "oidc");
@@ -51,28 +73,6 @@ describe("customerCommerceUpstreamUrl", () => {
     vi.stubEnv("WEB_AUTH_MODE", "oidc");
     vi.stubEnv("CUSTOMER_CORE_UPSTREAM_URL", "https://api.example.test/api/v1/customer-api");
     expect(customerCommerceUpstreamUrl()).toBe("https://api.example.test/api/v1");
-  });
-});
-
-describe("aiAgentUpstreamUrl", () => {
-  it("prefers AI_AGENT_UPSTREAM_URL, else derives the gateway origin", () => {
-    vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
-    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://gateway.test/api/v1");
-    vi.stubEnv("AI_AGENT_UPSTREAM_URL", "");
-    expect(aiAgentUpstreamUrl()).toBe("https://gateway.test");
-    vi.stubEnv("AI_AGENT_UPSTREAM_URL", "http://ai.test:8018/");
-    expect(aiAgentUpstreamUrl()).toBe("http://ai.test:8018");
-  });
-});
-
-describe("traceabilityPublicUpstreamUrl", () => {
-  it("defaults to the gateway /api/v2/trace prefix, explicit override wins", () => {
-    vi.stubEnv("WEB_AUTH_MODE", "identity-bff");
-    vi.stubEnv("IDENTITY_UPSTREAM_URL", "https://gateway.test/api/v1");
-    vi.stubEnv("TRACEABILITY_UPSTREAM_URL", "");
-    expect(traceabilityPublicUpstreamUrl()).toBe("https://gateway.test/api/v2/trace");
-    vi.stubEnv("TRACEABILITY_UPSTREAM_URL", "http://127.0.0.1:4010/api/v1/trace/");
-    expect(traceabilityPublicUpstreamUrl()).toBe("http://127.0.0.1:4010/api/v1/trace");
   });
 });
 
