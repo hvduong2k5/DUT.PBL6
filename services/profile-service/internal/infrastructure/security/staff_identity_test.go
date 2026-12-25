@@ -83,21 +83,6 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 		"grants as objects": func(c jwt.MapClaims) {
 			c["permission_grants"] = []any{map[string]any{"permissionCode": "EMPLOYEE_PROFILE_VIEW", "scopeType": "GLOBAL"}}
 		},
-		"grant without scope": func(c jwt.MapClaims) {
-			c["permission_grants"] = []string{"EMPLOYEE_PROFILE_VIEW"}
-		},
-		"invalid permission code": func(c jwt.MapClaims) {
-			c["permission_grants"] = []string{"#GLOBAL"}
-		},
-		"invalid global scope": func(c jwt.MapClaims) {
-			c["permission_grants"] = []string{"EMPLOYEE_PROFILE_VIEW#GLOBAL#A"}
-		},
-		"missing scope id": func(c jwt.MapClaims) {
-			c["permission_grants"] = []string{"EMPLOYEE_PROFILE_VIEW#DEPARTMENT"}
-		},
-		"unknown scope": func(c jwt.MapClaims) {
-			c["permission_grants"] = []string{"EMPLOYEE_PROFILE_VIEW#UNKNOWN#A"}
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := verifier.Authenticate(context.Background(), sign(edit)); err == nil {
@@ -107,6 +92,15 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	}
 	if identityCalls.Load() != 0 {
 		t.Fatal("malformed staff token fell back to Identity")
+	}
+	// Malformed/foreign grants (other services' scopes or dotted codes in the
+	// full 152-code catalogue) are skipped, never elevate, never fail token.
+	foreign := sign(func(c jwt.MapClaims) {
+		c["permission_grants"] = []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1", "ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL", "BAD#UNKNOWN#A", "NO_SCOPE"}
+	})
+	p, err = verifier.Authenticate(context.Background(), foreign)
+	if err != nil || len(p.Grants) != 4 {
+		t.Fatalf("foreign grants token: %+v %v", p, err)
 	}
 	// SUPER_ADMIN carries the whole permission catalogue (139 grants after
 	// V52), so its token exceeds the old 8192-byte / 128-grant caps and may

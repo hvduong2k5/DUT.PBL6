@@ -94,7 +94,7 @@ func (v *OIDCIdentity) Authenticate(ctx context.Context, bearer string) (Princip
 	}
 	denied := ErrUnauthorized
 	parts := strings.Fields(bearer)
-	if len(bearer) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(bearer) > 32768 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return Principal{}, denied
 	}
 	var claims customerClaims

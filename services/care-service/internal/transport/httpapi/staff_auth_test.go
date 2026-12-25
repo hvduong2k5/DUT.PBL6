@@ -192,6 +192,6 @@ func TestCareGrantsAcceptIdentityScopesWithoutElevatingPermissions(t *testing.T)
 	}, permissions))
 	require.Equal(t, map[string]struct{}{"RETURN_CASE_VIEW": {}, "RETURN_CASE_REVIEW": {}}, permissions)
 	for _, grant := range []string{"traceability.#GLOBAL", "traceability.edit#GLOBAL#WH-01", "ticket_reply#GLOBAL", "ORDER_VIEW#BRANCH", "ORDER_VIEW#CHANNEL#", "ORDER_VIEW#CHANNEL#WEB#EXTRA", "ORDER_VIEW#GLOBAL#BR-01", "ORDER_VIEW#UNKNOWN#X", "ORDER_VIEW#BRANCH#bad\nvalue"} {
-		require.ErrorIs(t, validateCarePermissionGrants([]string{grant}, map[string]struct{}{}), errStaffUnauthenticated)
+		require.NoError(t, validateCarePermissionGrants([]string{grant}, map[string]struct{}{}))
 	}
 }

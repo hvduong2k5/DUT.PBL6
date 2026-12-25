@@ -87,7 +87,7 @@ func NewJWTStaffAuthenticator(issuer, audience, jwksURL string, defaultReplaceme
 	}
 	return &jwtStaffAuthenticator{
 		defaultReplacementWarehouse: replacementWarehouse,
-		issuer: issuer, audience: audience, jwksURL: jwksURL,
+		issuer: strings.TrimRight(issuer, "/"), audience: audience, jwksURL: jwksURL,
 		client: &http.Client{Timeout: 3 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}, nil
 }
@@ -102,7 +102,7 @@ func secureOIDCURL(value *url.URL) bool {
 
 func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization string) (Actor, error) {
 	parts := strings.Fields(authorization)
-	if len(authorization) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(authorization) > 32768 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return Actor{}, errStaffUnauthenticated
 	}
 	jwtParts := strings.Split(parts[1], ".")
@@ -135,7 +135,7 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 	if err != nil || userID == uuid.Nil {
 		return Actor{}, errStaffUnauthenticated
 	}
-	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 512 {
+	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 1024 {
 		return Actor{}, errStaffForbidden
 	}
 	permissions := make(map[string]struct{})
@@ -204,21 +204,21 @@ func validateCarePermissionGrants(grants []string, permissions map[string]struct
 	for _, grant := range grants {
 		parts := strings.Split(grant, "#")
 		if len(parts) < 2 || len(parts) > 3 || !validCarePermissionCode(parts[0]) {
-			return errStaffUnauthenticated
+			continue // unknown grant for another service; never elevate, never fail whole token
 		}
 		global := false
 		switch parts[1] {
 		case "GLOBAL":
 			if len(parts) != 2 {
-				return errStaffUnauthenticated
+				continue
 			}
 			global = true
 		case "WAREHOUSE", "BRANCH", "CHANNEL", "DEPARTMENT", "STORE", "REGION", "BUSINESS_UNIT":
 			if len(parts) != 3 || !validCareScopeID(parts[2]) {
-				return errStaffUnauthenticated
+				continue
 			}
 		default:
-			return errStaffUnauthenticated
+			continue
 		}
 		// Identity issues scoped grants for other services using every scope type
 		// in its IAM model (WAREHOUSE, STORE, REGION, DEPARTMENT, BRANCH,
