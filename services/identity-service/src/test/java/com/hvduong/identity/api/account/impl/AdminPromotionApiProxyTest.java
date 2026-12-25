@@ -90,7 +90,7 @@ class AdminPromotionApiProxyTest {
             headers.set(exchange.getRequestHeaders()); receivedPath.set(exchange.getRequestURI().toString());
             receivedBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
             exchange.getResponseHeaders().add("Content-Type", "application/json"); exchange.getResponseHeaders().add("Set-Cookie", "secret=forbidden");
-            byte[] bytes = "{\"id\":\"" + id + "\"}".getBytes(StandardCharsets.UTF_8); exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
+            byte[] bytes = ("{\"id\":\"" + id + "\"}").getBytes(StandardCharsets.UTF_8); exchange.sendResponseHeaders(200, bytes.length); exchange.getResponseBody().write(bytes); exchange.close();
         }); server.start();
         try {
             ReflectionTestUtils.setField(controller, "upstreamUrl", "http://127.0.0.1:" + server.getAddress().getPort());
