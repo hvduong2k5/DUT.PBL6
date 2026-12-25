@@ -2274,7 +2274,7 @@ curl -fsS -X POST "http://$KIP:8001/services/identity-care-returns-bff/routes" -
   and original SKU. Only single-line, single-unit allocations are supported.
   Do not provision from customer input or copy sellable Inventory balances.
   Neither the migration nor Web seeds any inventory automatically.
-- Enable `CARE_QA_REPLACEMENTS_ENABLED` in Care and Web. Use the warehouse
+- Enable `CARE_QA_REPLACEMENTS_ENABLED` in Care and Web. Set `CARE_QA_REPLACEMENT_WAREHOUSE_ID` on Care and `IDENTITY_RETURN_GOODS_WAREHOUSE_ID` on Identity to the same warehouse UUID (required for a GLOBAL `RETURN_REPLACEMENT_ISSUE` grant; missing either returns 503 `REPLACEMENT_WAREHOUSE_NOT_CONFIGURED`). Use the warehouse
   returns page to pack one dedicated unit and record internal handover. No
   external shipment is booked. Confirm from the owner's case detail.
 - Check one PACK, DISPATCH and CONFIRM event. Only confirmation writes the

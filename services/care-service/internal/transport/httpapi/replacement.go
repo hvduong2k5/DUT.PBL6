@@ -19,6 +19,10 @@ type ReplacementHandler struct {
 func (h *ReplacementHandler) Queue(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	a, ok := AuthenticatedActor(r.Context())
+	if ok && a.ReplacementWarehouseNotConfigured {
+		writeError(w, r, 503, "REPLACEMENT_WAREHOUSE_NOT_CONFIGURED", "CARE_QA_REPLACEMENT_WAREHOUSE_ID is not configured", nil)
+		return
+	}
 	if !ok || a.PrincipalType != "EMPLOYEE" || a.ReplacementWarehouse == uuid.Nil {
 		writeDomainError(w, r, domain.ErrForbidden)
 		return
@@ -42,6 +46,10 @@ func (h *ReplacementHandler) Confirm(w http.ResponseWriter, r *http.Request) { h
 func (h *ReplacementHandler) act(w http.ResponseWriter, r *http.Request, owner bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	a, ok := AuthenticatedActor(r.Context())
+	if ok && !owner && a.ReplacementWarehouseNotConfigured {
+		writeError(w, r, 503, "REPLACEMENT_WAREHOUSE_NOT_CONFIGURED", "CARE_QA_REPLACEMENT_WAREHOUSE_ID is not configured", nil)
+		return
+	}
 	if !ok || (!owner && (a.PrincipalType != "EMPLOYEE" || a.ReplacementWarehouse == uuid.Nil)) {
 		writeDomainError(w, r, domain.ErrForbidden)
 		return
