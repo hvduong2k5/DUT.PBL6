@@ -66,7 +66,6 @@ export function SupplyPlans() {
   useEffect(() => {
     if (!createOpen || !view) return;
     const controller = new AbortController();
-    setMaterialsMessage("Đang tải danh sách nguyên liệu…");
     void (async () => {
       try {
         const loaded: MaterialOption[] = [];
@@ -190,7 +189,7 @@ export function SupplyPlans() {
     <h2>Kế hoạch cung ứng</h2>
     <p>Dự báo nhu cầu nguyên liệu theo kỳ; người tạo/trình không tự duyệt được kế hoạch của mình.</p>
     {message && <p role="status">{message}</p>}
-    <div className="proc-actions"><button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button><button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button></div>
+    <div className="proc-actions"><button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button><button type="button" disabled={busy} onClick={() => { setMaterialsMessage("Đang tải danh sách nguyên liệu…"); setCreateOpen(true); }}>Tạo kế hoạch mới</button></div>
     {!items ? <p role="status">Đang tải kế hoạch…</p> : items.length === 0 ? <p>Chưa có kế hoạch cung ứng ở trang này.</p> : <>
       <table><caption>Kế hoạch cung ứng</caption>
         <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Phiên bản</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
