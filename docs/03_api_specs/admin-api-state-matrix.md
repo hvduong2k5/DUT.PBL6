@@ -1046,7 +1046,7 @@ Ví dụ xóa mô tả cũ và cập nhật OCOP:
 ### BFF `apps/web-user`
 
 - Route `/api/admin/catalog/[...path]` hỗ trợ `GET`, `POST`, `PUT`, `PATCH`, `DELETE`.
-- Forward query `q`, `status`, `page`, `pageSize`, body JSON và header `Idempotency-Key`.
+- Forward query `q`, `status`, `page`, `pageSize`, body JSON và header `Idempotency-Key`. Product list without explicit `page`/`pageSize` aggregates every upstream page (100 per page) so summary cards and client-side filters cover the whole catalogue and match `statusCounts`; explicit pagination returns that single page.
 - Đọc yêu cầu `PRODUCT_VIEW`/`CATALOG_VIEW`; ghi yêu cầu `CATALOG_MANAGE`/`PRODUCT_MANAGE` hoặc role `ADMIN`.
 - Lỗi upstream chuẩn hóa về `{ code, message, errors, requestId }`.
 

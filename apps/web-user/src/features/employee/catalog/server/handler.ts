@@ -94,6 +94,49 @@ function mapList(data: Record<string, unknown>): AdminProductList {
   const categories = array(payload.categories).map((value) => { const item = record(value) ? value : {}; return { categoryId: string(item.categoryId), categoryName: string(item.categoryName) }; }).filter((item) => item.categoryId);
   return { items, statusCounts, categories, calculatedAt: date(payload.calculatedAt) };
 }
+const PRODUCT_PAGE_SIZE = 100;
+const PRODUCT_MAX_PAGES = 100;
+async function productList(request: NextRequest): Promise<AdminProductList> {
+  const source = request.nextUrl.searchParams;
+  // Explicit pagination keeps the upstream page as-is. Without it the admin
+  // workspace filters/searches client-side and its summary cards count
+  // data.items, so it must receive every product: the upstream default page
+  // is only 20 while statusCounts covers the whole catalogue (47 on sale),
+  // which made the cards show 20 against a 47 tab.
+  if (source.has("page") || source.has("pageSize")) {
+    return mapList(await upstream(request, `admin/catalog/products${forwardQuery(request)}`));
+  }
+  const base = new URLSearchParams();
+  for (const key of ["q", "status"]) {
+    const value = source.get(key);
+    if (value !== null) base.set(key, value);
+  }
+  const fetchPage = async (page: number) => {
+    const params = new URLSearchParams(base);
+    params.set("page", String(page));
+    params.set("pageSize", String(PRODUCT_PAGE_SIZE));
+    return mapList(await upstream(request, `admin/catalog/products?${params.toString()}`));
+  };
+  const first = await fetchPage(1);
+  const statusFilter = source.get("status");
+  const total = statusFilter
+    ? first.statusCounts.find((item) => item.status === statusFilter)?.count ?? first.items.length
+    : first.statusCounts.filter((item) => item.status !== "ALL").reduce((sum, item) => sum + item.count, 0) || first.items.length;
+  const items = [...first.items];
+  const seen = new Set(items.map((item) => item.productId));
+  let page = 1;
+  let lastPageSize = first.items.length;
+  while (items.length < total && lastPageSize === PRODUCT_PAGE_SIZE && page < PRODUCT_MAX_PAGES) {
+    page += 1;
+    const next = await fetchPage(page);
+    lastPageSize = next.items.length;
+    for (const item of next.items) {
+      if (!seen.has(item.productId)) { seen.add(item.productId); items.push(item); }
+    }
+    if (next.items.length === 0) break;
+  }
+  return { ...first, items };
+}
 function mapSku(value: unknown): AdminProductSku {
   const item = record(value) ? value : {};
   return { skuId: string(item.skuId), skuCode: string(item.skuCode), label: string(item.label), weightGrams: typeof item.weightGrams === "number" && Number.isFinite(item.weightGrams) ? Math.max(0, item.weightGrams) : null, flavor: typeof item.flavor === "string" ? item.flavor : null, packageType: string(item.packageType), basePriceVnd: Math.max(0, number(item.basePriceVnd)), currency: "VND", saleStatus: skuStatus(item.saleStatus), saleStatusLabel: string(item.saleStatusLabel), updatedAt: date(item.updatedAt), revision: Math.max(1, number(item.revision, 1)) };
@@ -117,7 +160,7 @@ export async function handleAdminCatalog(request: NextRequest, path: string[]) {
       return responseError("PERMISSION_FORBIDDEN", isWrite ? "Nhân viên không có quyền cập nhật danh mục sản phẩm." : "Nhân viên không có quyền xem danh mục sản phẩm.", 403);
     }
     if (route.kind === "product-list") {
-      if (method === "GET") return NextResponse.json(mapList(await upstream(request, `admin/catalog/products${forwardQuery(request)}`)));
+      if (method === "GET") return NextResponse.json(await productList(request));
       if (method === "POST") { const body = await request.text(); return NextResponse.json(await upstream(request, "admin/catalog/products", { method, body: body || undefined })); }
       return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
     }
