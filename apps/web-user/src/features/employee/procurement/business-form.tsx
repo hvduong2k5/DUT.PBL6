@@ -34,7 +34,7 @@ export function BusinessForm({ spec, onSuccess, onCancel }: { spec: FormSpec; on
     } finally { inFlight.current = false; setBusy(false); }
   }
   function input(field: Field, value: string, update: (value: string) => void, suffix: string) {
-    const common = { id: `proc-${formID}-${spec.action}-${suffix}-${field.name}`, value: value ?? "", onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => update(event.target.value), required: field.required && !field.allowEmpty, disabled: inputLocked, readOnly: field.locked, maxLength: field.maxLength ?? 4000, "aria-describedby": field.hint ? `proc-hint-${formID}-${suffix}-${field.name}` : undefined };
+    const common = { id: `proc-${formID}-${spec.action}-${suffix}-${field.name}`, value: value ?? "", onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => update(event.target.value), required: field.required && !field.allowEmpty, disabled: inputLocked, readOnly: field.locked, maxLength: field.maxLength ?? 4000, placeholder: field.placeholder, "aria-describedby": field.hint ? `proc-hint-${formID}-${suffix}-${field.name}` : undefined };
     return <label key={field.name} className="proc-field" htmlFor={common.id}><span>{field.label}{field.required && !field.allowEmpty ? " *" : ""}</span>
       {field.options || field.type === "boolean" ? <select {...common} disabled={common.disabled || field.locked}><option value="">Chọn…</option>{(field.options ?? ["true", "false"]).map((option) => <option key={option} value={option}>{option === "true" ? "Bật" : option === "false" ? "Tắt" : option}</option>)}</select>
         : field.type === "textarea" ? <textarea {...common} rows={3} />
