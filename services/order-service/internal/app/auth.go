@@ -55,7 +55,7 @@ func (s *Service) AuthenticateContext(ctx context.Context, token string) (domain
 	if s.C.AuthMode != "" && s.C.AuthMode != "sandbox" {
 		return domain.Principal{}, domain.E("UNAUTHENTICATED", 401)
 	}
-	if len(token) > 8192 {
+	if len(token) > 16384 {
 		return domain.Principal{}, domain.E("UNAUTHENTICATED", 401)
 	}
 	parts := strings.Split(strings.TrimPrefix(token, "Bearer "), ".")

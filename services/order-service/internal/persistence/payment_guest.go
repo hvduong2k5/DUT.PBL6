@@ -207,7 +207,7 @@ func (p *Payment) AuthorizeGuest(ctx context.Context, bearer, order string) (str
 	}
 	token := strings.TrimPrefix(bearer, "Bearer ")
 	parts := strings.Split(token, ".")
-	if len(parts) != 3 || len(token) > 8192 {
+	if len(parts) != 3 || len(token) > 16384 {
 		return "", ErrScope
 	}
 	header, e := base64.RawURLEncoding.DecodeString(parts[0])

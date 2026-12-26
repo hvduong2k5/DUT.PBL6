@@ -43,7 +43,7 @@ func (v *SandboxVerifier) Verify(ctx context.Context, token string) (domain.Prin
 	if ctx.Err() != nil {
 		return domain.Principal{}, ctx.Err()
 	}
-	if v == nil || len(token) > 8192 {
+	if v == nil || len(token) > 16384 {
 		return fail()
 	}
 	parts := strings.Split(token, ".")
