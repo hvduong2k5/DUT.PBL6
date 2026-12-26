@@ -213,7 +213,7 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
             <button className="cart-integration-button" type="button" disabled={!hasAvailableSku || addingToCart} onClick={addToCart}>{!hasAvailableSku ? "Tạm thời không thể mua" : addingToCart ? "Đang thêm vào giỏ…" : selectedSku ? "Thêm vào giỏ hàng" : "Chọn SKU để tiếp tục"}</button>
             {selectedSku && availableStock !== null ? <small className="detail-stock-note">Còn {availableStock} sản phẩm</small> : null}
           </div>
-          {selectionMessage ? <div id="sku-message" className={addedToCart ? "integration-note" : "selection-error"} role={addedToCart ? "status" : "alert"}><p>{selectionMessage}</p>{selectionErrorCode === "ACCOUNT_ACTIVATION_REQUIRED" ? <Link href="/account/profile">Hoàn thiện hồ sơ →</Link> : addedToCart ? <Link href="/cart">Xem giỏ hàng →</Link> : null}</div> : <p id="sku-message" className="integration-caption">Giỏ hàng không giữ tồn hoặc cố định giá; hệ thống sẽ kiểm tra lại khi mở cart.</p>}</>}
+          {selectionMessage ? <div id="sku-message" className={addedToCart ? "integration-note" : "selection-error"} role={addedToCart ? "status" : "alert"}><p>{selectionMessage}</p>{selectionErrorCode === "ACCOUNT_ACTIVATION_REQUIRED" ? <Link href="/account/profile">Hoàn thiện hồ sơ →</Link> : addedToCart ? <Link href="/cart">Xem giỏ hàng →</Link> : null}</div> : <p id="sku-message" className="integration-caption">Giá và số lượng còn hàng sẽ được kiểm tra lại khi bạn mở giỏ hàng.</p>}</>}
         </div>
       </section>
 

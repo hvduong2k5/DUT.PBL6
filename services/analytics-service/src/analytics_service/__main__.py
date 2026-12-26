@@ -52,7 +52,9 @@ def worker(settings, name):
                 stop.wait(settings.build_interval)
         except Exception as exc:
             log.warning("%s cycle failed: %s", name, type(exc).__name__)
-            stop.wait(3)
+            # A failed purge can follow a successful publish. Avoid rebuilding
+            # the entire snapshot every three seconds while ClickHouse is busy.
+            stop.wait(max(30, settings.build_interval) if name == "builder" else 3)
 
 
 def audit_relay(settings):
