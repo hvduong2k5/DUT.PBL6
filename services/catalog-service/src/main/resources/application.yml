@@ -1,5 +1,9 @@
 server:
   port: ${SERVER_PORT:${HTTP_PORT:8006}}
+  tomcat:
+    # SUPER_ADMIN access tokens carry the full permission catalogue
+    # (152 grants) and exceed Tomcat's 8KB default header limit.
+    max-http-request-header-size: 64KB
 
 spring:
   security:
