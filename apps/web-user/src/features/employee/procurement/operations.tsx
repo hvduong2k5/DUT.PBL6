@@ -129,12 +129,21 @@ export function ProcurementModal({ title, onClose, children }: { title: string; 
 }
 
 export function CreateOperations({ onChanged }: { onChanged: () => void }) {
-  const { hasPermission } = useEmployeeSession();
+  const { hasPermission, session } = useEmployeeSession();
   const [form, setForm] = useState<FormSpec>(), [message, setMessage] = useState("");
   const [reference, setReference] = useState("");
   const [targetAction, setTargetAction] = useState<"offer-create" | "contract-create">(), [supplierID, setSupplierID] = useState(""), [popupMessage, setPopupMessage] = useState("");
+  const warehouseCodes = [...new Set((session?.permissionGrants ?? []).filter((g) => (g.permissionCode === "PROCUREMENT_RECEIVE" || g.permissionCode === "PROCUREMENT_VARIANCE_RESOLVE") && g.scopeType === "WAREHOUSE" && typeof g.scopeId === "string" && g.scopeId.trim()).map((g) => g.scopeId!.trim()))].sort();
+  function openCreate(action: string) {
+    const spec = formSpec(action);
+    if (action === "receipt-create" && warehouseCodes.length > 0) {
+      spec.fields = spec.fields.map((field) => field.name === "warehouse_code" ? { ...field, options: warehouseCodes, hint: `${field.hint ?? ""} Chọn kho bạn được phân quyền.`.trim() } : field);
+      if (warehouseCodes.length === 1) spec.initial.warehouse_code = warehouseCodes[0];
+    }
+    setMessage(""); setReference(""); setTargetAction(undefined); setForm(spec);
+  }
   const create = [...(hasPermission("PROCUREMENT_MANAGE") ? ["supplier-create", "material-create", "po-create"] : []), ...(hasPermission("PROCUREMENT_RECEIVE") ? ["receipt-create"] : [])];
-  return <section className="proc-card" aria-label="Tạo mới nghiệp vụ"><h2>Tạo mới</h2><div className="proc-actions">{create.map((action) => <button type="button" key={action} onClick={() => { setMessage(""); setReference(""); setTargetAction(undefined); setForm(formSpec(action)); }}>{formSpec(action).title}</button>)}
+  return <section className="proc-card" aria-label="Tạo mới nghiệp vụ"><h2>Tạo mới</h2><div className="proc-actions">{create.map((action) => <button type="button" key={action} onClick={() => openCreate(action)}>{formSpec(action).title}</button>)}
     {hasPermission("PROCUREMENT_MANAGE") && <><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setPopupMessage(""); setTargetAction("offer-create"); }}>Tạo bảng giá</button><button type="button" onClick={() => { setForm(undefined); setMessage(""); setReference(""); setPopupMessage(""); setTargetAction("contract-create"); }}>Tạo hợp đồng</button></>}
     </div>
     {!create.length && <p>Chưa có quyền tạo dữ liệu.</p>}
@@ -148,7 +157,7 @@ export function CreateOperations({ onChanged }: { onChanged: () => void }) {
 /** Allows direct contract lookup (MANAGE) and receipt lookup (RECEIVE), without
  * inventing a supplier/PO VIEW grant for these independent permissions. */
 export function DirectLookup({ onChanged }: { onChanged: () => void }) {
-  const { hasPermission } = useEmployeeSession();
+  const { hasPermission, session } = useEmployeeSession();
   const options: Array<[ResourceKind, string]> = [...(hasPermission("PROCUREMENT_VIEW") ? [["suppliers", "Nhà cung cấp"], ["materials", "Nguyên liệu"], ["purchase-orders", "Đơn mua hàng"]] as Array<[ResourceKind, string]> : []), ...(hasPermission("PROCUREMENT_MANAGE") ? [["contracts", "Hợp đồng"]] as Array<[ResourceKind, string]> : []), ...(hasPermission("PROCUREMENT_RECEIVE") || hasPermission("PROCUREMENT_VIEW") || hasPermission("PROCUREMENT_VARIANCE_RESOLVE") ? [["goods-receipts", "Phiếu nhận hàng"]] as Array<[ResourceKind, string]> : [])];
   const [kind, setKind] = useState<ResourceKind>(options[0]?.[0] ?? "goods-receipts"), [id, setID] = useState("");
   const [result, setResult] = useState<{ kind: ResourceKind; row: RecordData }>(), [message, setMessage] = useState("");
