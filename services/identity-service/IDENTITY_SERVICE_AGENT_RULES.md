@@ -80,7 +80,7 @@ Mọi thay đổi sau phải gọi `PermissionSyncService`:
 Thứ tự bắt buộc: lấy danh sách principal bị ảnh hưởng **trước khi** revoke → `updateDetails(isEnabled=false)` → `revokeAllByRoleId` → với từng principal: tính lại quyền, sync Keycloak, xóa BFF session + logout Keycloak. Không được bỏ qua bước session.
 
 ### 3.5 Xử lý lỗi sync & đường đối soát
-- Không được `catch (...) {}` im lặng. Phải `log.error` và ghi audit `IAM_PERMISSION_SYNC_FAILED` với `outcome=FAILED`, `reasonCode` (`KEYCLOAK_SYNC_FAILED`, `PRINCIPAL_NOT_LINKED`, `BFF_SESSION_REVOKE_FAILED`, `KEYCLOAK_LOGOUT_FAILED`), và `details.trigger`.
+- Không được `catch (...) {}` im lặng. Phải `log.error` và ghi audit `IAM_PERMISSION_SYNC_FAILED` với `outcome=FAILURE`, `reasonCode` (`KEYCLOAK_SYNC_FAILED`, `PRINCIPAL_NOT_LINKED`, `BFF_SESSION_REVOKE_FAILED`, `KEYCLOAK_LOGOUT_FAILED`), và `details.trigger`.
 - Endpoint đối soát: `POST /api/v1/admin/iam/principals/{principalId}/sync-permissions?forceRelogin=false`. Trả `502` khi Keycloak lỗi.
 - Endpoint xem quyền cấu hình: `GET /api/v1/admin/iam/principals/{principalId}/effective-permissions`.
 

@@ -75,6 +75,21 @@ class AuditOutboxIntegrationTest {
         assertThat(event.path("data").path("after_state").path("scopeType").asText()).isEqualTo("GLOBAL");
     }
 
+    @Test
+    void failedOutcomeAliasIsStoredAsFailureInsteadOfViolatingTheCheckConstraint() {
+        insertActor();
+
+        transactionTemplate.executeWithoutResult(status -> auditService.recordAudit(
+                "SYSTEM", actor, null, "IAM_PERMISSION_SYNC_FAILED", "PRINCIPAL", actor.toString(),
+                "FAILED", "KEYCLOAK_SYNC_FAILED", "corr-failed-outcome", null,
+                Map.of("trigger", "STARTUP_RESYNC")));
+
+        String outcome = jdbc.queryForObject(
+                "SELECT outcome FROM identity_audit_log WHERE actor_principal_id=?", String.class, actor);
+        assertThat(outcome).isEqualTo("FAILURE");
+        assertThat(count("outbox_events")).isEqualTo(1);
+    }
+
     private void insertActor() {
         jdbc.update("INSERT INTO identity_principals(principal_id,idp_issuer,idp_subject,principal_type,provisioning_status) VALUES(?, 'https://issuer.invalid', ?, 'EMPLOYEE', 'ACTIVE')",
                 actor, actor.toString());

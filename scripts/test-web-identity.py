@@ -308,6 +308,7 @@ def main():
         deadline = time.monotonic() + seconds
         last_status = None
         last_body = None
+        last_headers = {}
         last_print = time.monotonic()
         while time.monotonic() < deadline:
             if process is not None and process.poll() is not None:
@@ -318,6 +319,11 @@ def main():
                 res = request(url)
                 last_status = res[0]
                 last_body = res[1]
+                last_headers = {
+                    name: res[2].get(name)
+                    for name in ("Location", "WWW-Authenticate", "Content-Type", "Server")
+                    if res[2].get(name)
+                }
                 if last_status == expected:
                     return
             except (OSError, ValueError) as err:
@@ -327,7 +333,7 @@ def main():
                 last_print = time.monotonic()
             time.sleep(0.5)
         raise RuntimeError(
-            f"Fixture not ready: {urllib.parse.urlparse(url).path} (last status: {last_status}, body: {str(last_body)[:200]})"
+            f"Fixture not ready: {urllib.parse.urlparse(url).path} (last status: {last_status}, headers: {last_headers}, body: {str(last_body)[:200]})"
         )
 
     def wait_process_exit(process, timeout=15):
@@ -1815,8 +1821,21 @@ def main():
             while not (folder / "stop").exists():
                 time.sleep(0.5)
     except Exception as error:
+        log_tails = {}
+        for log_name in ("web.log", "identity.log", "trace-https.log"):
+            log_path = folder / log_name
+            if log_path.exists():
+                log_tails[log_name] = log_path.read_text(
+                    encoding="utf-8", errors="replace"
+                ).splitlines()[-40:]
         (folder / "failure.json").write_text(
-            json.dumps({"type": type(error).__name__, "message": str(error)}),
+            json.dumps(
+                {
+                    "type": type(error).__name__,
+                    "message": str(error),
+                    "log_tails": log_tails,
+                }
+            ),
             encoding="utf-8",
         )
         print(f"\n!!! TEST RUN FAILED: {type(error).__name__}: {error} !!!\n", flush=True)

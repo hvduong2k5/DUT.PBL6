@@ -197,7 +197,7 @@ class PermissionSyncServiceTest {
         assertThat(result.errorCode()).isEqualTo("KEYCLOAK_SYNC_FAILED");
         verify(auditService).recordAudit(
                 any(), any(), any(), eq("IAM_PERMISSION_SYNC_FAILED"), eq("PRINCIPAL"),
-                eq(principalId.toString()), eq("FAILED"), eq("KEYCLOAK_SYNC_FAILED"), any(), any(), any());
+                eq(principalId.toString()), eq("FAILURE"), eq("KEYCLOAK_SYNC_FAILED"), any(), any(), any());
     }
 
     @Test
