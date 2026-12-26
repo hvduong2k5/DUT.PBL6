@@ -95,7 +95,8 @@ class CatalogAdminControllerTest {
             .calculatedAt("2026-10-02T02:30:00.000Z")
             .build();
 
-    when(adminService.getAdminProducts(eq(1), eq(20), isNull(), isNull())).thenReturn(list);
+    when(adminService.getAdminProducts(eq(1), eq(20), isNull(), isNull(), isNull(), isNull()))
+        .thenReturn(list);
 
     mockMvc
         .perform(get("/api/v1/admin/catalog/products"))

@@ -236,14 +236,19 @@ public class CatalogAdminController {
       @RequestParam(required = false, defaultValue = "1") int page,
       @RequestParam(required = false, defaultValue = "20") int pageSize,
       @RequestParam(required = false) String q,
-      @RequestParam(required = false) String status) {
+      @RequestParam(required = false) String status,
+      @RequestParam(required = false) UUID categoryId,
+      @RequestParam(required = false) Boolean foodComplete) {
     log.info(
-        "[REST-ADMIN] listAdminProducts: page={}, pageSize={}, q={}, status={}",
+        "[REST-ADMIN] listAdminProducts: page={}, pageSize={}, q={}, status={}, categoryId={}, foodComplete={}",
         page,
         pageSize,
         q,
-        status);
-    AdminProductListResponse result = adminService.getAdminProducts(page, pageSize, q, status);
+        status,
+        categoryId,
+        foodComplete);
+    AdminProductListResponse result =
+        adminService.getAdminProducts(page, pageSize, q, status, categoryId, foodComplete);
     return ResponseEntity.ok(BaseResponse.success(result));
   }
 

@@ -80,6 +80,29 @@
         </if>
     </sql>
 
+    <!-- Điều kiện lọc danh mục / đầy đủ thông tin thực phẩm (admin list) -->
+    <sql id="adminFilterCondition">
+        <if test="categoryId != null">
+            AND p.category_id = #{categoryId}
+        </if>
+        <if test="foodComplete != null">
+            <choose>
+                <when test="foodComplete">
+                    AND p.ingredients IS NOT NULL AND TRIM(p.ingredients) &lt;&gt; ''
+                    AND p.storage_guide IS NOT NULL AND TRIM(p.storage_guide) &lt;&gt; ''
+                    AND p.name IS NOT NULL AND TRIM(p.name) &lt;&gt; ''
+                </when>
+                <otherwise>
+                    AND (
+                        p.ingredients IS NULL OR TRIM(p.ingredients) = ''
+                        OR p.storage_guide IS NULL OR TRIM(p.storage_guide) = ''
+                        OR p.name IS NULL OR TRIM(p.name) = ''
+                    )
+                </otherwise>
+            </choose>
+        </if>
+    </sql>
+
     <!-- Điều kiện tìm kiếm toàn văn (MVP: PostgreSQL ILIKE) -->
     <sql id="publicSearchCondition">
         <if test="query != null and query != ''">
@@ -222,6 +245,7 @@
         WHERE 1=1
         <include refid="adminSearchCondition"/>
         <include refid="adminStatusCondition"/>
+        <include refid="adminFilterCondition"/>
         ORDER BY p.created_at DESC, p.id ASC
         LIMIT #{limit} OFFSET #{offset}
     </select>
@@ -233,15 +257,17 @@
         WHERE 1=1
         <include refid="adminSearchCondition"/>
         <include refid="adminStatusCondition"/>
+        <include refid="adminFilterCondition"/>
     </select>
 
-    <!-- countAdminProductsByStatus: chỉ áp dụng q, không áp dụng status -->
+    <!-- countAdminProductsByStatus: áp dụng q/categoryId/foodComplete, không áp dụng status -->
     <select id="countAdminProductsByStatus"
             resultType="com.hvduong.catalog.repository.mybatis.projection.AdminStatusCountRow">
         SELECT p.listing_status AS status, COUNT(*) AS count
         FROM products p
         WHERE 1=1
         <include refid="adminSearchCondition"/>
+        <include refid="adminFilterCondition"/>
         GROUP BY p.listing_status
     </select>
 

@@ -21,6 +21,9 @@ public class AdminProductListResponse {
   private List<StatusCount> statusCounts;
   private List<CategoryOption> categories;
   private String calculatedAt;
+  private int page;
+  private int pageSize;
+  private long total;
 
   @Data
   @Builder
