@@ -61,6 +61,59 @@ def test_verify_extracts_user_id_claim():
     assert principal.is_guest is False
 
 
+def _verifier_with_key():
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    settings = Settings(
+        jwks_url="https://issuer.example/jwks", jwt_audience="ai-agent", jwt_issuer="iss"
+    )
+    verifier = CustomerVerifier(settings)
+    verifier._jwks = _FakeJwksClient(private_key.public_key())
+    return verifier, private_key
+
+
+def _encode(private_key, claims):
+    return pyjwt.encode(
+        {
+            "sub": "kc-subject-1",
+            "exp": int(time.time()) + 600,
+            "aud": "ai-agent",
+            "iss": "iss",
+            **claims,
+        },
+        private_key,
+        algorithm="RS256",
+    )
+
+
+def test_verify_employee_token_degrades_to_guest():
+    verifier, private_key = _verifier_with_key()
+    token = _encode(
+        private_key,
+        {
+            "user_id": "staff-42",
+            "principal_type": "EMPLOYEE",
+            "permission_grants": ["PRODUCT_VIEW#GLOBAL"],
+        },
+    )
+    principal = verifier.verify(token)
+    assert principal.is_guest and principal.customer_id is None
+
+
+def test_verify_customer_token_with_grants_is_not_forbidden():
+    verifier, private_key = _verifier_with_key()
+    token = _encode(
+        private_key,
+        {
+            "user_id": "cust-42",
+            "principal_type": "CUSTOMER",
+            "permission_grants": ["ORDER_CREATE#GLOBAL"],
+        },
+    )
+    principal = verifier.verify(token)
+    assert principal.customer_id == "cust-42"
+    assert principal.is_guest is False
+
+
 def test_verify_rejects_token_without_user_id():
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     settings = Settings(jwks_url="https://issuer.example/jwks")
