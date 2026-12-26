@@ -175,7 +175,7 @@ export function FulfillmentWorkspace({ management = false }: { management?: bool
   }
 
   return <div className={`admin-page ${styles.page}`}>
-    <header className="admin-page-header"><div><h1>{management ? "Quản lý đóng gói" : "Workbench đóng gói"}</h1><p>Nhận việc, kiểm tra hàng và niêm phong kiện.</p></div><button className="admin-secondary-button" disabled={loading || busy} onClick={() => void loadQueue()}>Làm mới danh sách</button></header>
+    <header className="admin-page-header"><div><h1>{management ? "Quản lý đóng gói" : "Trạm đóng gói"}</h1><p>Nhận việc, kiểm tra hàng và niêm phong kiện.</p></div><button className="admin-secondary-button" disabled={loading || busy} onClick={() => void loadQueue()}>Làm mới danh sách</button></header>
     {error && <div className="admin-inline-error" role="alert">{error}</div>}
     {notice && <p className={styles.notice} role="status">{notice}</p>}
     {pending && <section className={styles.pending} role="alert"><strong>Có yêu cầu chưa rõ kết quả</strong><p>Công việc {displayReference(pending.taskId)}. Hãy kiểm tra lại yêu cầu trước khi tiếp tục.</p><button className="admin-primary-button" disabled={busy} onClick={() => void execute(pending)}>Kiểm tra lại bằng cùng yêu cầu</button></section>}
@@ -197,7 +197,7 @@ export function FulfillmentWorkspace({ management = false }: { management?: bool
             </dl>
           </details>
         </header>
-        {management ? <Link className="admin-primary-button" href="/admin/work/packing">Mở Workbench để thao tác</Link> : <div className={styles.actions}>
+        {management ? <Link className="admin-primary-button" href="/admin/work/packing">Mở trạm đóng gói để thao tác</Link> : <div className={styles.actions}>
           {task.workflow_state === "READY" && allowed("FULFILLMENT_TASK_ASSIGN_SELF") && <button disabled={busy || Boolean(pending)} className="admin-primary-button" onClick={() => mutate("assignments")}>Nhận việc</button>}
           {mine && task.workflow_state === "ASSIGNED" && allowed("FULFILLMENT_TASK_WORK") && <button disabled={busy || Boolean(pending)} className="admin-primary-button" onClick={() => mutate("start")}>Bắt đầu đóng gói</button>}
           <button disabled={busy} className="admin-secondary-button" onClick={() => void openTask(task.task_id)}>Tải lại công việc</button>

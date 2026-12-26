@@ -210,7 +210,7 @@ export async function handleAdminShipping(request: NextRequest, path: string[]) 
       if (route.kind === "shipment-list") return NextResponse.json(mapList(await upstream(request, "admin/shipping/shipments")));
       return NextResponse.json(mapDetail(await upstream(request, `admin/shipping/shipments/${encodeURIComponent(route.shipmentId)}`), canViewSensitive));
     }
-    if (!currentSession.permissions.includes("DELIVERY_WORKBENCH_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền truy cập Workbench giao hàng.", 403);
+    if (!currentSession.permissions.includes("DELIVERY_WORKBENCH_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền truy cập màn hình giao hàng.", 403);
     if (!currentSession.permissions.includes("SHIPMENT_SENSITIVE_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Công việc giao hàng yêu cầu quyền xem thông tin người nhận.", 403);
     if (!currentSession.scopes.some((scope) => scope.resource === "SHIPMENT" && (scope.level === "ASSIGNED_ONLY" || scope.level === "ALL"))) return responseError("SCOPE_FORBIDDEN", "Nhân viên không có phạm vi Shipment được phân công.", 403);
     if (route.kind === "workbench-list") {

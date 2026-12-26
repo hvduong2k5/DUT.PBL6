@@ -61,8 +61,8 @@ const paymentLabels: Record<AdminPaymentStatus, string> = {
 };
 const paymentMethodLabels: Record<string, string> = { VIETQR: "VietQR", COD: "COD" };
 const slaLabels: Record<AdminOrderSlaState, string> = {
-  ON_TRACK: "Trong SLA", AT_RISK: "Sắp quá SLA", OVERDUE: "Quá SLA",
-  COMPLETE: "Đã kết thúc", UNAVAILABLE: "Chưa có hạn SLA",
+  ON_TRACK: "Trong hạn xử lý", AT_RISK: "Sắp quá hạn xử lý", OVERDUE: "Quá hạn xử lý",
+  COMPLETE: "Đã kết thúc", UNAVAILABLE: "Chưa có mốc hạn",
 };
 const stockLabels: Record<string, string> = {
   RESERVED: "Đã giữ tồn", COMMITTING: "Đang chốt tồn", COMMITTED: "Đã chốt tồn",

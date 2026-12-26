@@ -23,6 +23,12 @@ async function read(path: string, signal?: AbortSignal): Promise<Row> {
 
 interface LineInput { material_id: string; forecast_quantity: string; on_hand_quantity: string; open_po_quantity: string; safety_stock: string; minimum_order_quantity: string; pack_size: string; lead_time_days: string }
 const emptyLine = (): LineInput => ({ material_id: "", forecast_quantity: "", on_hand_quantity: "0", open_po_quantity: "0", safety_stock: "0", minimum_order_quantity: "0", pack_size: "", lead_time_days: "0" });
+type MaterialOption = { id: string; code: string; name: string; base_unit: string; status: string };
+const asMaterial = (row: Row): MaterialOption | undefined => {
+  const id = text(row.id); const code = text(row.code); const name = text(row.name);
+  if (id === "—" || code === "—" || name === "—") return undefined;
+  return { id, code, name, base_unit: text(row.base_unit), status: text(row.status) };
+};
 
 /** Supply-plan workspace: reads need PROCUREMENT_VIEW, writes MANAGE, approval
  * APPROVE (maker-checker enforced upstream). Signed grants decide access. */
@@ -43,6 +49,9 @@ export function SupplyPlans() {
   const [supplierId, setSupplierId] = useState("");
   const [lines, setLines] = useState<LineInput[]>([emptyLine()]);
   const [createOpen, setCreateOpen] = useState(false); const [detailOpen, setDetailOpen] = useState(false); const [detailMessage, setDetailMessage] = useState("");
+  const [materials, setMaterials] = useState<MaterialOption[]>([]);
+  const [materialsMessage, setMaterialsMessage] = useState("");
+  const [materialQuery, setMaterialQuery] = useState("");
   const runner = useRef<ReturnType<typeof createCommandRunner> | null>(null);
 
   useEffect(() => {
@@ -53,6 +62,29 @@ export function SupplyPlans() {
       .catch((cause) => { if (!controller.signal.aborted) setMessage(cause instanceof Error ? cause.message : "Không tải được kế hoạch cung ứng."); });
     return () => controller.abort();
   }, [view, offset, reload]);
+
+  useEffect(() => {
+    if (!createOpen || !view) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const loaded: MaterialOption[] = [];
+        for (let offset = 0; offset < 500; offset += 100) {
+          const data = await read(`materials?limit=100&offset=${offset}`, controller.signal);
+          const page = rows(data.items).map(asMaterial).filter((item): item is MaterialOption => Boolean(item));
+          loaded.push(...page);
+          if (page.length < 100) break;
+        }
+        if (controller.signal.aborted) return;
+        loaded.sort((a, b) => a.code.localeCompare(b.code) || a.name.localeCompare(b.name));
+        setMaterials(loaded);
+        setMaterialsMessage(loaded.length ? "" : "Chưa có nguyên liệu. Hãy tạo nguyên liệu trước.");
+      } catch (cause) {
+        if (!controller.signal.aborted) setMaterialsMessage(cause instanceof Error ? cause.message : "Không tải được danh sách nguyên liệu.");
+      }
+    })();
+    return () => controller.abort();
+  }, [createOpen, view]);
 
   if (!view) return null;
 
@@ -66,12 +98,15 @@ export function SupplyPlans() {
     setBusy(true); setPopupMessage("");
     try {
       const result = await run();
-      setMessage(`${label} thành công.`); setDetailMessage(`${label} thành công.`);
+      setMessage(`${label} thành công.`); setDetailMessage(`${label} thành công.`); setPopupMessage(`${label} thành công.`);
       setReload((value) => value + 1);
       if (detail && text(result.id) === text(detail.id)) await showDetail(text(detail.id));
       else if (result.id && result.snapshot) setDetail(result);
     } catch (cause) {
-      const msg = cause instanceof CommandError || cause instanceof Error ? cause.message : `${label} chưa thành công.`; if (detailOpen) setDetailMessage(msg); else setMessage(msg);
+      const msg = cause instanceof CommandError || cause instanceof Error ? cause.message : `${label} chưa thành công.`;
+      if (createOpen) setPopupMessage(msg);
+      else if (detailOpen) setDetailMessage(msg);
+      else setMessage(msg);
     } finally { setBusy(false); }
   }
 
@@ -105,11 +140,22 @@ export function SupplyPlans() {
     };
   }
 
+  function validatePlanForm(form: HTMLFormElement): string | undefined {
+    if (!form.reportValidity()) return "Vui lòng điền đủ các trường bắt buộc.";
+    const missingMaterial = lines.findIndex((line) => !line.material_id.trim());
+    if (missingMaterial >= 0) return `Dòng nguyên liệu ${missingMaterial + 1}: vui lòng chọn nguyên liệu.`;
+    const badQty = lines.findIndex((line) => [line.forecast_quantity, line.on_hand_quantity, line.open_po_quantity, line.safety_stock, line.minimum_order_quantity].some((v) => v.trim() === ""));
+    if (badQty >= 0) return `Dòng nguyên liệu ${badQty + 1}: vui lòng nhập đủ số lượng.`;
+    return undefined;
+  }
+
   async function submitPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const mode = ((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value as "preview" | "create" | "revise" | undefined ?? "preview";
-    const form = new FormData(event.currentTarget);
-    const payload = planPayload(form, mode === "revise" && detail ? Number(detail.version) : undefined);
+    const form = event.currentTarget;
+    const validationError = validatePlanForm(form);
+    if (validationError) { setPopupMessage(validationError); return; }
+    const payload = planPayload(new FormData(form), mode === "revise" && detail ? Number(detail.version) : undefined);
     if (mode === "preview") {
       if (busy) return;
       setBusy(true); setPopupMessage("");
@@ -120,7 +166,10 @@ export function SupplyPlans() {
           body: JSON.stringify(payload),
         });
         const data = await response.json().catch(() => undefined) as Row | undefined;
-        if (!response.ok || !data) throw new Error(response.status === 403 ? "Thiếu quyền xem thu mua." : `Xem trước chưa thành công (${response.status}).`);
+        if (!response.ok || !data) {
+          const msg = data && typeof data.message === "string" ? data.message : response.status === 403 ? "Thiếu quyền xem thu mua." : `Xem trước chưa thành công (${response.status}).`;
+          throw new Error(msg);
+        }
         setPreview(data); setPopupMessage("Đã tính xem trước; chưa lưu kế hoạch.");
       } catch (cause) { setPopupMessage(cause instanceof Error ? cause.message : "Xem trước chưa thành công."); }
       finally { setBusy(false); }
@@ -140,7 +189,7 @@ export function SupplyPlans() {
     <h2>Kế hoạch cung ứng</h2>
     <p>Dự báo nhu cầu nguyên liệu theo kỳ; người tạo/trình không tự duyệt được kế hoạch của mình.</p>
     {message && <p role="status">{message}</p>}
-    <div className="proc-actions"><button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button><button type="button" disabled={busy} onClick={() => setCreateOpen(true)}>Tạo kế hoạch mới</button></div>
+    <div className="proc-actions"><button type="button" disabled={busy} onClick={() => { setItems(undefined); setReload((value) => value + 1); }}>Tải lại</button><button type="button" disabled={busy} onClick={() => { setMaterialsMessage("Đang tải danh sách nguyên liệu…"); setCreateOpen(true); }}>Tạo kế hoạch mới</button></div>
     {!items ? <p role="status">Đang tải kế hoạch…</p> : items.length === 0 ? <p>Chưa có kế hoạch cung ứng ở trang này.</p> : <>
       <table><caption>Kế hoạch cung ứng</caption>
         <thead><tr><th>Số kế hoạch</th><th>Trạng thái</th><th>Phiên bản</th><th>Kỳ</th><th>Chi tiết</th></tr></thead>
@@ -175,28 +224,50 @@ export function SupplyPlans() {
       </div>
     </article>}</ProcurementModal>}
     {createOpen && <div className="admin-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><section className="admin-modal wide" role="dialog" aria-modal="true" aria-label="Tạo kế hoạch cung ứng"><header><div><h2>Tạo kế hoạch cung ứng</h2></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Đóng popup">×</button></header>
-    {popupMessage && <p role="alert">{popupMessage}</p>}<form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" onSubmit={(event) => void submitPlan(event)}>
+    {popupMessage && <p role={/thành công|Đã tính/i.test(popupMessage) ? "status" : "alert"}>{popupMessage}</p>}
+    <form aria-label="Tạo hoặc xem trước kế hoạch cung ứng" noValidate onSubmit={(event) => void submitPlan(event)}>
       <h3>{detail?.status === "DRAFT" && manage ? "Sửa bản nháp hoặc tạo kế hoạch mới" : "Tạo kế hoạch mới"}</h3>
+      <p className="admin-note">Điền đủ các trường bắt buộc rồi bấm <strong>Xem trước</strong> hoặc <strong>Tạo kế hoạch</strong>. Nếu thiếu dữ liệu, hệ thống sẽ báo ngay tại đây.</p>
       <label>Kỳ bắt đầu <input name="horizon_start" type="date" required /></label>
       <label>Kỳ kết thúc <input name="horizon_end" type="date" required /></label>
-      <label>Nguồn dự báo <input name="forecast_source" required maxLength={128} /></label>
-      <label>Dự báo tại <input name="forecast_as_of" type="datetime-local" required /></label>
-      <label>Nguồn tồn kho <input name="inventory_source" required maxLength={128} /></label>
-      <label>Tồn kho tại <input name="inventory_as_of" type="datetime-local" required /></label>
-      <label>Ngưỡng dữ liệu cũ (phút) <input name="stale_after_minutes" type="number" min={0} defaultValue={1440} required /></label>
-      <label>Phiên bản chính sách <input name="policy_version" required maxLength={64} /></label>
-      {lines.map((line, index) => <fieldset key={index}><legend>Dòng nguyên liệu {index + 1}</legend>
-        {(["material_id", "forecast_quantity", "on_hand_quantity", "open_po_quantity", "safety_stock", "minimum_order_quantity", "pack_size", "lead_time_days"] as const).map((field) => <label key={field}>{{material_id:"Mã nguyên liệu",forecast_quantity:"Số lượng dự báo",on_hand_quantity:"Số lượng tồn kho",open_po_quantity:"Số lượng đang đặt mua",safety_stock:"Tồn kho an toàn",minimum_order_quantity:"Số lượng đặt tối thiểu",pack_size:"Quy cách đóng gói",lead_time_days:"Thời gian giao hàng (ngày)"}[field]} <input required={field !== "pack_size"} value={line[field]} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, [field]: event.target.value } : item))} /></label>)}
-        {lines.length > 1 && <button type="button" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>Xóa dòng</button>}
-      </fieldset>)}
+      <label>Nguồn dự báo <input name="forecast_source" required maxLength={128} placeholder="Ví dụ: sales-forecast" /></label>
+      <label>Dự báo tại (thời điểm) <input name="forecast_as_of" type="datetime-local" required /></label>
+      <label>Nguồn tồn kho <input name="inventory_source" required maxLength={128} placeholder="Ví dụ: inventory-snapshot" /></label>
+      <label>Tồn kho tại (thời điểm) <input name="inventory_as_of" type="datetime-local" required /></label>
+      <label>Ngưỡng dữ liệu cũ (phút) <input name="stale_after_minutes" type="number" min={1} defaultValue={1440} required /></label>
+      <label>Phiên bản chính sách <input name="policy_version" required maxLength={64} placeholder="Ví dụ: v1" /></label>
+      <p className="admin-note">“Phiên bản chính sách” là mã quy tắc lập kế hoạch (do nghiệp vụ đặt, ví dụ <code>v1</code>), không phải số phiên bản của bản ghi kế hoạch.</p>
+      <label>Tìm nguyên liệu <input value={materialQuery} onChange={(event) => setMaterialQuery(event.target.value)} placeholder="Nhập mã hoặc tên nguyên liệu để lọc" /></label>
+      {materialsMessage && <p role="status">{materialsMessage}</p>}
+      {lines.map((line, index) => {
+        const q = materialQuery.trim().toLowerCase();
+        const filtered = q ? materials.filter((m) => m.code.toLowerCase().includes(q) || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q)) : materials;
+        const options = line.material_id && !filtered.some((m) => m.id === line.material_id) ? [...materials.filter((m) => m.id === line.material_id), ...filtered] : filtered;
+        return <fieldset key={index}><legend>Dòng nguyên liệu {index + 1}</legend>
+          <label>Nguyên liệu (chọn từ danh mục)
+            <select required value={line.material_id} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, material_id: event.target.value } : item))}>
+              <option value="">-- Chọn nguyên liệu --</option>
+              {options.map((m) => <option key={m.id} value={m.id}>{m.code} — {m.name} ({m.base_unit}){m.status !== "ACTIVE" ? " [không hoạt động]" : ""}</option>)}
+            </select>
+          </label>
+          <label>Số lượng dự báo <input required value={line.forecast_quantity} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, forecast_quantity: event.target.value } : item))} /></label>
+          <label>Số lượng tồn kho <input required value={line.on_hand_quantity} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, on_hand_quantity: event.target.value } : item))} /></label>
+          <label>Số lượng đang đặt mua <input required value={line.open_po_quantity} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, open_po_quantity: event.target.value } : item))} /></label>
+          <label>Tồn kho an toàn <input required value={line.safety_stock} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, safety_stock: event.target.value } : item))} /></label>
+          <label>Số lượng đặt tối thiểu <input required value={line.minimum_order_quantity} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, minimum_order_quantity: event.target.value } : item))} /></label>
+          <label>Quy cách đóng gói <input value={line.pack_size} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, pack_size: event.target.value } : item))} placeholder="Để trống nếu không dùng" /></label>
+          <label>Thời gian giao hàng (ngày) <input required type="number" min={0} value={line.lead_time_days} onChange={(event) => setLines((current) => current.map((item, i) => i === index ? { ...item, lead_time_days: event.target.value } : item))} /></label>
+          {lines.length > 1 && <button type="button" onClick={() => setLines((current) => current.filter((_, i) => i !== index))}>Xóa dòng</button>}
+        </fieldset>;
+      })}
       <button type="button" onClick={() => setLines((current) => [...current, emptyLine()])}>Thêm dòng nguyên liệu</button>
       <div className="proc-actions">
-        <button type="submit" name="mode" value="preview" disabled={busy}>Xem trước</button>
-        {manage && <button type="submit" name="mode" value="create" disabled={busy}>Tạo kế hoạch</button>}
-        {manage && detail?.status === "DRAFT" && <button type="submit" name="mode" value="revise" disabled={busy}>Lưu phiên bản mới cho bản nháp đang xem</button>}
+        <button type="submit" value="preview" disabled={busy}>{busy ? "Đang xử lý..." : "Xem trước"}</button>
+        {manage && <button type="submit" value="create" disabled={busy}>{busy ? "Đang xử lý..." : "Tạo kế hoạch"}</button>}
+        {manage && detail?.status === "DRAFT" && <button type="submit" value="revise" disabled={busy}>{busy ? "Đang xử lý..." : "Lưu phiên bản mới cho bản nháp đang xem"}</button>}
       </div>
     </form>
-    {preview && <section aria-label="Kết quả xem trước"><h3>Kết quả xem trước — {text(preview.status)}</h3>{lineTable(previewLines)}</section>}
+    {preview && <section aria-label="Kết quả xem trước"><h3>Kết quả xem trước — {text(preview.status)}</h3>{previewLines.length ? lineTable(previewLines) : <p>Không có dòng xem trước.</p>}</section>}
     </section></div>}
   </section>;
 }

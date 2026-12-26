@@ -69,7 +69,7 @@ export async function handleAdminPacking(request: NextRequest, path: string[]) {
       if (route.kind === "task-list") return NextResponse.json(mapList(await upstream(request, "admin/packing/tasks")));
       return NextResponse.json(mapDetail(await upstream(request, `admin/packing/tasks/${encodeURIComponent(route.taskId)}`)));
     }
-    if (!currentSession.permissions.includes("PACKING_WORKBENCH_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền truy cập Workbench đóng gói.", 403);
+    if (!currentSession.permissions.includes("PACKING_WORKBENCH_VIEW")) return responseError("PERMISSION_FORBIDDEN", "Nhân viên không có quyền truy cập trạm đóng gói.", 403);
     if (!currentSession.scopes.some((scope) => scope.resource === "PACKING_TASK" && (scope.level === "ASSIGNED_ONLY" || scope.level === "ALL"))) return responseError("SCOPE_FORBIDDEN", "Nhân viên không có phạm vi dữ liệu Packing Task.", 403);
     if (route.kind === "workbench-list") {
       const result = mapList(await upstream(request, "admin/packing/workbench/tasks"));

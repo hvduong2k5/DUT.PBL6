@@ -17,7 +17,7 @@ export function EmployeeDashboard() {
     <header className="admin-page-header"><div><nav>Nhân viên <span>›</span> Tổng quan</nav><h1>Xin chào, {session.employee.displayName}</h1><p>Các khu vực bên dưới được tạo trực tiếp từ permission hiệu lực của tài khoản.</p></div></header>
     <section className="admin-summary-grid" aria-label="Tổng quan quyền truy cập">
       <article><span>Phân hệ khả dụng</span><strong>{modules.length}</strong><small>Đã lọc theo permission</small></article>
-      <article><span>Workbench cá nhân</span><strong>{workbenches.length}</strong><small>Công việc theo phân công</small></article>
+      <article><span>Công việc của tôi</span><strong>{workbenches.length}</strong><small>Công việc theo phân công</small></article>
       <article><span>Permission hiệu lực</span><strong>{session.permissions.length}</strong><small>Do Identity Service cung cấp</small></article>
       <article><span>Role được gán</span><strong>{session.roles.length}</strong><small>{session.roles.join(" · ") || "Chưa có role"}</small></article>
     </section>
