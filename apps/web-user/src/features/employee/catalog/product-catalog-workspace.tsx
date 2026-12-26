@@ -748,25 +748,61 @@ function ProductFormModal({ product, categories, onClose, onDone }: { product: A
   const [ocopStar, setOcopStar] = useState(""); const [ocopCertificateNo, setOcopCertificateNo] = useState(""); const [story, setStory] = useState("");
   const [coverUrl, setCoverUrl] = useState<string | null>(null); const [imageFile, setImageFile] = useState<File | null>(null); const [imageAlt, setImageAlt] = useState("");
   const [loadingDetail, setLoadingDetail] = useState(Boolean(product)); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [detailSkus, setDetailSkus] = useState<AdminProductSku[]>([]);
+  const [productRevision, setProductRevision] = useState(product?.revision ?? 0);
+  const [createdProductId, setCreatedProductId] = useState<string | null>(null);
+  const [variantsDirty, setVariantsDirty] = useState(false);
+  const [variantNotice, setVariantNotice] = useState("");
+  const [createSkuOpen, setCreateSkuOpen] = useState(false);
+  const [patchSkuTarget, setPatchSkuTarget] = useState<AdminProductSku | null>(null);
+  const [priceSkuTarget, setPriceSkuTarget] = useState<AdminProductSku | null>(null);
+  const editableProductId = product?.productId ?? createdProductId;
+  async function reloadProductDetail(pid: string) {
+    const detail = await adminCatalogService.product(pid);
+    setDetailSkus(detail.skus);
+    setProductRevision(detail.revision);
+    return detail;
+  }
+  async function afterVariantChange(msg: string) {
+    if (!editableProductId) return null;
+    setVariantNotice(msg);
+    setVariantsDirty(true);
+    try { return await reloadProductDetail(editableProductId); } catch { return null; }
+  }
+  async function handleClose() {
+    if (variantsDirty || createdProductId) await onDone(variantNotice || (createdProductId ? `Đã tạo sản phẩm ${name}.` : "Đã cập nhật biến thể."));
+    else onClose();
+  }
   useEffect(() => { if (!product) return; let alive = true;
     adminCatalogService.product(product.productId).then((detail) => { if (!alive) return;
       setName(detail.name); setCategoryId(detail.categoryId); setSlug(detail.slug); setDescription(detail.description || detail.longDescription || detail.shortDescription);
       setIngredients(detail.foodInformation?.ingredients ?? ""); setStorageGuide(detail.foodInformation?.storageInstructions ?? "");
       setOcopStar(detail.ocopStar ? String(detail.ocopStar) : ""); setOcopCertificateNo(detail.ocopCertificateNo); setStory(detail.story);
       setCoverUrl(detail.coverImageUrl); setImageAlt(detail.coverImageAlt);
+      setDetailSkus(detail.skus); setProductRevision(detail.revision);
     }).catch((cause) => { if (alive) setError(cause instanceof AdminCatalogApiError ? cause.message : "Không thể tải thông tin sản phẩm để sửa."); }).finally(() => { if (alive) setLoadingDetail(false); });
     return () => { alive = false; }; }, [product]);
   async function submit(event: React.FormEvent) { event.preventDefault(); setBusy(true); setError("");
     try { const input = { categoryId, name: name.trim(), slug: slug.trim() || slugify(name), description: description.trim() || undefined, ingredients: ingredients.trim() || undefined, storageGuide: storageGuide.trim() || undefined, ocopStar: ocopStar ? Number(ocopStar) : undefined, ocopCertificateNo: ocopCertificateNo.trim() || undefined, story: story.trim() || undefined };
-      let productId = product?.productId;
-      if (product) await adminCatalogService.updateProduct(product.productId, { ...input, expectedVersion: product.revision });
-      else { const created = await adminCatalogService.createProduct(input) as { data?: { productId?: string }; productId?: string }; productId = created.data?.productId ?? created.productId; }
+      const existingId = product?.productId ?? createdProductId ?? null;
+      let productId: string | null = existingId;
+      if (existingId) await adminCatalogService.updateProduct(existingId, { ...input, expectedVersion: productRevision });
+      else { const created = await adminCatalogService.createProduct(input) as { data?: { productId?: string }; productId?: string }; productId = created.data?.productId ?? created.productId ?? null; if (!productId) throw new Error("Không lấy được mã sản phẩm vừa tạo."); }
       if (imageFile && productId) { const uploaded = await adminMediaService.directUpload(imageFile, "CATALOG_PRODUCT");
         if (!uploaded.objectKey) throw new Error("Ảnh đã tải lên nhưng chưa gắn được vào sản phẩm. Hãy thử lưu lại.");
         await adminCatalogService.addProductImage(productId, { objectKey: uploaded.objectKey, altText: imageAlt.trim() || name.trim(), role: "COVER", position: 0 }); }
-      await onDone(product ? `Đã cập nhật sản phẩm ${name}.` : `Đã tạo sản phẩm ${name}.`);
+      if (!existingId) {
+        if (!productId) throw new Error("Không lấy được mã sản phẩm vừa tạo.");
+        setCreatedProductId(productId);
+        setVariantsDirty(true);
+        setVariantNotice(`Đã tạo sản phẩm ${name}. Thêm biến thể bên dưới, rồi bấm Đóng.`);
+        await reloadProductDetail(productId);
+        setBusy(false);
+        return;
+      }
+      await onDone(`Đã cập nhật sản phẩm ${name}.`);
     } catch (cause) { setError(cause instanceof AdminCatalogApiError ? cause.message : cause instanceof Error ? cause.message : "Không thể lưu sản phẩm."); setBusy(false); } }
-  return <Modal title={product ? `Sửa sản phẩm · ${product.name}` : "Tạo sản phẩm"} subtitle="Thông tin, nội dung giới thiệu và ảnh đại diện" onClose={onClose}><form className="admin-action-form" onSubmit={(e) => void submit(e)}>
+  return <Modal title={editableProductId ? `Sửa sản phẩm · ${product?.name ?? name}` : "Tạo sản phẩm"} subtitle="Thông tin, nội dung giới thiệu, ảnh đại diện và biến thể (SKU)" onClose={() => void handleClose()}><><form className="admin-action-form" onSubmit={(e) => void submit(e)}>
     {loadingDetail ? <div className="admin-modal-loading">Đang tải thông tin sản phẩm…</div> : null}
     <label><span>Tên sản phẩm *</span><input value={name} onChange={(e) => setName(e.target.value)} required /></label>
     <label><span>Danh mục *</span><select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} required>{categories.map((c) => <option value={c.categoryId} key={c.categoryId}>{c.categoryName}</option>)}</select></label>
@@ -779,8 +815,37 @@ function ProductFormModal({ product, categories, onClose, onDone }: { product: A
     <label><span>Câu chuyện sản phẩm</span><textarea value={story} onChange={(e) => setStory(e.target.value)} /></label>
     <ImagePicker label="Ảnh đại diện sản phẩm" currentUrl={coverUrl} file={imageFile} onFile={setImageFile} />
     <label><span>Mô tả ảnh (cho người khiếm thị)</span><input value={imageAlt} onChange={(e) => setImageAlt(e.target.value)} placeholder={name} /></label>
+    {editableProductId ? (
+      <section>
+        <header className="admin-section-heading"><div><h3>Biến thể (SKU)</h3><p>Thêm, sửa biến thể và giá theo từng SKU ngay trong form này.</p></div><button className="admin-primary-button" type="button" onClick={() => setCreateSkuOpen(true)}>Thêm biến thể</button></header>
+        {variantNotice ? <p className="admin-section-note">✓ {variantNotice}</p> : null}
+        {detailSkus.length ? (
+          <div className="admin-table-wrap"><table className="admin-table admin-permission-table admin-sku-table"><thead><tr><th>SKU</th><th>Mã tồn kho</th><th>Thuộc tính</th><th>Quy cách</th><th>Giá cơ bản</th><th>Trạng thái bán</th><th>Cập nhật</th><th>Tùy chọn</th></tr></thead><tbody>
+            {detailSkus.map((sku) => (
+              <tr key={sku.skuId}>
+                <td><strong>{sku.label}</strong><small>{sku.skuCode}</small></td>
+                <td>{sku.inventorySkuCode || "—"}</td>
+                <td>{sku.weightGrams ? `${sku.weightGrams} g` : "—"}{sku.flavor ? ` · ${sku.flavor}` : ""}</td>
+                <td>{sku.packageType}</td>
+                <td>{MONEY.format(sku.basePriceVnd)}</td>
+                <td><span className={`admin-status product-${sku.saleStatus.toLowerCase()}`}>{sku.saleStatusLabel}</span></td>
+                <td>{DATE_TIME.format(new Date(sku.updatedAt))}</td>
+                <td>
+                  <button className="admin-secondary-button" type="button" onClick={() => setPatchSkuTarget(sku)}>Sửa</button>{" "}
+                  <button className="admin-secondary-button" type="button" onClick={() => setPriceSkuTarget(sku)}>Giá</button>
+                </td>
+              </tr>
+            ))}
+          </tbody></table></div>
+        ) : <p className="admin-empty">Sản phẩm chưa có biến thể nào. Bấm nút Thêm biến thể để tạo SKU đầu tiên.</p>}
+      </section>
+    ) : <p className="admin-section-note">Lưu sản phẩm trước, sau đó thêm biến thể (SKU) cho sản phẩm ngay trong form này.</p>}
     {error ? <div className="admin-inline-error">{error}</div> : null}
-    <footer><button className="admin-secondary-button" type="button" onClick={onClose}>Hủy</button><button className="admin-primary-button" type="submit" disabled={busy || loadingDetail}>{busy ? "Đang lưu…" : "Lưu sản phẩm"}</button></footer></form></Modal>;
+    <footer><button className="admin-secondary-button" type="button" onClick={() => void handleClose()}>{editableProductId && !product ? "Đóng" : "Hủy"}</button><button className="admin-primary-button" type="submit" disabled={busy || loadingDetail}>{busy ? "Đang lưu…" : "Lưu sản phẩm"}</button></footer></form>
+    {editableProductId && createSkuOpen ? <SkuCreateModal productId={editableProductId} onClose={() => setCreateSkuOpen(false)} onDone={async (msg) => { setCreateSkuOpen(false); await afterVariantChange(msg); }} /> : null}
+    {editableProductId && patchSkuTarget ? <SkuPatchModal productId={editableProductId} sku={patchSkuTarget} onClose={() => setPatchSkuTarget(null)} onDone={async (msg) => { setPatchSkuTarget(null); await afterVariantChange(msg); }} /> : null}
+    {editableProductId && priceSkuTarget ? <SkuPriceModal productId={editableProductId} sku={priceSkuTarget} onClose={() => setPriceSkuTarget(null)} onDone={async (msg) => { const refreshed = await afterVariantChange(msg); if (refreshed) { const next = refreshed.skus.find((item) => item.skuId === priceSkuTarget.skuId); if (next) setPriceSkuTarget(next); } }} /> : null}
+    </></Modal>;
 }
 function CategoriesModal({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
   const [items, setItems] = useState<AdminCategory[]>([]); const [menuId, setMenuId] = useState("");
