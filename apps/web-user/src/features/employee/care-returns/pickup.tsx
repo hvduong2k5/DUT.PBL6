@@ -77,7 +77,7 @@ export function PickupRecoveryPanel() {
   return <section className="wr-panel" aria-label="Phục hồi tạo chuyến lấy hàng hoàn"><header className="wr-panel-head"><span className="wr-eyebrow">Hồ sơ đổi trả · Chuyến lấy hàng</span><h2>Phục hồi tạo chuyến lấy hàng hoàn</h2><p>Tra cứu bằng mã hồ sơ đổi trả. Chỉ gửi lại sau khi kiểm tra quyết định và kết quả vận chuyển theo danh tính gốc.</p></header>
     <div className="wr-lookup">
     <label className="wr-field">Mã hồ sơ pickup <input placeholder="Dán mã vào đây" value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setStatus(undefined); setConfirmed(false); setReason(""); }} /></label>
-    <button type="button" className="admin-primary-button" disabled={busy || wait > 0} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại chuyến lấy hàng"}{wait > 0 ? ` (${wait}s)` : ""}</button>
+    <button type="button" className="admin-secondary-button" disabled={busy || wait > 0} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại chuyến lấy hàng"}{wait > 0 ? ` (${wait}s)` : ""}</button>
     </div>
     {error && <p className="wr-message" role="alert">{error}</p>}{status && <PickupSnapshot value={status} />}
     {pending && <section className="wr-snapshot"><p>Đang giữ yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button type="button" className="admin-secondary-button" disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_DECIDE")} onClick={() => void send()}>Gửi lại đúng yêu cầu pickup cũ</button></section>}

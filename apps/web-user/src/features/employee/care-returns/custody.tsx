@@ -38,7 +38,7 @@ function CustodyReader({owner}:{owner:string}){
   return <section className="wr-panel" aria-label="Tra cứu nhận hàng hoàn"><header className="wr-panel-head"><span className="wr-eyebrow">Bước 1 · Hàng hoàn</span><h2>Tình trạng nhận hàng hoàn tại kho</h2><p>Chỉ đọc từ kho qua hệ thống chăm sóc khách hàng. Không có thao tác nhận hàng, kiểm nhận, nhập tồn hoặc hoàn tiền.</p></header>
     <div className="wr-lookup">
     <label className="wr-field">Mã hồ sơ nhận hàng <input placeholder="Dán mã vào đây" value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
-    <button type="button" className="admin-primary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tình trạng nhận hàng{wait>0?` (${wait}s)`:""}</button>
+    <button type="button" className="admin-secondary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tình trạng nhận hàng{wait>0?` (${wait}s)`:""}</button>
     </div>
     {state.message&&<p className="wr-message" role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
     {state.value&&state.scope&&<CustodySnapshot value={state.value} scope={state.scope}/>}

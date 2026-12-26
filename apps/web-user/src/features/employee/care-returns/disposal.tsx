@@ -37,7 +37,7 @@ function DisposalReader({owner}:{owner:string}){
   return <section id="disposal" className="wr-panel" aria-label="Tra cứu tiến độ xử lý hàng"><header className="wr-panel-head"><span className="wr-eyebrow">Hồ sơ đổi trả · Xử lý hàng</span><h2>Tiến độ xử lý hàng hoàn</h2><p>Chỉ đọc xác nhận xử lý hàng do kho ghi nhận và hệ thống xác minh; không có thao tác xử lý hàng hay hoàn tiền.</p></header>
     <div className="wr-lookup">
     <label className="wr-field">Mã hồ sơ <input placeholder="Dán mã vào đây" value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
-    <button type="button" className="admin-primary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tiến độ xử lý hàng{wait>0?` (${wait}s)`:""}</button>
+    <button type="button" className="admin-secondary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tiến độ xử lý hàng{wait>0?` (${wait}s)`:""}</button>
     </div>
     {state.message&&<p className="wr-message" role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
     {state.value&&<DisposalSnapshot value={state.value}/>}

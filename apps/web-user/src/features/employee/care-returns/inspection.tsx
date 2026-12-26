@@ -35,7 +35,7 @@ export function InspectionRegistrationPanel() {
   return <section className="wr-panel" aria-label="Đăng ký kiểm nhận hàng hoàn"><header className="wr-panel-head"><span className="wr-eyebrow">Hồ sơ đổi trả · Đăng ký kiểm nhận</span><h2>Đăng ký kiểm nhận hàng hoàn</h2><p>Tra cứu hồ sơ đã duyệt trả hàng và có chuyến hoàn. Không nhập tay quyết định, số lượng, kho nhận hoặc số tiền.</p></header>
     <div className="wr-lookup">
     <label className="wr-field">Mã hồ sơ kiểm nhận <input placeholder="Dán mã vào đây" value={input} disabled={busy || frozen || state.phase === "registered"} onChange={event => { setInput(event.target.value); setConfirmed(false); }} /></label>
-    <button type="button" className="admin-primary-button" disabled={busy || wait > 0} onClick={() => { setConfirmed(false); void session.lookup(input); }}>{busy ? "Đang xử lý…" : "Tra cứu / đối soát đăng ký"}{wait > 0 ? ` (${wait}s)` : ""}</button>
+    <button type="button" className="admin-secondary-button" disabled={busy || wait > 0} onClick={() => { setConfirmed(false); void session.lookup(input); }}>{busy ? "Đang xử lý…" : "Tra cứu / đối soát đăng ký"}{wait > 0 ? ` (${wait}s)` : ""}</button>
     </div>
     {state.message && <p className="wr-message" role={state.phase === "blocked" || state.phase === "uncertain" ? "alert" : "status"}>{state.message}</p>}
     {state.receipt && <InspectionSnapshot value={state.receipt} />}

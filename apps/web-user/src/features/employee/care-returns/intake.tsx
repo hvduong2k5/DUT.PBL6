@@ -80,7 +80,7 @@ export function IntakeCancellationPanel() {
   return <section className="wr-panel" aria-label="Hủy intake chưa thành hồ sơ"><header className="wr-panel-head"><span className="wr-eyebrow">Hồ sơ đổi trả · Tiếp nhận</span><h2>Hủy intake chưa thành hồ sơ</h2><p>Nhập mã tiếp nhận do công cụ đối soát cung cấp. Không dùng chức năng này để hủy hồ sơ đổi trả đã tạo.</p></header>
     <div className="wr-lookup">
     <label className="wr-field">Mã intake <input placeholder="Dán mã vào đây" value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setChecked(false); setStatus(undefined); setConfirmed(false); }} /></label>
-    <button type="button" className="admin-primary-button" disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
+    <button type="button" className="admin-secondary-button" disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
     </div>
     {error && <p className="wr-message" role="alert">{error}</p>}
     {status && <IntakeSnapshot value={status} />}
