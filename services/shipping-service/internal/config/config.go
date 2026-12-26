@@ -1,6 +1,7 @@
 package config
 
 import (
+	"crypto/tls"
 	"fmt"
 	"os"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 )
 
 type Config struct {
+	KafkaTLS           *tls.Config
 	Environment        string
 	HTTPAddress        string
 	GRPCAddress        string
@@ -98,6 +100,14 @@ func Load() (Config, error) {
 		InternalAssignmentsEnabled: boolEnv("SHIPPING_INTERNAL_ASSIGNMENTS_ENABLED", false),
 		IdentityBaseURL:            strings.TrimSpace(os.Getenv("SHIPPING_IDENTITY_BASE_URL")),
 	}
+	brokerTLS, err := loadKafkaTLS()
+	if err != nil {
+		return Config{}, err
+	}
+	if brokerTLS != nil && strings.TrimSpace(os.Getenv("SHIPPING_KAFKA_BROKERS")) == "" {
+		return Config{}, fmt.Errorf("Kafka TLS requires SHIPPING_KAFKA_BROKERS")
+	}
+	cfg.KafkaTLS = brokerTLS
 	if cfg.Environment != "local" && cfg.Environment != "production" {
 		return Config{}, fmt.Errorf("SHIPPING_ENV must be local or production")
 	}
