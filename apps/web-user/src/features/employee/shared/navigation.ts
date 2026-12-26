@@ -17,7 +17,7 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   ] },
   { group: "Công việc của tôi", items: [
     { href: "/admin/work/warehouse", label: "Nhập kho", icon: "▣", permission: "WAREHOUSE_WORKBENCH_VIEW" },
-    { href: "/admin/work/packing", label: "Workbench đóng gói", icon: "▣", permission: "FULFILLMENT_TASK_READ" }
+    { href: "/admin/work/packing", label: "Trạm đóng gói", icon: "▣", permission: "FULFILLMENT_TASK_READ" }
   ] },
   { group: "Danh mục", items: [
     { href: "/admin/catalog/products", label: "Sản phẩm & SKU", icon: "◇", permission: "PRODUCT_VIEW" },

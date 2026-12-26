@@ -77,7 +77,7 @@ export async function handleAdminInventory(request: NextRequest, path: string[])
       if (batchError) return batchError;
       return NextResponse.json(mapDetail(await upstream(request, `admin/inventory/skus/${encodeURIComponent(route.skuId)}`)));
     }
-    const workbenchError = permissionError(current, "WAREHOUSE_WORKBENCH_VIEW", "Nhân viên không có quyền truy cập Warehouse Workbench.");
+    const workbenchError = permissionError(current, "WAREHOUSE_WORKBENCH_VIEW", "Nhân viên không có quyền truy cập khu vực kho.");
     if (workbenchError) return workbenchError;
     if (!hasScope(current)) return responseError("SCOPE_FORBIDDEN", "Nhân viên không có phạm vi dữ liệu Inventory.", 403);
     if (route.kind === "workbench-context") return NextResponse.json(mapWorkbench(await upstream(request, "admin/inventory/workbench")));

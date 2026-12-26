@@ -22,7 +22,7 @@ function common(value: unknown) {
   const idempotencyKey = text(value.idempotencyKey);
   const errors: ValidationError[] = [];
   if (!skuId) errors.push({ field: "skuId", message: "Hãy chọn SKU." });
-  if (!Number.isInteger(expectedRevision) || expectedRevision < 1) errors.push({ field: "expectedRevision", message: "Revision không hợp lệ; hãy tải lại Workbench." });
+  if (!Number.isInteger(expectedRevision) || expectedRevision < 1) errors.push({ field: "expectedRevision", message: "Phiên bản dữ liệu không hợp lệ; hãy tải lại trang." });
   if (idempotencyKey.length < 16 || idempotencyKey.length > 160) errors.push({ field: "idempotencyKey", message: "Mã chống gửi trùng không hợp lệ." });
   return { source: value, skuId, expectedRevision, idempotencyKey, errors };
 }
