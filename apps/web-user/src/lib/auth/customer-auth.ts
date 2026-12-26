@@ -97,6 +97,9 @@ export function classifyCustomerAuthFailure(cause: unknown): CustomerAuthError {
 }
 
 type RefreshedSession = Awaited<ReturnType<typeof refreshOidc>>;
+// Deduplicate concurrent refreshes for the same refresh token (rotation makes
+// the token one-time-use; parallel requests would otherwise fail with SESSION_EXPIRED).
+const inflightRefreshes: Map<string, Promise<RefreshedSession>> = ((globalThis as unknown as { __omaCustomerRefreshes?: Map<string, Promise<RefreshedSession>> }).__omaCustomerRefreshes ??= new Map<string, Promise<RefreshedSession>>());
 
 function finalizeRefreshedResponse<T extends Response>(original: T, refreshed: RefreshedSession): T {
   try {
@@ -121,6 +124,17 @@ function finalizeRefreshedResponse<T extends Response>(original: T, refreshed: R
   }
 }
 
+async function refreshOidcSingleflight(request: NextRequest): Promise<RefreshedSession> {
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value ?? "__no_refresh__";
+  const existing = inflightRefreshes.get(refreshToken);
+  if (existing) return existing;
+  const promise = refreshOidc(request).finally(() => {
+    if (inflightRefreshes.get(refreshToken) === promise) inflightRefreshes.delete(refreshToken);
+  });
+  inflightRefreshes.set(refreshToken, promise);
+  return promise;
+}
+
 async function resolveOidcCustomerAuth(request: NextRequest): Promise<ResolvedCustomerAuth> {
   const access = readAccessTokenCookie(request.cookies);
   if (access) {
@@ -140,7 +154,7 @@ async function resolveOidcCustomerAuth(request: NextRequest): Promise<ResolvedCu
   }
   let refreshed: RefreshedSession;
   try {
-    refreshed = await refreshOidc(request);
+    refreshed = await refreshOidcSingleflight(request);
   } catch (cause) {
     throw classifyCustomerAuthFailure(cause);
   }
