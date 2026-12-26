@@ -99,7 +99,7 @@ public class AdminProfileApiProxyController {
     private boolean permitted(Jwt jwt) {
         Object raw = jwt.getClaims().get("permission_grants");
         if (!(raw instanceof List<?> grants)) return false;
-        for (Object item : grants) if ("CUSTOMER_PROFILE_VIEW#GLOBAL".equals(item)) return true;
+        for (Object item : grants) if (item instanceof String grant && (grant.equals("CUSTOMER_PROFILE_VIEW#GLOBAL") || grant.startsWith("CUSTOMER_PROFILE_VIEW#GLOBAL#"))) return true;
         return false;
     }
 

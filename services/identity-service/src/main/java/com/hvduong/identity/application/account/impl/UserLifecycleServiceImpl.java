@@ -101,8 +101,14 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         // data through the already-bound IdP subject rather than treating a
         // username or caller header as an email address.
         if (email == null || email.isBlank()) {
-            email = keycloakAdminClient.getUserById(principal.getIdpSubject())
-                    .map(UserRepresentation::getEmail).orElse(null);
+            try {
+                email = keycloakAdminClient.getUserById(principal.getIdpSubject())
+                        .map(UserRepresentation::getEmail).orElse(null);
+            } catch (Exception ex) {
+                // Display email is optional; a Keycloak lookup failure must not
+                // turn /users/me into IDENTITY_UNAVAILABLE for staff sessions.
+                log.warn("Could not resolve profile email from Keycloak [principalId={}]", principal.getPrincipalId(), ex);
+            }
         }
 
         List<IamRoleAssignmentRow> assignments = roleAssignmentMapper.findActiveByPrincipal(
@@ -153,6 +159,25 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
                         .createdAt(a.getCreatedAt())
                         .build());
             }
+        }
+
+        // Effective grants are the IAM source of truth (SUPER_ADMIN resolves
+        // the whole catalogue); static role rows under-report new permissions
+        // such as CUSTOMER_PROFILE_VIEW. GLOBAL is unscoped: drop stray scopeId.
+        try {
+            var effective = permissionSyncService.resolveEffectivePermissionGrants(principal.getPrincipalId());
+            if (effective != null && !effective.isEmpty()) {
+                grants.clear();
+                effectivePermissions.clear();
+                for (var grant : effective) {
+                    String scopeType = grant.scopeType() != null ? grant.scopeType() : "GLOBAL";
+                    grants.add(new PermissionGrantResponse(grant.permission(), scopeType,
+                            "GLOBAL".equals(scopeType) ? null : grant.scopeId()));
+                    effectivePermissions.add(grant.permission());
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Could not resolve effective grants [principalId={}]", principal.getPrincipalId(), ex);
         }
 
         return Optional.of(UserProfileResponse.builder()

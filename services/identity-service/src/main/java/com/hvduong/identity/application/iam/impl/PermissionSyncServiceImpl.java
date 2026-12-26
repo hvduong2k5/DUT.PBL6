@@ -104,7 +104,7 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
             grants = resolveEffectivePermissionGrants(principalId);
             List<String> grantStrings = grants.stream()
                     .map(g -> g.permission() + "#" + (g.scopeType() != null ? g.scopeType() : "GLOBAL")
-                            + (g.scopeId() != null && !g.scopeId().isBlank() ? "#" + g.scopeId() : ""))
+                            + (!"GLOBAL".equals(g.scopeType()) && g.scopeId() != null && !g.scopeId().isBlank() ? "#" + g.scopeId() : ""))
                     .toList();
             keycloakAdminClient.updateUserPermissionsWithGrants(
                     principal.getIdpSubject(), grantStrings, principal.getPrincipalType());
