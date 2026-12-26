@@ -19,7 +19,9 @@ var foundation string
 var auditRelay string
 
 // Hash canonical content so a CRLF checkout and the LF Docker/CI build agree.
-func sum(s string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(s, "\r\n", "\n")))) }
+func sum(s string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(s, "\r\n", "\n"))))
+}
 
 var checksum = sum(foundation)
 var checksum2 = sum(auditRelay)
