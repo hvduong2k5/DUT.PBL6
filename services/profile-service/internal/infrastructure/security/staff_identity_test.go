@@ -96,7 +96,7 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 	// Malformed/foreign grants (other services' scopes or dotted codes in the
 	// full 152-code catalogue) are skipped, never elevate, never fail token.
 	foreign := sign(func(c jwt.MapClaims) {
-		c["permission_grants"] = []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1", "ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL", "BAD#UNKNOWN#A", "NO_SCOPE"}
+		c["permission_grants"] = []string{"CUSTOMER_PROFILE_VIEW#GLOBAL#stray-scope-id", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1", "ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL", "BAD#UNKNOWN#A", "NO_SCOPE"}
 	})
 	p, err = verifier.Authenticate(context.Background(), foreign)
 	if err != nil || len(p.Grants) != 5 {

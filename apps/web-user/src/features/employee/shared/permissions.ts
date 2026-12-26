@@ -13,7 +13,7 @@ export function hasGlobalPermission(
   if (!(session.permissions as readonly string[]).includes(permission)) return false;
   if (!session.permissionGrants) return true;
   return session.permissionGrants.some(
-    (grant) => grant.permissionCode === permission && grant.scopeType === "GLOBAL" && !grant.scopeId
+    (grant) => grant.permissionCode === permission && grant.scopeType === "GLOBAL"
   );
 }
 

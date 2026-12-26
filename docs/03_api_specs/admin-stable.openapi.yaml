@@ -22280,7 +22280,8 @@ paths:
       description: >-
         Requires a signed EMPLOYEE JWT with CUSTOMER_PROFILE_VIEW#GLOBAL
         (identity migration V50 seeds it for ADMIN; SUPER_ADMIN resolves the
-        catalogue at sync). q matches full name, phone or email (case
+        catalogue at sync; GLOBAL is unscoped and a stray scope_id on the
+        assignment/claim is ignored, never treated as a scoped grant). q matches full name, phone or email (case
         insensitive, max 100 chars); status is one of ACTIVE,
         PENDING_VERIFICATION, SUSPENDED, DELETED; limit 1..100 (default 50),
         offset >= 0 (default 0). Unknown or repeated query parameters are
