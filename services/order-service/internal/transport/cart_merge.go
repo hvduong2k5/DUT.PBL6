@@ -22,7 +22,7 @@ func cartMergeRoute(s *app.Service, api chi.Router) {
 			failure(s, w, e)
 			return
 		}
-		if len(in.GuestToken) == 0 || len(in.GuestToken) > 8192 {
+		if len(in.GuestToken) == 0 || len(in.GuestToken) > 16384 {
 			failure(s, w, domain.E("INVALID_GUEST_CREDENTIAL", 400))
 			return
 		}
