@@ -278,4 +278,98 @@ class PermissionSyncServiceTest {
                 .extracting(g -> g.permission() + "#" + g.scopeType())
                 .containsExactly("ROLE_VIEW#GLOBAL", "AUDIT_VIEW#GLOBAL", "FUTURE_PERMISSION#GLOBAL");
     }
+
+    private IdentityPrincipalRow employee(UUID principalId, String subject) {
+        IdentityPrincipalRow principal = new IdentityPrincipalRow();
+        principal.setPrincipalId(principalId);
+        principal.setIdpSubject(subject);
+        principal.setPrincipalType(PrincipalType.EMPLOYEE.name());
+        principal.setProvisioningStatus("ACTIVE");
+        return principal;
+    }
+
+    private IamRolePermissionMapper.PermissionGrantRow grantRow(String code, String scopeType, String scopeId) {
+        var row = new IamRolePermissionMapper.PermissionGrantRow();
+        row.setPermissionCode(code);
+        row.setScopeType(scopeType);
+        row.setScopeId(scopeId);
+        return row;
+    }
+
+    @Test
+    void syncAllActiveEmployees_SyncsEveryActiveEmployeeAndContinuesPastFailures() {
+        UUID ok = UUID.randomUUID();
+        UUID unlinked = UUID.randomUUID();
+        when(principalMapper.findActiveEmployeePrincipalIds()).thenReturn(List.of(ok, unlinked));
+        when(principalMapper.findById(ok)).thenReturn(employee(ok, "kc-ok"));
+        IdentityPrincipalRow broken = employee(unlinked, null);
+        when(principalMapper.findById(unlinked)).thenReturn(broken);
+        when(rolePermissionMapper.findEffectivePermissionGrantsByPrincipal(eq(ok), any()))
+                .thenReturn(List.of(grantRow("CUSTOMER_PROFILE_VIEW", "GLOBAL", null)));
+
+        int synced = service.syncAllActiveEmployees();
+
+        assertThat(synced).isEqualTo(1);
+        verify(keycloakAdminClient).updateUserPermissionsWithGrants(
+                eq("kc-ok"), eq(List.of("CUSTOMER_PROFILE_VIEW#GLOBAL")), eq("EMPLOYEE"));
+    }
+
+    @Test
+    void staleTokenMissingSeededGrant_SyncsAdditivelyWithoutRelogin() {
+        // Account created before V50 seeded CUSTOMER_PROFILE_VIEW: the token
+        // snapshot lacks it while effective grants already include it.
+        UUID principalId = UUID.randomUUID();
+        when(principalMapper.findById(principalId)).thenReturn(employee(principalId, "kc-super"));
+        when(rolePermissionMapper.findEffectivePermissionGrantsByPrincipal(eq(principalId), any()))
+                .thenReturn(List.of(
+                        grantRow("ROLE_VIEW", "GLOBAL", null),
+                        grantRow("CUSTOMER_PROFILE_VIEW", "GLOBAL", null)));
+
+        boolean synced = service.syncPrincipalIfTokenGrantsStale(
+                principalId,
+                List.of("ROLE_VIEW#GLOBAL"),
+                List.of(new PermissionSyncService.PermissionGrant("ROLE_VIEW", "GLOBAL", null),
+                        new PermissionSyncService.PermissionGrant("CUSTOMER_PROFILE_VIEW", "GLOBAL", null)));
+
+        assertThat(synced).isTrue();
+        verify(keycloakAdminClient).updateUserPermissionsWithGrants(
+                eq("kc-super"),
+                eq(List.of("ROLE_VIEW#GLOBAL", "CUSTOMER_PROFILE_VIEW#GLOBAL")),
+                eq("EMPLOYEE"));
+        verify(bffSessionStore, never()).removeSessionsByPrincipalId(any());
+        verify(keycloakAdminClient, never()).logoutUserStrict(any());
+    }
+
+    @Test
+    void staleTokenCarryingRevokedGrant_SyncsAndForcesRelogin() {
+        UUID principalId = UUID.randomUUID();
+        when(principalMapper.findById(principalId)).thenReturn(employee(principalId, "kc-revoked"));
+        when(rolePermissionMapper.findEffectivePermissionGrantsByPrincipal(eq(principalId), any()))
+                .thenReturn(List.of(grantRow("ROLE_VIEW", "GLOBAL", null)));
+
+        boolean synced = service.syncPrincipalIfTokenGrantsStale(
+                principalId,
+                List.of("ROLE_VIEW#GLOBAL", "CUSTOMER_PROFILE_VIEW#GLOBAL"),
+                List.of(new PermissionSyncService.PermissionGrant("ROLE_VIEW", "GLOBAL", null)));
+
+        assertThat(synced).isTrue();
+        verify(keycloakAdminClient).updateUserPermissionsWithGrants(
+                eq("kc-revoked"), eq(List.of("ROLE_VIEW#GLOBAL")), eq("EMPLOYEE"));
+        verify(bffSessionStore).removeSessionsByPrincipalId(principalId);
+        verify(keycloakAdminClient).logoutUserStrict("kc-revoked");
+    }
+
+    @Test
+    void currentTokenGrants_DoNotSyncEvenWithStrayGlobalScopeId() {
+        UUID principalId = UUID.randomUUID();
+
+        boolean synced = service.syncPrincipalIfTokenGrantsStale(
+                principalId,
+                List.of("CUSTOMER_PROFILE_VIEW#GLOBAL#stray-scope-id", "ORDER_VIEW#WAREHOUSE#WH-1"),
+                List.of(new PermissionSyncService.PermissionGrant("CUSTOMER_PROFILE_VIEW", "GLOBAL", null),
+                        new PermissionSyncService.PermissionGrant("ORDER_VIEW", "WAREHOUSE", "WH-1")));
+
+        assertThat(synced).isFalse();
+        verify(keycloakAdminClient, never()).updateUserPermissionsWithGrants(any(), any(), any());
+    }
 }

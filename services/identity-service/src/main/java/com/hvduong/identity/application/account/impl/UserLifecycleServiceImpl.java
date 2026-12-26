@@ -2,6 +2,7 @@ package com.hvduong.identity.application.account.impl;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
@@ -90,8 +91,11 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
     private String identityEventsTopic;
 
     @Override
-    @Transactional(readOnly = true)
-    public Optional<UserProfileResponse> getProfileBySubject(String idpIssuer, String idpSubject, String email) {
+    // Not read-only: token grant drift reconciliation may write an audit
+    // row when the Keycloak sync fails.
+    @Transactional
+    public Optional<UserProfileResponse> getProfileBySubject(
+            String idpIssuer, String idpSubject, String email, Collection<String> tokenPermissionGrants) {
         IdentityPrincipalRow principal = principalMapper.findByIssuerAndSubject(idpIssuer, idpSubject);
         if (principal == null) {
             return Optional.empty();
@@ -164,8 +168,10 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
         // Effective grants are the IAM source of truth (SUPER_ADMIN resolves
         // the whole catalogue); static role rows under-report new permissions
         // such as CUSTOMER_PROFILE_VIEW. GLOBAL is unscoped: drop stray scopeId.
+        java.util.List<PermissionSyncService.PermissionGrant> effectiveGrants = null;
         try {
             var effective = permissionSyncService.resolveEffectivePermissionGrants(principal.getPrincipalId());
+            effectiveGrants = effective;
             if (effective != null && !effective.isEmpty()) {
                 grants.clear();
                 effectivePermissions.clear();
@@ -178,6 +184,23 @@ public class UserLifecycleServiceImpl implements UserLifecycleService {
             }
         } catch (Exception ex) {
             log.warn("Could not resolve effective grants [principalId={}]", principal.getPrincipalId(), ex);
+        }
+
+        // Self-heal the Keycloak projection when this token was minted from a
+        // stale permission_grants attribute (account created before a
+        // catalogue seed such as CUSTOMER_PROFILE_VIEW). The profile already
+        // reports effective grants; without this, services verifying the
+        // signed claim keep answering 403 after every re-login.
+        if (tokenPermissionGrants != null && effectiveGrants != null
+                && "EMPLOYEE".equals(principal.getPrincipalType())
+                && "ACTIVE".equals(principal.getProvisioningStatus())) {
+            try {
+                permissionSyncService.syncPrincipalIfTokenGrantsStale(
+                        principal.getPrincipalId(), tokenPermissionGrants, effectiveGrants);
+            } catch (Exception ex) {
+                log.warn("Could not reconcile token permission grants [principalId={}]",
+                        principal.getPrincipalId(), ex);
+            }
         }
 
         return Optional.of(UserProfileResponse.builder()

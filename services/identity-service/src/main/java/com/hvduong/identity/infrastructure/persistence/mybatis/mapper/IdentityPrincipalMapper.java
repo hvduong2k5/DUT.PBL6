@@ -56,6 +56,9 @@ public interface IdentityPrincipalMapper {
         @Param("idpSubjects") List<String> idpSubjects
     );
 
+    /** ACTIVE employee principals linked to a Keycloak subject, for startup grant resync. */
+    List<UUID> findActiveEmployeePrincipalIds();
+
     boolean hasRoleCode(
         @Param("principalId") UUID principalId,
         @Param("roleCode") String roleCode
