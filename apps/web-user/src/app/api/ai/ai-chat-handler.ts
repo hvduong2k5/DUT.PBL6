@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { resolveCustomerCredential } from "@/lib/auth/customer-auth";
+import { credentialHeaders } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 
 const CSRF = "oma_ai_csrf";
@@ -76,7 +77,7 @@ function upstreamPath(route: Exclude<Route, { kind: "session" }>): string {
   }
 }
 
-export async function aiChatProxy(request: NextRequest, path: string[]) {
+export async function aiChatProxy(request: NextRequest, path: string[]): Promise<NextResponse> {
   const route = resolveRoute(request, path);
   if (!route) return error(404, "NOT_FOUND");
   if (process.env.NEXT_PUBLIC_AI_CHAT_ENABLED !== "true") return error(503, "AI_CHAT_DISABLED");
@@ -99,8 +100,11 @@ export async function aiChatProxy(request: NextRequest, path: string[]) {
 
   const headers = new Headers({ Accept: route.kind === "postMessage" ? "text/event-stream" : "application/json" });
   let body: Buffer | undefined;
+  let finalize: (response: Response) => Response = (response) => response;
   try {
-    applyTrustedAuthorization(headers, request);
+    const auth = await resolveCustomerCredential(request);
+    finalize = auth.finalize;
+    credentialHeaders(headers, auth.credential);
     const guestToken = request.headers.get("x-guest-conversation-token");
     if (guestToken) headers.set("x-guest-conversation-token", guestToken);
     if (request.method !== "GET") {
@@ -108,9 +112,9 @@ export async function aiChatProxy(request: NextRequest, path: string[]) {
       const token = request.headers.get("x-csrf-token") ?? "";
       if (request.headers.get("origin") !== webOrigin || !/^[A-Za-z0-9_-]{43}$/u.test(cookie)
         || token.length !== cookie.length || !timingSafeEqual(Buffer.from(cookie), Buffer.from(token))) {
-        return error(403, "INVALID_CSRF_TOKEN");
+        return auth.finalize(error(403, "INVALID_CSRF_TOKEN"));
       }
-      try { body = await limitedBody(request, MAX_BODY_BYTES); } catch { return error(400, "INVALID_AI_CHAT_BODY"); }
+      try { body = await limitedBody(request, MAX_BODY_BYTES); } catch { return auth.finalize(error(400, "INVALID_AI_CHAT_BODY")); }
       headers.set("Content-Type", "application/json");
       headers.set("Origin", webOrigin);
       for (const name of ["idempotency-key"]) {
@@ -124,18 +128,18 @@ export async function aiChatProxy(request: NextRequest, path: string[]) {
       body: body ? new Uint8Array(body) : undefined, cache: "no-store", redirect: "manual",
       signal: AbortSignal.timeout(route.kind === "postMessage" ? STREAM_TIMEOUT_MS : JSON_TIMEOUT_MS)
     });
-    if (upstream.status >= 300 && upstream.status < 400) return error(502, "INVALID_AI_CHAT_REDIRECT");
+    if (upstream.status >= 300 && upstream.status < 400) return auth.finalize(error(502, "INVALID_AI_CHAT_REDIRECT"));
 
     if (route.kind === "postMessage" && upstream.ok && upstream.body
       && (upstream.headers.get("content-type") ?? "").includes("text/event-stream")) {
-      return new NextResponse(upstream.body, {
+      return auth.finalize(new NextResponse(upstream.body, {
         status: upstream.status,
         headers: {
           "Content-Type": "text/event-stream",
           "Cache-Control": "private, no-store",
           "X-Accel-Buffering": "no"
         }
-      });
+      }));
     }
 
     const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
@@ -143,6 +147,13 @@ export async function aiChatProxy(request: NextRequest, path: string[]) {
       const value = upstream.headers.get(name);
       if (value) responseHeaders.set(name, value);
     }
-    return new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers: responseHeaders });
-  } catch { return error(503, "AI_CHAT_TEMPORARILY_UNAVAILABLE"); }
+    return auth.finalize(new NextResponse(await upstream.arrayBuffer(), { status: upstream.status, headers: responseHeaders }));
+  } catch (cause) {
+    if (cause && typeof cause === "object" && "status" in cause && "code" in cause) {
+      const status = (cause as {status:number}).status;
+      const code = String((cause as {code:string}).code);
+      return finalize(NextResponse.json({ code, message: status === 401 ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : "Trợ lý Gói Huế đang bận. Bạn thử lại sau ít phút nhé.", requestId: crypto.randomUUID() }, { status, headers: { "Cache-Control": "private, no-store" } })) as NextResponse;
+    }
+    return finalize(error(503, "AI_CHAT_TEMPORARILY_UNAVAILABLE")) as NextResponse;
+  }
 }
