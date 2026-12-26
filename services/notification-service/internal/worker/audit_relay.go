@@ -38,7 +38,10 @@ func publishBatch(ctx context.Context, pool *pgxpool.Pool, writer *kafka.Writer)
 	if err != nil {
 		return err
 	}
-	type row struct{ id, topic, key string; payload []byte }
+	type row struct {
+		id, topic, key string
+		payload        []byte
+	}
 	var batch []row
 	for rows.Next() {
 		var r row
