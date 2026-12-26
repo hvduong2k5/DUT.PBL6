@@ -6,6 +6,7 @@ requires the customer's recorded consent (see conversations store).
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
 import httpx
@@ -13,6 +14,8 @@ import jwt
 from jwt import PyJWKClient
 
 from ..config import Settings
+
+log = logging.getLogger(__name__)
 
 
 class AuthError(Exception):
@@ -63,10 +66,9 @@ class CustomerVerifier:
         except AuthError:
             raise
         except jwt.PyJWTError as exc:
+            log.warning("ai auth: jwt verification failed: %s", exc.__class__.__name__)
             raise AuthError("invalid_token") from exc
         customer_id = claims.get("user_id")
-        if not customer_id:
-            raise AuthError("invalid_token")
         if claims.get("service"):
             raise AuthError("customer_access_forbidden", 403)
         if claims.get("principal_type") == "EMPLOYEE":
@@ -77,10 +79,13 @@ class CustomerVerifier:
             # every signed-in employee (403 customer_access_forbidden).
             return Principal(customer_id=None, is_guest=True)
         if self.settings.identity_base_url:
-            self._verify_customer_state(token, claims, str(customer_id))
+            customer_id = self._verify_customer_state(token, claims, str(customer_id) if customer_id else None)
+        if not customer_id:
+            log.warning("ai auth: missing customer_id claim and no identity lookup configured")
+            raise AuthError("invalid_token")
         return Principal(customer_id=str(customer_id), is_guest=False)
 
-    def _verify_customer_state(self, token: str, claims: dict, customer_id: str) -> None:
+    def _verify_customer_state(self, token: str, claims: dict, token_customer_id: str | None) -> str:
         try:
             if self._identity is None:
                 raise AuthError("auth_not_configured")
@@ -93,6 +98,7 @@ class CustomerVerifier:
         if response.status_code == 403:
             raise AuthError("customer_access_forbidden", 403)
         if response.status_code != 200:
+            log.warning("ai auth: identity /users/me returned status=%s", response.status_code)
             raise AuthError("invalid_token")
         try:
             envelope = response.json()
@@ -101,11 +107,16 @@ class CustomerVerifier:
         data = envelope.get("data", envelope) if isinstance(envelope, dict) else {}
         if data.get("principalType") != "CUSTOMER" or data.get("provisioningStatus") != "ACTIVE":
             raise AuthError("customer_access_forbidden", 403)
-        if (
-            str(data.get("principalId", "")) != customer_id
-            or str(data.get("idpSubject", "")) != str(claims.get("sub", ""))
-        ):
+        principal_id = str(data.get("principalId", ""))
+        idp_subject = str(data.get("idpSubject", ""))
+        token_subject = str(claims.get("sub", ""))
+        if not principal_id or not idp_subject or idp_subject != token_subject:
+            log.warning("ai auth: identity subject/principal mismatch")
             raise AuthError("invalid_token")
+        if token_customer_id and principal_id != token_customer_id:
+            log.warning("ai auth: token user_id does not match identity principalId")
+            raise AuthError("invalid_token")
+        return principal_id
 
 
 def authenticate(authorization: str | None, settings: Settings) -> Principal:

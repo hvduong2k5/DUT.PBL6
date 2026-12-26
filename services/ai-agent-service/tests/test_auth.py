@@ -114,6 +114,44 @@ def test_verify_customer_token_with_grants_is_not_forbidden():
     assert principal.is_guest is False
 
 
+class _FakeResponse:
+    def __init__(self, status_code, payload):
+        self.status_code = status_code
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+class _FakeIdentityClient:
+    def __init__(self, response):
+        self.response = response
+        self.calls = []
+
+    def get(self, url, headers=None):
+        self.calls.append((url, headers))
+        return self.response
+
+
+def test_verify_customer_without_user_id_claim_uses_identity_profile():
+    private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    settings = Settings(
+        jwks_url="https://issuer.example/jwks",
+        jwt_audience="ai-agent",
+        jwt_issuer="iss",
+        identity_base_url="http://identity.test",
+    )
+    verifier = CustomerVerifier(settings)
+    verifier._jwks = _FakeJwksClient(private_key.public_key())
+    verifier._identity = _FakeIdentityClient(
+        _FakeResponse(200, {"data": {"principalId": "cust-42", "principalType": "CUSTOMER", "provisioningStatus": "ACTIVE", "idpSubject": "kc-subject-1"}})
+    )
+    token = _encode(private_key, {"principal_type": "CUSTOMER"})
+    principal = verifier.verify(token)
+    assert principal.customer_id == "cust-42"
+    assert principal.is_guest is False
+
+
 def test_verify_rejects_token_without_user_id():
     private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     settings = Settings(jwks_url="https://issuer.example/jwks")
