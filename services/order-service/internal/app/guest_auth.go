@@ -35,7 +35,7 @@ func (s *Service) GuestPaymentMethodAllowed(p domain.Principal, method string) e
 }
 
 func IsGuestPaymentGrantCandidate(bearer string) bool {
-	if len(bearer) > 8192 {
+	if len(bearer) > 16384 {
 		return false
 	}
 	parts := strings.Split(strings.TrimPrefix(bearer, "Bearer "), ".")
@@ -54,7 +54,7 @@ func IsGuestPaymentGrantCandidate(bearer string) bool {
 }
 
 func isGuestSessionCandidate(bearer string) bool {
-	if len(bearer) > 8192 {
+	if len(bearer) > 16384 {
 		return false
 	}
 	parts := strings.Split(strings.TrimPrefix(bearer, "Bearer "), ".")
@@ -95,7 +95,7 @@ func (s *Service) SignGuestSession(id string, issued, expires time.Time) (string
 // still mandatory; only a customer-bound persisted merge result may be read.
 func (s *Service) AuthenticateGuestSession(ctx context.Context, bearer string, checkActive bool) (domain.Principal, error) {
 	denied := domain.E("UNAUTHENTICATED", 401)
-	if len(bearer) > 8192 || !strings.HasPrefix(bearer, "Bearer ") || len(s.C.GuestSessionSecret) < 32 || s.C.GuestSessionSecret == s.C.JWTSecret {
+	if len(bearer) > 16384 || !strings.HasPrefix(bearer, "Bearer ") || len(s.C.GuestSessionSecret) < 32 || s.C.GuestSessionSecret == s.C.JWTSecret {
 		return domain.Principal{}, denied
 	}
 	var c guestSessionClaims
