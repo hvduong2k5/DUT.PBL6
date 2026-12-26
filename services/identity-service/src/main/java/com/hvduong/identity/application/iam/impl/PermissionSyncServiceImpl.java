@@ -268,7 +268,7 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
                 ACTION_SYNC_FAILED,
                 "PRINCIPAL",
                 principalId != null ? principalId.toString() : null,
-                "FAILED",
+                "FAILURE",
                 reasonCode,
                 null,
                 null,

@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -40,6 +41,12 @@ public class AuditServiceImpl implements AuditService {
             String sourceIp,
             Map<String, Object> details
     ) {
+        // identity_audit_log only allows SUCCESS/DENIED/FAILURE (V4 check
+        // constraint). Normalize aliases such as FAILED here so a caller
+        // using the audit-event vocabulary cannot abort the surrounding
+        // transaction (which broke /users/me and login when the startup
+        // permission resync audited its failure with outcome=FAILED).
+        String normalizedOutcome = normalizeOutcome(outcome);
         try {
             IdentityAuditLogRow row = new IdentityAuditLogRow();
             row.setAuditId(UUID.randomUUID());
@@ -50,7 +57,7 @@ public class AuditServiceImpl implements AuditService {
             row.setActionCode(actionCode);
             row.setTargetType(targetType);
             row.setTargetId(targetId);
-            row.setOutcome(outcome != null ? outcome : "SUCCESS");
+            row.setOutcome(normalizedOutcome);
             row.setReasonCode(reasonCode);
             row.setCorrelationId(correlationId);
             row.setSourceIp(sourceIp);
@@ -70,7 +77,7 @@ public class AuditServiceImpl implements AuditService {
                     actionCode,
                     targetType,
                     targetId,
-                    outcome,
+                    normalizedOutcome,
                     reasonCode,
                     correlationId,
                     sourceIp,
@@ -78,5 +85,16 @@ public class AuditServiceImpl implements AuditService {
         } catch (Exception ex) {
             log.error("Failed to write identity audit log for action: {}", actionCode, ex);
         }
+    }
+
+    static String normalizeOutcome(String outcome) {
+        if (outcome == null || outcome.isBlank()) {
+            return "SUCCESS";
+        }
+        return switch (outcome.trim().toUpperCase(Locale.ROOT)) {
+            case "SUCCESS", "DENIED", "FAILURE" -> outcome.trim().toUpperCase(Locale.ROOT);
+            case "FAILED", "ERROR" -> "FAILURE";
+            default -> "FAILURE";
+        };
     }
 }
