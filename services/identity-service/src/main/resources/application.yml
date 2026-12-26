@@ -1,5 +1,9 @@
 server:
   port: 8016
+  tomcat:
+    # SUPER_ADMIN access tokens carry the full permission catalogue
+    # (152 grants) and exceed Tomcat's 8KB default header limit.
+    max-http-request-header-size: 64KB
 
 app:
   permission-sync:
