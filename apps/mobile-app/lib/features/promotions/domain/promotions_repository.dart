@@ -17,7 +17,7 @@ class Voucher extends Equatable {
     type: json['discount_type'] as String,
     value: json['discount_value'] as int,
     minimum: json['min_order_amount'] as int,
-    maximum: json['max_discount_amount'] as int,
+    maximum: json['max_discount_amount'] as int?,
     expiresAt: DateTime.parse(json['expires_at'] as String),
   );
   final String code;
@@ -25,7 +25,9 @@ class Voucher extends Equatable {
   final String type;
   final int value;
   final int minimum;
-  final int maximum;
+
+  /// `null` when the voucher has no discount cap.
+  final int? maximum;
   final DateTime expiresAt;
   String get label => switch (type) {
     'PERCENTAGE' => '$value%',
@@ -58,6 +60,8 @@ class VoucherValidation extends Equatable {
 }
 
 abstract interface class PromotionsRepository {
+  /// Whether a code can be checked before ordering.
+  bool get canValidate;
   Future<List<Voucher>> vouchers();
   Future<VoucherValidation> validate(String code, int subtotal);
 }

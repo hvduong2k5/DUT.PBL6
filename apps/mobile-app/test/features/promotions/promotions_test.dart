@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile_app/core/models/money.dart';
@@ -7,6 +9,7 @@ import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/features/promotions/data/rest_promotions_repository.dart';
 import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 import 'package:mobile_app/features/promotions/presentation/promotions_cubit.dart';
+import 'package:mobile_app/features/promotions/presentation/promotions_page.dart';
 
 class PromotionsRepositoryMock extends Mock implements PromotionsRepository {}
 
@@ -92,5 +95,50 @@ void main() {
     expect(cubit.state.vouchers, isEmpty);
     expect(cubit.state.error, isNull);
     await cubit.close();
+  });
+
+  testWidgets('real vouchers may have no cap and offer no code check', (
+    tester,
+  ) async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) => handler.resolve(
+          Response(
+            requestOptions: options,
+            statusCode: 200,
+            data: {
+              'vouchers': [
+                {
+                  'voucher_code': 'TET2027',
+                  'title': 'Quà Tết',
+                  'discount_type': 'PERCENTAGE',
+                  'discount_value': 10,
+                  'min_order_amount': 200000,
+                  'max_discount_amount': null,
+                  'expires_at': '2099-01-31T16:59:59Z',
+                },
+              ],
+            },
+          ),
+        ),
+      ),
+    );
+    final cubit = PromotionsCubit(
+      RestPromotionsRepository(ApiClient(dio: dio)),
+    );
+    addTearDown(cubit.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(value: cubit, child: const PromotionsPage()),
+      ),
+    );
+    await tester.runAsync(cubit.load);
+    await tester.pumpAndSettle();
+    expect(find.text('TET2027'), findsOneWidget);
+    expect(find.textContaining('Giảm tối đa'), findsNothing);
+    // The gateway only publishes the voucher list, not code validation.
+    expect(find.text('Kiểm tra mã này'), findsNothing);
+    expect(find.text('Kiểm tra mã'), findsNothing);
   });
 }

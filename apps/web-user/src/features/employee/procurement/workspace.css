@@ -15,7 +15,8 @@
 .procurement-workspace dd { margin: 3px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .procurement-workspace .proc-record-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 14px; }
 .procurement-workspace .proc-line { border: 1px solid var(--border, #ded8cc); margin: 14px 0; padding: 16px; border-radius: 6px; }
-.procurement-workspace table { width: 100%; border-collapse: collapse; margin: 18px 0; table-layout: fixed; }
+.procurement-workspace table { width: 100%; min-width: 900px; border-collapse: collapse; margin: 18px 0; table-layout: fixed; }
+.procurement-workspace .proc-card:has(> table), .procurement-workspace section:has(> table), .procurement-workspace .proc-line:has(> table) { min-width: 0; overflow-x: auto; }
 .procurement-workspace th, .procurement-workspace td { text-align: left; padding: 12px; border-bottom: 1px solid var(--border, #ded8cc); overflow-wrap: anywhere; }
 .procurement-workspace [role=alert] { padding: 12px; background: var(--error-pale, #ffdad6); color: var(--error, #ba1a1a); border-radius: 5px; }
 @media (max-width: 640px) { .procurement-workspace { padding: 10px; } .procurement-workspace .proc-card { padding: 12px; } .procurement-workspace th, .procurement-workspace td { padding: 7px; } }

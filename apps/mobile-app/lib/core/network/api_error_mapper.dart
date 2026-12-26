@@ -35,13 +35,20 @@ abstract final class ApiErrorMapper {
         }
       }
     }
+    final nested = data['error'];
+    final code =
+        (data['code'] ??
+                data['error_code'] ??
+                (nested is Map ? nested['code'] : null))
+            ?.toString();
+    final message =
+        data['message'] as String? ?? data['user_message'] as String?;
     return Failure(
       kind: _kindForStatus(status),
-      message:
-          data['message'] as String? ??
-          data['user_message'] as String? ??
-          _defaultMessage(status),
-      code: (data['code'] ?? data['error_code'])?.toString(),
+      message: message == null || _genericMessages.contains(message)
+          ? _codeMessages[code] ?? _defaultMessage(status)
+          : message,
+      code: code,
       domain: data['domain'] as String?,
       fieldErrors: fields,
       requestId: data['requestId'] as String?,
@@ -49,6 +56,31 @@ abstract final class ApiErrorMapper {
       operationId: data['operation_id'] as String?,
     );
   }
+
+  /// Order and Profile answer every failure with one of these sentences.
+  static const _genericMessages = {
+    'The guest request could not be completed.',
+    'Access denied',
+  };
+  static const _codeMessages = {
+    'CUSTOMER_VERIFICATION_REQUIRED':
+        'Tài khoản cần hoàn thiện hồ sơ (lưu số điện thoại) trước khi mua hàng.',
+    'INSUFFICIENT_STOCK':
+        'Một sản phẩm trong giỏ không đủ tồn kho. Vui lòng kiểm tra lại giỏ.',
+    'SKU_NOT_AVAILABLE':
+        'Một sản phẩm trong giỏ không còn bán. Vui lòng kiểm tra lại giỏ.',
+    'CART_CHANGED': 'Giỏ hàng đã thay đổi. Vui lòng lấy báo giá mới.',
+    'CART_UNAVAILABLE':
+        'Giỏ hàng tạm thời không truy cập được. Vui lòng thử lại sau.',
+    'PRICE_CHANGED': 'Giá sản phẩm vừa thay đổi. Vui lòng kiểm tra tổng tiền.',
+    'QUOTE_EXPIRED': 'Báo giá đã hết hạn. Vui lòng lấy báo giá mới.',
+    'INVALID_ADDRESS':
+        'Thông tin giao hàng chưa hợp lệ. Kiểm tra họ tên, số điện thoại và địa chỉ.',
+    'INVALID_ADMINISTRATIVE_UNIT':
+        'Phường/Xã chưa khớp với Tỉnh/Thành phố đã chọn.',
+    'SHIPPING_PROVIDER_UNAVAILABLE':
+        'Chưa thể tính phí vận chuyển lúc này. Vui lòng thử lại sau.',
+  };
 
   static FailureKind _kindForStatus(int? status) => switch (status) {
     400 || 422 => FailureKind.validation,

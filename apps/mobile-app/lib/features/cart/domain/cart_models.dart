@@ -1,9 +1,16 @@
+import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 import 'package:mobile_app/core/models/money.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
 
-// Customer Web lib/cart/validation.ts at b1ff2918.
-const maxCartItemQuantity = 20;
+/// The Order service refuses more than this on one line.
+const maxCartItemQuantity = 999;
+
+/// Stock is the limit; while it is unknown, the service decides.
+int purchaseLimit(ProductVariant variant) => variant.stockKnown
+    ? min(variant.stock, maxCartItemQuantity)
+    : maxCartItemQuantity;
 
 class CartLine extends Equatable {
   const CartLine({

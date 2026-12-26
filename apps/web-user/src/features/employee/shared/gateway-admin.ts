@@ -128,17 +128,36 @@ export async function gatewayAdminFetch(
     body = JSON.stringify(init.body);
   }
 
-  let upstream: Response;
-  try {
-    upstream = await fetch(url, {
-      method: init.method ?? "GET",
-      headers,
-      body,
-      cache: "no-store",
-      redirect: "manual",
-      signal: AbortSignal.timeout(9000)
-    });
-  } catch {
+  const method = init.method ?? "GET";
+  let upstream: Response | undefined;
+  // A redeployed upstream can leave the gateway/web tier holding a stale
+  // address for a few seconds; one retry on a read absorbs that window
+  // instead of surfacing a bare 503. Mutations are never replayed.
+  for (let attempt = 0; attempt < 2 && !upstream; attempt += 1) {
+    try {
+      upstream = await fetch(url, {
+        method,
+        headers,
+        body,
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(9000)
+      });
+    } catch (cause) {
+      const code = cause instanceof Error && "cause" in cause
+        ? (cause.cause as { code?: unknown } | undefined)?.code : undefined;
+      console.error("gatewayAdminFetch upstream fetch failed", {
+        path: upstreamPath, method, attempt,
+        name: cause instanceof Error ? cause.name : typeof cause,
+        code: typeof code === "string" ? code : undefined
+      });
+      if (method !== "GET" || attempt === 1) {
+        throw new GatewayAdminError(503, "UPSTREAM_UNAVAILABLE", "Dịch vụ quản trị đang gián đoạn; vui lòng thử lại sau.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
+  }
+  if (!upstream) {
     throw new GatewayAdminError(503, "UPSTREAM_UNAVAILABLE", "Dịch vụ quản trị đang gián đoạn; vui lòng thử lại sau.");
   }
   if (upstream.status >= 300 && upstream.status < 400) {

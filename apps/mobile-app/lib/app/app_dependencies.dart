@@ -15,6 +15,7 @@ import 'package:mobile_app/features/orders/data/local_mvp_orders_repository.dart
 import 'package:mobile_app/features/orders/data/mvp_cancellation_store.dart';
 import 'package:mobile_app/core/config/data_source_mode.dart';
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/core/network/guest_fallback.dart';
 import 'package:mobile_app/core/storage/token_store.dart';
 import 'package:mobile_app/features/account/data/in_memory_address_repository.dart';
 import 'package:mobile_app/features/account/data/rest_address_repository.dart';
@@ -62,13 +63,20 @@ import 'package:mobile_app/features/trace/domain/trace_repository.dart';
 import 'package:mobile_app/features/trace/data/trace_repositories.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/data/rest_returns_repository.dart';
+import 'package:mobile_app/features/returns/data/return_intake_store.dart';
 import 'package:mobile_app/features/returns/data/mock_returns_repository.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/data/rest_b2b_repository.dart';
 import 'package:mobile_app/features/b2b/data/mock_b2b_repository.dart';
 import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/data/recommendations_repositories.dart';
 import 'package:mobile_app/features/reviews/data/rest_reviews_repository.dart';
 import 'package:mobile_app/features/reviews/data/mock_reviews_repository.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/data/ai_conversation_store.dart';
+import 'package:mobile_app/features/assistant/data/rest_ai_chat_repository.dart';
+import 'package:mobile_app/features/assistant/data/mock_ai_chat_repository.dart';
 
 class AppDependencies {
   const AppDependencies({
@@ -91,6 +99,8 @@ class AppDependencies {
     required this.returnsRepository,
     required this.b2bRepository,
     required this.reviewsRepository,
+    required this.recommendationsRepository,
+    required this.aiChatRepository,
   });
 
   final CatalogRepository catalogRepository;
@@ -112,6 +122,8 @@ class AppDependencies {
   final ReturnsRepository returnsRepository;
   final B2bRepository b2bRepository;
   final ReviewsRepository reviewsRepository;
+  final RecommendationsRepository recommendationsRepository;
+  final AiChatRepository aiChatRepository;
 }
 
 abstract final class RepositoryFactory {
@@ -180,10 +192,28 @@ abstract final class RepositoryFactory {
         ? MvpCartRepository(client)
         : RestCartRepository(client);
     final checkout = RestCheckoutRepository(client);
+    final aiAccess = GuestFallback(() => identity?.currentUser?.id);
     final capabilities = RestCustomerCapabilitiesRepository(client);
+    final AuthRepository auth = identity ?? RestAuthRepository(client, tokens);
+    final MvpOrdersRepository? mvpOrders = identity == null
+        ? null
+        : IdentityMvpOrdersGuard(
+            RestMvpOrdersRepository(client),
+            () => identity.currentUser,
+          );
+    final catalog = RestCatalogRepository(RestCatalogRemoteDataSource(client));
     return AppDependencies(
-      catalogRepository: RestCatalogRepository(
-        RestCatalogRemoteDataSource(client),
+      catalogRepository: catalog,
+      recommendationsRepository: RestRecommendationsRepository(
+        client,
+        catalog,
+        access: aiAccess,
+      ),
+      aiChatRepository: RestAiChatRepository(
+        client,
+        customerId: () => identity?.currentUser?.id,
+        store: SecureAiConversationStore(baseUrl),
+        access: aiAccess,
       ),
       cartRepository: identity == null
           ? cart
@@ -208,26 +238,30 @@ abstract final class RepositoryFactory {
               store: const SecureMvpCheckoutStore(),
               scope: 'identity-mvp:$baseUrl',
             ),
-      mvpOrdersRuntime: identity == null
+      mvpOrdersRuntime: mvpOrders == null
           ? null
           : MvpOrdersRuntime(
-              repository: IdentityMvpOrdersGuard(
-                RestMvpOrdersRepository(client),
-                () => identity.currentUser,
-              ),
+              repository: mvpOrders,
               cancellations: const SecureMvpCancellationStore(),
               scope: 'identity-mvp:$baseUrl',
             ),
       addressRepository: useIdentity
           ? ProfileAddressRepository(client)
           : RestAddressRepository(client),
-      authRepository: identity ?? RestAuthRepository(client, tokens),
+      authRepository: auth,
       // No notification endpoint exists in the supplied contracts.
       notificationsRepository: const EmptyNotificationsRepository(),
       promotionsRepository: RestPromotionsRepository(client),
       customerAccountRepository: RestCustomerAccountRepository(client),
       guestOrdersRepository: RestGuestOrdersRepository(client),
-      supportRepository: RestSupportRepository(client),
+      supportRepository: RestSupportRepository(
+        client,
+        currentUser: () => identity?.currentUser,
+        linkableOrders: () async => [
+          for (final order in (await mvpOrders?.firstPage())?.items ?? const [])
+            SupportLinkedOrder(order.id, order.code, order.statusLabel, ''),
+        ],
+      ),
       capabilitiesRepository: identity == null
           ? capabilities
           : IdentityCapabilitiesGuard(capabilities, () => identity.currentUser),
@@ -236,7 +270,9 @@ abstract final class RepositoryFactory {
       reviewsRepository: RestReviewsRepository(client),
       returnsRepository: RestReturnsRepository(
         client,
-        RestOrdersRepository(client),
+        customerId: () => identity?.currentUser?.id,
+        store: const SecureReturnIntakeStore(),
+        scope: 'care-returns:$baseUrl',
       ),
     );
   }
@@ -264,6 +300,11 @@ abstract final class RepositoryFactory {
     final mvpOrders = LocalMvpOrdersRepository(() => auth.currentUser?.id);
     return AppDependencies(
       catalogRepository: catalog,
+      recommendationsRepository: MockRecommendationsRepository(catalog),
+      aiChatRepository: MockAiChatRepository(
+        catalog,
+        () => auth.currentUser?.id,
+      ),
       mvpPurchaseRepository: purchase,
       mvpOrdersRuntime: localMvpCheckout
           ? MvpOrdersRuntime(
@@ -312,6 +353,7 @@ abstract final class RepositoryFactory {
       returnsRepository: MockReturnsRepository(
         orders,
         () => auth.currentUser?.id,
+        mvpOrders: localMvpCheckout ? mvpOrders : null,
       ),
       capabilitiesRepository: MockCustomerCapabilitiesRepository(
         () => auth.currentUser,

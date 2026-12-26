@@ -91,6 +91,37 @@ void main() {
       await auth.close();
     },
   );
+  test('a read is repeated once after the session is refreshed', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+    final client = ApiClient(dio: dio);
+    var reads = 0, fresh = false;
+    client.recoverSession = () async => fresh = true;
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (o, h) {
+          reads++;
+          final reply = Response<Object?>(
+            requestOptions: o,
+            statusCode: fresh ? 200 : 401,
+            data: fresh
+                ? {'revision': 1, 'items': <Object>[]}
+                : {'code': 'UNAUTHENTICATED'},
+          );
+          fresh
+              ? h.resolve(reply)
+              : h.reject(
+                  DioException(
+                    requestOptions: o,
+                    type: DioExceptionType.badResponse,
+                    response: reply,
+                  ),
+                );
+        },
+      ),
+    );
+    expect((await client.getJson('/api/v1/cart'))['revision'], 1);
+    expect(reads, 2);
+  });
   test(
     'concurrent protected failures share recovery; 403 and network failure never trigger it',
     () async {

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:mobile_app/app/router/routes.dart';
 import 'package:mobile_app/core/theme/app_colors.dart';
+import 'package:mobile_app/core/widgets/app_empty_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
@@ -146,43 +147,45 @@ class _SupportRequestPageState extends State<SupportRequestPage> {
                       ),
                   ],
                 ),
-                _SupportSection(
-                  title: '3 · Ưu tiên mong muốn',
-                  children: [
-                    DropdownButtonFormField<String>(
-                      initialValue: priority?.code,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Mức độ ưu tiên',
-                      ),
-                      items: [
-                        for (final option in data.priorities)
-                          DropdownMenuItem(
-                            value: option.code,
-                            child: Text(
-                              option.label,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: state.pending
-                          ? null
-                          : (value) => setState(() => _priority = value),
-                    ),
-                    if (priority != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          '${priority.description}\n${priority.promise}',
+                if (data.priorities.isNotEmpty)
+                  _SupportSection(
+                    title: '3 · Ưu tiên mong muốn',
+                    children: [
+                      DropdownButtonFormField<String>(
+                        initialValue: priority?.code,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Mức độ ưu tiên',
                         ),
+                        items: [
+                          for (final option in data.priorities)
+                            DropdownMenuItem(
+                              value: option.code,
+                              child: Text(
+                                option.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: state.pending
+                            ? null
+                            : (value) => setState(() => _priority = value),
                       ),
-                    const Text(
-                      'CSKH xác định ưu tiên và thời hạn xử lý chính thức.',
-                    ),
-                  ],
-                ),
+                      if (priority != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(
+                            '${priority.description}\n${priority.promise}',
+                          ),
+                        ),
+                      const Text(
+                        'CSKH xác định ưu tiên và thời hạn xử lý chính thức.',
+                      ),
+                    ],
+                  ),
                 _SupportSection(
-                  title: '4 · Nội dung yêu cầu',
+                  title:
+                      '${data.priorities.isEmpty ? 3 : 4} · Nội dung yêu cầu',
                   children: [
                     AppTextField(
                       controller: _title,
@@ -213,13 +216,15 @@ class _SupportRequestPageState extends State<SupportRequestPage> {
                 AppPrimaryButton(
                   label: 'Gửi yêu cầu đến Ban Tri Kỷ',
                   loading: state.pending,
-                  onPressed: subject == null || priority == null
+                  onPressed:
+                      subject == null ||
+                          data.priorities.isNotEmpty && priority == null
                       ? null
                       : () => cubit.create(
                           subject: subject.code,
                           title: _title.text,
                           message: _message.text,
-                          priority: priority.code,
+                          priority: priority?.code ?? '',
                           orderId: _order,
                         ),
                 ),
@@ -230,6 +235,84 @@ class _SupportRequestPageState extends State<SupportRequestPage> {
                   child: const Text('Hủy bỏ & về trang chủ'),
                 ),
               ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+class SupportTicketsPage extends StatelessWidget {
+  const SupportTicketsPage({super.key});
+
+  Future<void> _open(BuildContext context, String location) async {
+    final cubit = context.read<SupportTicketsCubit>();
+    await context.push(location);
+    if (!cubit.isClosed) await cubit.load();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: const AppMobileHeader(
+      title: 'Yêu cầu hỗ trợ của tôi',
+      showBack: true,
+    ),
+    body: HeritageSurface(
+      child: SafeArea(
+        child: BlocBuilder<SupportTicketsCubit, SupportTicketsState>(
+          builder: (context, state) {
+            final cubit = context.read<SupportTicketsCubit>();
+            final create = AppPrimaryButton(
+              label: 'Gửi yêu cầu mới',
+              onPressed: () => _open(context, AppRoutes.supportRequest),
+            );
+            if (state.loading) return const AppLoadingView();
+            if (state.items.isEmpty) {
+              return state.error != null
+                  ? AppErrorView(message: state.error!, onRetry: cubit.load)
+                  : AppEmptyView(
+                      title: 'Chưa có yêu cầu hỗ trợ',
+                      message:
+                          'Khi cần tư vấn hoặc xử lý đơn hàng, hãy gửi yêu cầu cho Ban Tri Kỷ.',
+                      icon: Icons.support_agent_outlined,
+                      action: create,
+                    );
+            }
+            return RefreshIndicator(
+              onRefresh: cubit.load,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(16),
+                children: [
+                  create,
+                  const SizedBox(height: 16),
+                  for (final ticket in state.items)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: ListTile(
+                        title: Text(ticket.title),
+                        subtitle: Text(
+                          '#${ticket.number} · ${ticket.subject}\n${ticket.status} · ${DateFormat('dd/MM/yyyy HH:mm').format(ticket.updatedAt.toLocal())}',
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _open(
+                          context,
+                          '/support/tickets/${Uri.encodeComponent(ticket.id)}',
+                        ),
+                      ),
+                    ),
+                  if (state.error != null) _SupportError(state.error!),
+                  if (state.nextCursor != null)
+                    OutlinedButton(
+                      onPressed: state.loadingMore ? null : cubit.loadMore,
+                      child: Text(
+                        state.loadingMore ? 'Đang tải…' : 'Tải thêm yêu cầu',
+                      ),
+                    ),
+                ],
+              ),
             );
           },
         ),
@@ -275,6 +358,16 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
             return ListView(
               padding: const EdgeInsets.all(20),
               children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: state.pending
+                        ? null
+                        : () => cubit.loadTicket(widget.ticketId),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Tải phản hồi mới'),
+                  ),
+                ),
                 SelectableText(
                   '#${ticket.number}',
                   style: const TextStyle(color: AppColors.textMuted),
@@ -289,19 +382,31 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
                   alignment: Alignment.centerLeft,
                   child: Chip(label: Text(ticket.status)),
                 ),
-                Text('${ticket.subject} · ${ticket.priority}'),
+                Text(
+                  [
+                    ticket.subject,
+                    ticket.priority,
+                  ].where((s) => s.isNotEmpty).join(' · '),
+                ),
                 _SupportSection(
                   title: 'Thông tin tiếp nhận',
                   children: [
-                    Text(ticket.promise),
-                    Text(ticket.assignee),
-                    Text(ticket.description),
+                    for (final line in [
+                      ticket.description,
+                      ticket.promise,
+                      ticket.assignee,
+                    ])
+                      if (line.isNotEmpty) Text(line),
                     if (ticket.order != null)
                       TextButton(
                         onPressed: () => context.push(
                           '/orders/${Uri.encodeComponent(ticket.order!.id)}',
                         ),
-                        child: Text('Xem đơn #${ticket.order!.number}'),
+                        child: Text(
+                          ticket.order!.number.isEmpty
+                              ? 'Xem đơn hàng liên quan'
+                              : 'Xem đơn #${ticket.order!.number}',
+                        ),
                       ),
                   ],
                 ),
@@ -378,6 +483,10 @@ class _SupportTicketPageState extends State<SupportTicketPage> {
                         'Ticket đã đóng trao đổi. Hãy tạo yêu cầu mới nếu cần hỗ trợ thêm.',
                       ),
                   ],
+                ),
+                TextButton(
+                  onPressed: () => context.go(AppRoutes.supportTickets),
+                  child: const Text('Tất cả yêu cầu của tôi'),
                 ),
                 TextButton(
                   onPressed: () => context.go(AppRoutes.supportRequest),

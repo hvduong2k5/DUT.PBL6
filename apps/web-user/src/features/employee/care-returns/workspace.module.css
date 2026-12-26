@@ -3,8 +3,8 @@
 .workspace header p { margin: 0; color: var(--phu, #6b5d4f); }
 .toolbar { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; }
 .detail { display: grid; gap: 1rem; background: var(--kem, #fffdf8); border: 1px solid var(--nau, #b08968); padding: 1.25rem; border-radius: var(--r-sm, .5rem); }
-.scroll { overflow-x: auto; }
-.workspace table { width: 100%; border-collapse: collapse; text-align: left; }
+.scroll { max-width: 100%; overflow-x: auto; }
+.workspace table { width: 100%; min-width: 720px; border-collapse: collapse; text-align: left; }
 .workspace th, .workspace td { border-bottom: 1px solid #e3d5c3; padding: .7rem; vertical-align: top; }
 .workspace th { font-weight: 700; }
 .workspace label { display: block; margin: .4rem 0; }

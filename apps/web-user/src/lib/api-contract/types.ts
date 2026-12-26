@@ -85,6 +85,7 @@ export interface OrderItem {
   product_name?: string;
   weight_grams?: number;
   catalog_version?: number;
+  stock_available?: number | null;
 }
 
 export interface OrderCart {

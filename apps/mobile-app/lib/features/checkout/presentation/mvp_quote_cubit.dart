@@ -40,9 +40,11 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
   final DateTime Function() _now;
   int _revision = 0;
 
-  Future<void> load() async {
+  /// With [chooseNew], an address added since the last load becomes the choice.
+  Future<void> load({bool chooseNew = false}) async {
     final revision = ++_revision;
     final selected = state.addressId;
+    final known = {for (final address in state.addresses) address.id};
     emit(const MvpQuoteState(status: MvpQuoteStatus.loading));
     try {
       final cart = await _repository.cart();
@@ -56,6 +58,9 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
       );
       if (isClosed || revision != _revision) return;
       final address =
+          addresses
+              .where((a) => chooseNew && !known.contains(a.id))
+              .firstOrNull ??
           addresses.where((a) => a.id == selected).firstOrNull ??
           addresses.where((a) => a.isDefault).firstOrNull ??
           addresses.firstOrNull;

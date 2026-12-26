@@ -27,11 +27,16 @@ class MockCustomerAccountRepository implements CustomerAccountRepository {
   @override
   Future<CustomerProfile> profile() async {
     await Future<void>.delayed(const Duration(milliseconds: 180));
-    return CustomerProfile(user: _user(), tier: 'BRONZE', points: 450);
+    return CustomerProfile(user: _user());
   }
 
   @override
-  Future<CustomerProfile> updateProfile(String fullName, String email) async {
+  Future<CustomerProfile> updateProfile(
+    String fullName,
+    String email, {
+    String phoneNumber = '',
+    int? version,
+  }) async {
     final current = _user();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final user = AuthUser(
@@ -41,7 +46,7 @@ class MockCustomerAccountRepository implements CustomerAccountRepository {
       email: email,
     );
     await onUpdate(user);
-    return CustomerProfile(user: user, tier: 'BRONZE', points: 450);
+    return CustomerProfile(user: user);
   }
 
   @override

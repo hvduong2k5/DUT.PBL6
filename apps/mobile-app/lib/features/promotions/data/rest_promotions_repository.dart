@@ -5,6 +5,10 @@ import 'package:mobile_app/features/promotions/domain/promotions_repository.dart
 class RestPromotionsRepository implements PromotionsRepository {
   const RestPromotionsRepository(this._client);
   final ApiClient _client;
+
+  /// The gateway publishes only the voucher list (`promotion-public-vouchers`).
+  @override
+  bool get canValidate => false;
   @override
   Future<List<Voucher>> vouchers() async {
     final json = await _client.getJson('/api/v1/promotions/vouchers');

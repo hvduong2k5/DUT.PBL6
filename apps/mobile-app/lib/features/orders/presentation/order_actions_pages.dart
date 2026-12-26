@@ -102,8 +102,11 @@ class _OrderTrackingPageState extends State<OrderTrackingPage> {
     _load();
   }
 
-  void _load() =>
-      _future = context.read<OrdersRepository>().tracking(widget.orderId);
+  // Block body: setState rejects a callback that returns the future.
+  void _load() {
+    _future = context.read<OrdersRepository>().tracking(widget.orderId);
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: const AppMobileHeader(

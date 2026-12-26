@@ -44,6 +44,41 @@ describe("Recommendation BFF", () => {
       thumbnailUrl: "https://img.test/1.jpg", priceVnd: 49000, rank: 1, algorithmVersion: "ai-agent", reasonCode: "" }]);
   });
 
+  it("backfills slug and thumbnail from Catalog when the AI item lacks them", async () => {
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "http://gateway.test/api/v1");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [
+        { id: "p1", sku: "SKU-1", name: "Hộp quà", price_vnd: 450000, description: "" }
+      ] }))
+      .mockResolvedValueOnce(Response.json({
+        product_id: "p1", slug: "hop-qua",
+        images: ["https://pbl.npanhbao.dev/images/catalog/v1/hop-qua.webp"]
+      }));
+    vi.stubGlobal("fetch", fetcher);
+    const response = await recommendationProxy(request("?placement=home"), []);
+    expect(response.status).toBe(200);
+    expect(fetcher.mock.calls[1][0]).toBe("http://gateway.test/api/v1/products/p1");
+    const payload = await response.json();
+    expect(payload.items[0].slug).toBe("hop-qua");
+    expect(payload.items[0].thumbnailUrl)
+      .toBe("https://pbl.npanhbao.dev/images/catalog/v1/hop-qua.webp");
+  });
+
+  it("keeps the item when the Catalog backfill fails", async () => {
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "http://gateway.test/api/v1");
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(Response.json({ items: [
+        { id: "p1", sku: "SKU-1", name: "Hộp quà", price_vnd: 450000, description: "" }
+      ] }))
+      .mockRejectedValueOnce(new Error("catalog down"));
+    vi.stubGlobal("fetch", fetcher);
+    const response = await recommendationProxy(request("?placement=home"), []);
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.items).toHaveLength(1);
+    expect(payload.items[0].thumbnailUrl).toBe("");
+  });
+
   it("translates product_detail and cart query names to the AI contract", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ items: [] }));
     vi.stubGlobal("fetch", fetcher);

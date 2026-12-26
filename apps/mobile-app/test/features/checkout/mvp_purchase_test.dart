@@ -300,43 +300,46 @@ void main() {
       await c.close();
     },
   );
-  test('array transport recovers protected 401 without replay', () async {
-    var calls = 0, recoveries = 0;
-    final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
-    dio.interceptors.add(
-      InterceptorsWrapper(
-        onRequest: (o, h) {
-          calls++;
-          h.reject(
-            DioException(
-              requestOptions: o,
-              type: DioExceptionType.badResponse,
-              response: Response(
+  test(
+    'array transport recovers a 401 once and repeats the read once',
+    () async {
+      var calls = 0, recoveries = 0;
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (o, h) {
+            calls++;
+            h.reject(
+              DioException(
                 requestOptions: o,
-                statusCode: 401,
-                data: {
-                  'code': 'SESSION_EXPIRED',
-                  'message': 'Expired',
-                  'requestId': 'r1',
-                },
+                type: DioExceptionType.badResponse,
+                response: Response(
+                  requestOptions: o,
+                  statusCode: 401,
+                  data: {
+                    'code': 'SESSION_EXPIRED',
+                    'message': 'Expired',
+                    'requestId': 'r1',
+                  },
+                ),
               ),
-            ),
-          );
-        },
-      ),
-    );
-    final client = ApiClient(dio: dio);
-    client.recoverSession = () async {
-      recoveries++;
-      return true;
-    };
-    await expectLater(
-      client.getJsonList('/api/v1/profile/addresses'),
-      throwsA(isA<ApiException>()),
-    );
-    expect(calls, 1);
-    expect(recoveries, 1);
-  });
+            );
+          },
+        ),
+      );
+      final client = ApiClient(dio: dio);
+      client.recoverSession = () async {
+        recoveries++;
+        return true;
+      };
+      await expectLater(
+        client.getJsonList('/api/v1/profile/addresses'),
+        throwsA(isA<ApiException>()),
+      );
+      expect(calls, 2);
+      expect(recoveries, 1);
+    },
+  );
   test('new load discards an older cart response', () async {
     final r = _Repository();
     _seed(r);

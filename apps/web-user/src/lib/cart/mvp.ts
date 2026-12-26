@@ -48,8 +48,9 @@ function mapItem(item: OrderItem): CartItem {
     priceChanged: false,
     quantity,
     lineSubtotalVnd,
-    isAvailable: true,
-    availabilityUnverified: true,
+    isAvailable: item.stock_available === undefined || item.stock_available === null ? true : item.stock_available > 0,
+    availabilityUnverified: item.stock_available === undefined || item.stock_available === null,
+    availableStock: item.stock_available ?? null,
     unavailableReason: null
   };
 }

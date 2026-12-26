@@ -13,14 +13,91 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
   final _orders =
       <String, ({String owner, String intent, Map<String, dynamic> json})>{};
   final _cancelKeys = <String, ({String input, MvpCancellation result})>{};
-  String _owner() =>
-      _principal() ??
-      (throw const ApiException(
+  int _placed = 0;
+  String _owner() {
+    final owner = _principal();
+    if (owner == null) {
+      throw const ApiException(
         Failure(
           kind: FailureKind.unauthenticated,
           message: 'Vui lòng đăng nhập lại.',
         ),
-      ));
+      );
+    }
+    _seed(owner);
+    return owner;
+  }
+
+  /// The delivered sample order of [owner]; sample return cases refer to it.
+  static String sampleOrderId(String owner) =>
+      const Uuid().v5(Namespace.url.value, 'local-sample-order:$owner');
+
+  /// Local orders never reach delivery, so each account starts with one that has.
+  void _seed(String owner) {
+    final id = sampleOrderId(owner);
+    if (_orders.containsKey(id)) return;
+    final now = DateTime.now().toUtc();
+    final placed = now.subtract(const Duration(days: 14)).toIso8601String();
+    final expired = now.subtract(const Duration(days: 13)).toIso8601String();
+    const subtotal = 4 * 110000 + 170000, shippingFee = 30000;
+    _orders[id] = (
+      owner: owner,
+      intent: const Uuid().v4(),
+      json: {
+        'order_id': id,
+        'operation_id': const Uuid().v4(),
+        'order_code': 'LOCAL-MAU-0001',
+        'status': 'DELIVERED',
+        'payment_status': 'CONFIRMED',
+        'payment_method': 'COD',
+        'subtotal': subtotal,
+        'shipping_fee': shippingFee,
+        'final_amount': subtotal + shippingFee,
+        'version': 1,
+        'operational_hold': false,
+        'cancellation_status': 'NONE',
+        'compensation_status': 'NOT_REQUIRED',
+        'allowed_actions': ['CONTACT_SUPPORT'],
+        'created_at': placed,
+        'updated_at': placed,
+        'shipment_id': null,
+        'snapshot': {
+          'quote_id': 'local-sample-quote',
+          'cart_revision': 1,
+          'payment_method': 'COD',
+          'catalog_snapshot_id': 'local-sample-catalog',
+          'shipping_quote_reference': 'local-sample-shipping',
+          'items': [
+            {
+              'sku_code': 'MX-DEO-250G',
+              'quantity': 4,
+              'product_name': 'Kẹo Mè Xửng Dẻo',
+              'unit_price': 110000,
+            },
+            {
+              'sku_code': 'MUT-SEN-250G',
+              'quantity': 1,
+              'product_name': 'Mứt Hạt Sen Tịnh Tâm',
+              'unit_price': 170000,
+            },
+          ],
+          'address': {
+            'recipient_name': 'Khách hàng mẫu',
+            'phone': '0905123456',
+            'street': 'Địa chỉ mẫu, thành phố Huế',
+            'ward_code': 'LOCAL',
+            'province_code': 'LOCAL',
+          },
+          'subtotal': subtotal,
+          'shipping_fee': shippingFee,
+          'final_amount': subtotal + shippingFee,
+          'expires_at': expired,
+          'catalog_expires_at': expired,
+          'shipping_expires_at': expired,
+        },
+      },
+    );
+  }
 
   void record(
     String owner,
@@ -28,6 +105,7 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
     String operationId,
     MvpQuote quote,
   ) {
+    _seed(owner);
     final stamp = DateTime.now().toUtc().toIso8601String();
     _orders[orderId] = (
       owner: owner,
@@ -35,7 +113,7 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
       json: {
         'order_id': orderId,
         'operation_id': operationId,
-        'order_code': 'LOCAL-${_orders.length + 1}',
+        'order_code': 'LOCAL-${++_placed}',
         'status': 'PENDING_PAYMENT',
         'payment_status': 'UNPAID',
         'payment_method': quote.paymentMethod,
