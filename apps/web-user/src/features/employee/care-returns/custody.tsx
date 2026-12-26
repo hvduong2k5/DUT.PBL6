@@ -39,7 +39,7 @@ function CustodyReader({owner}:{owner:string}){
   return <section className={styles.workspace} aria-label="Tra cứu nhận hàng hoàn"><h2>Tình trạng nhận hàng hoàn tại kho</h2>
     <p>Chỉ đọc từ kho qua hệ thống chăm sóc khách hàng. Không có thao tác nhận hàng, kiểm nhận, nhập tồn hoặc hoàn tiền.</p>
     <label>Mã hồ sơ nhận hàng <input value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
-    <button disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tình trạng nhận hàng{wait>0?` (${wait}s)`:""}</button>
+    <button className="admin-secondary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tình trạng nhận hàng{wait>0?` (${wait}s)`:""}</button>
     {state.message&&<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
     {state.value&&state.scope&&<CustodySnapshot value={state.value} scope={state.scope}/>}
     <p>Không tự tải lại; không lưu dữ liệu hồ sơ trong trình duyệt. Đổi hồ sơ hoặc rời trang sẽ xóa kết quả đang xem.</p>

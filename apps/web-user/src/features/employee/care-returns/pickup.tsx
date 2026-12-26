@@ -79,13 +79,13 @@ export function PickupRecoveryPanel() {
     <h2>Phục hồi tạo chuyến lấy hàng hoàn</h2>
     <p>Tra cứu bằng mã hồ sơ đổi trả. Chỉ gửi lại sau khi kiểm tra quyết định và kết quả vận chuyển theo danh tính gốc.</p>
     <label>Mã hồ sơ pickup <input value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setStatus(undefined); setConfirmed(false); setReason(""); }} /></label>
-    <button disabled={busy || wait > 0} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại chuyến lấy hàng"}{wait > 0 ? ` (${wait}s)` : ""}</button>
+    <button className="admin-secondary-button" disabled={busy || wait > 0} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại chuyến lấy hàng"}{wait > 0 ? ` (${wait}s)` : ""}</button>
     {error && <p role="alert">{error}</p>}{status && <PickupSnapshot value={status} />}
-    {pending && <section><p>Đang giữ yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_DECIDE")} onClick={() => void send()}>Gửi lại đúng yêu cầu pickup cũ</button></section>}
+    {pending && <section><p>Đang giữ yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button className="admin-secondary-button" disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_DECIDE")} onClick={() => void send()}>Gửi lại đúng yêu cầu pickup cũ</button></section>}
     {!pending && status?.status === "REVIEW_REQUIRED" && hasPermission("RETURN_CASE_DECIDE") && <fieldset disabled={busy}>
       <legend>Gửi lại sau đối soát</legend><label>Lý do đối soát <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
       <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra lỗi và kết quả Shipping; không sửa quyết định, địa chỉ hoặc khóa tạo chuyến.</label>
-      <button disabled={!confirmed || !reason.trim() || wait > 0} onClick={() => void send()}>Xác nhận gửi lại yêu cầu lấy hàng theo phiên bản</button>
+      <button className="admin-secondary-button" disabled={!confirmed || !reason.trim() || wait > 0} onClick={() => void send()}>Xác nhận gửi lại yêu cầu lấy hàng theo phiên bản</button>
     </fieldset>}
     {!hasPermission("RETURN_CASE_DECIDE") && <p>Chỉ xem: cần quyền quyết định hồ sơ đổi trả phạm vi toàn hệ thống để gửi lại.</p>}
     <p>Không tạo lại quyết định, không xác nhận hàng đã về kho và không thực thi hoàn tiền. Mất trang/khóa đang chờ cần đối soát thủ công.</p>

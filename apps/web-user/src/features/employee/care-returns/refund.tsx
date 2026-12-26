@@ -45,7 +45,7 @@ function RefundReader({owner}:{owner:string}){
   return <section id="refund" className={styles.workspace} aria-label="Tra cứu trạng thái hoàn tiền"><h2>Trạng thái hoàn tiền của hồ sơ đổi trả</h2>
     <p>Chỉ đọc nghĩa vụ hoàn tiền đã ghi nhận và trạng thái đơn hàng báo về.</p>
     <label>Mã hồ sơ <input value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
-    <button disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại trạng thái hoàn tiền{wait>0?` (${wait}s)`:""}</button>
+    <button className="admin-secondary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại trạng thái hoàn tiền{wait>0?` (${wait}s)`:""}</button>
     {state.message&&<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
     {state.value&&<RefundSnapshot value={state.value}/>}
     <p>Không tự tải lại hoặc lưu hồ sơ trong trình duyệt. Đổi hồ sơ, đổi nhân viên hoặc rời/ẩn trang sẽ xóa kết quả đang xem.</p>
