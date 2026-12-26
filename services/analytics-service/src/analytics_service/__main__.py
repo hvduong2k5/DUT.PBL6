@@ -139,6 +139,7 @@ def main():
             host="0.0.0.0",
             port=int(setting("PORT", "8011")),
             access_log=False,
+            h11_max_incomplete_event_size=65536,
         )
     elif command in ("collector", "builder", "supply-sync"):
         worker(settings, command)

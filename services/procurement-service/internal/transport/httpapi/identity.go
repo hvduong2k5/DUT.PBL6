@@ -99,7 +99,7 @@ func newJWTVerifier(config IdentityConfig) (*jwtVerifier, error) {
 func (v *jwtVerifier) authenticate(ctx context.Context, header string) (employeePrincipal, int) {
 	unauthorized := employeePrincipal{}
 	parts := strings.Fields(header)
-	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || len(parts[1]) > 8192 {
+	if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || len(parts[1]) > 16384 {
 		return unauthorized, http.StatusUnauthorized
 	}
 	compact := strings.Split(parts[1], ".")
@@ -148,7 +148,7 @@ func (v *jwtVerifier) authenticate(ctx context.Context, header string) (employee
 		return unauthorized, http.StatusUnauthorized
 	}
 	id, err := uuid.Parse(claims.UserID)
-	if err != nil || id == uuid.Nil || claims.Grants == nil || len(claims.Grants) > 128 {
+	if err != nil || id == uuid.Nil || claims.Grants == nil || len(claims.Grants) > 512 {
 		return unauthorized, http.StatusUnauthorized
 	}
 	principal := employeePrincipal{id: id.String(), grants: make([]permissionGrant, 0, len(claims.Grants))}

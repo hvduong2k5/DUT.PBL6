@@ -38,4 +38,4 @@ ENV NODE_ENV=production \
 
 EXPOSE 8007 9007
 
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main.js"]
+CMD ["sh", "-c", "npx prisma migrate deploy && node --max-http-header-size=65536 dist/main.js"]

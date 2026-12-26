@@ -20,6 +20,7 @@ def main() -> None:
             factory=True,
             host="0.0.0.0",
             port=8019,
+            h11_max_incomplete_event_size=65536,
         )
     elif command == "migrate":
         from .config import Settings

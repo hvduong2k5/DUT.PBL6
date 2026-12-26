@@ -48,12 +48,21 @@ public interface ProductMapper {
   List<Product> findAdminProducts(
       @Param("q") String q,
       @Param("status") String status,
+      @Param("categoryId") UUID categoryId,
+      @Param("foodComplete") Boolean foodComplete,
       @Param("offset") int offset,
       @Param("limit") int limit);
 
-  long countAdminProducts(@Param("q") String q, @Param("status") String status);
+  long countAdminProducts(
+      @Param("q") String q,
+      @Param("status") String status,
+      @Param("categoryId") UUID categoryId,
+      @Param("foodComplete") Boolean foodComplete);
 
-  List<AdminStatusCountRow> countAdminProductsByStatus(@Param("q") String q);
+  List<AdminStatusCountRow> countAdminProductsByStatus(
+      @Param("q") String q,
+      @Param("categoryId") UUID categoryId,
+      @Param("foodComplete") Boolean foodComplete);
 
   List<AdminCategoryRow> findAdminCategories(@Param("q") String q);
 

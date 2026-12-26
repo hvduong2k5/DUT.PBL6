@@ -81,7 +81,7 @@ type customerClaims struct {
 func (v *CustomerIdentity) Authenticate(ctx context.Context, bearer string) (domain.Principal, error) {
 	denied := domain.E("UNAUTHENTICATED", 401)
 	parts := strings.Fields(bearer)
-	if len(bearer) > 8192 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(bearer) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return domain.Principal{}, denied
 	}
 	var claims customerClaims

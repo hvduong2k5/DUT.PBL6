@@ -80,7 +80,7 @@ class TraceabilityStaffGrpcServiceTest {
         assertEquals(Status.Code.UNAVAILABLE, Status.fromThrowable(call().error).getCode());
     }
     @Test void excessiveGrantsAreRejectedWithoutTruncation() {
-        var result = invoke(employee(), Collections.nCopies(129,
+        var result = invoke(employee(), Collections.nCopies(513,
                 new PermissionSyncService.PermissionGrant("traceability.create", "WAREHOUSE", warehouse)));
         assertNull(result.value);
         assertEquals(Status.Code.RESOURCE_EXHAUSTED, Status.fromThrowable(result.error).getCode());

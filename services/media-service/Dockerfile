@@ -25,4 +25,4 @@ ENV PROTO_ROOT=/app/packages/proto
 
 EXPOSE 8007 9007
 
-CMD ["node", "dist/main.js"]
+CMD ["node", "--max-http-header-size=65536", "dist/main.js"]

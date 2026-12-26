@@ -58,7 +58,7 @@ func (r *customerProfileResolver) Resolve(ctx context.Context, headers http.Head
 		return "", customerProfileError{kind: customerProfileAuthError}
 	}
 	parts := strings.Fields(authorization[0])
-	if len(authorization[0]) > 8192 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+	if len(authorization[0]) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
 		return "", customerProfileError{kind: customerProfileAuthError}
 	}
 	if r == nil || r.endpoint == "" {
