@@ -863,6 +863,14 @@ EPIC 25  Customer Analytics & DSS                  [Size: XL] [Phase 3]
 > Là Manager, tôi muốn phân tích đánh giá để phát hiện vấn đề về chất lượng sản phẩm hoặc dịch vụ.
 **Priority:** Should Have
 
+### US-REV-07
+> Là người mua, tôi muốn xem tóm tắt AI theo chủ đề có sẵn và chủ đề mới phát hiện, rồi đọc các nhận xét gốc để chọn sản phẩm hoặc quy cách.
+**Priority:** Should Have
+
+### US-REV-08
+> Là nhân viên được phân quyền, tôi muốn theo dõi xu hướng theo chủ đề và kiểm tra phản ánh nghiêm trọng từ đánh giá của khách hàng.
+**Priority:** Should Have
+
 ---
 
 # 23. EPIC 16 — CUSTOMER SERVICE
