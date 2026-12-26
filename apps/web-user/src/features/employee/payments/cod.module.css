@@ -7,7 +7,7 @@
 .card button:not(:global(.admin-primary-button)),.card a { border:1px solid #decbae; border-radius:8px; padding:8px 12px; color:#67411d; background:#fffaf1; }
 .card button:disabled { opacity:.55; cursor:default; }
 .scroll { overflow:auto; margin:12px 0; }
-.scroll table { width:100%; border-collapse:collapse; text-align:left; font-size:14px; }
+.scroll table { width:100%; min-width:760px; border-collapse:collapse; text-align:left; font-size:14px; }
 .scroll td,.scroll th { padding:12px; white-space:nowrap; border-bottom:1px solid #eee9e1; }
 .scroll th { background:#faf7f0; }
 .CONFIRMED,.card .success { color:#17633e; }

@@ -87,7 +87,8 @@
 .admin-table th { background: var(--kem-dam); color: var(--nau-dam); font-weight: 700; }
 /* Fixed-layout tables: a long unbroken code (PASSWORD_RESET, USER_PASSWORD_RESET) must wrap inside its cell
    instead of spilling over the next column. */
-.admin-table th, .admin-table td { overflow-wrap: anywhere; }
+.admin-table th, .admin-table td { overflow-wrap: break-word; }
+.admin-table td > strong, .admin-table td > small { overflow-wrap: anywhere; }
 .admin-table td button { overflow-wrap: normal; white-space: nowrap; }
 /* Row options button: the "•••" text glyphs sat low in Be Vietnam Pro. Hide the text and draw three centred dots.
    Scoped to the options buttons only (aria-label "Tùy chọn …") so labelled action buttons that share
