@@ -2,6 +2,10 @@ server:
   port: 8016
 
 app:
+  permission-sync:
+    # Resync Keycloak permission_grants for active employees after startup
+    # migrations so catalogue seeds reach existing accounts automatically.
+    startup-enabled: ${IDENTITY_PERMISSION_STARTUP_SYNC_ENABLED:true}
   return-goods-api:
     enabled: ${IDENTITY_RETURN_GOODS_API_ENABLED:false}
     examinations-enabled: ${IDENTITY_RETURN_GOODS_EXAMINATIONS_ENABLED:false}

@@ -93,4 +93,31 @@ class IdentityPrincipalMapperIntegrationTest {
         assertThat(updated.getIdpSubject()).isEqualTo("subject-456");
         assertThat(updated.getVersion()).isEqualTo(1L);
     }
+
+    @Test
+    void findActiveEmployeePrincipalIds_OnlyLinkedActiveEmployees() {
+        UUID employee = UUID.randomUUID();
+        UUID suspended = UUID.randomUUID();
+        UUID customer = UUID.randomUUID();
+        UUID unlinked = UUID.randomUUID();
+        insertPrincipal(employee, "EMPLOYEE", "ACTIVE", "kc-employee-" + employee);
+        insertPrincipal(suspended, "EMPLOYEE", "SUSPENDED", "kc-suspended-" + suspended);
+        insertPrincipal(customer, "CUSTOMER", "ACTIVE", "kc-customer-" + customer);
+        insertPrincipal(unlinked, "EMPLOYEE", "ACTIVE", null);
+
+        var ids = identityPrincipalMapper.findActiveEmployeePrincipalIds();
+
+        assertThat(ids).contains(employee).doesNotContain(suspended, customer, unlinked);
+    }
+
+    private void insertPrincipal(UUID principalId, String type, String status, String subject) {
+        var row = new IdentityPrincipalRow();
+        row.setPrincipalId(principalId);
+        row.setIdpIssuer("https://keycloak.omama.vn/realms/omama");
+        row.setIdpSubject(subject);
+        row.setPrincipalType(type);
+        row.setProvisioningStatus(status);
+        row.setVersion(0L);
+        identityPrincipalMapper.insert(row);
+    }
 }
