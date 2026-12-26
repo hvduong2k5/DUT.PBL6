@@ -218,6 +218,7 @@ function text(value: unknown, maxLength: number): string | undefined {
 
 function nullableText(value: unknown, maxLength: number): string | null | undefined {
   if (value === null) return null;
+  if (value === "") return null;
   return text(value, maxLength);
 }
 
