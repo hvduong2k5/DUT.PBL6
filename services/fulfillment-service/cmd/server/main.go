@@ -56,7 +56,9 @@ func main() {
 		log.Fatal(e)
 	}
 	var auth transport.Auth
-	auth.Issuer = os.Getenv("FULFILLMENT_JWT_ISSUER")
+	auth.Issuer = strings.TrimRight(strings.TrimSpace(os.Getenv("FULFILLMENT_JWT_ISSUER")), "/")
+	auth.JWKSURL = strings.TrimSpace(os.Getenv("FULFILLMENT_JWT_JWKS_URL"))
+	auth = auth.WithJWKS()
 	auth.StaffAudience = env("FULFILLMENT_STAFF_AUDIENCE", "omama-api")
 	if path := os.Getenv("FULFILLMENT_ORDER_CALLER_TOKEN_FILE"); path != "" {
 		raw, e := os.ReadFile(path)
@@ -77,13 +79,13 @@ func main() {
 	}
 	local := env("FULFILLMENT_ENV", "production") == "local"
 	certificate, key := os.Getenv("FULFILLMENT_TLS_CERT"), os.Getenv("FULFILLMENT_TLS_KEY")
-	if !local && (certificate == "" || key == "" || auth.Key == nil || auth.Issuer == "") {
-		log.Fatal("production requires TLS certificate/key and JWT issuer/public key")
+	if !local && (certificate == "" || key == "" || auth.Issuer == "") {
+		log.Fatal("production requires TLS certificate/key and JWT issuer (JWKS derived, or pinned public key)")
 	}
 	store := &persistence.Store{DB: pool}
 	svc := &application.Service{Store: store, Authority: application.Unavailable{}, AdmissionEnabled: enabled("FULFILLMENT_ADMISSION_ENABLED"), SealEnabled: enabled("FULFILLMENT_SEAL_ENABLED"), Integrated: enabled("FULFILLMENT_PACKING_V2_ENABLED")}
-	if svc.Integrated && (auth.Key == nil || auth.Issuer == "") {
-		log.Fatal("integrated staff APIs require verified JWT issuer and public key")
+	if svc.Integrated && auth.Issuer == "" {
+		log.Fatal("integrated staff APIs require verified JWT issuer (JWKS derived, or pinned public key)")
 	}
 	if enabled("FULFILLMENT_REOPEN_ENABLED") || enabled("FULFILLMENT_MULTI_PACKAGE_ENABLED") || enabled("FULFILLMENT_CUSTOMER_MEDIA_ENABLED") {
 		log.Fatal("unsupported capability flag")
@@ -154,7 +156,7 @@ func main() {
 			media.Scanner = adapters.Clamd{Address: address}
 		}
 	}
-	if (svc.AdmissionEnabled || svc.SealEnabled || media.UploadEnabled || media.AccessEnabled) && (auth.Key == nil || auth.Issuer == "") {
+	if (svc.AdmissionEnabled || svc.SealEnabled || media.UploadEnabled || media.AccessEnabled) && auth.Issuer == "" {
 		log.Fatal("mutation/media capabilities require verified JWT identity configuration")
 	}
 	if svc.Integrated && (!svc.AdmissionEnabled || !svc.SealEnabled || !media.UploadEnabled) {

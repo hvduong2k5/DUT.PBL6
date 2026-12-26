@@ -70,6 +70,21 @@ func TestStaffGrantsAuthorization(t *testing.T) {
 			t.Fatal("explicit assign-other grant rejected")
 		}
 	})
+	t.Run("super admin catalogue with foreign scopes still authorizes", func(t *testing.T) {
+		grants := append([]string{}, parity...)
+		grants = append(grants,
+			"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#store-1",
+			"REPORT_VIEW#REGION#region-1", "PROMOTION_MANAGE#BRANCH#branch-1",
+			"CHANNEL_VIEW#CHANNEL#web", "FINANCE_VIEW#BUSINESS_UNIT#bu-1",
+			"traceability.read_internal#GLOBAL", "MALFORMED", "#GLOBAL", "")
+		p, e := auth.Verify("Bearer "+signClaims(t, key, base(grants)), "omama-api")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if !p.Global || !p.Can("FULFILLMENT_TASK_READ", "any-warehouse") {
+			t.Fatal("super admin fulfillment access lost")
+		}
+	})
 	t.Run("non fulfillment grants do not open staff access", func(t *testing.T) {
 		if _, e := auth.Verify("Bearer "+signClaims(t, key, base([]string{"ORDER_VIEW#GLOBAL", "CATALOG_VIEW#GLOBAL"})), "omama-api"); e == nil {
 			t.Fatal("foreign grants allowed")
