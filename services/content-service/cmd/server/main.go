@@ -62,7 +62,7 @@ func run() error {
 		Ready:          func(ctx context.Context) error { return postgres.Ready(ctx, pool) },
 		RequestTimeout: c.RequestTimeout, ReadinessTimeout: c.ReadinessTimeout, MaxBodyBytes: c.MaxBodyBytes,
 	})
-	srv := &http.Server{Addr: ":" + c.HTTPPort, Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: c.RequestTimeout, WriteTimeout: c.RequestTimeout + 5*time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
+	srv := &http.Server{Addr: ":" + c.HTTPPort, Handler: r, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: c.RequestTimeout, WriteTimeout: c.RequestTimeout + 5*time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 64 << 10}
 	listener, err := net.Listen("tcp", srv.Addr)
 	if err != nil {
 		log.Error().Msg("HTTP listen failed")

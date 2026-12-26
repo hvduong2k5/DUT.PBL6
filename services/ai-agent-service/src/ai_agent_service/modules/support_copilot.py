@@ -55,7 +55,7 @@ async def draft_reply(
     audience: str,
 ) -> Draft:
     """Use the configured staff verifier and Identity relay with the same caller token."""
-    if not issuer or not audience or not bearer or len(bearer) > 8192:
+    if not issuer or not audience or not bearer or len(bearer) > 16384:
         raise PermissionError("staff_auth_required")
     try:
         key = await asyncio.to_thread(keys.get_signing_key_from_jwt, bearer)

@@ -28,7 +28,8 @@ import java.util.UUID;
 public interface CatalogAdminService {
 
   // ── Read ────────────────────────────────────────────────────────
-  AdminProductListResponse getAdminProducts(int page, int pageSize, String q, String status);
+  AdminProductListResponse getAdminProducts(
+      int page, int pageSize, String q, String status, UUID categoryId, Boolean foodComplete);
 
   AdminProductDetailResponse getAdminProductDetail(String productId);
 

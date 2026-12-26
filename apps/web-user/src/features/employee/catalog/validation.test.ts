@@ -14,14 +14,22 @@ describe("admin catalog route validation", () => {
     expect(parseAdminCatalogPath(["products", "prod-001", "skus"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["skus"] });
     expect(parseAdminCatalogPath(["products", "prod-001", "skus", "sku-001"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["skus", "sku-001"] });
     expect(parseAdminCatalogPath(["products", "prod-001", "skus", "sku-001", "prices"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["skus", "sku-001", "prices"] });
+    expect(parseAdminCatalogPath(["products", "prod-001", "skus", "sku-001", "prices", "price-001"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["skus", "sku-001", "prices", "price-001"] });
     expect(parseAdminCatalogPath(["products", "prod-001", "images"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["images"] });
     expect(parseAdminCatalogPath(["products", "prod-001", "images", "img-001"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["images", "img-001"] });
+    expect(parseAdminCatalogPath(["products", "prod-001", "images", "img-001", "review"])).toEqual({ kind: "product-subresource", productId: "prod-001", segments: ["images", "img-001", "review"] });
+  });
+
+  it("accepts the stock-projections route", () => {
+    expect(parseAdminCatalogPath(["stock-projections"])).toEqual({ kind: "stock-projections" });
   });
 
   it("rejects unknown catalog routes", () => {
     expect(parseAdminCatalogPath(["prices"]).kind).toBe("invalid");
     expect(parseAdminCatalogPath(["products", "prod-001", "unknown"]).kind).toBe("invalid");
     expect(parseAdminCatalogPath(["products", "prod-001", "skus", "sku-001", "unknown"]).kind).toBe("invalid");
+    expect(parseAdminCatalogPath(["products", "prod-001", "skus", "sku-001", "prices", "price-001", "extra"]).kind).toBe("invalid");
     expect(parseAdminCatalogPath(["products", "prod-001", "images", "img-001", "extra"]).kind).toBe("invalid");
+    expect(parseAdminCatalogPath(["stock-projections", "extra"]).kind).toBe("invalid");
   });
 });

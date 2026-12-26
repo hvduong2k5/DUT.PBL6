@@ -548,7 +548,13 @@ class CatalogAdminServiceImplTest {
     // the admin products endpoint returned HTTP 500.
     var method =
         CatalogAdminServiceImpl.class.getMethod(
-            "getAdminProducts", int.class, int.class, String.class, String.class);
+            "getAdminProducts",
+            int.class,
+            int.class,
+            String.class,
+            String.class,
+            UUID.class,
+            Boolean.class);
     assertNull(method.getAnnotation(Cacheable.class));
     // The categories list itself keeps its cache.
     var categories = CatalogServiceImpl.class.getMethod("getAllCategories");

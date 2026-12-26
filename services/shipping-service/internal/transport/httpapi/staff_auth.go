@@ -105,7 +105,7 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 // Permission is selected by the server route, never by a client header/body.
 func (a *jwtStaffAuthenticator) AuthenticatePermission(ctx context.Context, authorization, permission string) (StaffPrincipal, error) {
 	parts := strings.Fields(authorization)
-	if len(authorization) > 8192 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(authorization) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return StaffPrincipal{}, errStaffUnauthenticated
 	}
 	jwtParts := strings.Split(parts[1], ".")
@@ -138,7 +138,7 @@ func (a *jwtStaffAuthenticator) AuthenticatePermission(ctx context.Context, auth
 	if err != nil || userID == uuid.Nil {
 		return StaffPrincipal{}, errStaffUnauthenticated
 	}
-	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 128 {
+	if claims.PermissionGrants == nil || len(claims.PermissionGrants) > 512 {
 		return StaffPrincipal{}, errStaffForbidden
 	}
 	if err := validatePermissionGrants(claims.PermissionGrants); err != nil {

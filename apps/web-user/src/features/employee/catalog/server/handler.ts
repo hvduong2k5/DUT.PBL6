@@ -64,16 +64,28 @@ function allowed(currentSession: Awaited<ReturnType<typeof session>>, permission
 function allowedMethods(segments: string[]): string[] {
   if (segments.length === 1 && segments[0] === "transition") return ["POST"];
   if (segments.length === 1 && segments[0] === "skus") return ["POST"];
-  if (segments.length === 2 && segments[0] === "skus") return ["PATCH"];
-  if (segments.length === 3 && segments[0] === "skus" && segments[2] === "prices") return ["GET", "PUT"];
+  if (segments.length === 2 && segments[0] === "skus") return ["GET", "PATCH"];
+  if (segments.length === 3 && segments[0] === "skus" && segments[2] === "prices") return ["GET", "PUT", "POST"];
+  if (segments.length === 4 && segments[0] === "skus" && segments[2] === "prices") return ["DELETE"];
   if (segments.length === 1 && segments[0] === "images") return ["POST"];
   if (segments.length === 2 && segments[0] === "images") return ["PATCH", "DELETE"];
+  if (segments.length === 3 && segments[0] === "images" && segments[2] === "review") return ["POST"];
   return [];
 }
 function forwardQuery(request: NextRequest): string {
   const source = request.nextUrl.searchParams;
   const target = new URLSearchParams();
-  for (const key of ["q", "status", "page", "pageSize"]) {
+  for (const key of ["q", "status", "page", "pageSize", "categoryId", "foodComplete"]) {
+    const value = source.get(key);
+    if (value !== null) target.set(key, value);
+  }
+  const query = target.toString();
+  return query ? `?${query}` : "";
+}
+function forwardStockQuery(request: NextRequest): string {
+  const source = request.nextUrl.searchParams;
+  const target = new URLSearchParams();
+  for (const key of ["q", "linked", "page", "pageSize"]) {
     const value = source.get(key);
     if (value !== null) target.set(key, value);
   }
@@ -92,7 +104,13 @@ function mapList(data: Record<string, unknown>): AdminProductList {
   const statusCounts = array(payload.statusCounts).map((value) => { const item = record(value) ? value : {}; const raw = string(item.status) as "ALL" | ProductSaleStatus; return { status: raw === "ALL" || PRODUCT_STATUSES.has(raw as ProductSaleStatus) ? raw : "ALL", label: string(item.label), count: Math.max(0, number(item.count)) }; });
   for (const status of PRODUCT_STATUSES) if (!statusCounts.some((item) => item.status === status)) statusCounts.push({ status, label: status, count: items.filter((item) => item.saleStatus === status).length });
   const categories = array(payload.categories).map((value) => { const item = record(value) ? value : {}; return { categoryId: string(item.categoryId), categoryName: string(item.categoryName) }; }).filter((item) => item.categoryId);
-  return { items, statusCounts, categories, calculatedAt: date(payload.calculatedAt) };
+  const statusTotal = statusCounts.filter((item) => item.status !== "ALL").reduce((sum, item) => sum + item.count, 0);
+  return { items, statusCounts, categories, calculatedAt: date(payload.calculatedAt), page: typeof payload.page === "number" && Number.isFinite(payload.page) ? Math.max(1, payload.page) : 1, pageSize: typeof payload.pageSize === "number" && Number.isFinite(payload.pageSize) ? Math.max(0, payload.pageSize) : items.length, total: typeof payload.total === "number" && Number.isFinite(payload.total) ? Math.max(0, payload.total) : statusTotal || items.length };
+}
+function mapStockProjections(data: Record<string, unknown>) {
+  const payload = record(data.data) ? data.data : data;
+  const items = array(payload.items).map((value) => { const item = record(value) ? value : {}; return { skuCode: string(item.skuCode), sellableQuantity: Math.max(0, number(item.sellableQuantity)), inventoryVersion: typeof item.inventoryVersion === "number" && Number.isFinite(item.inventoryVersion) ? item.inventoryVersion : undefined, sourceUpdatedAt: typeof item.sourceUpdatedAt === "string" ? item.sourceUpdatedAt : null, syncedAt: typeof item.syncedAt === "string" ? item.syncedAt : null, linkedVariantCount: Math.max(0, number(item.linkedVariantCount)) }; }).filter((item) => item.skuCode);
+  return { items, page: typeof payload.page === "number" && Number.isFinite(payload.page) ? Math.max(1, payload.page) : 1, pageSize: typeof payload.pageSize === "number" && Number.isFinite(payload.pageSize) ? Math.max(0, payload.pageSize) : items.length, total: typeof payload.total === "number" && Number.isFinite(payload.total) ? Math.max(0, payload.total) : items.length };
 }
 const PRODUCT_PAGE_SIZE = 100;
 const PRODUCT_MAX_PAGES = 100;
@@ -107,7 +125,7 @@ async function productList(request: NextRequest): Promise<AdminProductList> {
     return mapList(await upstream(request, `admin/catalog/products${forwardQuery(request)}`));
   }
   const base = new URLSearchParams();
-  for (const key of ["q", "status"]) {
+  for (const key of ["q", "status", "categoryId", "foodComplete"]) {
     const value = source.get(key);
     if (value !== null) base.set(key, value);
   }
@@ -139,13 +157,13 @@ async function productList(request: NextRequest): Promise<AdminProductList> {
 }
 function mapSku(value: unknown): AdminProductSku {
   const item = record(value) ? value : {};
-  return { skuId: string(item.skuId), skuCode: string(item.skuCode), label: string(item.label), weightGrams: typeof item.weightGrams === "number" && Number.isFinite(item.weightGrams) ? Math.max(0, item.weightGrams) : null, flavor: typeof item.flavor === "string" ? item.flavor : null, packageType: string(item.packageType), basePriceVnd: Math.max(0, number(item.basePriceVnd)), currency: "VND", saleStatus: skuStatus(item.saleStatus), saleStatusLabel: string(item.saleStatusLabel), updatedAt: date(item.updatedAt), revision: Math.max(1, number(item.revision, 1)) };
+  return { skuId: string(item.skuId), skuCode: string(item.skuCode), inventorySkuCode: typeof item.inventorySkuCode === "string" && item.inventorySkuCode ? item.inventorySkuCode : null, label: string(item.label), weightGrams: typeof item.weightGrams === "number" && Number.isFinite(item.weightGrams) ? Math.max(0, item.weightGrams) : null, flavor: typeof item.flavor === "string" ? item.flavor : null, packageType: string(item.packageType), basePriceVnd: Math.max(0, number(item.basePriceVnd)), currency: "VND", saleStatus: skuStatus(item.saleStatus), saleStatusLabel: string(item.saleStatusLabel), updatedAt: date(item.updatedAt), revision: Math.max(1, number(item.revision, 1)) };
 }
 function mapDetail(data: Record<string, unknown>): AdminProductDetail {
   const payload = record(data.data) ? data.data : data;
   const summary = mapSummary(payload);
   const food = record(payload.foodInformation) ? payload.foodInformation : null;
-  return { ...summary, slug: string(payload.slug), description: string(payload.description), ocopStar: typeof payload.ocopStar === "number" ? payload.ocopStar : null, ocopCertificateNo: string(payload.ocopCertificateNo), story: string(payload.story), images: array(payload.images).map((value) => { const img = record(value) ? value : {}; return { imageId: string(img.imageId), url: typeof img.url === "string" ? img.url : null, altText: string(img.altText), role: string(img.role), position: number(img.position) }; }).filter((img) => img.imageId), shortDescription: string(payload.shortDescription), longDescription: string(payload.longDescription), coverImageUrl: typeof payload.coverImageUrl === "string" ? payload.coverImageUrl : null, coverImageAlt: string(payload.coverImageAlt, summary.name), foodInformation: food ? { ingredients: string(food.ingredients), allergenStatement: typeof food.allergenStatement === "string" ? food.allergenStatement : null, storageInstructions: string(food.storageInstructions), manufacturingDatePolicy: string(food.manufacturingDatePolicy), shelfLifeDescription: string(food.shelfLifeDescription) } : null, skus: array(payload.skus).map(mapSku).filter((item) => item.skuId) };
+  return { ...summary, approvalStatus: string(payload.approvalStatus), listingStatus: string(payload.listingStatus), slug: string(payload.slug), description: string(payload.description), ocopStar: typeof payload.ocopStar === "number" ? payload.ocopStar : null, ocopCertificateNo: string(payload.ocopCertificateNo), story: string(payload.story), images: array(payload.images).map((value) => { const img = record(value) ? value : {}; return { imageId: string(img.imageId), url: typeof img.url === "string" ? img.url : null, altText: string(img.altText), role: string(img.role), position: number(img.position), mediaStatus: string(img.mediaStatus), scanStatus: string(img.scanStatus), revision: Math.max(1, number(typeof img.revision === "number" ? img.revision : img.version, 1)) }; }).filter((img) => img.imageId), shortDescription: string(payload.shortDescription), longDescription: string(payload.longDescription), coverImageUrl: typeof payload.coverImageUrl === "string" ? payload.coverImageUrl : null, coverImageAlt: string(payload.coverImageAlt, summary.name), foodInformation: food ? { ingredients: string(food.ingredients), allergenStatement: typeof food.allergenStatement === "string" ? food.allergenStatement : null, storageInstructions: string(food.storageInstructions), manufacturingDatePolicy: string(food.manufacturingDatePolicy), shelfLifeDescription: string(food.shelfLifeDescription) } : null, skus: array(payload.skus).map(mapSku).filter((item) => item.skuId) };
 }
 
 export async function handleAdminCatalog(request: NextRequest, path: string[]) {
@@ -174,6 +192,10 @@ export async function handleAdminCatalog(request: NextRequest, path: string[]) {
       const categoryPath = `admin/catalog/categories/${encodeURIComponent(route.categoryId)}`;
       if (method === "GET" || method === "DELETE") return NextResponse.json(await upstream(request, categoryPath, { method }));
       const body = await request.text(); return NextResponse.json(await upstream(request, categoryPath, { method, body: body || undefined }));
+    }
+    if (route.kind === "stock-projections") {
+      if (method !== "GET") return responseError("METHOD_NOT_ALLOWED", "Method không được hỗ trợ.", 405);
+      return NextResponse.json(mapStockProjections(await upstream(request, `admin/catalog/stock-projections${forwardStockQuery(request)}`)));
     }
     const productPath = `admin/catalog/products/${encodeURIComponent(route.productId)}`;
     if (route.kind === "product-detail") {

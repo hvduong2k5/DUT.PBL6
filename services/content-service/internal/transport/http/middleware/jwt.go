@@ -19,8 +19,8 @@ import (
 
 const (
 	jwtClockSkew   = 30 * time.Second
-	maxHeaderBytes = 8192
-	maxGrants      = 128
+	maxHeaderBytes = 16384
+	maxGrants      = 512
 )
 
 var grantPermission = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_.:-]{0,159}$`)

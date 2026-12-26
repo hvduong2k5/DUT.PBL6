@@ -51,7 +51,7 @@ func (h WorkbenchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"code": code, "message": http.StatusText(status), "requestId": id})
 	}
 	header := r.Header.Get("Authorization")
-	if h.Key == nil || !strings.HasPrefix(header, "Bearer ") || len(header) > 8192 {
+	if h.Key == nil || !strings.HasPrefix(header, "Bearer ") || len(header) > 16384 {
 		fail(401, "UNAUTHENTICATED")
 		return
 	}

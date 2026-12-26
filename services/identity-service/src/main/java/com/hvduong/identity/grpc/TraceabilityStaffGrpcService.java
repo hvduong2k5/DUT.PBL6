@@ -112,7 +112,7 @@ public class TraceabilityStaffGrpcService extends StaffAuthorizationGrpc.StaffAu
                 }
                 result.addPermissionGrants(StaffPermissionGrant.newBuilder().setPermissionCode(grant.permission())
                         .setScopeType(grant.scopeType()).setScopeId(scopeID));
-                if (result.getPermissionGrantsCount() > 128) {
+                if (result.getPermissionGrantsCount() > 512) {
                     throw Status.RESOURCE_EXHAUSTED.withDescription("Grant response exceeds limit").asRuntimeException();
                 }
             }

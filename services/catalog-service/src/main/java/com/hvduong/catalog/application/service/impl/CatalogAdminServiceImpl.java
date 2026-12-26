@@ -454,16 +454,32 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
 
   @Override
   public AdminProductListResponse getAdminProducts(
-      int page, int pageSize, String q, String status) {
+      int page, int pageSize, String q, String status, UUID categoryId, Boolean foodComplete) {
     log.debug(
-        "[CATALOG-ADMIN] getAdminProducts: page={}, pageSize={}, q={}, status={}",
+        "[CATALOG-ADMIN] getAdminProducts: page={}, pageSize={}, q={}, status={}, categoryId={}, foodComplete={}",
         page,
         pageSize,
         q,
-        status);
+        status,
+        categoryId,
+        foodComplete);
 
-    int offset = (page - 1) * pageSize;
-    List<Product> products = productMapper.findAdminProducts(q, status, offset, pageSize);
+    int safePage = Math.max(1, page);
+    int safePageSize = Math.min(Math.max(1, pageSize), 100);
+    String listingStatus = null;
+    if (status != null && !status.isBlank()) {
+      ListingStatus mapped = SaleStatus.toListingStatus(status);
+      if (mapped == null) {
+        throw new CatalogException(
+            ErrorCode.INVALID_ARGUMENT, "Trạng thái lọc không hợp lệ: " + status);
+      }
+      listingStatus = mapped.name();
+    }
+    int offset = (safePage - 1) * safePageSize;
+    List<Product> products =
+        productMapper.findAdminProducts(
+            q, listingStatus, categoryId, foodComplete, offset, safePageSize);
+    long total = productMapper.countAdminProducts(q, listingStatus, categoryId, foodComplete);
 
     List<UUID> productIds = products.stream().map(Product::getId).collect(Collectors.toList());
 
@@ -489,7 +505,8 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
       }
     }
 
-    List<AdminStatusCountRow> statusRows = productMapper.countAdminProductsByStatus(q);
+    List<AdminStatusCountRow> statusRows =
+        productMapper.countAdminProductsByStatus(q, categoryId, foodComplete);
     Map<String, Long> statusCountMap = new HashMap<>();
     for (AdminStatusCountRow row : statusRows) {
       statusCountMap.merge(row.getStatus(), row.getCount(), Long::sum);
@@ -527,6 +544,9 @@ public class CatalogAdminServiceImpl implements CatalogAdminService {
         .statusCounts(statusCounts)
         .categories(categories)
         .calculatedAt(calculatedAt)
+        .page(safePage)
+        .pageSize(safePageSize)
+        .total(total)
         .build();
   }
 

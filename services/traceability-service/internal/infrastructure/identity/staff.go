@@ -42,7 +42,7 @@ func (s Staff) Verify(ctx context.Context, raw string) (domain.Principal, error)
 		Service string   `json:"service"`
 		Grants  []string `json:"permission_grants"`
 	}
-	if token.Claims(&claims) != nil || !domain.ValidUUID(claims.ID) || token.Subject == "" || token.IssuedAt.IsZero() || claims.Type != "Bearer" || claims.Service != "" || claims.Grants == nil || len(claims.Grants) > 128 {
+	if token.Claims(&claims) != nil || !domain.ValidUUID(claims.ID) || token.Subject == "" || token.IssuedAt.IsZero() || claims.Type != "Bearer" || claims.Service != "" || claims.Grants == nil || len(claims.Grants) > 512 {
 		return domain.Principal{}, domain.ErrUnauthenticated
 	}
 	if s.Client == nil || len(s.ServiceToken) < 32 {
@@ -55,7 +55,7 @@ func (s Staff) Verify(ctx context.Context, raw string) (domain.Principal, error)
 	if err != nil {
 		return domain.Principal{}, staffRPCError(err)
 	}
-	if profile == nil || profile.GetPrincipalId() != strings.ToLower(claims.ID) || profile.GetIdpSubject() != token.Subject || len(profile.GetPermissionGrants()) > 128 {
+	if profile == nil || profile.GetPrincipalId() != strings.ToLower(claims.ID) || profile.GetIdpSubject() != token.Subject || len(profile.GetPermissionGrants()) > 512 {
 		return domain.Principal{}, domain.ErrUnavailable
 	}
 	if profile.GetPrincipalType() != "EMPLOYEE" || profile.GetProvisioningStatus() != "ACTIVE" {

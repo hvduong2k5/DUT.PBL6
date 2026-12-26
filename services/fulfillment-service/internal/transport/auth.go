@@ -29,7 +29,7 @@ type Auth struct {
 }
 
 func (a Auth) Verify(header, audience string) (d.Principal, error) {
-	if len(header) > 8192 {
+	if len(header) > 16384 {
 		return d.Principal{}, d.Fail("UNAUTHENTICATED", 401)
 	}
 	if audience == "fulfillment-internal" && len(a.InternalTokens) > 0 {
@@ -87,7 +87,7 @@ func (a Auth) staff(c *Claims) (d.Principal, error) {
 	if c.PermissionGrants == nil {
 		return d.Principal{}, d.Fail("EMPLOYEE_REQUIRED", 403)
 	}
-	if len(c.PermissionGrants) > 128 {
+	if len(c.PermissionGrants) > 512 {
 		return d.Principal{}, d.Fail("UNAUTHENTICATED", 401)
 	}
 	actor := d.Principal{ID: c.UserID}

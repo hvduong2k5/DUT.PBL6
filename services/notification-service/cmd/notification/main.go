@@ -58,7 +58,7 @@ func run() error {
 		}
 		return migrations.Check(ctx, pool)
 	}}
-	srv := &http.Server{Addr: c.Address, Handler: api.Router(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10}
+	srv := &http.Server{Addr: c.Address, Handler: api.Router(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10}
 	done := make(chan error, 1)
 	go func() { done <- srv.ListenAndServe() }()
 	select {

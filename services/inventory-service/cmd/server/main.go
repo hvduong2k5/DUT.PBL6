@@ -364,7 +364,7 @@ func main() {
 
 	var inspectionHTTP *http.Server
 	if inspectionConfig.Enabled {
-		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.HandlerWithCustody(returninspection.Store{DB: db}, inspectionConfig.Token, custodyFlag == "true"), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+		inspectionHTTP = &http.Server{Addr: inspectionConfig.Address, Handler: returninspection.HandlerWithCustody(returninspection.Store{DB: db}, inspectionConfig.Token, custodyFlag == "true"), ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second, WriteTimeout: 8 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 64 << 10}
 		listener, err := net.Listen("tcp", inspectionConfig.Address)
 		if err != nil {
 			log.Fatal("start private inspection request listener failed")
