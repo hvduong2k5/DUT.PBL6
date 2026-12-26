@@ -18,7 +18,7 @@ async function read(path: string, signal?: AbortSignal): Promise<RecordData> {
   let payload: unknown;
   try { payload = await response.json(); } catch { throw new Error("Phản hồi không hợp lệ. Không hiển thị dữ liệu giả."); }
   const data = payload && typeof payload === "object" && !Array.isArray(payload) ? payload as RecordData : undefined;
-  if (!response.ok) throw new Error(`${response.status === 401 ? "Vui lòng đăng nhập lại." : response.status === 403 ? "Thiếu quyền hoặc phạm vi phù hợp." : response.status === 404 ? "Không tìm thấy bản ghi." : "Không tải được dữ liệu."} ${data?.requestId ? `Mã yêu cầu: ${rowText(data.requestId)}` : ""}`);
+  if (!response.ok) throw new Error(`${data?.code === "PROCUREMENT_GATEWAY_ROUTE_NOT_CONFIGURED" ? "Cổng API chưa cấu hình đúng tuyến tới dịch vụ thu mua. Báo quản trị hệ thống kiểm tra gateway." : response.status === 401 ? "Vui lòng đăng nhập lại." : response.status === 403 ? "Thiếu quyền hoặc phạm vi phù hợp." : response.status === 404 ? "Không tìm thấy bản ghi." : "Không tải được dữ liệu."} ${data?.requestId ? `Mã yêu cầu: ${rowText(data.requestId)}` : ""}`);
   if (!data) throw new Error("Phản hồi không hợp lệ.");
   return data;
 }
@@ -156,16 +156,31 @@ export function DirectLookup({ onChanged }: { onChanged: () => void }) {
   useEffect(() => () => request.current?.abort(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); request.current?.abort(); setResult(undefined);
-    if (!options.some(([value]) => value === kind) || !UUID_PATTERN.test(id.trim())) { setMessage("Chọn loại bản ghi và nhập đúng mã bản ghi."); return; }
+    if (!options.some(([value]) => value === kind) || !id.trim()) { setMessage("Chọn loại bản ghi và nhập mã bản ghi."); return; }
     const controller = new AbortController(); request.current = controller; setMessage("Đang tra cứu…");
-    try { const row = await read(`${kind}/${id.trim()}`, controller.signal); if (!controller.signal.aborted) { setResult({ kind, row }); setMessage(""); } }
+    try {
+      let recordId = id.trim();
+      if (!UUID_PATTERN.test(recordId)) {
+        // Users know the displayed code (e.g. QA234-SUP), not the internal UUID.
+        const field = kind === "purchase-orders" ? "number" : kind === "contracts" ? "contract_number" : "code";
+        let found: RecordData | undefined;
+        for (let offset = 0; offset < 500 && !found; offset += 100) {
+          const list = await read(`${kind}?limit=100&offset=${offset}`, controller.signal);
+          const rows = records(list.items);
+          found = rows.find((item) => rowText(item[field]).trim().toLowerCase() === recordId.toLowerCase());
+          if (rows.length < 100) break;
+        }
+        if (!found) throw new Error(`Không tìm thấy bản ghi với mã “${recordId}”. Kiểm tra lại mã trong danh sách.`);
+        recordId = rowText(found.id);
+      }
+      const row = await read(`${kind}/${recordId}`, controller.signal); if (!controller.signal.aborted) { setResult({ kind, row }); setMessage(""); } }
     catch (cause) { if (!controller.signal.aborted) setMessage(cause instanceof Error ? cause.message : "Không tải được dữ liệu."); }
   }
   if (!options.length) return null;
   return <section className="proc-card" aria-label="Tìm bản ghi theo mã"><h2>Tìm bản ghi theo mã</h2><form onSubmit={(event) => void submit(event)} className="proc-actions">
     <label>Loại bản ghi <select value={kind} onChange={(event) => { request.current?.abort(); setResult(undefined); setMessage(""); setKind(event.target.value as ResourceKind); }}>{options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-    <label>Mã bản ghi <input required value={id} onChange={(event) => setID(event.target.value)} /></label><button>Tìm bản ghi</button>
-  </form><p>Quyền xử lý chênh lệch không tự cấp quyền đọc phiếu; cần VIEW hoặc RECEIVE phù hợp để xem chi tiết.</p>{message && <p role="status">{message}</p>}
+    <label>Mã bản ghi <input required value={id} onChange={(event) => setID(event.target.value)} placeholder="Ví dụ: QA234-SUP" /></label><button className="admin-primary-button">Tìm bản ghi</button>
+  </form><p>Nhập mã hiển thị trong danh sách (ví dụ QA234-SUP) hoặc mã bản ghi. Quyền xử lý chênh lệch không tự cấp quyền đọc phiếu.</p>{message && <p role="status">{message}</p>}
     {result && <ProcurementModal title="Chi tiết bản ghi" onClose={() => setResult(undefined)}><ResourceOperations key={`${result.kind}-${rowText(result.row.id)}-${rowText(result.row.updated_at)}`} kind={result.kind} row={result.row} onChanged={onChanged} /></ProcurementModal>}
   </section>;
 }

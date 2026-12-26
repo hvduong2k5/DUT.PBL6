@@ -9,6 +9,7 @@ import (
 	"github.com/omamx/notification-service/internal/config"
 	transport "github.com/omamx/notification-service/internal/transport/http"
 	"github.com/omamx/notification-service/internal/usecase"
+	"github.com/omamx/notification-service/internal/worker"
 	"github.com/omamx/notification-service/migrations"
 	"log/slog"
 	"net/http"
@@ -45,6 +46,11 @@ func run() error {
 	}
 	if err = migrations.Check(start, pool); err != nil {
 		return err
+	}
+	if c.KafkaBrokers != "" {
+		go worker.RunAuditRelay(ctx, pool, c.KafkaBrokers)
+	} else {
+		slog.Warn("KAFKA_BROKERS empty; notification audit outbox rows remain unpublished")
 	}
 	api := transport.API{Service: usecase.Service{Store: postgres.Store{Pool: pool}}, Auth: identity.Local{Token: c.LocalToken}, Ready: func(ctx context.Context) error {
 		if e := pool.Ping(ctx); e != nil {

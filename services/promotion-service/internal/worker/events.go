@@ -46,10 +46,16 @@ func NewEventWorkers(brokers, inputTopic, group, outputTopic, dlqTopic string, r
 	}
 }
 
-func (w *EventWorkers) Run(ctx context.Context) {
-	w.wg.Add(2)
-	go func() { defer w.wg.Done(); w.consumeOrderPaid(ctx) }()
+// Run always publishes the transactional outbox (including audit.events.v1
+// rows) so audit delivery does not depend on order-event consumption.
+// The order consumer only starts when consumeOrders is true.
+func (w *EventWorkers) Run(ctx context.Context, consumeOrders bool) {
+	w.wg.Add(1)
 	go func() { defer w.wg.Done(); w.publishOutbox(ctx) }()
+	if consumeOrders {
+		w.wg.Add(1)
+		go func() { defer w.wg.Done(); w.consumeOrderPaid(ctx) }()
+	}
 }
 
 func (w *EventWorkers) Close() error {
