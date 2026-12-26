@@ -157,7 +157,7 @@ func TestStaffRejectsMalformedRPCResponse(t *testing.T) {
 				case "subject mismatch":
 					r.IdpSubject = "other-subject"
 				case "grant count":
-					for len(r.PermissionGrants) < 129 {
+					for len(r.PermissionGrants) < 513 {
 						r.PermissionGrants = append(r.PermissionGrants, r.PermissionGrants[0])
 					}
 				case "message size":

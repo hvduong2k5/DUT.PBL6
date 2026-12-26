@@ -65,7 +65,7 @@ type CurrentStaffGrantsResponse struct {
 	IdpSubject         string                 `protobuf:"bytes,2,opt,name=idp_subject,json=idpSubject,proto3" json:"idp_subject,omitempty"`
 	PrincipalType      string                 `protobuf:"bytes,3,opt,name=principal_type,json=principalType,proto3" json:"principal_type,omitempty"`
 	ProvisioningStatus string                 `protobuf:"bytes,4,opt,name=provisioning_status,json=provisioningStatus,proto3" json:"provisioning_status,omitempty"`
-	// Only traceability.* grants, at most 128; never silently truncate.
+	// Only traceability.* grants, at most 512; never silently truncate.
 	PermissionGrants []*StaffPermissionGrant `protobuf:"bytes,5,rep,name=permission_grants,json=permissionGrants,proto3" json:"permission_grants,omitempty"`
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache

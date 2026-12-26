@@ -18,7 +18,7 @@ message CurrentStaffGrantsResponse {
   string idp_subject = 2;
   string principal_type = 3;
   string provisioning_status = 4;
-  // Only traceability.* grants, at most 128; never silently truncate.
+  // Only traceability.* grants, at most 512; never silently truncate.
   repeated StaffPermissionGrant permission_grants = 5;
 }
 message StaffPermissionGrant {

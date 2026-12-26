@@ -101,7 +101,7 @@ class PilotAuth:
             if not {"INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"}.issubset(persona.permissions):
                 raise forbidden()
             return self.pilot(persona)
-        if not header.startswith("Bearer ") or len(header) > 8192:
+        if not header.startswith("Bearer ") or len(header) > 16384:
             raise unauthenticated()
         try:
             claims = jwt.decode(
@@ -130,7 +130,7 @@ class PilotAuth:
     def scoped(self, persona, permission, grants):
         if persona.principalType != "EMPLOYEE" or persona.provisioningStatus != "ACTIVE":
             raise forbidden()
-        if not isinstance(grants, list) or len(grants) > 128:
+        if not isinstance(grants, list) or len(grants) > 512:
             raise forbidden()
         if grants and isinstance(grants[0], Grant):
             allowed = any(

@@ -50,7 +50,7 @@ func (c staffAuthorizationClaims) staffGrants() ([]domain.PermissionGrant, bool,
 	if c.PermissionGrants == nil {
 		return nil, false, nil
 	}
-	if len(c.PermissionGrants) > 128 {
+	if len(c.PermissionGrants) > 512 {
 		return nil, true, invalid
 	}
 	grants := make([]domain.PermissionGrant, 0, len(c.PermissionGrants))

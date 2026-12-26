@@ -36,7 +36,7 @@ class CustomerAuth:
             raise Error(401, "UNAUTHENTICATED")
         headers, claims = {}, None
         if bearer:
-            if not bearer.startswith("Bearer ") or len(bearer) > 8192:
+            if not bearer.startswith("Bearer ") or len(bearer) > 16384:
                 raise Error(401, "UNAUTHENTICATED")
             try:
                 claims = jwt.decode(
