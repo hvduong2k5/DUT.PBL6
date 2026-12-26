@@ -52,10 +52,10 @@ export interface ResolvedCustomerAuth {
    */
   credential: string | undefined;
   /** Attach rotated session cookies to the handler response. Identity when nothing rotated. */
-  finalize: (response: Response) => Response;
+  finalize: <T extends Response>(response: T) => T;
 }
 
-const passThroughFinalize = (response: Response): Response => response;
+const passThroughFinalize = <T extends Response>(response: T): T => response;
 
 const CONFIGURATION_ERROR_MARKERS = [
   "Invalid WEB_AUTH_MODE",
@@ -98,7 +98,7 @@ export function classifyCustomerAuthFailure(cause: unknown): CustomerAuthError {
 
 type RefreshedSession = Awaited<ReturnType<typeof refreshOidc>>;
 
-function finalizeRefreshedResponse(original: Response, refreshed: RefreshedSession): Response {
+function finalizeRefreshedResponse<T extends Response>(original: T, refreshed: RefreshedSession): T {
   try {
     // The original response may be a proxied fetch response whose headers
     // are immutable, so rotated cookies are attached through a fresh
@@ -111,7 +111,7 @@ function finalizeRefreshedResponse(original: Response, refreshed: RefreshedSessi
       headers: new Headers(original.headers)
     });
     applyTokens(envelope, refreshed.tokens, refreshed.session);
-    return envelope;
+    return envelope as unknown as T;
   } catch {
     // Never log token or cookie values. Degrading to the original response
     // keeps the current request working; the next one will surface

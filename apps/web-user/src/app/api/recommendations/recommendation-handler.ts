@@ -1,6 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
+import { resolveCustomerCredential } from "@/lib/auth/customer-auth";
+import { credentialHeaders } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
 import { aiAgentUpstreamUrl, gatewayUpstreamUrl } from "@/lib/upstream";
 import type { Placement, Recommendations } from "@/lib/recommendation/types";
@@ -154,7 +155,8 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
   let body: Buffer | undefined;
   try {
     const webOrigin = origin(request);
-    applyTrustedAuthorization(headers, request);
+    const auth = await resolveCustomerCredential(request);
+    credentialHeaders(headers, auth.credential);
     if (request.method !== "GET") {
       const cookie = request.cookies.get(CSRF)?.value ?? "";
       const token = request.headers.get("x-csrf-token") ?? "";
@@ -182,13 +184,13 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
       body: body ? new Uint8Array(body) : undefined, cache: "no-store", redirect: "manual",
       // The AI endpoint resolves Analytics + Catalog + stock before answering.
       signal: AbortSignal.timeout(route ? 1000 : 10000) });
-    if (upstream.status >= 300 && upstream.status < 400) return error(502, "INVALID_RECOMMENDATION_REDIRECT");
+    if (upstream.status >= 300 && upstream.status < 400) return auth.finalize(error(502, "INVALID_RECOMMENDATION_REDIRECT"));
     if (!route && upstream.ok) {
       const placement = (url.searchParams.get("placement") ?? "home") as Placement;
       const mapped = mapAiRecommendations(await upstream.json().catch(() => null), placement);
-      if (!mapped) return error(502, "INVALID_RECOMMENDATION_RESPONSE");
-      return NextResponse.json(await enrichFromCatalog(mapped),
-        { headers: { "Cache-Control": "private, no-store" } });
+      if (!mapped) return auth.finalize(error(502, "INVALID_RECOMMENDATION_RESPONSE"));
+      return auth.finalize(NextResponse.json(await enrichFromCatalog(mapped),
+        { headers: { "Cache-Control": "private, no-store" } }));
     }
     const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
     for (const name of ["content-type", "etag", "retry-after", "x-request-id"]) {
@@ -201,6 +203,13 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
         path: "/", sameSite: "strict", secure: webOrigin.startsWith("https:"), maxAge: 86400, httpOnly: false
       });
     }
-    return response;
-  } catch { return error(503, "RECOMMENDATION_TEMPORARILY_UNAVAILABLE"); }
+    return auth.finalize(response);
+  } catch (cause) {
+    if (cause && typeof cause === "object" && "status" in cause && "code" in cause) {
+      const status = Number((cause as { status: unknown }).status) || 503;
+      const code = String((cause as { code: unknown }).code);
+      return NextResponse.json({ code, message: status === 401 ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : "Chưa thể tải gợi ý sản phẩm.", requestId: crypto.randomUUID() }, { status, headers: { "Cache-Control": "private, no-store" } });
+    }
+    return error(503, "RECOMMENDATION_TEMPORARILY_UNAVAILABLE");
+  }
 }
