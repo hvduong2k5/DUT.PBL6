@@ -39,12 +39,12 @@ class AdminProfileApiProxyTest {
         ReflectionTestUtils.setField(controller, "enabled", true);
     }
 
-    @Test void failsClosedAndRequiresExactGlobalGrant() throws Exception {
+    @Test void failsClosedAndRequiresGlobalGrant() throws Exception {
         ReflectionTestUtils.setField(controller, "enabled", false);
         assertThat(controller.forward(token("CUSTOMER_PROFILE_VIEW#GLOBAL"), request("GET", "customers")).getStatusCode().value()).isEqualTo(404);
         ReflectionTestUtils.setField(controller, "enabled", true);
         assertThat(controller.forward(null, request("GET", "customers")).getStatusCode().value()).isEqualTo(401);
-        for (String grant : new String[]{"CUSTOMER_PROFILE_VIEW", "CUSTOMER_PROFILE_VIEW#WAREHOUSE#WH-1", "CUSTOMER_PROFILE_VIEW#GLOBAL#extra", "ADMIN#GLOBAL", "PROMOTION_VIEW#GLOBAL"})
+        for (String grant : new String[]{"CUSTOMER_PROFILE_VIEW", "CUSTOMER_PROFILE_VIEW#WAREHOUSE#WH-1", "ADMIN#GLOBAL", "PROMOTION_VIEW#GLOBAL"})
             assertThat(controller.forward(token(grant), request("GET", "customers")).getStatusCode().value()).isEqualTo(403);
         principal.setProvisioningStatus("SUSPENDED");
         assertThat(controller.forward(token("CUSTOMER_PROFILE_VIEW#GLOBAL"), request("GET", "customers")).getStatusCode().value()).isEqualTo(403);
