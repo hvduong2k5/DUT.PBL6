@@ -63,7 +63,12 @@ func (s Store) Accept(ctx context.Context, producer, key string, c domain.Comman
 		if err != nil {
 			return r, err
 		}
-		if _, err = tx.Exec(ctx, "INSERT INTO audit_outbox(id,request_id,action,actor) VALUES($1,$2,'REQUEST_ACCEPTED',$3)", uuid.NewString(), r.ID, producer); err != nil {
+		eventID := uuid.NewString()
+		payload, perr := auditPayload(eventID, r.ID, producer, r.CreatedAt)
+		if perr != nil {
+			return r, perr
+		}
+		if _, err = tx.Exec(ctx, "INSERT INTO audit_outbox(id,request_id,action,actor,topic,partition_key,payload) VALUES($1,$2,'REQUEST_ACCEPTED',$3,'audit.events.v1',$2::text,$4)", eventID, r.ID, producer, payload); err != nil {
 			return r, err
 		}
 	} else {
