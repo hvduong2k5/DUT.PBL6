@@ -107,7 +107,7 @@
    top/left, above the modal backdrop so the modal scroll area cannot clip it. */
 .admin-row-menu-fixed { position: fixed; z-index: 120; right: auto; }
 /* Permission catalog: the Action column was 8% wide, too narrow for 14-character codes in Be Vietnam Pro. */
-.admin-permission-catalog-table { min-width: 1060px; }
+.admin-permission-catalog-table { min-width: 1020px; }
 .admin-permission-catalog-table th, .admin-permission-catalog-table td { padding-inline: 6px; }
 .admin-permission-catalog-table th:nth-child(1) { width: 18%; }
 .admin-permission-catalog-table th:nth-child(2) { width: 15%; }
