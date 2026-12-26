@@ -2302,6 +2302,13 @@ paths:
       - Authentication
       operationId: getUsersMe
       summary: Get current authenticated principal profile and roles/scopes.
+      description: >-
+        Permissions and permission grants are the effective IAM grants. For
+        an ACTIVE employee whose token permission_grants claim differs from
+        those effective grants, identity reconciles the Keycloak attribute
+        (additive drift takes effect on the next token refresh/re-login;
+        grants the token carries but the principal no longer holds also
+        revoke sessions).
       x-lifecycle: stable
       x-backlog:
       - EPIC_01

@@ -201,6 +201,16 @@
         </where>
     </select>
 
+    <select id="findActiveEmployeePrincipalIds" resultType="java.util.UUID">
+        SELECT principal_id
+        FROM identity_principals
+        WHERE principal_type = 'EMPLOYEE'
+          AND provisioning_status = 'ACTIVE'
+          AND idp_subject IS NOT NULL
+          AND idp_subject &lt;&gt; ''
+        ORDER BY created_at, principal_id
+    </select>
+
     <select id="hasRoleCode" resultType="boolean">
         SELECT EXISTS (
             SELECT 1

@@ -17,3 +17,8 @@ mybatis:
   type-handlers-package: com.hvduong.identity.infrastructure.persistence.mybatis.typehandler
   configuration:
     map-underscore-to-camel-case: true
+
+app:
+  permission-sync:
+    # Startup resync talks to Keycloak; unit/integration tests cover it directly.
+    startup-enabled: false

@@ -1,5 +1,6 @@
 package com.hvduong.identity.application.iam;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,7 +27,9 @@ public interface PermissionSyncService {
         ROLE_DISABLE,
         ROLE_ENABLE,
         ACCOUNT_STATUS_CHANGE,
-        MANUAL_RESYNC
+        MANUAL_RESYNC,
+        STARTUP_RESYNC,
+        TOKEN_GRANT_DRIFT
     }
 
     /**
@@ -75,4 +78,32 @@ public interface PermissionSyncService {
      * @return number of principals synced successfully
      */
     int syncAllPrincipalsForRole(UUID roleId, boolean forceRelogin, Trigger trigger, UUID actorId);
+
+    /**
+     * Sync every ACTIVE employee principal. Run once after startup (Flyway
+     * migrations have applied by then) so permission catalogue seeds shipped
+     * in a migration reach the Keycloak {@code permission_grants} attribute
+     * without a manual resync per account. Without this, an account created
+     * before a seed (for example CUSTOMER_PROFILE_VIEW in V50) keeps minting
+     * tokens from the stale attribute snapshot while /users/me already
+     * reports the new effective grants, and downstream services that verify
+     * the signed claim keep answering 403.
+     *
+     * @return number of principals synced successfully
+     */
+    int syncAllActiveEmployees();
+
+    /**
+     * Reconcile the Keycloak projection when the grants carried by the
+     * caller's current token differ from the effective grants resolved from
+     * the IAM database. Additive drift (new catalogue permissions missing
+     * from the token) syncs without forcing a re-login; the next token
+     * refresh carries them. Reductive drift (the token still carries grants
+     * the principal no longer holds) also revokes sessions so the stale
+     * token cannot keep using them.
+     *
+     * @return true when a sync was pushed to Keycloak
+     */
+    boolean syncPrincipalIfTokenGrantsStale(
+            UUID principalId, Collection<String> tokenGrants, List<PermissionGrant> effectiveGrants);
 }

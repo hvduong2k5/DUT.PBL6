@@ -2,6 +2,8 @@ package com.hvduong.identity.application.iam.impl;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -103,8 +105,7 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
         try {
             grants = resolveEffectivePermissionGrants(principalId);
             List<String> grantStrings = grants.stream()
-                    .map(g -> g.permission() + "#" + (g.scopeType() != null ? g.scopeType() : "GLOBAL")
-                            + (!"GLOBAL".equals(g.scopeType()) && g.scopeId() != null && !g.scopeId().isBlank() ? "#" + g.scopeId() : ""))
+                    .map(PermissionSyncServiceImpl::grantString)
                     .toList();
             keycloakAdminClient.updateUserPermissionsWithGrants(
                     principal.getIdpSubject(), grantStrings, principal.getPrincipalType());
@@ -152,6 +153,90 @@ public class PermissionSyncServiceImpl implements PermissionSyncService {
             }
         }
         return synced;
+    }
+
+    @Override
+    public int syncAllActiveEmployees() {
+        List<UUID> principalIds;
+        try {
+            principalIds = principalMapper.findActiveEmployeePrincipalIds();
+        } catch (Exception ex) {
+            log.error("Startup permission resync could not list active employees", ex);
+            return 0;
+        }
+        if (principalIds == null || principalIds.isEmpty()) {
+            return 0;
+        }
+        int synced = 0;
+        for (UUID principalId : principalIds) {
+            try {
+                if (syncPrincipal(principalId, false, Trigger.STARTUP_RESYNC, null).success()) {
+                    synced++;
+                }
+            } catch (Exception ex) {
+                // One broken principal must not stop the rest of the resync.
+                log.error("Startup permission resync failed [principalId={}]", principalId, ex);
+            }
+        }
+        log.info("Startup permission resync synced {}/{} active employee(s)", synced, principalIds.size());
+        return synced;
+    }
+
+    @Override
+    public boolean syncPrincipalIfTokenGrantsStale(
+            UUID principalId, Collection<String> tokenGrants, List<PermissionGrant> effectiveGrants) {
+        if (principalId == null || tokenGrants == null || effectiveGrants == null) {
+            return false;
+        }
+        Set<String> token = new HashSet<>();
+        for (String grant : tokenGrants) {
+            String normalized = normalizeGrantString(grant);
+            if (normalized != null) {
+                token.add(normalized);
+            }
+        }
+        Set<String> effective = new HashSet<>();
+        for (PermissionGrant grant : effectiveGrants) {
+            if (grant != null && grant.permission() != null && !grant.permission().isBlank()) {
+                effective.add(grantString(grant));
+            }
+        }
+        if (token.equals(effective)) {
+            return false;
+        }
+        // Grants present in the token but no longer effective are a
+        // reduction: revoke sessions so the stale token stops working.
+        // Purely additive drift only needs the attribute refreshed; the
+        // next token refresh then carries the new grants.
+        boolean reduction = !effective.containsAll(token);
+        log.info("Token permission grants drifted from IAM grants [principalId={}, tokenGrants={}, effectiveGrants={}, reduction={}]",
+                principalId, token.size(), effective.size(), reduction);
+        return syncPrincipal(principalId, reduction, Trigger.TOKEN_GRANT_DRIFT, principalId).success();
+    }
+
+    /** Wire format shared with the Keycloak attribute: GLOBAL is unscoped. */
+    static String grantString(PermissionGrant grant) {
+        String scopeType = grant.scopeType() != null && !grant.scopeType().isBlank()
+                ? grant.scopeType() : "GLOBAL";
+        return grant.permission() + "#" + scopeType
+                + (!"GLOBAL".equals(scopeType) && grant.scopeId() != null && !grant.scopeId().isBlank()
+                        ? "#" + grant.scopeId() : "");
+    }
+
+    /** Normalize a token grant string; a stray scope id on GLOBAL is dropped. */
+    static String normalizeGrantString(String grant) {
+        if (grant == null) {
+            return null;
+        }
+        String trimmed = grant.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String[] parts = trimmed.split("#", -1);
+        if (parts.length >= 2 && "GLOBAL".equals(parts[1])) {
+            return parts[0] + "#GLOBAL";
+        }
+        return trimmed;
     }
 
     private void revokeSessions(UUID principalId, String idpSubject, Trigger trigger, UUID actorId) {

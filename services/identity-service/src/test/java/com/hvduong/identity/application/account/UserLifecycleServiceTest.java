@@ -231,6 +231,34 @@ class UserLifecycleServiceTest {
     }
 
     @Test
+    void getProfileBySubject_StaleTokenGrants_ReconcilesKeycloakProjection() {
+        // SUPER_ADMIN created before V50: effective grants include
+        // CUSTOMER_PROFILE_VIEW but the token snapshot does not.
+        UUID principalId = UUID.randomUUID();
+        IdentityPrincipalRow row = new IdentityPrincipalRow();
+        row.setPrincipalId(principalId);
+        row.setIdpSubject("kc-super");
+        row.setPrincipalType("EMPLOYEE");
+        row.setProvisioningStatus("ACTIVE");
+        when(principalMapper.findByIssuerAndSubject("issuer", "kc-super")).thenReturn(row);
+        when(roleAssignmentMapper.findActiveByPrincipal(eq(principalId), any(OffsetDateTime.class)))
+                .thenReturn(Collections.emptyList());
+        var effective = List.of(
+                new com.hvduong.identity.application.iam.PermissionSyncService.PermissionGrant(
+                        "ROLE_VIEW", "GLOBAL", null),
+                new com.hvduong.identity.application.iam.PermissionSyncService.PermissionGrant(
+                        "CUSTOMER_PROFILE_VIEW", "GLOBAL", null));
+        when(permissionSyncService.resolveEffectivePermissionGrants(principalId)).thenReturn(effective);
+
+        var profile = service.getProfileBySubject(
+                "issuer", "kc-super", "admin@local.com", List.of("ROLE_VIEW#GLOBAL")).orElseThrow();
+
+        assertEquals(List.of("ROLE_VIEW", "CUSTOMER_PROFILE_VIEW"), profile.getPermissions());
+        verify(permissionSyncService).syncPrincipalIfTokenGrantsStale(
+                principalId, List.of("ROLE_VIEW#GLOBAL"), effective);
+    }
+
+    @Test
     void suspendAccount_Success_UpdatesDbKeycloakAuditAndOutbox() {
         UUID principalId = UUID.randomUUID();
         UUID actorId = UUID.randomUUID();

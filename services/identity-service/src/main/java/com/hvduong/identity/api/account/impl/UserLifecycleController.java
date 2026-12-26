@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -33,7 +34,8 @@ public class UserLifecycleController implements UserLifecycleApi {
         String subject = jwt.getSubject();
         String email = jwt.getClaimAsString("email");
 
-        return userLifecycleService.getProfileBySubject(jwt.getIssuer().toString(), subject, email)
+        return userLifecycleService.getProfileBySubject(
+                        jwt.getIssuer().toString(), subject, email, tokenPermissionGrants(jwt))
                 .map(profile -> {
                     if (!"ACTIVE".equals(profile.getProvisioningStatus())
                             || !profile.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) {
@@ -86,6 +88,21 @@ public class UserLifecycleController implements UserLifecycleApi {
 
         userLifecycleService.changeOwnPassword(actorId, request.getCurrentPassword(), request.getNewPassword());
         return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công", null));
+    }
+
+    /** The signed permission_grants claim, or null when the token carries none. */
+    private List<String> tokenPermissionGrants(Jwt jwt) {
+        Object raw = jwt.getClaims().get("permission_grants");
+        if (raw instanceof List<?> grants) {
+            return grants.stream()
+                    .filter(String.class::isInstance)
+                    .map(String.class::cast)
+                    .toList();
+        }
+        if (raw instanceof String grant && !grant.isBlank()) {
+            return List.of(grant);
+        }
+        return null;
     }
 
     private UUID extractActorId(Jwt jwt, String actorHeader) {
