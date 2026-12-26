@@ -103,6 +103,12 @@ describe("live Procurement BFF", () => {
       expect((await result.json()).requestId).toBeTruthy();
     }
   });
+  it("maps Kong upstream resolution failures to a gateway configuration error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ message: "name resolution failed", request_id: "kong-1" }, { status: 503 })));
+    const result = await handleProcurement(request("supply-plans?limit=20&offset=0"), ["supply-plans"]);
+    expect(result.status).toBe(503);
+    expect((await result.json()).code).toBe("PROCUREMENT_GATEWAY_ROUTE_NOT_CONFIGURED");
+  });
   it("requires explicit private HTTP opt-in and never follows an unconfigured upstream", async () => {
     const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
     for (const url of ["", "http://identity.test/api/v1", "https://user:pass@identity.test/api/v1", "https://identity.test/api/v1?target=x", "https://identity.test/api/v1/../other"]) {

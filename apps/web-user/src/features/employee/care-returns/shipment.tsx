@@ -48,7 +48,7 @@ export function ReturnShipment({ caseId, shipmentId }: { caseId: string; shipmen
     <p>Chỉ theo dõi bước tạo chuyến; không xác nhận đã lấy hàng, nhận kho, nhập tồn hoặc hoàn tiền.</p>
     {!shipmentId ? <p>Chưa có mã chuyến liên kết trong hồ sơ.</p> : <>
       <p>Mã liên kết: {shipmentId}</p>
-      <button disabled={busy || retryUntil !== 0} onClick={() => void load()}>{busy ? "Đang tải trạng thái…" : retryUntil ? "Chờ trước khi tải lại" : "Tải trạng thái chuyến hoàn"}</button>
+      <button className="admin-secondary-button" disabled={busy || retryUntil !== 0} onClick={() => void load()}>{busy ? "Đang tải trạng thái…" : retryUntil ? "Chờ trước khi tải lại" : "Tải trạng thái chuyến hoàn"}</button>
       {busy && <p role="status">Đang đọc Shipping…</p>}
       {value && <ShipmentSnapshot value={value} />}
     </>}

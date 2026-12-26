@@ -73,7 +73,13 @@ export async function handleProcurement(request: NextRequest, parts: string[]) {
     const text = await boundedBody(response.body, 1 << 20);
     const data: unknown = JSON.parse(text);
     if (!data || typeof data !== "object" || Array.isArray(data)) return error(502, "PROCUREMENT_INVALID_RESPONSE");
-    if (!response.ok && !(typeof (data as Record<string, unknown>).code === "string" && typeof (data as Record<string, unknown>).requestId === "string")) return error(502, "PROCUREMENT_INVALID_RESPONSE");
+    if (!response.ok && !(typeof (data as Record<string, unknown>).code === "string" && typeof (data as Record<string, unknown>).requestId === "string")) {
+      // Kong itself answers 502/503/504 (e.g. "name resolution failed") when a
+      // route points at an upstream host that does not resolve on the deploy
+      // network. That is a gateway configuration fault, not bad data.
+      if ([502, 503, 504].includes(response.status)) return error(503, "PROCUREMENT_GATEWAY_ROUTE_NOT_CONFIGURED");
+      return error(502, "PROCUREMENT_INVALID_RESPONSE");
+    }
     const outgoing = new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" });
     const retry = response.headers.get("retry-after");
     if (retry && /^[0-9]{1,6}$/u.test(retry)) outgoing.set("Retry-After", retry);

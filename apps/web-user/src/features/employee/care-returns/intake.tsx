@@ -82,15 +82,15 @@ export function IntakeCancellationPanel() {
     <h2>Hủy intake chưa thành hồ sơ</h2>
     <p>Nhập mã tiếp nhận do công cụ đối soát cung cấp. Không dùng chức năng này để hủy hồ sơ đổi trả đã tạo.</p>
     <label>Mã intake <input value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setChecked(false); setStatus(undefined); setConfirmed(false); }} /></label>
-    <button disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
+    <button className="admin-secondary-button" disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
     {error && <p role="alert">{error}</p>}
     {status && <IntakeSnapshot value={status} />}
-    {pending && <section><p>Đang giữ nguyên yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void send()}>Gửi lại đúng yêu cầu cũ{wait > 0 ? ` (${wait}s)` : ""}</button></section>}
+    {pending && <section><p>Đang giữ nguyên yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button className="admin-secondary-button" disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void send()}>Gửi lại đúng yêu cầu cũ{wait > 0 ? ` (${wait}s)` : ""}</button></section>}
     {!pending && checked && actionable && hasPermission("RETURN_CASE_REVIEW") && <fieldset disabled={busy}>
       <legend>{status ? "Gửi lại sau khi đã kiểm tra lỗi" : "Yêu cầu hủy tiếp nhận"}</legend>
       <label>Lý do <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
       <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra đúng mã intake và hiểu đây không phải thao tác hủy đơn hoặc hoàn tiền.</label>
-      <button disabled={!confirmed || !reason.trim()} onClick={() => void send()}>{status ? "Xác nhận gửi lại theo phiên bản hiện tại" : "Xác nhận hủy tiếp nhận"}</button>
+      <button className="admin-secondary-button" disabled={!confirmed || !reason.trim()} onClick={() => void send()}>{status ? "Xác nhận gửi lại theo phiên bản hiện tại" : "Xác nhận hủy tiếp nhận"}</button>
     </fieldset>}
     {!hasPermission("RETURN_CASE_REVIEW") && <p>Chỉ xem: cần quyền xem xét hồ sơ đổi trả phạm vi toàn hệ thống để hủy hoặc gửi lại.</p>}
   </section>;

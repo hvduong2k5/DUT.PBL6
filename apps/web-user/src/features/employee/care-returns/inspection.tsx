@@ -36,16 +36,16 @@ export function InspectionRegistrationPanel() {
   return <section className={styles.workspace} aria-label="Đăng ký kiểm nhận hàng hoàn">
     <h2>Đăng ký kiểm nhận hàng hoàn</h2><p>Tra cứu hồ sơ đã duyệt trả hàng và có chuyến hoàn. Không nhập tay quyết định, số lượng, kho nhận hoặc số tiền.</p>
     <label>Mã hồ sơ kiểm nhận <input value={input} disabled={busy || frozen || state.phase === "registered"} onChange={event => { setInput(event.target.value); setConfirmed(false); }} /></label>
-    <button disabled={busy || wait > 0} onClick={() => { setConfirmed(false); void session.lookup(input); }}>{busy ? "Đang xử lý…" : "Tra cứu / đối soát đăng ký"}{wait > 0 ? ` (${wait}s)` : ""}</button>
+    <button className="admin-secondary-button" disabled={busy || wait > 0} onClick={() => { setConfirmed(false); void session.lookup(input); }}>{busy ? "Đang xử lý…" : "Tra cứu / đối soát đăng ký"}{wait > 0 ? ` (${wait}s)` : ""}</button>
     {state.message && <p role={state.phase === "blocked" || state.phase === "uncertain" ? "alert" : "status"}>{state.message}</p>}
     {state.receipt && <InspectionSnapshot value={state.receipt} />}
     {state.phase === "ready" && state.scope && <section><p>Quyết định đã lưu: {state.scope.decision} · phiên bản {state.scope.version}</p>
       <p>Chuyến hoàn: {state.scope.shipment}</p>
       {hasPermission("RETURN_CASE_REVIEW") && <fieldset><legend>Đăng ký mới sau xác minh</legend>
         <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra đúng hồ sơ; chưa gửi đăng ký trước đó và không bị mất bản gốc. Kết quả tra cứu 404 không chứng minh chưa từng đăng ký.</label>
-        <button disabled={!confirmed || input.trim() !== state.scope.id || wait > 0} onClick={() => void session.submit(confirmed)}>Xác nhận đăng ký kiểm nhận</button></fieldset>}</section>}
+        <button className="admin-secondary-button" disabled={!confirmed || input.trim() !== state.scope.id || wait > 0} onClick={() => void session.submit(confirmed)}>Xác nhận đăng ký kiểm nhận</button></fieldset>}</section>}
     {frozen && <section><p>Bản gốc đang giữ trong bộ nhớ trang. Không rời trang, đổi nhân viên hay tạo yêu cầu khác.</p>
-      <button disabled={busy || wait > 0 || state.retryAllowed === false || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void session.submit()}>Gửi lại đúng đăng ký gốc</button></section>}
+      <button className="admin-secondary-button" disabled={busy || wait > 0 || state.retryAllowed === false || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void session.submit()}>Gửi lại đúng đăng ký gốc</button></section>}
     {!hasPermission("RETURN_CASE_REVIEW") && <p>Chỉ xem: cần RETURN_CASE_REVIEW phạm vi GLOBAL để đăng ký.</p>}
     <p>Không tự gửi lại hoặc lưu lệnh/khóa/hồ sơ trong trình duyệt. Chỉ lưu dấu chặn ngẫu nhiên; mất trang cần đối soát thủ công, không xóa dấu để tạo khóa mới. Nhận hàng, kiểm nhận, nhập tồn và hoàn tiền là các bước riêng.</p>
   </section>;

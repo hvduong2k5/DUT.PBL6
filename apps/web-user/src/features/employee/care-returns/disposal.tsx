@@ -38,7 +38,7 @@ function DisposalReader({owner}:{owner:string}){
   return <section id="disposal" className={styles.workspace} aria-label="Tra cứu tiến độ xử lý hàng"><h2>Tiến độ xử lý hàng hoàn</h2>
     <p>Chỉ đọc xác nhận xử lý hàng do kho ghi nhận và hệ thống xác minh; không có thao tác xử lý hàng hay hoàn tiền.</p>
     <label>Mã hồ sơ <input value={input} onChange={event=>{reader.clear();setInput(event.target.value);}}/></label>
-    <button disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tiến độ xử lý hàng{wait>0?` (${wait}s)`:""}</button>
+    <button className="admin-secondary-button" disabled={state.phase==="loading"||wait>0} onClick={()=>void reader.lookup(input.trim())}>Tra cứu / tải lại tiến độ xử lý hàng{wait>0?` (${wait}s)`:""}</button>
     {state.message&&<p role={state.phase==="error"?"alert":"status"}>{state.message}</p>}
     {state.value&&<DisposalSnapshot value={state.value}/>}
     <p>Không tự tải lại hoặc lưu hồ sơ trong trình duyệt. Đổi hồ sơ, đổi nhân viên hoặc rời/ẩn trang sẽ xóa kết quả đang xem.</p>

@@ -29,5 +29,5 @@ function EvidenceLink({caseId, fileId, index}: {caseId: string; fileId: string; 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Không thể mở bằng chứng."); }
     finally { setBusy(false); }
   }
-  return <div><span>Bằng chứng {index} </span><button disabled={busy} onClick={() => void load()}>{busy ? "Đang xác minh…" : "Cấp liên kết xem"}</button>{access && <a href={access.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"> Mở tệp (liên kết ngắn hạn)</a>}{error && <p role="alert">{error}</p>}</div>;
+  return <div><span>Bằng chứng {index} </span><button className="admin-secondary-button" disabled={busy} onClick={() => void load()}>{busy ? "Đang xác minh…" : "Cấp liên kết xem"}</button>{access && <a href={access.url} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"> Mở tệp (liên kết ngắn hạn)</a>}{error && <p role="alert">{error}</p>}</div>;
 }
