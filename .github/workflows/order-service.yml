@@ -67,6 +67,12 @@ jobs:
           python packages/contracts/mvp/verify.py
           python packages/contracts/verify_order_design.py --descriptor .system_generated/mvp-contracts/descriptor.pb --output docs/04_testing/order-service/design-contracts-verification.json
           python services/order-service/scripts/verify-contracts.py
+      - name: Restore the synthetic Order database and compare ledger and records
+        env:
+          SANDBOX_RUNNER: ${{ runner.environment }}
+        run: |
+          grep -q '^--- PASS: TestPreMergeCODRecoveryRehearsal ' order-go-result.txt
+          bash services/order-service/scripts/check-sandbox-restore.sh
       - name: Build deployable sandbox image
         run: docker build -t omamx/order-service:ci services/order-service
       - uses: actions/upload-artifact@v4
