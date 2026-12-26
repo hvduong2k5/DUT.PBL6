@@ -103,7 +103,9 @@ class IdentityPrincipalMapperIntegrationTest {
         insertPrincipal(employee, "EMPLOYEE", "ACTIVE", "kc-employee-" + employee);
         insertPrincipal(suspended, "EMPLOYEE", "SUSPENDED", "kc-suspended-" + suspended);
         insertPrincipal(customer, "CUSTOMER", "ACTIVE", "kc-customer-" + customer);
-        insertPrincipal(unlinked, "EMPLOYEE", "ACTIVE", null);
+        // ck_active_principal_has_subject forbids ACTIVE with a null subject,
+        // so an unlinked employee is PENDING until Keycloak linking completes.
+        insertPrincipal(unlinked, "EMPLOYEE", "PENDING", null);
 
         var ids = identityPrincipalMapper.findActiveEmployeePrincipalIds();
 
