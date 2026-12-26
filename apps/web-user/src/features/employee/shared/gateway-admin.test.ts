@@ -111,4 +111,32 @@ describe("gatewayAdminFetch OIDC mode", () => {
     expect((options.headers as Headers).get("Authorization")).toBe("Bearer staff-jwt");
     expect((options.headers as Headers).get("Cookie")).toBeNull();
   });
+
+  it("retries a read once when the upstream fetch fails transiently", async () => {
+    vi.stubEnv("WEB_AUTH_MODE", "oidc");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://gateway.test/api/v1");
+    const fetcher = vi.fn()
+      .mockRejectedValueOnce(new TypeError("fetch failed"))
+      .mockResolvedValueOnce(Response.json({ items: [], total: 0 }));
+    vi.stubGlobal("fetch", fetcher);
+    const request = new NextRequest("https://store.test/api/admin/customers", {
+      headers: { Cookie: "oma_access_token=staff-token" }
+    });
+    const { status } = await gatewayAdminFetch(request, "/admin/customers?limit=50&offset=0");
+    expect(status).toBe(200);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not replay a mutation when the upstream fetch fails", async () => {
+    vi.stubEnv("WEB_AUTH_MODE", "oidc");
+    vi.stubEnv("API_GATEWAY_UPSTREAM_URL", "https://gateway.test/api/v1");
+    const fetcher = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
+    vi.stubGlobal("fetch", fetcher);
+    const request = new NextRequest("https://store.test/api/admin/coupons", {
+      headers: { Cookie: "oma_access_token=staff-token" }
+    });
+    await expect(gatewayAdminFetch(request, "/admin/coupons", { method: "POST", body: { code: "HUE10" } }))
+      .rejects.toMatchObject({ status: 503, code: "UPSTREAM_UNAVAILABLE" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });
