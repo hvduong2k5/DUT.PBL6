@@ -21,8 +21,15 @@ func (s *Store) IngestReady(ctx context.Context, raw, key []byte, topic string, 
 	disposition := "ACCEPTED"
 	reason := ""
 	if invalid != nil {
-		disposition = "QUARANTINED"
-		reason = "INVALID_READY_EVENT"
+		if topic == "order.events.v3" {
+			reason = d.OrderFactReason(raw, key)
+		}
+		if reason != "" {
+			disposition = "IGNORED"
+		} else {
+			disposition = "QUARANTINED"
+			reason = "INVALID_READY_EVENT"
+		}
 	}
 	tx, e := s.DB.Begin(ctx)
 	if e != nil {
@@ -46,7 +53,7 @@ func (s *Store) IngestReady(ctx context.Context, raw, key []byte, topic string, 
 		}
 		return tx.Commit(ctx)
 	}
-	if invalid == nil {
+	if disposition == "ACCEPTED" {
 		_, e = tx.Exec(ctx, `INSERT INTO fulfillment.jobs(job_id,kind,dedupe_key,state,stage,order_id,input,command_key,next_run_at,created_at,updated_at) VALUES($1,'READY_ADMISSION',$2,'PENDING','ACCEPT',$3,$4,$5,clock_timestamp(),clock_timestamp(),clock_timestamp()) ON CONFLICT(dedupe_key) DO NOTHING`, uuid.NewString(), fmt.Sprintf("ready:%s:%d", event.Data.Order, event.Data.Generation), event.Data.Order, marshal(event), "ready-"+uuid.NewString())
 		if e != nil {
 			return e
