@@ -9,10 +9,12 @@ spring:
     bootstrap-servers: ${MARKETING_KAFKA_BROKERS:}
 server:
   port: ${MARKETING_PORT:8014}
-  tomcat:
-    # SUPER_ADMIN access tokens carry the full permission catalogue
-    # (152 grants) and exceed Tomcat's 8KB default header limit.
-    max-http-request-header-size: 64KB
+  # SUPER_ADMIN access tokens carry the full permission catalogue
+  # (152 grants) and exceed the 8KB default request header limit.
+  # NOTE: the property lives on `server`, not `server.tomcat` (the latter
+  # only defines max-http-response-header-size / max-http-form-post-size
+  # in Spring Boot 3.3 metadata and is silently ignored).
+  max-http-request-header-size: 64KB
 
 marketing:
   simulated-dispatch-enabled: ${MARKETING_SIMULATED_DISPATCH_ENABLED:false}
