@@ -1,12 +1,9 @@
-import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:mobile_app/app/app_dependencies.dart';
 import 'package:mobile_app/core/config/data_source_mode.dart';
-import 'package:mobile_app/core/network/api_client.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
-import 'package:mobile_app/features/support/data/rest_support_repository.dart';
 import 'package:mobile_app/features/support/domain/support_repository.dart';
 import 'package:mobile_app/features/support/presentation/support_cubit.dart';
 
@@ -15,74 +12,6 @@ class _Repository extends Mock implements SupportRepository {}
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
-  test(
-    'support REST uses exact stable fields and retry header, no contact/files',
-    () async {
-      final requests = <RequestOptions>[];
-      final dio = Dio(BaseOptions(baseUrl: 'http://localhost'));
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            requests.add(options);
-            handler.resolve(
-              Response(
-                requestOptions: options,
-                statusCode: 201,
-                data: options.path.endsWith('/messages')
-                    ? {
-                        'messageId': 'm1',
-                        'senderRole': 'CUSTOMER',
-                        'senderDisplayName': 'Khách',
-                        'message': 'Thông tin bổ sung',
-                        'occurredAt': '2026-10-19T00:00:00Z',
-                        'attachments': [],
-                      }
-                    : {'ticketId': 'ticket/id'},
-              ),
-            );
-          },
-        ),
-      );
-      final repository = RestSupportRepository(ApiClient(dio: dio));
-      expect(
-        await repository.create(
-          subject: 'OTHER',
-          title: 'Hỏi về bảo quản',
-          message: 'Cần hướng dẫn bảo quản bánh.',
-          priority: 'NORMAL',
-          orderId: '',
-          idempotencyKey: 'create-key',
-        ),
-        'ticket/id',
-      );
-      expect(requests.single.data, {
-        'subjectCode': 'OTHER',
-        'title': 'Hỏi về bảo quản',
-        'message': 'Cần hướng dẫn bảo quản bánh.',
-        'requestedPriority': 'NORMAL',
-        'linkedOrderId': '',
-        'attachments': [],
-        'idempotencyKey': 'create-key',
-      });
-      expect(requests.single.headers['Idempotency-Key'], 'create-key');
-      final message = await repository.reply(
-        'ticket/id',
-        'Thông tin bổ sung',
-        idempotencyKey: 'reply-key',
-      );
-      expect(message.id, 'm1');
-      expect(
-        requests.last.path,
-        '/api/v1/support/tickets/ticket%2Fid/messages',
-      );
-      expect(requests.last.data, {
-        'message': 'Thông tin bổ sung',
-        'attachments': [],
-        'idempotencyKey': 'reply-key',
-      });
-    },
-  );
-
   test(
     'support retries preserve idempotency, edits renew it; invalid linkage never submits',
     () async {

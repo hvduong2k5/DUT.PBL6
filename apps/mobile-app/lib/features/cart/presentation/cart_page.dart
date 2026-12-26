@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mobile_app/core/error/failures.dart';
+import 'package:mobile_app/features/account/presentation/account_activation_view.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/purchase_access_banner.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -16,9 +19,12 @@ import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
+import 'package:mobile_app/core/widgets/quantity_stepper.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 class CartPage extends StatelessWidget {
   const CartPage({
@@ -77,6 +83,22 @@ class CartPage extends StatelessWidget {
         body: HeritageSurface(
           child: switch (state.status) {
             CartStatus.initial || CartStatus.loading => const AppLoadingView(),
+            CartStatus.failure
+                when state.failure?.code == 'CUSTOMER_VERIFICATION_REQUIRED' =>
+              const AccountActivationView(),
+            CartStatus.failure
+                when state.failure?.kind == FailureKind.unauthenticated =>
+              AppEmptyView(
+                title: 'Đăng nhập để xem giỏ hàng',
+                message:
+                    'Giỏ hàng được lưu theo tài khoản của bạn để dùng trên mọi thiết bị.',
+                icon: Icons.shopping_bag_outlined,
+                action: AppPrimaryButton(
+                  label: 'Đăng nhập',
+                  onPressed: () =>
+                      context.go(authLocation(AppRoutes.login, AppRoutes.cart)),
+                ),
+              ),
             CartStatus.failure => AppErrorView(
               message: state.message ?? 'Không thể tải giỏ hàng.',
               onRetry: context.read<CartCubit>().load,
@@ -218,6 +240,10 @@ class CartPage extends StatelessWidget {
                     ],
                   ),
                 ),
+                RecommendationRail(
+                  placement: RecommendationPlacement.cart,
+                  skuCodes: [for (final line in cart.items) line.variant.sku],
+                ),
               ],
             ),
           },
@@ -270,6 +296,12 @@ class CartPage extends StatelessWidget {
                           onPressed:
                               !context.watch<AuthCubit>().state.canPurchase ||
                                   state.pending ||
+                                  (!continuing &&
+                                      state.exceedsStock(
+                                        checkoutEnabled
+                                            ? cart
+                                            : state.selectedCart,
+                                      )) ||
                                   (!checkoutEnabled &&
                                       state.selectedIds.isEmpty)
                               ? null
@@ -374,37 +406,33 @@ class _CartLineTile extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (available && line.variant.stockKnown)
+                  line.quantity > line.variant.stock
+                      ? Text(
+                          'Chỉ còn ${line.variant.stock} sản phẩm, vui lòng giảm số lượng.',
+                          style: const TextStyle(
+                            color: AppColors.darkRed,
+                            fontSize: 13,
+                          ),
+                        )
+                      : Text(
+                          'Còn ${line.variant.stock} sản phẩm.',
+                          style: const TextStyle(
+                            color: AppColors.textMuted,
+                            fontSize: 13,
+                          ),
+                        ),
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: pending || !available || line.quantity <= 1
+                    QuantityStepper(
+                      value: line.quantity,
+                      max: purchaseLimit(line.variant),
+                      onChanged: pending || !available
                           ? null
-                          : () => context.read<CartCubit>().update(
+                          : (quantity) => context.read<CartCubit>().update(
                               line.itemId,
-                              line.quantity - 1,
+                              quantity,
                             ),
-                      icon: const Icon(Icons.remove),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
-                    ),
-                    Text('${line.quantity}'),
-                    IconButton(
-                      onPressed:
-                          pending ||
-                              !available ||
-                              line.quantity >= maxCartItemQuantity
-                          ? null
-                          : () => context.read<CartCubit>().update(
-                              line.itemId,
-                              line.quantity + 1,
-                            ),
-                      icon: const Icon(Icons.add),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 44,
-                        height: 44,
-                      ),
                     ),
                     const Spacer(),
                     IconButton(

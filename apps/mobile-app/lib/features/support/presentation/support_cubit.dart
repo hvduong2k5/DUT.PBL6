@@ -83,13 +83,14 @@ class SupportCubit extends Cubit<SupportState> {
         m.length < 10 ||
         m.length > 3000 ||
         !ctx.subjects.any((o) => o.code == subject) ||
-        !ctx.priorities.any((o) => o.code == priority) ||
+        (ctx.priorities.isNotEmpty &&
+            !ctx.priorities.any((o) => o.code == priority)) ||
         (orderId.isNotEmpty && !ctx.orders.any((o) => o.id == orderId))) {
       emit(
         SupportState(
           context: ctx,
           error:
-              'Chọn chủ đề, ưu tiên và đơn hợp lệ. Tiêu đề 5–160 ký tự, nội dung 10–3000 ký tự.',
+              'Chọn chủ đề và đơn hợp lệ. Tiêu đề 5–160 ký tự, nội dung 10–3000 ký tự.',
         ),
       );
       return;
@@ -138,6 +139,64 @@ class SupportCubit extends Cubit<SupportState> {
     } catch (e) {
       _failure(e);
       return false;
+    }
+  }
+}
+
+class SupportTicketsState {
+  const SupportTicketsState({
+    this.loading = false,
+    this.loadingMore = false,
+    this.items = const [],
+    this.nextCursor,
+    this.error,
+  });
+  final bool loading, loadingMore;
+  final List<SupportTicketSummary> items;
+  final String? nextCursor, error;
+}
+
+class SupportTicketsCubit extends Cubit<SupportTicketsState> {
+  SupportTicketsCubit(this._repository) : super(const SupportTicketsState());
+  final SupportRepository _repository;
+
+  Future<void> load() async {
+    if (state.loading || state.loadingMore) return;
+    emit(const SupportTicketsState(loading: true));
+    await _fetch(const [], null);
+  }
+
+  Future<void> loadMore() async {
+    final cursor = state.nextCursor;
+    if (state.loading || state.loadingMore || cursor == null) return;
+    final items = state.items;
+    emit(
+      SupportTicketsState(items: items, nextCursor: cursor, loadingMore: true),
+    );
+    await _fetch(items, cursor);
+  }
+
+  Future<void> _fetch(List<SupportTicketSummary> kept, String? cursor) async {
+    try {
+      final page = await _repository.tickets(cursor: cursor);
+      if (isClosed) return;
+      emit(
+        SupportTicketsState(
+          items: [...kept, ...page.items],
+          nextCursor: page.nextCursor,
+        ),
+      );
+    } catch (error) {
+      if (isClosed) return;
+      emit(
+        SupportTicketsState(
+          items: kept,
+          nextCursor: cursor,
+          error: error is ApiException
+              ? error.failure.message
+              : 'Chưa tải được yêu cầu hỗ trợ. Vui lòng thử lại.',
+        ),
+      );
     }
   }
 }

@@ -25,13 +25,15 @@ abstract final class AppRoutes {
   static const loyalty = '/account/loyalty';
   static const guestOrderLookup = '/track-order';
   static const supportRequest = '/support/request';
+  static const supportTickets = '/support/tickets';
   static const supportTicket = '/support/tickets/:id';
   static const trace = '/trace';
   static const traceDetail = '/trace/:code';
   static const orderTracking = '/orders/:id/tracking';
   static const returnRequest = '/orders/:id/after-sales/request';
-  static const returnLookup = '/after-sales';
+  static const returnCases = '/after-sales';
   static const returnCase = '/after-sales/:id';
+  static const assistant = '/assistant';
   static const b2b = '/b2b';
   static const b2bQuote = '/b2b/quotes/:id';
 }

@@ -1,6 +1,9 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:mobile_app/core/config/app_features.dart';
+import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/purchase_access_banner.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +19,7 @@ import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_mobile_header.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
+import 'package:mobile_app/core/widgets/quantity_stepper.dart';
 import 'package:mobile_app/core/widgets/app_snackbar.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
@@ -25,6 +29,8 @@ import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
 import 'package:mobile_app/features/reviews/presentation/reviews_cubits.dart';
 import 'package:mobile_app/features/reviews/presentation/product_reviews_section.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 class ProductDetailPage extends StatefulWidget {
   const ProductDetailPage({super.key, required this.productId});
@@ -36,7 +42,7 @@ class ProductDetailPage extends StatefulWidget {
 class _ProductDetailPageState extends State<ProductDetailPage> {
   late Future<Product> _future;
   int _quantity = 1;
-  ProductVariant? _selectedVariant;
+  ProductVariant? _chosenVariant;
   int _imageIndex = 0;
   @override
   void initState() {
@@ -54,9 +60,80 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
   }
 
   void _load() {
-    _selectedVariant = null;
+    _chosenVariant = null;
     _imageIndex = 0;
     _future = context.read<CatalogRepository>().product(widget.productId);
+  }
+
+  /// The customer's choice, or the first variant that can be bought.
+  ProductVariant? _variantOf(Product product) =>
+      _chosenVariant ??
+      product.variants.where((variant) => variant.stock > 0).firstOrNull;
+
+  int _inCart(CartState state, ProductVariant? variant) =>
+      state.cart.items
+          .where((line) => line.variant.sku == variant?.sku)
+          .firstOrNull
+          ?.quantity ??
+      0;
+
+  /// How many more can be added: the stock less what the cart already holds.
+  int _remaining(CartState state, ProductVariant? variant) => variant == null
+      ? 0
+      : max(0, purchaseLimit(variant) - _inCart(state, variant));
+
+  String? _limitNote(CartState state, ProductVariant? variant) {
+    if (variant == null) return null;
+    final inCart = _inCart(state, variant);
+    if (_remaining(state, variant) == 0) {
+      return 'Trong giỏ đã có $inCart, đủ số lượng có thể mua.';
+    }
+    return inCart == 0
+        ? 'Còn ${variant.stock} sản phẩm.'
+        : 'Còn ${variant.stock} sản phẩm, trong giỏ đã có $inCart.';
+  }
+
+  Future<void> _addToCart(
+    Product product,
+    ProductVariant variant,
+    int quantity,
+  ) async {
+    final cart = context.read<CartCubit>(), router = GoRouter.of(context);
+    final added = await cart.add(product, variant, quantity: quantity);
+    if (!mounted) return;
+    if (added) {
+      setState(() => _quantity = 1);
+      AppSnackBar.success(
+        context,
+        'Đã thêm vào giỏ hàng',
+        action: (label: 'Xem giỏ', onPressed: () => router.go(AppRoutes.cart)),
+      );
+      return;
+    }
+    final failure = cart.state.failure;
+    if (failure?.kind == FailureKind.unauthenticated) {
+      AppSnackBar.error(
+        context,
+        'Đăng nhập để thêm vào giỏ hàng.',
+        action: (
+          label: 'Đăng nhập',
+          onPressed: () => router.go(
+            authLocation(AppRoutes.login, '/product/${widget.productId}'),
+          ),
+        ),
+      );
+      return;
+    }
+    AppSnackBar.error(
+      context,
+      cart.state.message ?? 'Chưa thể thêm sản phẩm.',
+      action: failure?.code == 'CUSTOMER_VERIFICATION_REQUIRED'
+          ? (
+              label: 'Đến hồ sơ',
+              onPressed: () => router.push(AppRoutes.profile),
+            )
+          : null,
+    );
   }
 
   @override
@@ -82,6 +159,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
               );
             }
             final product = snapshot.data!;
+            final variant = _variantOf(product);
+            final remaining = _remaining(cartState, variant);
+            final int quantity = min(_quantity, max(1, remaining));
+            final note = _limitNote(cartState, variant);
             final images = product.images.isEmpty
                 ? [product.imageUrl]
                 : product.images;
@@ -90,7 +171,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 AppSpacing.md,
                 AppSpacing.xs,
                 AppSpacing.md,
-                110,
+                AppSpacing.lg,
               ),
               children: [
                 HeritageFrame(
@@ -179,13 +260,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                   product.name,
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                if (_selectedVariant?.originalPrice != null &&
-                    _selectedVariant!.originalPrice!.compareTo(
-                          _selectedVariant!.price,
-                        ) >
-                        0)
+                if (variant?.originalPrice != null &&
+                    variant!.originalPrice!.compareTo(variant.price) > 0)
                   Text(
-                    _selectedVariant!.originalPrice!.format(),
+                    variant.originalPrice!.format(),
                     style: const TextStyle(
                       decoration: TextDecoration.lineThrough,
                       color: AppColors.textMuted,
@@ -195,7 +273,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                 Text(
                   product.variants.isEmpty
                       ? 'Chưa công bố giá'
-                      : (_selectedVariant?.price ?? product.price).format(),
+                      : (variant?.price ?? product.price).format(),
                   style: TextStyle(
                     fontFamily: GoogleFonts.playfairDisplay().fontFamily,
                     fontSize: 24,
@@ -212,7 +290,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Chọn quy cách',
+                        product.variants.length > 1
+                            ? 'Chọn quy cách'
+                            : 'Quy cách',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: 8),
@@ -221,18 +301,17 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                         runSpacing: 8,
                         children: product.variants
                             .map(
-                              (variant) => ChoiceChip(
+                              (option) => ChoiceChip(
                                 label: Text(
-                                  '${variant.name} · ${variant.stockKnown ? (variant.stock > 0 ? variant.price.format() : 'Hết hàng') : 'Đang cập nhật tồn kho'}',
+                                  '${option.name} · ${option.stockKnown ? (option.stock > 0 ? option.price.format() : 'Hết hàng') : 'Đang cập nhật tồn kho'}',
                                 ),
-                                selected: _selectedVariant?.id == variant.id,
+                                selected: variant?.id == option.id,
                                 onSelected:
-                                    variant.stock < 1 || cartState.pending
+                                    option.stock < 1 || cartState.pending
                                     ? null
-                                    : (_) => setState(() {
-                                        _selectedVariant = variant;
-                                        _quantity = 1;
-                                      }),
+                                    : (_) => setState(
+                                        () => _chosenVariant = option,
+                                      ),
                               ),
                             )
                             .toList(),
@@ -240,15 +319,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       if (product.variants.isEmpty)
                         const Text('Chưa có quy cách khả dụng.'),
                       const SizedBox(height: 12),
-                      if (_selectedVariant == null)
-                        const Text(
-                          'Chọn quy cách đã công bố để tiếp tục. Giỏ hàng không giữ tồn hoặc cố định giá.',
-                        )
-                      else ...[
-                        SelectableText('SKU: ${_selectedVariant!.sku}'),
-                        if (_selectedVariant!.weightGrams != null)
-                          Text('Khối lượng: ${_selectedVariant!.weightGrams}g'),
+                      if (variant != null) ...[
+                        SelectableText('SKU: ${variant.sku}'),
+                        if (variant.weightGrams != null)
+                          Text('Khối lượng: ${variant.weightGrams}g'),
                       ],
+                      const Text(
+                        'Giỏ hàng không giữ tồn hoặc cố định giá.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
+                        ),
+                      ),
                       const SizedBox(height: AppSpacing.md),
                       Row(
                         children: [
@@ -258,42 +340,23 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                               style: TextStyle(fontWeight: FontWeight.w600),
                             ),
                           ),
-                          IconButton(
-                            onPressed:
-                                _quantity > 1 &&
-                                    !cartState.pending &&
-                                    _selectedVariant != null
-                                ? () => setState(() => _quantity--)
-                                : null,
-                            icon: const Icon(Icons.remove),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 44,
-                              height: 44,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 40,
-                            child: Text(
-                              '$_quantity',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                          IconButton(
-                            onPressed:
-                                cartState.pending ||
-                                    _quantity >= maxCartItemQuantity ||
-                                    _selectedVariant == null ||
-                                    _quantity >= _selectedVariant!.stock
+                          QuantityStepper(
+                            value: quantity,
+                            max: remaining,
+                            onChanged: variant == null || cartState.pending
                                 ? null
-                                : () => setState(() => _quantity++),
-                            icon: const Icon(Icons.add),
-                            constraints: const BoxConstraints.tightFor(
-                              width: 44,
-                              height: 44,
-                            ),
+                                : (value) => setState(() => _quantity = value),
                           ),
                         ],
                       ),
+                      if (note != null)
+                        Text(
+                          note,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textMuted,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -328,68 +391,76 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                     )..load(),
                     child: ProductReviewsSection(product: product),
                   ),
+                RecommendationRail(
+                  placement: RecommendationPlacement.productDetail,
+                  productId: product.id,
+                ),
               ],
             );
           },
         ),
       ),
-      bottomSheet: FutureBuilder<Product>(
+      // Part of the layout, so messages appear above it and never cover it.
+      bottomNavigationBar: FutureBuilder<Product>(
         future: _future,
         builder: (context, snapshot) {
-          final product = snapshot.data;
-          return SafeArea(
-            top: false,
-            child: Container(
-              padding: const EdgeInsets.symmetric(
+          final product = snapshot.connectionState == ConnectionState.done
+              ? snapshot.data
+              : null;
+          final variant = product == null ? null : _variantOf(product);
+          final remaining = _remaining(cartState, variant);
+          final int quantity = min(_quantity, max(1, remaining));
+          final full = variant != null && remaining == 0;
+          final allowed = context.watch<AuthCubit>().state.canPurchase;
+          return Container(
+            decoration: const BoxDecoration(
+              color: AppColors.ivory,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: SafeArea(
+              top: false,
+              minimum: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.md,
                 vertical: AppSpacing.sm,
               ),
-              decoration: const BoxDecoration(
-                color: AppColors.ivory,
-                border: Border(top: BorderSide(color: AppColors.border)),
-              ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const PurchaseAccessBanner(),
-                        AppPrimaryButton(
-                          label: 'Thêm vào giỏ',
-                          loading: cartState.pending,
-                          icon: Icons.shopping_bag_outlined,
-                          onPressed:
-                              !context.watch<AuthCubit>().state.canPurchase ||
-                                  product == null ||
-                                  _selectedVariant == null ||
-                                  !product.inStock
-                              ? null
-                              : () async {
-                                  final added = await context
-                                      .read<CartCubit>()
-                                      .add(
-                                        product,
-                                        _selectedVariant!,
-                                        quantity: _quantity,
-                                      );
-                                  if (!context.mounted) return;
-                                  if (added) {
-                                    AppSnackBar.success(
-                                      context,
-                                      'Đã thêm vào giỏ hàng',
-                                    );
-                                  } else {
-                                    AppSnackBar.error(
-                                      context,
-                                      context.read<CartCubit>().state.message ??
-                                          'Chưa thể thêm sản phẩm.',
-                                    );
-                                  }
-                                },
-                        ),
-                      ],
+                  const PurchaseAccessBanner(),
+                  if (variant != null && !full)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('Tạm tính ($quantity sản phẩm)'),
+                          ),
+                          Text(
+                            variant.price.times(quantity).format(),
+                            style: const TextStyle(
+                              color: AppColors.brickRed,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  AppPrimaryButton(
+                    label: full
+                        ? 'Xem giỏ hàng'
+                        : product == null || variant != null
+                        ? 'Thêm vào giỏ'
+                        : product.availabilityLabel,
+                    loading: cartState.pending,
+                    icon: Icons.shopping_bag_outlined,
+                    onPressed: full
+                        ? () => context.go(AppRoutes.cart)
+                        : !allowed ||
+                              product == null ||
+                              variant == null ||
+                              !product.inStock
+                        ? null
+                        : () => _addToCart(product, variant, quantity),
                   ),
                 ],
               ),

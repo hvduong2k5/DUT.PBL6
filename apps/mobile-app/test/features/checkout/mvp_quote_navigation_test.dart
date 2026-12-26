@@ -198,7 +198,7 @@ void main() {
       r.noAddresses = true;
       await tester.tap(find.text('Thử lại'));
       await tester.pumpAndSettle();
-      expect(find.text('Chưa có địa chỉ phù hợp'), findsOneWidget);
+      expect(find.text('Chưa có địa chỉ giao hàng'), findsOneWidget);
       expect(find.text('Lấy báo giá cả giỏ'), findsNothing);
       expect((await d.cartRepository.getCart()).items.length, 2);
       r.noAddresses = false;
@@ -214,7 +214,7 @@ void main() {
       expect(
         tester
             .widget<DropdownButtonFormField<String>>(
-              find.byType(DropdownButtonFormField<String>),
+              find.byType(DropdownButtonFormField<String>, skipOffstage: false),
             )
             .onChanged,
         isNull,

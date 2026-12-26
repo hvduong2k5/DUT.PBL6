@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
@@ -20,9 +22,9 @@ class InMemoryCartRepository implements CartRepository {
           if (index < 0) {
             items.add(line);
           } else {
-            final quantity = (items[index].quantity + line.quantity).clamp(
-              1,
-              maxCartItemQuantity,
+            final quantity = min(
+              items[index].quantity + line.quantity,
+              purchaseLimit(line.variant),
             );
             items[index] = items[index].copyWith(quantity: quantity);
           }

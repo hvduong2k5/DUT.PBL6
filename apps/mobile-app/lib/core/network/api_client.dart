@@ -11,6 +11,11 @@ const mvpCustomerHeaders = <String, String>{
   'Accept': 'application/vnd.omama.customer-mvp+json, application/json',
 };
 
+const _publicTracePath = '/api/v2/trace/';
+
+/// Request option: go out as a visitor, without the customer's credential.
+const _anonymous = 'anonymous';
+
 class ApiClient {
   ApiClient({
     Dio? dio,
@@ -37,9 +42,17 @@ class ApiClient {
     this.dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          final sameOrigin = options.uri.origin == authorizedBase.origin;
           if (accessTokenReader != null &&
-              (options.uri.origin != authorizedBase.origin ||
-                  !options.uri.path.startsWith('/api/v1/'))) {
+              sameOrigin &&
+              options.uri.path.startsWith(_publicTracePath)) {
+            // Public route outside v1: never attach the customer credential.
+            options.headers.remove('Authorization');
+            handler.next(options);
+            return;
+          }
+          if (accessTokenReader != null &&
+              (!sameOrigin || !options.uri.path.startsWith('/api/v1/'))) {
             handler.reject(
               DioException(
                 requestOptions: options,
@@ -47,6 +60,11 @@ class ApiClient {
                 error: 'Credential destination denied',
               ),
             );
+            return;
+          }
+          if (options.extra[_anonymous] == true) {
+            options.headers.remove('Authorization');
+            handler.next(options);
             return;
           }
           try {
@@ -79,80 +97,123 @@ class ApiClient {
   Future<bool>? _recovery;
   Future<void> clearSessionCookies() async => _cookies?.clear();
 
+  Future<bool> _recovered(DioException error) async {
+    if (error.response?.statusCode != 401 ||
+        error.requestOptions.path.startsWith('/api/v1/auth/') ||
+        error.requestOptions.extra[_anonymous] == true ||
+        recoverSession == null) {
+      return false;
+    }
+    try {
+      return await (_recovery ??= recoverSession!().whenComplete(
+        () => _recovery = null,
+      ));
+    } catch (_) {
+      // The original failure remains actionable.
+      return false;
+    }
+  }
+
+  /// A write is not replayed unless its caller calls it repeatable: the
+  /// customer decides whether to repeat it.
   Future<ApiException> _failure(DioException error) async {
     final failure = ApiErrorMapper.fromDio(error);
-    if (failure.kind == FailureKind.unauthenticated &&
-        !error.requestOptions.path.startsWith('/api/v1/auth/') &&
-        recoverSession != null) {
-      try {
-        final recovered = await (_recovery ??= recoverSession!().whenComplete(
-          () => _recovery = null,
-        ));
-        if (recovered) {
-          return ApiException(
-            Failure(
-              kind: failure.kind,
-              message: 'Phiên vừa được làm mới. Vui lòng thử lại thao tác.',
-              code: failure.code,
-              requestId: failure.requestId,
-              operationId: failure.operationId,
-            ),
-          );
-        }
-      } catch (_) {
-        // The original failure remains actionable; no write is replayed.
+    if (!await _recovered(error)) return ApiException(failure);
+    return ApiException(
+      Failure(
+        kind: failure.kind,
+        message: 'Phiên vừa được làm mới. Vui lòng thử lại thao tác.',
+        code: failure.code,
+        requestId: failure.requestId,
+        operationId: failure.operationId,
+      ),
+    );
+  }
+
+  /// Repeated once with the fresh session: for reads, which change nothing,
+  /// and for writes that the service refuses before it acts on them.
+  Future<Object?> _repeatable(
+    Future<Response<Object?>> Function() request,
+  ) async {
+    try {
+      return (await request()).data;
+    } on DioException catch (error) {
+      if (!await _recovered(error)) {
+        throw ApiException(ApiErrorMapper.fromDio(error));
       }
     }
-    return ApiException(failure);
+    try {
+      return (await request()).data;
+    } on DioException catch (error) {
+      throw ApiException(ApiErrorMapper.fromDio(error));
+    }
   }
 
   Future<Map<String, dynamic>> getJson(
     String path, {
     Map<String, dynamic>? query,
     Map<String, dynamic>? headers,
-  }) async {
-    try {
-      final response = await dio.get<Object?>(
+    bool anonymous = false,
+  }) async => _asMap(
+    await _repeatable(
+      () => dio.get<Object?>(
         path,
         queryParameters: query,
-        options: Options(headers: headers),
-      );
-      return _asMap(response.data);
-    } on DioException catch (error) {
-      throw await _failure(error);
-    }
-  }
+        options: Options(headers: headers, extra: {_anonymous: anonymous}),
+      ),
+    ),
+  );
 
   Future<List<Map<String, dynamic>>> getJsonList(String path) async {
-    try {
-      final response = await dio.get<Object?>(path);
-      final data = response.data;
-      if (data is! List || data.any((item) => item is! Map)) {
-        throw const FormatException('Expected a JSON object array');
-      }
-      return data
-          .map((item) => Map<String, dynamic>.from(item as Map))
-          .toList();
-    } on DioException catch (error) {
-      throw await _failure(error);
+    final data = await _repeatable(() => dio.get<Object?>(path));
+    if (data is! List || data.any((item) => item is! Map)) {
+      throw const FormatException('Expected a JSON object array');
     }
+    return data.map((item) => Map<String, dynamic>.from(item as Map)).toList();
   }
 
   Future<Map<String, dynamic>> postJson(
     String path, {
     Object? data,
     Map<String, dynamic>? headers,
+    bool repeatable = false,
+    bool anonymous = false,
   }) async {
+    Future<Response<Object?>> request() => dio.post<Object?>(
+      path,
+      data: data,
+      options: Options(headers: headers, extra: {_anonymous: anonymous}),
+    );
+    if (repeatable) return _asMap(await _repeatable(request));
     try {
-      final response = await dio.post<Object?>(
-        path,
-        data: data,
-        options: Options(headers: headers),
-      );
-      return _asMap(response.data);
+      return _asMap((await request()).data);
     } on DioException catch (error) {
       throw await _failure(error);
     }
+  }
+
+  /// Opens a streamed reply such as server-sent events. A refused session is
+  /// reported before the stream starts, so the request is repeatable.
+  Future<Stream<List<int>>> postStream(
+    String path, {
+    Object? data,
+    Map<String, dynamic>? headers,
+    Duration? receiveTimeout,
+    bool anonymous = false,
+  }) async {
+    final body = await _repeatable(
+      () => dio.post<Object?>(
+        path,
+        data: data,
+        options: Options(
+          headers: headers,
+          responseType: ResponseType.stream,
+          receiveTimeout: receiveTimeout,
+          extra: {_anonymous: anonymous},
+        ),
+      ),
+    );
+    return (body! as ResponseBody).stream.cast<List<int>>();
   }
 
   Future<void> putVoid(

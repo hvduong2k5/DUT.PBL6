@@ -152,6 +152,15 @@ class MvpOrderPage extends StatelessWidget {
                     if (order.shipmentId != null)
                       Text('Mã tham chiếu vận chuyển: ${order.shipmentId}'),
                   ],
+                  if (AppFeatures.current.enabled(AppFeature.returns) &&
+                      const {'DELIVERED', 'COMPLETED'}.contains(order.status))
+                    TextButton.icon(
+                      onPressed: () => context.push(
+                        '/orders/${order.id}/after-sales/request',
+                      ),
+                      icon: const Icon(Icons.assignment_return_outlined),
+                      label: const Text('Tạo yêu cầu đổi trả'),
+                    ),
                   if (AppFeatures.current.enabled(AppFeature.support) &&
                       (order.actions.contains('CONTACT_SUPPORT') ||
                           order.actions.contains('REQUEST_CANCELLATION') ||

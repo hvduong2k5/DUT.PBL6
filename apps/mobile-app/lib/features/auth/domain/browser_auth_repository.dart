@@ -1,6 +1,15 @@
 import 'auth_models.dart';
 
-abstract interface class BrowserAuthRepository {
+/// Accounts whose signed-in owner can replace their own password.
+abstract interface class PasswordChangeRepository {
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+}
+
+abstract interface class BrowserAuthRepository
+    implements PasswordChangeRepository {
   Set<String> get providers;
   Future<AuthSession> signIn({String? provider});
   Future<void> registerCustomer({
@@ -9,9 +18,5 @@ abstract interface class BrowserAuthRepository {
     required String email,
     required String password,
     required String idempotencyKey,
-  });
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
   });
 }

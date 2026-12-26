@@ -28,6 +28,8 @@ import 'package:mobile_app/features/trace/domain/trace_repository.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
+import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 
 class OmaApp extends StatefulWidget {
   const OmaApp({
@@ -84,6 +86,12 @@ class _OmaAppState extends State<OmaApp> {
       ),
       RepositoryProvider<ReviewsRepository>.value(
         value: _dependencies.reviewsRepository,
+      ),
+      RepositoryProvider<AiChatRepository>.value(
+        value: _dependencies.aiChatRepository,
+      ),
+      RepositoryProvider<RecommendationsRepository>.value(
+        value: _dependencies.recommendationsRepository,
       ),
       RepositoryProvider<B2bRepository>.value(
         value: _dependencies.b2bRepository,
