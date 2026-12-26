@@ -34,6 +34,7 @@ export function mapCatalogProductDetail(product: CatalogProductDetail): ProductD
         packageType: variant.name,
         priceVnd: parseVndMoney(variant.price),
         availability: state,
+        availableStock: variant.stock_available,
         unavailableReason: state === "UNKNOWN" ? "Tồn kho đang được đồng bộ" : state === "UNAVAILABLE" ? "Tạm hết hàng" : null,
         imageUrl: product.images[0] ?? null
       };

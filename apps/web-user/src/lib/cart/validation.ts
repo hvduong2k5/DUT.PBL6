@@ -1,6 +1,9 @@
 import type { AddCartItemInput, UpdateCartItemInput } from "./types";
 
-export const MAX_CART_ITEM_QUANTITY = 20;
+// Sanity bound only (matches the order-service cart contract). The real
+// per-line limit is the SKU's available stock, enforced in the UI from
+// catalog stock_available and re-checked by the backend at checkout.
+export const MAX_CART_ITEM_QUANTITY = 999;
 
 const SKU_ID_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,63}$/u;
 const ITEM_ID_PATTERN = /^[A-Za-z0-9-]{1,80}$/u;
