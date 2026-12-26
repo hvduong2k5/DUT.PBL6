@@ -66,7 +66,10 @@ func (c staffAuthorizationClaims) staffGrants() ([]domain.PermissionGrant, bool,
 		var scopeID string
 		switch scopeType {
 		case "GLOBAL":
-			if len(parts) != 2 {
+			// Identity assignments may carry a stray scope_id on a GLOBAL
+			// grant; GLOBAL is unscoped by definition, so ignore it instead
+			// of dropping the permission (SUPER_ADMIN CUSTOMER_PROFILE_VIEW).
+			if len(parts) == 3 && !authorizationValue(parts[2]) {
 				continue
 			}
 		case "WAREHOUSE", "DEPARTMENT", "BRANCH", "CHANNEL", "STORE", "REGION", "BUSINESS_UNIT":
