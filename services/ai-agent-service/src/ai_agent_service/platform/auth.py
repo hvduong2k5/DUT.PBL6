@@ -67,8 +67,15 @@ class CustomerVerifier:
         customer_id = claims.get("user_id")
         if not customer_id:
             raise AuthError("invalid_token")
-        if claims.get("service") or claims.get("permission_grants"):
+        if claims.get("service"):
             raise AuthError("customer_access_forbidden", 403)
+        if claims.get("principal_type") == "EMPLOYEE":
+            # Staff browsing the storefront use the shopping assistant as
+            # guests: the signature is verified above, but no customer
+            # identity, personalization or history attaches to an employee
+            # token. Rejecting it outright broke the embedded chat for
+            # every signed-in employee (403 customer_access_forbidden).
+            return Principal(customer_id=None, is_guest=True)
         if self.settings.identity_base_url:
             self._verify_customer_state(token, claims, str(customer_id))
         return Principal(customer_id=str(customer_id), is_guest=False)
@@ -102,7 +109,8 @@ class CustomerVerifier:
 
 
 def authenticate(authorization: str | None, settings: Settings) -> Principal:
-    """Resolve the caller: Bearer JWT -> customer; no header -> guest."""
+    """Resolve the caller: Bearer JWT -> customer (employee tokens degrade
+    to guest); no header -> guest."""
     if authorization:
         if not authorization.startswith("Bearer "):
             raise AuthError("invalid_token")
