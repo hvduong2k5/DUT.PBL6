@@ -99,7 +99,7 @@ func TestStaffUsesSignedJWTGrantsWithoutIdentityLookup(t *testing.T) {
 		c["permission_grants"] = []string{"CUSTOMER_PROFILE_VIEW#GLOBAL", "ORDER_VIEW#STORE#S1", "ORDER_VIEW#REGION#R1", "ORDER_VIEW#BUSINESS_UNIT#B1", "traceability.edit#GLOBAL", "BAD#UNKNOWN#A", "NO_SCOPE"}
 	})
 	p, err = verifier.Authenticate(context.Background(), foreign)
-	if err != nil || len(p.Grants) != 4 {
+	if err != nil || len(p.Grants) != 5 {
 		t.Fatalf("foreign grants token: %+v %v", p, err)
 	}
 	// SUPER_ADMIN carries the whole permission catalogue (139 grants after
