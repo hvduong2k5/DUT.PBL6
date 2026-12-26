@@ -86,6 +86,10 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
     [product, selectedSkuId]
   );
   const hasAvailableSku = product?.skus.some((sku) => sku.availability === "AVAILABLE") ?? false;
+  const availableStock = selectedSku?.availableStock ?? null;
+  const maxQuantity = availableStock !== null && availableStock > 0
+    ? Math.min(availableStock, MAX_CART_ITEM_QUANTITY)
+    : MAX_CART_ITEM_QUANTITY;
   const hasUnknownSku = product?.skus.some((sku) => sku.availability === "UNKNOWN") ?? false;
 
   useEffect(() => {
@@ -95,6 +99,9 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
   function selectSku(sku: ProductSku) {
     if (sku.availability !== "AVAILABLE") return;
     setSelectedSkuId(sku.skuId);
+    if (sku.availableStock !== null && sku.availableStock !== undefined && sku.availableStock > 0) {
+      setQuantity((value) => Math.min(Math.max(1, value), sku.availableStock!));
+    }
     setSelectionMessage("");
     setAddedToCart(false);
     if (sku.imageUrl) setActiveImageUrl(sku.imageUrl);
@@ -105,8 +112,10 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
       setSelectionMessage("Vui lòng chọn một quy cách đang có thể mua trước khi tiếp tục.");
       return;
     }
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CART_ITEM_QUANTITY) {
-      setSelectionMessage(`Số lượng phải là số nguyên từ 1 đến ${MAX_CART_ITEM_QUANTITY}.`);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity) {
+      setSelectionMessage(availableStock !== null
+        ? `Chỉ còn ${availableStock} sản phẩm cho quy cách này. Vui lòng chọn số lượng từ 1 đến ${maxQuantity}.`
+        : `Số lượng phải là số nguyên từ 1 đến ${maxQuantity}.`);
       return;
     }
     setAddingToCart(true);
@@ -184,24 +193,25 @@ export function ProductDetailFlow({ slug }: { slug: string }) {
               <label className={`${selectedSkuId === sku.skuId ? "selected" : ""} ${sku.availability !== "AVAILABLE" ? "unavailable" : ""}`} key={sku.skuId}>
                 <input type="radio" name="product-sku" value={sku.skuId} checked={selectedSkuId === sku.skuId} disabled={sku.availability !== "AVAILABLE"} onChange={() => selectSku(sku)} />
                 <span className="sku-radio" aria-hidden="true" />
-                <span className="sku-copy"><strong>{sku.label}</strong>{sku.flavor ? <small>{sku.flavor}</small> : null}<b>{VND.format(sku.priceVnd)}</b>{sku.availability !== "AVAILABLE" ? <em>{sku.unavailableReason || "Tạm thời không khả dụng"}</em> : null}</span>
+                <span className="sku-copy"><strong>{sku.label}</strong>{sku.flavor ? <small>{sku.flavor}</small> : null}<b>{VND.format(sku.priceVnd)}</b>{sku.availability !== "AVAILABLE" ? <em>{sku.unavailableReason || "Tạm thời không khả dụng"}</em> : sku.availableStock !== null && sku.availableStock !== undefined ? <em>Còn {sku.availableStock} sản phẩm</em> : null}</span>
               </label>
             ))}</div>
           </fieldset>
 
           <div className="selected-sku-summary">
             <span>Quy cách đang xác nhận</span>
-            {selectedSku ? <dl><div><dt>Khối lượng</dt><dd>{selectedSku.weightGrams}g</dd></div><div><dt>Hương vị</dt><dd>{selectedSku.flavor || "Nguyên bản"}</dd></div><div><dt>Đóng gói</dt><dd>{selectedSku.packageType}</dd></div><div><dt>Khả dụng</dt><dd className="available">Có thể chọn</dd></div></dl> : <p>Chưa chọn SKU. Không có quy cách nào được ngầm xác nhận.</p>}
+            {selectedSku ? <dl><div><dt>Khối lượng</dt><dd>{selectedSku.weightGrams}g</dd></div><div><dt>Hương vị</dt><dd>{selectedSku.flavor || "Nguyên bản"}</dd></div><div><dt>Đóng gói</dt><dd>{selectedSku.packageType}</dd></div><div><dt>Khả dụng</dt><dd className="available">{availableStock !== null ? `Còn ${availableStock} sản phẩm` : "Có thể chọn"}</dd></div></dl> : <p>Chưa chọn SKU. Không có quy cách nào được ngầm xác nhận.</p>}
           </div>
 
           {isEmployee ? <div className="availability-banner employee-purchase-warning" role="note"><span aria-hidden="true">!</span><div><h2>Tài khoản nhân viên công vụ</h2><p>Chỉ được xem thông tin sản phẩm và quản trị; không thể tạo giỏ hàng hoặc đặt mua. Hãy đăng xuất và dùng tài khoản Customer cá nhân nếu cần mua hàng.</p><Link href="/admin">Đến Kênh Quản Trị →</Link></div></div> : status === "guest" && !MVP_FEATURE_GATES.guestOrder ? <a className="primary-link" href={`/login?returnUrl=${encodeURIComponent(`/products/${slug}`)}`}>Đăng nhập để mua hàng</a> : <><div className="detail-cart-actions">
             <label htmlFor="detail-quantity">Số lượng</label>
             <div className="detail-quantity-control">
               <button type="button" aria-label="Giảm số lượng" disabled={!selectedSku || addingToCart || quantity <= 1} onClick={() => setQuantity((value) => Math.max(1, value - 1))}>−</button>
-              <input id="detail-quantity" type="number" min="1" max={MAX_CART_ITEM_QUANTITY} value={quantity} disabled={!selectedSku || addingToCart} onChange={(event) => setQuantity(Number(event.currentTarget.value))} />
-              <button type="button" aria-label="Tăng số lượng" disabled={!selectedSku || addingToCart || quantity >= MAX_CART_ITEM_QUANTITY} onClick={() => setQuantity((value) => Math.min(MAX_CART_ITEM_QUANTITY, value + 1))}>+</button>
+              <input id="detail-quantity" type="number" min="1" max={maxQuantity} value={quantity} disabled={!selectedSku || addingToCart} onChange={(event) => setQuantity(Number(event.currentTarget.value))} />
+              <button type="button" aria-label="Tăng số lượng" disabled={!selectedSku || addingToCart || quantity >= maxQuantity} onClick={() => setQuantity((value) => Math.min(maxQuantity, value + 1))}>+</button>
             </div>
             <button className="cart-integration-button" type="button" disabled={!hasAvailableSku || addingToCart} onClick={addToCart}>{!hasAvailableSku ? "Tạm thời không thể mua" : addingToCart ? "Đang thêm vào giỏ…" : selectedSku ? "Thêm vào giỏ hàng" : "Chọn SKU để tiếp tục"}</button>
+            {selectedSku && availableStock !== null ? <small className="detail-stock-note">Còn {availableStock} sản phẩm</small> : null}
           </div>
           {selectionMessage ? <div id="sku-message" className={addedToCart ? "integration-note" : "selection-error"} role={addedToCart ? "status" : "alert"}><p>{selectionMessage}</p>{selectionErrorCode === "ACCOUNT_ACTIVATION_REQUIRED" ? <Link href="/account/profile">Hoàn thiện hồ sơ →</Link> : addedToCart ? <Link href="/cart">Xem giỏ hàng →</Link> : null}</div> : <p id="sku-message" className="integration-caption">Giỏ hàng không giữ tồn hoặc cố định giá; hệ thống sẽ kiểm tra lại khi mở cart.</p>}</>}
         </div>

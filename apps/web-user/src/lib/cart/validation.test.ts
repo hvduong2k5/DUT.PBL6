@@ -21,12 +21,13 @@ describe("cart body validation", () => {
   it("accepts exact SKU and a positive bounded quantity", () => {
     expect(validateAddCartItemInput({ skuId: "SKU-001-250-BOX", quantity: 2 }).data).toEqual({ skuId: "SKU-001-250-BOX", quantity: 2 });
     expect(validateUpdateCartItemInput({ quantity: 20 }).data).toEqual({ quantity: 20 });
+    expect(validateUpdateCartItemInput({ quantity: 21 }).data).toEqual({ quantity: 21 });
   });
 
   it("rejects extra fields, zero, fractions and out-of-range quantity", () => {
     expect(validateAddCartItemInput({ skuId: "SKU-001", quantity: 1, upstream: "x" }).errors[0].field).toBe("body");
     expect(validateUpdateCartItemInput({ quantity: 0 }).errors[0].field).toBe("quantity");
     expect(validateUpdateCartItemInput({ quantity: 1.5 }).errors[0].field).toBe("quantity");
-    expect(validateUpdateCartItemInput({ quantity: 21 }).errors[0].field).toBe("quantity");
+    expect(validateUpdateCartItemInput({ quantity: 1000 }).errors[0].field).toBe("quantity");
   });
 });

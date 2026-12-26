@@ -24,6 +24,7 @@ export interface CartItem {
   lineSubtotalVnd?: number | null;
   isAvailable: boolean;
   availabilityUnverified?: boolean;
+  availableStock?: number | null;
   unavailableReason?: string | null;
 }
 

@@ -15,6 +15,7 @@ import {
 import { NextRequest } from "next/server";
 import { hasCustomerCredential } from "@/lib/auth/storefront-credential";
 import { MVP_FEATURE_GATES } from "@/lib/mvp-feature-gates";
+import { gatewayUpstreamUrl } from "@/lib/upstream";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -128,6 +129,41 @@ function normalizeCart(payload: unknown, fallbackRevision: number, updatedItem?:
   return { revision: fallbackRevision, items };
 }
 
+/**
+ * Best-effort: attach catalog stock_available to each cart line so the UI can
+ * cap quantity at available stock and show "Còn xx sản phẩm". The cart
+ * contract itself carries no stock; a failed lookup leaves the line without
+ * stock_available instead of failing the cart.
+ */
+async function withAvailableStock(cart: OrderCart): Promise<OrderCart> {
+  const skus = [...new Set(cart.items.map((item) => item.sku_code))];
+  if (!skus.length) return cart;
+  const stock = new Map<string, number | null>();
+  await Promise.all(skus.map(async (sku) => {
+    try {
+      const response = await fetch(`${gatewayUpstreamUrl()}/products/variants/${encodeURIComponent(sku)}`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(2000)
+      });
+      if (!response.ok) return;
+      const payload = await response.json() as unknown;
+      const variant = isRecord(payload) && isRecord(payload.variant) ? payload.variant : undefined;
+      const value = variant?.stock_available;
+      stock.set(sku, typeof value === "number" && Number.isFinite(value) ? value : null);
+    } catch {
+      // keep the line unenriched
+    }
+  }));
+  if (!stock.size) return cart;
+  return {
+    ...cart,
+    items: cart.items.map((item) => stock.has(item.sku_code)
+      ? { ...item, stock_available: stock.get(item.sku_code) ?? null }
+      : item)
+  };
+}
+
 export function handleCartRequest(request: NextRequest, path: string[]): Promise<Response> {
   return withGuestCookie(request, () => handleAuthorizedCartRequest(request, path));
 }
@@ -168,7 +204,7 @@ async function handleAuthorizedCartRequest(request: NextRequest, path: string[])
       if (!result.response.ok) return relayUpstreamError(result.payload, result.response);
       const cart = normalizeCart(result.payload, 0);
       return cart
-        ? Response.json(cart, { headers: responseHeaders(result.response) })
+        ? Response.json(await withAvailableStock(cart), { headers: responseHeaders(result.response) })
         : publicErrorResponse(502, "INVALID_CART_RESPONSE", "Dữ liệu giỏ hàng không đúng contract.", "BFF-CART-RESPONSE");
     }
 
@@ -179,7 +215,7 @@ async function handleAuthorizedCartRequest(request: NextRequest, path: string[])
       if (!result.response.ok) return relayUpstreamError(result.payload, result.response);
       const cart = normalizeCart(result.payload, parsed.data.revision + 1);
       return cart
-        ? Response.json(cart, { headers: responseHeaders(result.response) })
+        ? Response.json(await withAvailableStock(cart), { headers: responseHeaders(result.response) })
         : publicErrorResponse(502, "INVALID_CART_RESPONSE", "Dữ liệu giỏ hàng không đúng contract.", "BFF-CART-ADD");
     }
 
@@ -196,7 +232,7 @@ async function handleAuthorizedCartRequest(request: NextRequest, path: string[])
       if (!result.response.ok) return relayUpstreamError(result.payload, result.response);
       const cart = normalizeCart(result.payload, parsed.data.revision + 1, { itemId: validation.itemId!, quantity: parsed.data.quantity });
       return cart
-        ? Response.json(cart, { headers: responseHeaders(result.response) })
+        ? Response.json(await withAvailableStock(cart), { headers: responseHeaders(result.response) })
         : publicErrorResponse(502, "INVALID_CART_RESPONSE", "Dữ liệu giỏ hàng không đúng contract.", "BFF-CART-UPDATE");
     }
 
@@ -212,7 +248,7 @@ async function handleAuthorizedCartRequest(request: NextRequest, path: string[])
     const cart = normalizeCart(current.payload, 1);
     if (!cart) return publicErrorResponse(502, "INVALID_CART_RESPONSE", "Dữ liệu giỏ hàng không đúng contract.", "BFF-CART-DELETE");
     if (process.env.NODE_ENV !== "production") cart.items = cart.items.filter((item) => item.item_id !== validation.itemId);
-    return Response.json(cart, { headers: responseHeaders(current.response) });
+    return Response.json(await withAvailableStock(cart), { headers: responseHeaders(current.response) });
   } catch {
     return publicErrorResponse(503, "CART_UPSTREAM_UNAVAILABLE", "Dịch vụ giỏ hàng đang tạm gián đoạn. Hãy kiểm tra API Gateway hoặc Mockoon.", "BFF-CART-UPSTREAM");
   }

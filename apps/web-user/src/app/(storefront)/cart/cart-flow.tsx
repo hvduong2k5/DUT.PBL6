@@ -61,8 +61,13 @@ export function CartFlow() {
   }, [retryKey, scenario, updateFromCart]);
 
   async function updateQuantity(item: CartItem, quantity: number) {
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_CART_ITEM_QUANTITY) {
-      setLineErrors((current) => ({ ...current, [item.itemId]: `Số lượng phải từ 1 đến ${MAX_CART_ITEM_QUANTITY}.` }));
+    const maxQuantity = item.availableStock !== null && item.availableStock !== undefined && item.availableStock > 0
+      ? Math.min(item.availableStock, MAX_CART_ITEM_QUANTITY)
+      : MAX_CART_ITEM_QUANTITY;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantity) {
+      setLineErrors((current) => ({ ...current, [item.itemId]: item.availableStock !== null && item.availableStock !== undefined
+        ? `Chỉ còn ${item.availableStock} sản phẩm. Vui lòng chọn số lượng từ 1 đến ${maxQuantity}.`
+        : `Số lượng phải từ 1 đến ${maxQuantity}.` }));
       return;
     }
     setPendingItemId(item.itemId);
@@ -177,6 +182,9 @@ export function CartFlow() {
             <div className="cart-selection-toolbar"><strong>Sản phẩm trong giỏ</strong><div className="cart-selection-actions"><small>{cart.items.length} dòng · {cart.itemCount} sản phẩm</small><button type="button" disabled={pendingItemId === "__clear-cart__"} onClick={clearCart}>{pendingItemId === "__clear-cart__" ? "Đang dọn…" : "Dọn giỏ hàng"}</button></div></div>
             {cart.items.map((item) => {
               const pending = pendingItemId === item.itemId;
+              const maxQuantity = item.availableStock !== null && item.availableStock !== undefined && item.availableStock > 0
+                ? Math.min(item.availableStock, MAX_CART_ITEM_QUANTITY)
+                : MAX_CART_ITEM_QUANTITY;
               return (
                 <article className={`cart-line selected ${!item.isAvailable ? "unavailable" : ""}`} key={item.itemId}>
                   <Link className="cart-line-image" href={`/products/${item.productSlug}`} aria-label={`Mở ${item.productName}`}>
@@ -186,6 +194,7 @@ export function CartFlow() {
                     <span>{item.availabilityUnverified ? "Sẽ kiểm tra khi thanh toán" : item.isAvailable ? "Có thể mua" : "Cần xử lý"}</span>
                     <Link href={`/products/${item.productSlug}`}><h2>{item.productName}</h2></Link>
                     {item.skuLabel !== item.skuId && <p>{item.skuLabel}</p>}
+                    {item.availableStock !== null && item.availableStock !== undefined ? <p>Còn {item.availableStock} sản phẩm</p> : null}
                     {item.priceChanged ? <div className="cart-line-notice" role="status">Giá đã đổi từ <s>{VND.format(item.previousUnitPriceVnd ?? 0)}</s> sang giá hiện tại.</div> : null}
                     {!item.isAvailable ? <div className="cart-line-warning" role="alert">{item.unavailableReason || "Quy cách này không còn khả dụng."} <Link href={`/products/${item.productSlug}`}>Mở trang sản phẩm</Link></div> : null}
                     {lineErrors[item.itemId] ? <div className="cart-line-warning" role="alert">{lineErrors[item.itemId]}</div> : null}
@@ -195,8 +204,8 @@ export function CartFlow() {
                     <span>Số lượng</span>
                     <div>
                       <button type="button" aria-label={`Giảm số lượng ${item.productName}`} disabled={pending || !item.isAvailable || item.quantity <= 1} onClick={() => updateQuantity(item, item.quantity - 1)}>−</button>
-                      <input aria-label={`Số lượng ${item.productName}`} type="number" min="1" max={MAX_CART_ITEM_QUANTITY} value={draftQuantities[item.itemId] ?? String(item.quantity)} disabled={pending || !item.isAvailable} onChange={(event) => { const value = event.currentTarget.value; setDraftQuantities((current) => ({ ...current, [item.itemId]: value })); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); updateQuantity(item, Number(event.currentTarget.value)); } }} />
-                      <button type="button" aria-label={`Tăng số lượng ${item.productName}`} disabled={pending || !item.isAvailable || item.quantity >= MAX_CART_ITEM_QUANTITY} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button>
+                      <input aria-label={`Số lượng ${item.productName}`} type="number" min="1" max={maxQuantity} value={draftQuantities[item.itemId] ?? String(item.quantity)} disabled={pending || !item.isAvailable} onChange={(event) => { const value = event.currentTarget.value; setDraftQuantities((current) => ({ ...current, [item.itemId]: value })); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); updateQuantity(item, Number(event.currentTarget.value)); } }} />
+                      <button type="button" aria-label={`Tăng số lượng ${item.productName}`} disabled={pending || !item.isAvailable || item.quantity >= maxQuantity} onClick={() => updateQuantity(item, item.quantity + 1)}>+</button>
                       <button className="cart-quantity-apply" type="button" aria-label={`Áp dụng số lượng cho ${item.productName}`} disabled={pending || !item.isAvailable || draftQuantities[item.itemId] === String(item.quantity)} onClick={() => updateQuantity(item, Number(draftQuantities[item.itemId]))}>✓</button>
                     </div>
                     {pending ? <small role="status">Đang cập nhật…</small> : null}
