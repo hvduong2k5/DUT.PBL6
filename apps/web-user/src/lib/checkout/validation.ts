@@ -55,7 +55,9 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
 }
 
 function isTrimmedText(value: unknown, min: number, max: number): value is string {
-  return typeof value === "string" && value === value.trim() && value.length >= min && value.length <= max;
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  return trimmed.length >= min && trimmed.length <= max;
 }
 
 function validateItemIds(value: unknown): value is string[] {
