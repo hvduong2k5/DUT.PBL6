@@ -85,8 +85,8 @@
 .admin-status-tabs button.active { border-color: var(--mat); color: var(--nau-dam); }
 .admin-status-tabs button.active b { background: var(--nau-dam); color: var(--kem); }
 .admin-table th { background: var(--kem-dam); color: var(--nau-dam); font-weight: 700; }
-/* Fixed-layout tables: a long unbroken code (PASSWORD_RESET, USER_PASSWORD_RESET) must wrap inside its cell
-   instead of spilling over the next column. */
+/* Admin tables (auto layout): a long unbroken code (PASSWORD_RESET, USER_PASSWORD_RESET) must wrap
+   inside its cell instead of spilling over the next column. */
 .admin-table th, .admin-table td { overflow-wrap: break-word; }
 .admin-table td > strong, .admin-table td > small { overflow-wrap: anywhere; }
 .admin-table td button { overflow-wrap: normal; white-space: nowrap; }
