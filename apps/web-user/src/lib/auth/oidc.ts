@@ -17,7 +17,7 @@ type Tokens = { access_token: string; refresh_token: string; id_token: string; e
 type Metadata = { issuer: string; authorization_endpoint: string; token_endpoint: string; jwks_uri: string; end_session_endpoint: string };
 let discoveryCache: { issuer: string; until: number; promise: Promise<Metadata> } | undefined;
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
-const refreshes = new Map<string, Promise<Tokens>>();
+const refreshes: Map<string, Promise<Tokens>> = ((globalThis as unknown as { __omaOidcRefreshes?: Map<string, Promise<Tokens>> }).__omaOidcRefreshes ??= new Map<string, Promise<Tokens>>());
 
 export class OidcError extends Error {
   constructor(readonly status: number, readonly code: string) { super(code); }
