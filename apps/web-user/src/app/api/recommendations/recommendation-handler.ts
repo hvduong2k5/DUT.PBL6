@@ -2,7 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { applyTrustedAuthorization } from "@/lib/auth/server-credential";
 import { publicWebOrigin } from "@/lib/auth/oidc-config";
-import { aiAgentUpstreamUrl } from "@/lib/upstream";
+import { aiAgentUpstreamUrl, gatewayUpstreamUrl } from "@/lib/upstream";
 import type { Placement, Recommendations } from "@/lib/recommendation/types";
 
 const CSRF = "oma_rec_csrf";
@@ -91,6 +91,56 @@ function mapAiRecommendations(payload: unknown, placement: Placement): Recommend
   };
 }
 
+function catalogImage(payload: unknown): string {
+  if (!payload || typeof payload !== "object") return "";
+  const item = payload as Record<string, unknown>;
+  const data = item.data && typeof item.data === "object"
+    ? item.data as Record<string, unknown> : item;
+  for (const key of ["thumbnail_url", "thumbnailUrl", "cover_image_url", "coverImageUrl"]) {
+    const value = data[key];
+    if (typeof value === "string" && value && !value.includes("cdn.omama.vn")) return value;
+  }
+  const images = data.images ?? data.image_urls ?? data.imageUrls;
+  if (Array.isArray(images)) {
+    for (const image of images) {
+      if (typeof image === "string" && image && !image.includes("cdn.omama.vn")) return image;
+      if (image && typeof image === "object") {
+        const url = (image as Record<string, unknown>).url;
+        if (typeof url === "string" && url && !url.includes("cdn.omama.vn")) return url;
+      }
+    }
+  }
+  return "";
+}
+
+/**
+ * Older ai-agent deployments answer recommendations without slug or
+ * thumbnail_url, which left the home rail showing a text placeholder even
+ * though Catalog has the cover image. Backfill both from the public
+ * Catalog detail; a failed lookup keeps the original item untouched.
+ */
+async function enrichFromCatalog(mapped: Recommendations): Promise<Recommendations> {
+  const missing = mapped.items.filter((item) => !item.thumbnailUrl || item.slug === item.productId);
+  if (!missing.length) return mapped;
+  await Promise.all(missing.map(async (item) => {
+    try {
+      const response = await fetch(
+        `${gatewayUpstreamUrl()}/products/${encodeURIComponent(item.productId)}`,
+        { headers: { Accept: "application/json" }, cache: "no-store", redirect: "manual",
+          signal: AbortSignal.timeout(2000) });
+      if (!response.ok) return;
+      const payload: unknown = await response.json().catch(() => null);
+      const image = catalogImage(payload);
+      if (image && !item.thumbnailUrl) item.thumbnailUrl = image;
+      const data = payload && typeof payload === "object"
+        ? ((payload as Record<string, unknown>).data ?? payload) as Record<string, unknown>
+        : null;
+      if (data && typeof data.slug === "string" && data.slug) item.slug = data.slug;
+    } catch { /* keep the recommendation as-is */ }
+  }));
+  return mapped;
+}
+
 export async function recommendationProxy(request: NextRequest, path: string[]) {
   const route = path.join("/");
   const allowed = route === "" && request.method === "GET"
@@ -137,7 +187,8 @@ export async function recommendationProxy(request: NextRequest, path: string[]) 
       const placement = (url.searchParams.get("placement") ?? "home") as Placement;
       const mapped = mapAiRecommendations(await upstream.json().catch(() => null), placement);
       if (!mapped) return error(502, "INVALID_RECOMMENDATION_RESPONSE");
-      return NextResponse.json(mapped, { headers: { "Cache-Control": "private, no-store" } });
+      return NextResponse.json(await enrichFromCatalog(mapped),
+        { headers: { "Cache-Control": "private, no-store" } });
     }
     const responseHeaders = new Headers({ "Cache-Control": "private, no-store" });
     for (const name of ["content-type", "etag", "retry-after", "x-request-id"]) {
