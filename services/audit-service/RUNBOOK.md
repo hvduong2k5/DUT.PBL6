@@ -8,6 +8,33 @@ Audit Plane (MS-18) for `audit_db`. The service is configuration-only:
   with the `audit_reader` effective role.
 - **Storage:** PostgreSQL `audit_db` with append-only ledger tables.
 
+## 0. Producer wiring (why the ledger can be empty)
+
+Every business service writes `vn.omama.audit.record.v1` to its own
+transactional outbox and relays it to `audit.events.v1`; the sink above is
+the only writer into `audit_db`. An empty ledger with a working read API
+means no producer relay reached the broker, or the sink is not consuming.
+Check, in order: broker reachable from producers, each producer's broker
+env below, sink consumer lag (section 1), then DLQ (section 2).
+
+| Service | Broker env | Relay starts when |
+| --- | --- | --- |
+| identity, catalog | `KAFKA_BOOTSTRAP_SERVERS` | always (outbox publisher) |
+| care, profile, procurement, inventory, content, order | `KAFKA_BROKERS` | brokers set (empty = rows stay in outbox) |
+| promotion | `PROMOTION_KAFKA_BROKERS` or `KAFKA_BROKERS` | brokers set; audit publishing no longer needs `PROMOTION_ORDER_EVENTS_ENABLED` |
+| shipping | `SHIPPING_KAFKA_BROKERS` | always (defaults `localhost:9092`) |
+| fulfillment | `FULFILLMENT_KAFKA_BROKERS` | brokers set |
+| marketing | `MARKETING_KAFKA_BROKERS` + `MARKETING_AUDIT_RELAY_ENABLED=true` | both set |
+| media | `KAFKA_BROKERS` | always (defaults `localhost:9092`) |
+| analytics | `KAFKA_BROKERS` | relay thread runs inside the `api` process |
+| ai-agent | `KAFKA_BROKERS` | outbox rows written; relay deployment must be verified |
+| traceability | `KAFKA_BROKERS` + `OUTBOX_RELAY_ENABLED=true` | both set |
+| notification | `NOTIFICATION_KAFKA_BROKERS` or `KAFKA_BROKERS` | brokers set |
+
+Defaults pointing at `localhost:9092`/`kafka:9092` do not resolve on the
+deployment network: set the broker env to the real broker alias on every
+producer, and confirm the audit sink and PostgREST resources are running.
+
 ## 1. Health and consumer lag
 
 Signals:

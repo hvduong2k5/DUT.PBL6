@@ -62,10 +62,12 @@ func main() {
 	startVoucherHoldExpiry(rootCtx, voucherRepository)
 	startLoyaltyHoldExpiry(rootCtx, loyaltyRepository)
 	var eventWorkers *worker.EventWorkers
-	if cfg.OrderEventsEnabled {
+	if cfg.KafkaBrokers != "" {
 		eventWorkers = worker.NewEventWorkers(cfg.KafkaBrokers, cfg.OrderEventsTopic, cfg.OrderConsumerGroup, cfg.PromotionEventsTopic, cfg.OrderEventsDLQTopic, voucherRepository)
-		eventWorkers.Run(rootCtx)
-		log.Info().Str("input_topic", cfg.OrderEventsTopic).Str("output_topic", cfg.PromotionEventsTopic).Msg("Order v3 event integration enabled")
+		eventWorkers.Run(rootCtx, cfg.OrderEventsEnabled)
+		log.Info().Bool("order_consumer", cfg.OrderEventsEnabled).Msg("Promotion outbox publisher enabled (audit.events.v1 included)")
+	} else {
+		log.Warn().Msg("PROMOTION_KAFKA_BROKERS/KAFKA_BROKERS empty; promotion audit outbox rows remain unpublished")
 	}
 
 	router := chi.NewRouter()

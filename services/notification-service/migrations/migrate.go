@@ -15,16 +15,26 @@ import (
 //go:embed 001_foundation.sql
 var foundation string
 
+//go:embed 002_audit_outbox_relay.sql
+var auditRelay string
+
 // Hash canonical content so a CRLF checkout and the LF Docker/CI build agree.
-var checksum = fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(foundation, "\r\n", "\n"))))
+func sum(s string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ReplaceAll(s, "\r\n", "\n"))))
+}
+
+var checksum = sum(foundation)
+var checksum2 = sum(auditRelay)
 
 func Check(ctx context.Context, p *pgxpool.Pool) error {
-	var got string
-	if err := p.QueryRow(ctx, "SELECT checksum FROM notification_schema_migrations WHERE version=1").Scan(&got); err != nil {
-		return err
-	}
-	if got != checksum {
-		return errors.New("migration checksum mismatch")
+	for version, want := range map[int]string{1: checksum, 2: checksum2} {
+		var got string
+		if err := p.QueryRow(ctx, "SELECT checksum FROM notification_schema_migrations WHERE version=$1", version).Scan(&got); err != nil {
+			return err
+		}
+		if got != want {
+			return errors.New("migration checksum mismatch")
+		}
 	}
 	return nil
 }
@@ -52,6 +62,19 @@ func Apply(ctx context.Context, p *pgxpool.Pool) error {
 	} else if err != nil {
 		return err
 	} else if got != checksum {
+		return errors.New("migration checksum mismatch")
+	}
+	err = tx.QueryRow(ctx, "SELECT checksum FROM notification_schema_migrations WHERE version=2").Scan(&got)
+	if errors.Is(err, pgx.ErrNoRows) {
+		if _, err = tx.Exec(ctx, auditRelay); err != nil {
+			return err
+		}
+		if _, err = tx.Exec(ctx, "INSERT INTO notification_schema_migrations VALUES(2,$1)", checksum2); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	} else if got != checksum2 {
 		return errors.New("migration checksum mismatch")
 	}
 	return tx.Commit(ctx)

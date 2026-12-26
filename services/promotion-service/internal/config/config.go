@@ -43,7 +43,7 @@ func Load() (Config, error) {
 		DBTimeout:             5 * time.Second,
 		ShutdownWait:          10 * time.Second,
 		OrderEventsEnabled:    strings.EqualFold(env("PROMOTION_ORDER_EVENTS_ENABLED", "false"), "true"),
-		KafkaBrokers:          strings.TrimSpace(os.Getenv("PROMOTION_KAFKA_BROKERS")),
+		KafkaBrokers:          firstEnv("PROMOTION_KAFKA_BROKERS", "KAFKA_BROKERS"),
 		OrderEventsTopic:      env("PROMOTION_ORDER_EVENTS_TOPIC", "order.events.v3"),
 		OrderEventsDLQTopic:   env("PROMOTION_ORDER_EVENTS_DLQ_TOPIC", "promotion.order.v3.dlq"),
 		OrderConsumerGroup:    env("PROMOTION_ORDER_CONSUMER_GROUP", "promotion-order-v3"),
@@ -68,4 +68,13 @@ func env(name, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func firstEnv(names ...string) string {
+	for _, name := range names {
+		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+			return value
+		}
+	}
+	return ""
 }

@@ -4,7 +4,7 @@ import logging
 import signal
 from datetime import UTC, date, datetime
 from pathlib import Path
-from threading import Event
+from threading import Event, Thread
 from uuid import UUID
 
 import uvicorn
@@ -130,6 +130,9 @@ def main():
         run(command, getattr(args, "generation", None))
         return
     if command == "api":
+        # The deployed image runs only "api"; without this thread committed
+        # audit_outbox rows would never reach audit.events.v1.
+        Thread(target=audit_relay, args=(settings,), name="audit-relay", daemon=True).start()
         uvicorn.run(
             "analytics_service.api:create_app",
             factory=True,
