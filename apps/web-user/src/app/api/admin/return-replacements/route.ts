@@ -36,8 +36,9 @@ async function handle(request: NextRequest) {
     const base = (process.env.IDENTITY_UPSTREAM_URL ?? "http://127.0.0.1:8016/api/v1").replace(/\/$/u, "");
     const result = await fetch(`${base}/admin/care-returns-api/${path}`, { method: request.method, headers, body, cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12000) });
     if (result.status !== 200) {
-      await result.body?.cancel();
-      return failure([400,401,403,404,409,429,503].includes(result.status) ? result.status : 502, "REPLACEMENT_UNAVAILABLE");
+      const upstream = await readInspectionJson(result, 4096).catch(() => null) as { code?: unknown } | null;
+      const code = upstream?.code === "REPLACEMENT_WAREHOUSE_NOT_CONFIGURED" ? upstream.code : "REPLACEMENT_UNAVAILABLE";
+      return failure([400,401,403,404,409,429,503].includes(result.status) ? result.status : 502, code);
     }
     const data = await readInspectionJson(result, 32768);
     if (!data || typeof data !== "object") throw Error();

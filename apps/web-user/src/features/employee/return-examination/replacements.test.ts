@@ -41,3 +41,9 @@ it("forwards the original command key and rejects a mismatched receipt", async (
   relay.mockResolvedValueOnce(Response.json({ ...command, case_id: crypto.randomUUID() }));
   expect((await POST(request(command))).status).toBe(503);
 });
+it("surfaces warehouse-not-configured instead of a generic failure", async () => {
+  relay.mockResolvedValueOnce(Response.json({ code: "REPLACEMENT_WAREHOUSE_NOT_CONFIGURED" }, { status: 503 }));
+  const result = await GET(new NextRequest(url));
+  expect(result.status).toBe(503);
+  expect((await result.json()).code).toBe("REPLACEMENT_WAREHOUSE_NOT_CONFIGURED");
+});
