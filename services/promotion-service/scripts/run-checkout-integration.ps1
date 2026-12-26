@@ -50,7 +50,9 @@ try {
     go build -o (Join-Path $testOutput 'promotion-service.exe') ./cmd/server
     if ($LASTEXITCODE -ne 0) { throw 'Promotion build failed.' }
   } finally { Pop-Location }
-  $promotionProcess = Start-Process -FilePath (Join-Path $testOutput 'promotion-service.exe') -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $testOutput 'promotion.stdout.log') -RedirectStandardError (Join-Path $testOutput 'promotion.stderr.log')
+  $windowOptions = @{}
+  if ($env:OS -eq 'Windows_NT') { $windowOptions.WindowStyle = 'Hidden' }
+  $promotionProcess = Start-Process -FilePath (Join-Path $testOutput 'promotion-service.exe') @windowOptions -PassThru -RedirectStandardOutput (Join-Path $testOutput 'promotion.stdout.log') -RedirectStandardError (Join-Path $testOutput 'promotion.stderr.log')
   $ready = $false
   for ($attempt = 0; $attempt -lt 40; $attempt++) {
     if ($promotionProcess.HasExited) { throw 'Promotion stopped; inspect .tmp/promotion-checkout logs.' }
