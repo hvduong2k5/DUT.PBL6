@@ -43,15 +43,15 @@ export function ReturnShipment({ caseId, shipmentId }: { caseId: string; shipmen
       if (pending.current === controller) { pending.current = null; setBusy(false); }
     }
   }
-  return <section aria-label="Trạng thái chuyến hoàn">
+  return <section className="wr-snapshot" aria-label="Trạng thái chuyến hoàn">
     <h3>Chuyến lấy hàng hoàn</h3>
     <p>Chỉ theo dõi bước tạo chuyến; không xác nhận đã lấy hàng, nhận kho, nhập tồn hoặc hoàn tiền.</p>
     {!shipmentId ? <p>Chưa có mã chuyến liên kết trong hồ sơ.</p> : <>
       <p>Mã liên kết: {shipmentId}</p>
-      <button disabled={busy || retryUntil !== 0} onClick={() => void load()}>{busy ? "Đang tải trạng thái…" : retryUntil ? "Chờ trước khi tải lại" : "Tải trạng thái chuyến hoàn"}</button>
+      <button type="button" className="admin-secondary-button" disabled={busy || retryUntil !== 0} onClick={() => void load()}>{busy ? "Đang tải trạng thái…" : retryUntil ? "Chờ trước khi tải lại" : "Tải trạng thái chuyến hoàn"}</button>
       {busy && <p role="status">Đang đọc Shipping…</p>}
       {value && <ShipmentSnapshot value={value} />}
     </>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p className="wr-message" role="alert">{error}</p>}
   </section>;
 }

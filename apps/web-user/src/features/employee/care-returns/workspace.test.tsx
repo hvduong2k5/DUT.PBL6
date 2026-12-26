@@ -10,7 +10,7 @@ describe("staff Care Return workspace", () => {
   it("includes a read-only shipment panel for the persisted reference", () => {
     permissions.clear(); permissions.add("RETURN_CASE_VIEW");
     const html = renderToStaticMarkup(<ReturnEditor detail={{...returnFixture, status: "IN_FULFILLMENT", reverse_shipment_id: returnFixture.case_id}} onLock={() => {}} onReload={() => {}} onSaved={() => {}} />);
-    expect(html).toContain("Tải trạng thái chuyến hoàn");
+    expect(html).toMatch(/<button type="button" class="admin-secondary-button"[^>]*>Tải trạng thái chuyến hoàn<\/button>/);
     expect(html).toContain("không xác nhận đã lấy hàng");
     expect(html).not.toContain("Ghi quyết định");
     expect(html).not.toContain("Tạo lại chuyến");

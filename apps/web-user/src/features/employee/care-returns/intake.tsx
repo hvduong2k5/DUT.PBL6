@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { caseIdPattern } from "./model";
 import { parseIntakeStatus, prepareIntakeCommand, type IntakeStatus, type PendingIntakeCommand } from "./intake-model";
-import styles from "./workspace.module.css";
 
 function errorMessage(status: number) {
   if (status === 401) return "Phiên hết hạn. Đăng nhập lại; không đổi nội dung hoặc khóa của yêu cầu chưa rõ kết quả.";
@@ -14,7 +13,7 @@ function errorMessage(status: number) {
   return "Chưa xác nhận được kết quả. Yêu cầu có thể đã lưu; chỉ gửi lại đúng yêu cầu cũ.";
 }
 export function IntakeSnapshot({ value }: { value: IntakeStatus }) {
-  return <section aria-label="Trạng thái hủy intake">
+  return <section className="wr-snapshot" aria-label="Trạng thái hủy intake">
     <p role="status">{value.status === "CONFIRMED" ? "Đơn hàng đã xác nhận xử lý hủy tiếp nhận." : value.status === "PENDING" ? "Đã ghi nhận — đang chờ xác nhận từ hệ thống đơn hàng, chưa được coi là đã gỡ chặn." : "Cần kiểm tra lại trước khi gửi lại; chưa có xác nhận đơn hàng đã gỡ chặn."}</p>
     <p>Phiên bản {value.revision} · Số lần thử {value.attempts}/8</p>
     {value.failure_code && <p>Mã xử lý: {value.failure_code}</p>}
@@ -40,7 +39,7 @@ export function IntakeCancellationPanel() {
     if (wait <= 0) return;
     const timer = setTimeout(() => setWait(value => value - 1), 1000); return () => clearTimeout(timer);
   }, [wait]);
-  if (!hasPermission("RETURN_CASE_VIEW")) return <p role="alert">Không đủ quyền xem intake.</p>;
+  if (!hasPermission("RETURN_CASE_VIEW")) return <section className="wr-panel"><p className="wr-message" role="alert">Không đủ quyền xem intake.</p></section>;
   async function lookup() {
     if (inFlight.current) return;
     const target = pending ? pending.id : input.trim();
@@ -78,20 +77,20 @@ export function IntakeCancellationPanel() {
     finally { inFlight.current = false; setBusy(false); }
   }
   const actionable = !status || status.status === "REVIEW_REQUIRED";
-  return <section className={styles.workspace} aria-label="Hủy intake chưa thành hồ sơ">
-    <h2>Hủy intake chưa thành hồ sơ</h2>
-    <p>Nhập mã tiếp nhận do công cụ đối soát cung cấp. Không dùng chức năng này để hủy hồ sơ đổi trả đã tạo.</p>
-    <label>Mã intake <input value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setChecked(false); setStatus(undefined); setConfirmed(false); }} /></label>
-    <button disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
-    {error && <p role="alert">{error}</p>}
+  return <section className="wr-panel" aria-label="Hủy intake chưa thành hồ sơ"><header className="wr-panel-head"><span className="wr-eyebrow">Hồ sơ đổi trả · Tiếp nhận</span><h2>Hủy intake chưa thành hồ sơ</h2><p>Nhập mã tiếp nhận do công cụ đối soát cung cấp. Không dùng chức năng này để hủy hồ sơ đổi trả đã tạo.</p></header>
+    <div className="wr-lookup">
+    <label className="wr-field">Mã intake <input placeholder="Dán mã vào đây" value={input} disabled={busy || !!pending} onChange={event => { setInput(event.target.value); setChecked(false); setStatus(undefined); setConfirmed(false); }} /></label>
+    <button type="button" className="admin-primary-button" disabled={busy} onClick={() => void lookup()}>{busy ? "Đang xử lý…" : "Tra cứu / tải lại trạng thái"}</button>
+    </div>
+    {error && <p className="wr-message" role="alert">{error}</p>}
     {status && <IntakeSnapshot value={status} />}
-    {pending && <section><p>Đang giữ nguyên yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void send()}>Gửi lại đúng yêu cầu cũ{wait > 0 ? ` (${wait}s)` : ""}</button></section>}
-    {!pending && checked && actionable && hasPermission("RETURN_CASE_REVIEW") && <fieldset disabled={busy}>
+    {pending && <section className="wr-snapshot"><p>Đang giữ nguyên yêu cầu chưa rõ kết quả. Không rời trang hoặc tạo yêu cầu khác.</p><button type="button" className="admin-secondary-button" disabled={busy || wait > 0 || !hasPermission("RETURN_CASE_REVIEW")} onClick={() => void send()}>Gửi lại đúng yêu cầu cũ{wait > 0 ? ` (${wait}s)` : ""}</button></section>}
+    {!pending && checked && actionable && hasPermission("RETURN_CASE_REVIEW") && <fieldset className="wr-form" disabled={busy}>
       <legend>{status ? "Gửi lại sau khi đã kiểm tra lỗi" : "Yêu cầu hủy tiếp nhận"}</legend>
-      <label>Lý do <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
-      <label><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra đúng mã intake và hiểu đây không phải thao tác hủy đơn hoặc hoàn tiền.</label>
-      <button disabled={!confirmed || !reason.trim()} onClick={() => void send()}>{status ? "Xác nhận gửi lại theo phiên bản hiện tại" : "Xác nhận hủy tiếp nhận"}</button>
+      <label className="wr-field">Lý do <textarea value={reason} onChange={event => setReason(event.target.value)} /></label>
+      <label className="wr-check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} />Tôi đã kiểm tra đúng mã intake và hiểu đây không phải thao tác hủy đơn hoặc hoàn tiền.</label>
+      <button type="button" className="admin-primary-button" disabled={!confirmed || !reason.trim()} onClick={() => void send()}>{status ? "Xác nhận gửi lại theo phiên bản hiện tại" : "Xác nhận hủy tiếp nhận"}</button>
     </fieldset>}
-    {!hasPermission("RETURN_CASE_REVIEW") && <p>Chỉ xem: cần quyền xem xét hồ sơ đổi trả phạm vi toàn hệ thống để hủy hoặc gửi lại.</p>}
+    {!hasPermission("RETURN_CASE_REVIEW") && <p className="wr-viewonly">Chỉ xem: cần quyền xem xét hồ sơ đổi trả phạm vi toàn hệ thống để hủy hoặc gửi lại.</p>}
   </section>;
 }
