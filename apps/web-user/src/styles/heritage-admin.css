@@ -186,7 +186,7 @@
 .wr-meta dt { color: var(--nau); font-size: var(--t-label); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .wr-meta dd { margin: 0; color: var(--nau-dam); font-size: .92rem; overflow-wrap: anywhere; }
 .wr-status { display: inline-flex; width: fit-content; padding: 4px 10px; border-radius: 999px; background: #fff3d9; color: #695426; font-size: .85rem; font-weight: 700; }
-.wr-table-wrap { overflow-x: auto; border: 1px solid var(--vien); border-radius: var(--r-sm); background: #fffdfa; }
+.wr-table-wrap { overflow: visible; border: 1px solid var(--vien); border-radius: var(--r-sm); background: #fffdfa; }
 .wr-table-wrap .admin-table { min-width: 560px; table-layout: auto; }
 .wr-table-wrap .admin-table th, .wr-table-wrap .admin-table td { width: auto; }
 .wr-table-wrap caption { padding: 11px 13px; text-align: left; color: var(--nau-dam); font-weight: 700; font-size: .92rem; }

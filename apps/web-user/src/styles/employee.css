@@ -126,7 +126,7 @@
 .status-needs_info { color: #8a4d0c; background: #ffead0; }.status-draft { color: #5d5475; background: #eee9fa; }.status-sent { color: #275679; background: #e4f1fb; }.status-accepted, .status-converted { color: #386634; background: #e7f4e4; }.status-rejected, .status-expired, .status-withdrawn { color: #8c3025; background: #fbe5e2; }.status-superseded { color: #625d59; background: #eeeae7; }
 .admin-sla { font-size: 13px; font-weight: 800; white-space: nowrap; }.sla-on_track { color: var(--success); }.sla-at_risk { color: #a36512; }.sla-overdue { color: var(--error); }
 .admin-unassigned { color: #9b6b2d; font-style: italic; }
-.admin-action-cell { overflow: visible; text-align: center; }
+.admin-action-cell { position: relative; overflow: visible; text-align: center; }
 .admin-action-cell > button { width: 32px; height: 31px; border: 1px solid var(--border); border-radius: 3px; color: var(--primary); background: white; cursor: pointer; letter-spacing: 1px; }
 .admin-row-menu { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: grid; min-width: 190px; width: max-content; max-width: min(280px, calc(100vw - 32px)); overflow: hidden; border: 1px solid var(--border); border-radius: 3px; background-color: var(--kem); background-image: linear-gradient(rgba(252,249,244,.9), rgba(252,249,244,.9)), var(--bg-giay); background-size: 100% 100%, 420px 420px; box-shadow: var(--shadow); }
 .admin-row-menu button { padding: 10px 13px; border: 0; border-bottom: 1px solid #f0ebe5; color: #4b3a2f; background: white; font-size: 13px; text-align: left; cursor: pointer; }
@@ -241,7 +241,7 @@
 
 /* Admin tables: horizontal scrollbar instead of compressed columns (all admin pages). */
 .admin-page, .admin-list-card, .admin-detail, .admin-detail-grid, .admin-detail-grid > section { min-width: 0; }
-.admin-table-wrap, .wr-table-wrap, .supply-scroll { max-width: 100%; overflow-x: auto; }
+.admin-table-wrap, .wr-table-wrap, .supply-scroll { max-width: 100%; overflow: visible; }
 .admin-detail section:has(> table), .admin-detail-section:has(> table),
 .admin-access-review section:has(> table), .admin-catalog-detail section:has(> table),
 .admin-product-detail section:has(> table), .admin-order-detail section:has(> table),
