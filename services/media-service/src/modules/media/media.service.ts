@@ -27,6 +27,7 @@ const ALLOWED_MIME_TYPES_BY_PURPOSE: Record<MediaPurpose, Set<string>> = {
   SHIPPING_VIDEO: new Set(['video/mp4', 'video/quicktime', 'video/webm']),
   B2B_DOCUMENT: new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']),
   REFUND_EVIDENCE: new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4']),
+  CONTENT_ARTICLE: new Set(['image/jpeg', 'image/png', 'image/webp']),
 };
 
 const ENTITY_PREFIX_BY_PURPOSE: Record<MediaPurpose, string> = {
@@ -37,6 +38,7 @@ const ENTITY_PREFIX_BY_PURPOSE: Record<MediaPurpose, string> = {
   SHIPPING_VIDEO: 'videos',
   B2B_DOCUMENT: 'b2b-licenses',
   REFUND_EVIDENCE: 'refunds',
+  CONTENT_ARTICLE: 'content-articles',
 };
 
 @Injectable()
@@ -72,6 +74,13 @@ export class MediaService {
           bucket: this.config.get<string>('minio.buckets.traceability') || 'om-traceability',
           accessLevel: AccessLevel.PUBLIC_READ,
         };
+      case MediaPurpose.CONTENT_ARTICLE:
+        // Public-read so published articles can embed a stable view-url.
+        // Upload/manage is restricted by content permissions.
+        return {
+          bucket: this.config.get<string>('minio.buckets.catalog') || 'om-catalog',
+          accessLevel: AccessLevel.PUBLIC_READ,
+        };
       case MediaPurpose.SHIPPING_VIDEO:
         return {
           bucket: this.config.get<string>('minio.buckets.fulfillment') || 'om-fulfillment',
@@ -101,6 +110,11 @@ export class MediaService {
           throw new ForbiddenException(`Purpose '${purpose}' requires CATALOG_MANAGE`);
         }
         return;
+      case MediaPurpose.CONTENT_ARTICLE:
+        if (!hasPermission(user, 'CONTENT_ARTICLE_CREATE') && !hasPermission(user, 'CONTENT_ARTICLE_EDIT')) {
+          throw new ForbiddenException(`Purpose '${purpose}' requires CONTENT_ARTICLE_CREATE or CONTENT_ARTICLE_EDIT`);
+        }
+        return;
       case MediaPurpose.SHIPPING_VIDEO:
         if (!hasPermission(user, 'FULFILLMENT_MEDIA_UPLOAD')) {
           throw new ForbiddenException(`Purpose '${purpose}' requires FULFILLMENT_MEDIA_UPLOAD`);
@@ -123,6 +137,8 @@ export class MediaService {
       case MediaPurpose.CATALOG_CATEGORY:
       case MediaPurpose.OCOP_CERTIFICATE:
         return 'CATALOG_MANAGE';
+      case MediaPurpose.CONTENT_ARTICLE:
+        return 'CONTENT_ARTICLE_VIEW';
       case MediaPurpose.SHIPPING_VIDEO:
         return 'FULFILLMENT_MEDIA_VIEW';
       default:
@@ -137,6 +153,8 @@ export class MediaService {
       case MediaPurpose.CATALOG_CATEGORY:
       case MediaPurpose.OCOP_CERTIFICATE:
         return 'CATALOG_MANAGE';
+      case MediaPurpose.CONTENT_ARTICLE:
+        return 'CONTENT_ARTICLE_EDIT';
       case MediaPurpose.SHIPPING_VIDEO:
         return 'FULFILLMENT_MEDIA_UPLOAD';
       default:
