@@ -49,7 +49,12 @@ type staffClaims struct {
 	Type             string          `json:"typ"`
 	PrincipalType    string          `json:"principal_type"`
 	PermissionGrants []string        `json:"permission_grants"`
-	Service          string          `json:"service"`
+	// PgRole is the audit PostgREST effective-role claim. Shipping must
+	// ignore it: it never SET ROLEs from a JWT claim, and carrying
+	// pg_role=audit_reader (GLOBAL AUDIT_VIEW holders such as SUPER_ADMIN)
+	// must not affect shipment authorization.
+	PgRole  string `json:"pg_role"`
+	Service string `json:"service"`
 }
 
 type jwtHeader struct {
@@ -105,7 +110,7 @@ func (a *jwtStaffAuthenticator) Authenticate(ctx context.Context, authorization 
 // Permission is selected by the server route, never by a client header/body.
 func (a *jwtStaffAuthenticator) AuthenticatePermission(ctx context.Context, authorization, permission string) (StaffPrincipal, error) {
 	parts := strings.Fields(authorization)
-	if len(authorization) > 16384 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+	if len(authorization) > 32768 || len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
 		return StaffPrincipal{}, errStaffUnauthenticated
 	}
 	jwtParts := strings.Split(parts[1], ".")
@@ -205,7 +210,7 @@ func validatePermissionGrants(grants []string) error {
 			if len(parts) != 2 {
 				return errStaffUnauthenticated
 			}
-		case "WAREHOUSE", "DEPARTMENT":
+		case "WAREHOUSE", "DEPARTMENT", "STORE", "REGION", "BRANCH", "BUSINESS_UNIT":
 			if len(parts) != 3 || !validGrantScopeID(parts[2]) {
 				return errStaffUnauthenticated
 			}
