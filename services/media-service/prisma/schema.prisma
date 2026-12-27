@@ -15,6 +15,7 @@ enum MediaPurpose {
   B2B_DOCUMENT
   REFUND_EVIDENCE
   AVATAR
+  CONTENT_ARTICLE
 
   @@map("media_purpose")
 }

@@ -152,6 +152,10 @@ export function ContentArticleEditor({ mode, id }: { mode: "create" | "edit"; id
   const [notice, setNotice] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [showPreview, setShowPreview] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaAlt, setMediaAlt] = useState("");
+  const [manualFileId, setManualFileId] = useState("");
 
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
@@ -264,6 +268,64 @@ export function ContentArticleEditor({ mode, id }: { mode: "create" | "edit"; id
         <Field label="SEO description"><textarea style={{ ...inputStyle, minHeight: 80 }} value={input.seo.description} onChange={(e) => setInput((p) => ({ ...p, seo: { ...p.seo, description: e.target.value } }))} /></Field>
         <Field label="SEO keywords (phân cách dấu phẩy)"><input style={inputStyle} value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>
         <Field label="Canonical URL"><input style={inputStyle} value={input.seo.canonical_url} onChange={(e) => setInput((p) => ({ ...p, seo: { ...p.seo, canonical_url: e.target.value } }))} placeholder="https://..." /></Field>
+
+        <div style={{ display: "grid", gap: 10 }}>
+          <span style={{ fontSize: 13, color: "#4b3a2f", fontWeight: 600 }}>Ảnh bài viết (media)</span>
+          <p style={{ margin: 0, color: "#6b5b4f", fontSize: 13 }}>Tải ảnh lên thư viện (mục đích Ảnh bài viết) hoặc dán mã tệp (fileId) đã có. Ảnh sẽ gắn vào bài qua <code>media[]</code>.</p>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setMediaFile(e.target.files?.[0] ?? null)} />
+            <input style={{ ...inputStyle, minWidth: 220 }} value={mediaAlt} onChange={(e) => setMediaAlt(e.target.value)} placeholder="Mô tả ảnh (alt)" />
+            <button type="button" style={btn2} disabled={uploading || !mediaFile} onClick={async () => {
+              if (!mediaFile) return;
+              setUploading(true); setError(null); setNotice(null);
+              try {
+                const form = new FormData();
+                form.set("purpose", "CONTENT_ARTICLE");
+                form.set("file", mediaFile);
+                const res = await fetch("/api/admin/media/direct-upload", { method: "POST", body: form, credentials: "include" });
+                const data = await res.json().catch(() => ({} as Record<string, unknown>)) as Record<string, unknown>;
+                if (!res.ok) throw new Error(typeof data.message === "string" ? data.message : "Không thể tải ảnh lên.");
+                const fileId = typeof data.fileId === "string" ? data.fileId : "";
+                if (!fileId) throw new Error("Phản hồi media không có fileId.");
+                setInput((p) => ({ ...p, media: [...p.media, { file_id: fileId, alt: mediaAlt.trim(), kind: "image" as const }] }));
+                setMediaFile(null); setMediaAlt(""); setNotice("Đã tải ảnh lên và gắn vào bài viết.");
+              } catch (e) { setError(e instanceof Error ? e.message : "Không thể tải ảnh lên."); }
+              finally { setUploading(false); }
+            }}>{uploading ? "Đang tải..." : "Tải ảnh lên"}</button>
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <input style={{ ...inputStyle, minWidth: 320 }} value={manualFileId} onChange={(e) => setManualFileId(e.target.value)} placeholder="Dán mã tệp (fileId) có sẵn" />
+            <button type="button" style={btn2} onClick={() => {
+              const id = manualFileId.trim();
+              if (!id) return;
+              setInput((p) => ({ ...p, media: [...p.media, { file_id: id, alt: mediaAlt.trim(), kind: "image" as const }] }));
+              setManualFileId("");
+              setNotice("Đã thêm ảnh từ mã tệp.");
+            }}>Thêm bằng mã tệp</button>
+          </div>
+          {input.media.length > 0 ? (
+            <div style={{ display: "grid", gap: 10 }}>
+              {input.media.map((m, idx) => (
+                <div key={`${m.file_id}-${idx}`} style={{ display: "grid", gap: 8, padding: 12, border: "1px solid #eadfce", borderRadius: 6, background: "#fff" }}>
+                  <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={`/api/content/media/${encodeURIComponent(m.file_id)}`} alt={m.alt || "Ảnh bài viết"} style={{ width: 120, height: 80, objectFit: "cover", borderRadius: 4, border: "1px solid #eadfce", background: "#f8f4ee" }} />
+                    <div style={{ flex: 1, minWidth: 220 }}>
+                      <div style={{ fontSize: 12, color: "#6b5b4f" }}>Mã tệp</div>
+                      <code style={{ fontSize: 12, wordBreak: "break-all" }}>{m.file_id}</code>
+                    </div>
+                    <button type="button" style={btn2} onClick={() => navigator.clipboard?.writeText(m.file_id)}>Sao chép mã tệp</button>
+                    <button type="button" style={btn2} onClick={() => setInput((p) => ({ ...p, media: p.media.filter((_, i) => i !== idx) }))}>Xóa</button>
+                  </div>
+                  <label style={{ display: "grid", gap: 4 }}>
+                    <span style={{ fontSize: 12, color: "#6b5b4f" }}>Alt</span>
+                    <input style={inputStyle} value={m.alt} onChange={(e) => setInput((p) => ({ ...p, media: p.media.map((x, i) => i === idx ? { ...x, alt: e.target.value } : x) }))} />
+                  </label>
+                </div>
+              ))}
+            </div>
+          ) : <div style={{ padding: 12, border: "1px dashed #d8cfc4", color: "#6b5b4f", background: "#fffdfa" }}>Chưa có ảnh nào.</div>}
+        </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {canEdit ? <button type="button" style={btn} disabled={saving} onClick={() => void save()}>{saving ? "Đang lưu..." : mode === "create" ? "Tạo bản nháp" : "Lưu thay đổi"}</button> : null}
