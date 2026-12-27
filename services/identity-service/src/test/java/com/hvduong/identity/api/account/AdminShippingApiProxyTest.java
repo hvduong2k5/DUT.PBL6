@@ -2,6 +2,7 @@ package com.hvduong.identity.api.account;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.hvduong.identity.api.account.impl.AdminShippingApiProxyController;
+import com.hvduong.identity.application.iam.PermissionSyncService;
 import com.hvduong.identity.domain.entity.IdentityPrincipalRow;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import com.sun.net.httpserver.Headers;
@@ -19,12 +20,15 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AdminShippingApiProxyTest {
     private final UUID id = UUID.randomUUID();
     private final IdentityPrincipalMapper principals = mock(IdentityPrincipalMapper.class);
-    private final AdminShippingApiProxyController controller = new AdminShippingApiProxyController(principals, new ObjectMapper());
+    private final PermissionSyncService permissionSync = mock(PermissionSyncService.class);
+    private final AdminShippingApiProxyController controller =
+            new AdminShippingApiProxyController(principals, permissionSync, new ObjectMapper());
     private Jwt token(String... grants) {
         return Jwt.withTokenValue("server-staff-token").header("alg", "RS256").issuer("https://issuer.test/realm")
                 .subject("staff").claim("principal_type", "EMPLOYEE").claim("user_id", id.toString())
@@ -101,5 +105,20 @@ class AdminShippingApiProxyTest {
             });
             assertThat(controller.forward(token("SHIPMENT_EXECUTE#GLOBAL"), read).getStatusCode().value()).isEqualTo(502);
         } finally { server.stop(0); }
+    }
+
+    @Test void staleTokenMissingGrantSyncsKeycloakProjectionAndFailsClosed() throws Exception {
+        employee("EMPLOYEE", "ACTIVE");
+        var effective = List.of(
+                new PermissionSyncService.PermissionGrant("SHIPMENT_VIEW", "GLOBAL", null),
+                new PermissionSyncService.PermissionGrant("SHIPMENT_ASSIGN", "GLOBAL", null));
+        when(permissionSync.resolveEffectivePermissionGrants(id)).thenReturn(effective);
+        when(permissionSync.syncPrincipalIfTokenGrantsStale(id, List.of("SHIPMENT_ASSIGN#GLOBAL"), effective))
+                .thenReturn(true);
+        // Token predates SHIPMENT_VIEW seed: still 403 for this request, but
+        // the Keycloak projection is reconciled for the next refresh.
+        var response = controller.forward(token("SHIPMENT_ASSIGN#GLOBAL"), request("GET", "/shipments"));
+        assertThat(response.getStatusCode().value()).isEqualTo(403);
+        verify(permissionSync).syncPrincipalIfTokenGrantsStale(id, List.of("SHIPMENT_ASSIGN#GLOBAL"), effective);
     }
 }
