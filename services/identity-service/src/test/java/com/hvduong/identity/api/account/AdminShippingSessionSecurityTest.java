@@ -2,6 +2,7 @@ package com.hvduong.identity.api.account;
 
 import com.hvduong.identity.api.account.impl.AdminShippingApiProxyController;
 import com.hvduong.identity.application.account.AuthenticationService;
+import com.hvduong.identity.application.iam.PermissionSyncService;
 import com.hvduong.identity.domain.entity.IdentityPrincipalRow;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import com.hvduong.identity.infrastructure.session.BffSession;
@@ -45,6 +46,7 @@ class AdminShippingSessionSecurityTest {
     @Autowired private MockMvc mvc;
     @Autowired private AdminShippingApiProxyController controller;
     @MockBean private IdentityPrincipalMapper principals;
+    @MockBean private PermissionSyncService permissionSync;
     @MockBean private BffSessionStore sessions;
     @MockBean private AuthenticationService authentication;
     @MockBean private JwtDecoder decoder;
