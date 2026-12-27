@@ -53,6 +53,8 @@ servers:
 tags:
 - name: Authentication
   description: Authentication operations for the customer web application.
+- name: Content
+  description: Public published article/content operations for the customer web application.
 - name: B2B
   description: B2B operations for the customer web application.
 - name: Cart
@@ -9761,6 +9763,49 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /api/v1/articles:
+    get:
+      tags: [Content]
+      operationId: listPublishedArticles
+      summary: List published public articles
+      x-lifecycle: stable
+      x-ui-states: [loading, success, empty, error]
+      security: []
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: category, schema: {type: string, maxLength: 100}}
+      responses:
+        '200':
+          description: Published articles list (body omitted in list items)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicArticleListResponse'
+        '400': {description: Invalid query}
+        '422': {description: Invalid filter}
+        '500': {description: Internal error}
+  /api/v1/articles/{slug}:
+    get:
+      tags: [Content]
+      operationId: getPublishedArticleBySlug
+      summary: Get published public article by slug
+      x-lifecycle: stable
+      x-ui-states: [loading, success, empty, error]
+      security: []
+      parameters:
+        - {in: path, name: slug, required: true, schema: {type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'}}
+      responses:
+        '200':
+          description: Published article detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicArticleResponse'
+        '404': {description: Article not found or not published}
+        '500': {description: Internal error}
+
 components:
   securitySchemes:
     storefrontCustomerSession:
@@ -10490,6 +10535,48 @@ components:
         total_pages:
           type: integer
       additionalProperties: false
+    PublicArticleSEO:
+      type: object
+      required: [title, description, keywords, canonical_url]
+      properties:
+        title: {type: string}
+        description: {type: string}
+        keywords: {type: array, items: {type: string}}
+        canonical_url: {type: string}
+        schema: {type: object, additionalProperties: true}
+    PublicArticleMedia:
+      type: object
+      required: [file_id, alt, kind]
+      properties:
+        file_id: {type: string, format: uuid}
+        alt: {type: string}
+        kind: {type: string, enum: [image, video]}
+    PublicArticleResponse:
+      type: object
+      required: [id, title, slug, category, seo, media, published_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string}
+        slug: {type: string}
+        body: {type: string, description: Present in detail; omitted in list items.}
+        category: {type: string}
+        seo: {$ref: '#/components/schemas/PublicArticleSEO'}
+        media:
+          type: array
+          items: {$ref: '#/components/schemas/PublicArticleMedia'}
+        published_at: {type: ['string','null'], format: date-time}
+        created_at: {type: string, format: date-time}
+    PublicArticleListResponse:
+      type: object
+      required: [items, total, page, limit]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/PublicArticleResponse'}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+
   responses:
     CareTicketError:
       description: Registered customer Ticket error. 401 requires login; 403 means inactive/non-customer/origin denied; 404 hides unknown/foreign resources; 409 means closed ticket or retry conflict; 429 may include Retry-After; dependency failure is 502/503, never false ownership.

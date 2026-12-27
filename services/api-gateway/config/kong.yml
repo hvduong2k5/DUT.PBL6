@@ -2,11 +2,12 @@ _format_version: "3.0"
 _transform: true
 
 # ==============================================================================
-# 1. UPSTREAMS & SERVICES (19 SERVICES / 62 ROUTES)
+# 1. UPSTREAMS & SERVICES (20 SERVICES / 64 ROUTES)
 # Base set synced from live Kong 2026-12-24 (18 services / 56 routes); this
 # file only adds routes on top: procurement supply-plans (2), the Identity
 # procurement-api BFF facade (1), the Identity promotion-api and profile-api
-# BFF facades (2) and analytics-service (1 service / 1 route).
+# BFF facades (2), analytics-service (1 service / 1 route) and
+# content-service (1 service / 2 routes, Phase 0.2).
 # Live upstreams use Coolify network aliases (*-svc). Global and route plugins
 # below were not audited against live Kong and are preserved from this repo.
 # ==============================================================================
@@ -143,6 +144,39 @@ services:
         strip_path: false
         methods: [GET, POST, PUT, OPTIONS]
 
+  # Content verifies staff JWT and CONTENT_ARTICLE_* grants locally; public
+  # article reads need no customer JWT. Only contracted paths are exposed.
+  - name: content-service
+    url: http://content-svc:8010
+    connect_timeout: 2000
+    read_timeout: 5000
+    write_timeout: 5000
+    retries: 0
+    routes:
+      - name: content-public-articles
+        paths:
+          - '~/api/v1/articles$'
+          - '~/api/v1/articles/[^/]+$'
+        strip_path: false
+        methods: [GET, OPTIONS]
+      - name: content-admin-articles
+        paths:
+          - '~/api/v1/admin/articles$'
+          - '~/api/v1/admin/articles/[^/]+$'
+          - '~/api/v1/admin/articles/[^/]+/(submit|approve|reject|publish|hide|restore)$'
+        strip_path: false
+        methods: [GET, POST, PATCH, OPTIONS]
+        plugins:
+          - name: request-transformer
+            config:
+              remove:
+                headers:
+                  - X-Internal-Token
+                  - X-User-ID
+                  - X-User-Role
+                  - X-Customer-ID
+                  - X-User-Permissions
+                  - X-Internal-Caller
   - name: traceability-public
     url: http://traceability-svc:8020/api/v1/trace
     routes:
