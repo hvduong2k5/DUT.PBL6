@@ -46,9 +46,7 @@ def test_super_admin_global_grant_bypasses_pilot_allowlist():
             ]
         )
     )
-    assert (
-        auth.authorize("", SESSION, permission="ANALYTICS_SUPPLY_VIEW") == SUPER_ADMIN
-    )
+    assert auth.authorize("", SESSION, permission="ANALYTICS_SUPPLY_VIEW") == SUPER_ADMIN
 
 
 def test_super_admin_without_global_grant_stays_forbidden_in_pilot():
