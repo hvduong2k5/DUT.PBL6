@@ -69,6 +69,11 @@ func TestJWTStaffAuthenticatorPermissionAndAudiencePolicy(t *testing.T) {
 		{name: "order permission only", mutate: func(c map[string]any) { c["permission_grants"] = []string{"ORDER_VIEW#GLOBAL"} }, wantError: errStaffForbidden},
 		{name: "warehouse-only shipment permission", mutate: func(c map[string]any) { c["permission_grants"] = []string{"SHIPMENT_VIEW#WAREHOUSE#WH-HCM-01"} }, wantError: errStaffForbidden},
 		{name: "malformed grant", mutate: func(c map[string]any) { c["permission_grants"] = []string{"SHIPMENT_VIEW#ASSIGNED_ONLY"} }, wantError: errStaffUnauthenticated},
+		{name: "audit pg_role claim is ignored", mutate: func(c map[string]any) { c["pg_role"] = "audit_reader" }},
+		{name: "all IAM scope types in unrelated grants", mutate: func(c map[string]any) {
+			c["pg_role"] = "audit_reader"
+			c["permission_grants"] = []string{"SHIPMENT_VIEW#GLOBAL", "ORDER_VIEW#STORE#ST-1", "ORDER_VIEW#REGION#RG-1", "ORDER_VIEW#BRANCH#BR-1", "ORDER_VIEW#BUSINESS_UNIT#BU-1", "ORDER_VIEW#DEPARTMENT#DP-1", "ORDER_VIEW#WAREHOUSE#WH-1"}
+		}},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

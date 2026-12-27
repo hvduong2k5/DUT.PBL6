@@ -77,28 +77,149 @@ Dự án được tổ chức theo cấu trúc **Monorepo** chuẩn mực công 
 
 ---
 
-## III. HƯỚNG DẪN KHỞI CHẠY HẠ TẦNG CỤC BỘ (LOCAL SETUP)
+## III. HƯỚNG DẪN CÀI ĐẶT VÀ CHẠY (SETUP & RUN)
 
-### 3.1. Yêu cầu Tiên quyết
-- Đã cài đặt **Docker Desktop** (hỗ trợ Docker Compose v2).
-- Node.js version `>= 18.x` hoặc runtime tương ứng.
-- Git.
+> Repo là monorepo microservices. "Chạy từ đầu" cần hạ tầng + biến môi trường + nhiều service; không có 1 lệnh chạy toàn bộ hệ thống. Hướng dẫn dưới đây là checklist thực tế để chạy local/dev.
 
-### 3.2. Khởi động Tầng Hạ tầng Dữ liệu & Middleware (Postgres, Mongo, Redis, RabbitMQ, MinIO)
-Từ thư mục gốc của dự án, chạy lệnh sau:
+### 3.1. Yêu cầu tiên quyết
+
+- **Git**
+- **Docker Desktop** (Docker Compose v2) — dùng cho hạ tầng local và build image.
+- **Node.js >= 18** (khuyến nghị bản LTS mới) + npm — cho `apps/web-user` và `services/media-service`.
+- **Java 21 + Gradle wrapper** — cho service Java/Gradle (`identity-service`, `catalog-service`, `marketing-service`).
+- **Go / Python** — cho các service Go/Python tương ứng (xem từng `services/*`).
+- (Tuỳ chọn) **Postman/curl**, **psql**, trình duyệt.
+
+### 3.2. Clone source
+
+```bash
+git clone <repo-url>
+cd DUT.PBL6
+```
+
+### 3.3. Khởi động hạ tầng local (Postgres/Redis/RabbitMQ/MinIO/Adminer)
+
+Từ thư mục gốc repo:
 
 ```bash
 docker compose -f infra/docker/docker-compose.infra.yml up -d
 ```
 
-### 3.3. Các cổng truy cập Web Management của Hạ tầng:
-- **PostgreSQL**: `localhost:5432` (User: `postgres`, Pass: `postgrespassword`)
-- **MongoDB**: `localhost:27017` (User: `admin`, Pass: `mongopassword`)
-- **Redis**: `localhost:6379` (Pass: `redispassword`)
-- **RabbitMQ Management UI**: [http://localhost:15672](http://localhost:15672) (User: `rabbitmq`, Pass: `rabbitmqpassword`)
-- **MinIO Console UI**: [http://localhost:9001](http://localhost:9001) (User: `minioadmin`, Pass: `minioadminpassword`)
+Kiểm tra:
 
----
+```bash
+docker compose -f infra/docker/docker-compose.infra.yml ps
+```
+
+Cổng mặc định local (theo `infra/docker/docker-compose.infra.yml`):
+- **PostgreSQL**: `localhost:5432` (`postgres` / `postgrespassword`)
+- **Redis**: `localhost:6379` (password `redispassword`)
+- **RabbitMQ AMQP**: `localhost:5672` | Management UI: `http://localhost:15672` (`rabbitmq` / `rabbitmqpassword`)
+- **MinIO API**: `http://localhost:9000` | Console: `http://localhost:9001` (`minioadmin` / `minioadminpassword`)
+- **Adminer**: `http://localhost:8088` (Server: `postgres`)
+
+> `docker-compose.infra.yml` dùng cho local/dev. Triển khai production/Coolify dùng Dockerfile theo từng service (xem `infra/docker/README.md` và quy định trong `AGENTS.md`).
+
+### 3.4. Biến môi trường
+
+- Mỗi service có thể có `.env` / `.env.example` riêng. Không commit secret.
+- Tối thiểu cần cấu hình DB/Redis/RabbitMQ/MinIO/Keycloak đúng với môi trường local.
+- `apps/web-user` cần các upstream URL tới gateway/service tương ứng (ví dụ media, identity, order, shipping, analytics, content...). Nếu thiếu upstream (vd `MEDIA_SERVICE_UPSTREAM_URL`) các màn liên quan sẽ lỗi 503.
+
+Ví dụ chạy web-user local:
+
+```bash
+cd apps/web-user
+npm install
+npm run dev
+```
+
+Mặc định Next.js chạy tại `http://localhost:3000`.
+
+### 3.5. Chạy service theo loại
+
+#### A. Frontend (`apps/web-user`, Next.js)
+
+```bash
+cd apps/web-user
+npm install
+npm run dev          # dev server
+npm run lint         # lint
+npm run typecheck    # typecheck (có thể cần deps đầy đủ)
+npm run test         # unit tests
+npm run build        # production build
+```
+
+#### B. Java/Gradle services (`identity-service`, `catalog-service`, `marketing-service`)
+
+```bash
+cd services/<service-name>
+./gradlew bootRun          # Linux/macOS
+.\gradlew.bat bootRun      # Windows
+```
+
+Test:
+
+```bash
+./gradlew test
+```
+
+> Migration Flyway nằm trong `src/main/resources/db/migration/`. Không sửa migration đã áp dụng; chỉ thêm migration mới.
+
+#### C. Node/NestJS service (`media-service`)
+
+```bash
+cd services/media-service
+npm install
+npx prisma generate
+npx prisma migrate deploy   # hoặc migrate dev cho local
+npm run start:dev
+```
+
+#### D. Go/Python/khác (`content-service`, `order-service`, `shipping-service`, ...)
+
+Xem `Dockerfile`, `README` (nếu có), và source trong `services/<service-name>/`. Chạy theo toolchain của service đó hoặc build Docker image.
+
+### 3.6. Chạy bằng Docker (từng service)
+
+Mỗi service có thể có:
+- `Dockerfile` — local/dev (chạy từ artifact đã build sẵn).
+- `Dockerfile.coolify` — production/Coolify (multi-stage build).
+
+Ví dụ (pattern chung):
+
+```bash
+# build image
+docker build -f services/<service>/Dockerfile -t om-<service>:local services/<service>
+
+# run (cần truyền env phù hợp)
+docker run --rm --env-file <env-file> -p <host>:<container> om-<service>:local
+```
+
+> Một số service cần build artifact trước khi dùng `Dockerfile` local (vd Java cần JAR trong `build/libs`). Với Coolify dùng `Dockerfile.coolify`.
+
+### 3.7. Thứ tự chạy khuyến nghị (local từ đầu)
+
+1. **Hạ tầng**: Postgres/Redis/RabbitMQ/MinIO (`infra/docker/docker-compose.infra.yml`).
+2. **Keycloak/Identity**: `keycloak-service`, `identity-service` (auth/permission là nền tảng).
+3. **Core services**: `catalog-service`, `media-service`, `profile-service`, `order-service`, `promotion-service`, `shipping-service`, `content-service`... tùy luồng cần test.
+4. **Gateway**: `api-gateway` (Kong config trong `services/api-gateway/config/`).
+5. **Frontend**: `apps/web-user`.
+
+### 3.8. Kiểm tra nhanh
+
+- Web-user: mở `http://localhost:3000`.
+- DB migration: service Java/Flyway hoặc Prisma phải start/migrate thành công.
+- API gateway/routes: kiểm tra route tương ứng (vd `/api/v1/articles` cho content-service sau khi có Kong route).
+- Media: cần `MEDIA_SERVICE_UPSTREAM_URL` đúng để upload admin media.
+- Auth: cần Keycloak + identity cấu hình đúng; sau khi seed permission mới phải sync/refresh token.
+
+### 3.9. Lưu ý quan trọng
+
+- **Không sửa migration đã áp dụng** (Flyway/Prisma migration đã chạy ở môi trường chung). Thay đổi mới = migration mới.
+- **Không commit secret** (`.env`, token, password).
+- Một số tính năng phụ thuộc cấu hình ngoài code (Kong routes, Coolify env, JWKS/Keycloak URL, upstream URL). Thiếu config sẽ gây lỗi 401/403/503 ở UI dù code đã có.
+- Nếu pull code mới nhất để chạy full stack, nên kiểm tra thêm các PR hạ tầng còn mở và biến môi trường bắt buộc của từng service.
 
 ## IV. TÀI LIỆU THAM KHẢO CHÍNH
 
