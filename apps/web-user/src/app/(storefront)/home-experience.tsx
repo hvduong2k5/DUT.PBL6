@@ -8,6 +8,7 @@ import { TraceSearchForm } from "@/components/heritage/trace-search-form";
 import { PendingPaymentNotice } from "@/components/orders/pending-payment-notice";
 import { ProductImage } from "@/components/product/product-image";
 import { RecommendationRail } from "@/components/recommendation/recommendation-rail";
+import { HomeArticles } from "@/features/content/home-articles";
 
 const photos = ["cat-me-xung", "cat-tra-hue", "hero-tea-table", "cat-qua-bieu"];
 const categories = COLLECTIONS.map((category, index) => ({
@@ -115,6 +116,8 @@ export function HomeExperience() {
         </HeritageBanner>
       </div>
     </section>
+
+    <HomeArticles />
 
     <section className="gh-home-section" aria-labelledby="gh-account-title">
       <div className="gh-wrap">
