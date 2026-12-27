@@ -8,7 +8,10 @@ export interface EmployeeNavigationItem {
 }
 
 export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigationItem[] }> = [
-  { group: "Tổng quan", items: [{ href: "/admin", label: "Bảng điều khiển", icon: "⌂" }] },
+  { group: "Tổng quan", items: [
+    { href: "/admin", label: "Bảng điều khiển", icon: "⌂" },
+    { href: "/admin/analytics", label: "Báo cáo & điều hành", icon: "▤", permission: "BATCH_VIEW" }
+  ] },
   { group: "Chăm sóc khách hàng", items: [
     { href: "/admin/support/tickets", label: "Yêu cầu hỗ trợ", icon: "✉", permission: "TICKET_QUEUE_VIEW" },
     // Single returns entry: the care workspace, the legacy return overview
