@@ -686,3 +686,10 @@ Với hồ sơ RETURN_AND_REFUND yêu cầu trả hàng, chỉ hiển thị Hoà
 ### Giới hạn lượt đọc tại Kong
 
 Kong tách GET /api/v1/users/me khỏi hạn mức dùng chung, tối đa 300 lượt/phút/IP. Các yêu cầu tra cứu quyền khách hàng vẫn dùng hạn mức chung. Hạn mức áp dụng trên từng nút Kong. Khi gặp HTTP 429, chờ theo Retry-After trước khi tải lại. Không tự động gửi lại thao tác ghi.
+
+
+## Content articles (public, stable)
+
+- `GET /api/v1/articles`: loading skeleton/list; success renders published articles; empty returns 200 with `items=[]` and `total=0`; invalid query/filter shows safe validation error; upstream/network error shows retryable error (no fake content).
+- `GET /api/v1/articles/{slug}`: loading detail skeleton; success renders published article (title/body/SEO/media metadata as provided); unknown or unpublished slug shows not-found state (404); malformed upstream response shows retryable invalid-response state; no authentication required.
+- Public content is read-only. Admin workflow states (draft/pending/rejected/hidden) are never exposed by public endpoints.

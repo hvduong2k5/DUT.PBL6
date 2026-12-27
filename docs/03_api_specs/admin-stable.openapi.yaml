@@ -89,6 +89,8 @@ tags:
   description: Customer support operations for the admin web application.
 - name: Procurement
   description: Direct supplier, material and supplier-price reads; no Web/BFF adapter is implied.
+- name: Content management
+  description: Admin article/content management and editorial workflow operations.
 - name: Audit
   description: Employee audit-ledger reads through the Web BFF, the Kong gateway path /api/v1/audit and the internal PostgREST API.
 - name: Promotions
@@ -22448,6 +22450,275 @@ paths:
         '403': {$ref: '#/components/responses/AuditForbidden'}
         '429': {description: Kong rate limit (120 requests/minute per IP) exceeded}
         '503': {$ref: '#/components/responses/AuditUnavailable'}
+  /api/v1/admin/articles:
+    get:
+      tags: [Content management]
+      operationId: adminListArticles
+      summary: List editorial articles
+      description: Requires CONTENT_ARTICLE_VIEW#GLOBAL.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: query, name: page, schema: {type: integer, minimum: 1, default: 1}}
+        - {in: query, name: limit, schema: {type: integer, minimum: 1, maximum: 100, default: 20}}
+        - {in: query, name: q, schema: {type: string, maxLength: 200}}
+        - {in: query, name: category, schema: {type: string, maxLength: 100}}
+        - {in: query, name: status, schema: {$ref: '#/components/schemas/ContentArticleStatus'}}
+      responses:
+        '200':
+          description: Article list (admin summary; current revision body omitted)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminArticleListResponse'
+        '400': {description: Invalid query}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_VIEW permission}
+        '422': {description: Invalid filter}
+        '500': {description: Internal error}
+    post:
+      tags: [Content management]
+      operationId: adminCreateArticle
+      summary: Create editorial article draft
+      description: Requires CONTENT_ARTICLE_CREATE#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleContentInput'}
+      responses:
+        '201':
+          description: Article created
+          headers:
+            Location: {schema: {type: string}}
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminArticleResponse'}
+        '400': {description: Invalid JSON/body}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_CREATE permission}
+        '409': {description: Duplicate slug or version/idempotency conflict}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}:
+    get:
+      tags: [Content management]
+      operationId: adminGetArticle
+      summary: Get editorial article detail
+      description: Requires CONTENT_ARTICLE_VIEW#GLOBAL.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, empty, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Article detail with revisions/decisions/slug history/audit
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminArticleResponse'}
+        '400': {description: Invalid article ID}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_VIEW permission}
+        '404': {description: Article not found}
+        '500': {description: Internal error}
+    patch:
+      tags: [Content management]
+      operationId: adminUpdateArticle
+      summary: Edit editorial article (creates new draft revision)
+      description: Requires CONTENT_ARTICLE_EDIT#GLOBAL. Supports Idempotency-Key. Version is required for optimistic concurrency.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticlePatchRequest'}
+      responses:
+        '200':
+          description: Article updated
+          headers:
+            ETag: {schema: {type: string}}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AdminArticleResponse'}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_EDIT permission}
+        '404': {description: Article not found}
+        '409': {description: 'Version conflict, duplicate slug, or invalid state'}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/submit:
+    post:
+      tags: [Content management]
+      operationId: adminSubmitArticle
+      summary: Submit article for review
+      description: Requires CONTENT_ARTICLE_SUBMIT#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Submitted, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_SUBMIT permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/approve:
+    post:
+      tags: [Content management]
+      operationId: adminApproveArticle
+      summary: Approve pending article revision
+      description: Requires CONTENT_ARTICLE_APPROVE#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Approved, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_APPROVE permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/reject:
+    post:
+      tags: [Content management]
+      operationId: adminRejectArticle
+      summary: Reject pending article revision
+      description: Requires CONTENT_ARTICLE_REJECT#GLOBAL. Reason is required. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Rejected, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_REJECT permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error (reason required)}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/publish:
+    post:
+      tags: [Content management]
+      operationId: adminPublishArticle
+      summary: Publish approved article revision
+      description: Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Published, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_PUBLISH permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/hide:
+    post:
+      tags: [Content management]
+      operationId: adminHideArticle
+      summary: Hide published article
+      description: Requires CONTENT_ARTICLE_HIDE#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Hidden, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_HIDE permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+  /api/v1/admin/articles/{id}/restore:
+    post:
+      tags: [Content management]
+      operationId: adminRestoreArticle
+      summary: Restore hidden article
+      description: Requires CONTENT_ARTICLE_PUBLISH#GLOBAL. Supports Idempotency-Key.
+      x-lifecycle: stable
+      x-ui-states: [loading, success, error, unauthorized, forbidden]
+      security: [{bearerAuth: []}]
+      parameters:
+        - {in: path, name: id, required: true, schema: {type: string, format: uuid}}
+        - {in: header, name: Idempotency-Key, required: false, schema: {type: string, minLength: 1, maxLength: 128}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdminArticleActionRequest'}
+      responses:
+        '200': {description: Restored, content: {application/json: {schema: {$ref: '#/components/schemas/AdminArticleResponse'}}}}
+        '400': {description: Invalid request}
+        '401': {description: Missing or invalid authentication}
+        '403': {description: Missing CONTENT_ARTICLE_PUBLISH permission}
+        '404': {description: Article not found}
+        '409': {description: Version conflict or invalid state}
+        '422': {description: Validation error}
+        '500': {description: Internal error}
+
 components:
   securitySchemes:
     employeeIdentitySession:
@@ -25077,6 +25348,146 @@ components:
             brokenAtSequence: {type: integer, minimum: 0}
             expectedPrevHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
             actualPrevHash: {type: [string, 'null'], pattern: '^[0-9a-f]{64}$'}
+    ContentArticleStatus:
+      type: string
+      enum: [DRAFT, PENDING, APPROVED, REJECTED, PUBLISHED]
+    ContentArticleSEO:
+      type: object
+      required: [title, description, keywords, canonical_url]
+      properties:
+        title: {type: string, maxLength: 300}
+        description: {type: string, maxLength: 1000}
+        keywords:
+          type: array
+          maxItems: 30
+          items: {type: string, maxLength: 100}
+        canonical_url: {type: string}
+        schema: {type: object, additionalProperties: true}
+    ContentArticleMedia:
+      type: object
+      required: [file_id, alt, kind]
+      properties:
+        file_id: {type: string, format: uuid}
+        alt: {type: string, maxLength: 500}
+        kind: {type: string, enum: [image, video]}
+    AdminArticleContentInput:
+      type: object
+      required: [title, slug, body, category, seo, media]
+      properties:
+        title: {type: string, minLength: 1, maxLength: 300}
+        slug: {type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'}
+        body: {type: string, minLength: 1}
+        category: {type: string, maxLength: 100}
+        seo: {$ref: '#/components/schemas/ContentArticleSEO'}
+        media:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ContentArticleMedia'}
+    AdminArticlePatchRequest:
+      type: object
+      required: [version]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        title: {type: string, minLength: 1, maxLength: 300}
+        slug: {type: string, minLength: 1, maxLength: 200, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'}
+        body: {type: string, minLength: 1}
+        category: {type: string, maxLength: 100}
+        seo: {$ref: '#/components/schemas/ContentArticleSEO'}
+        media:
+          type: array
+          maxItems: 50
+          items: {$ref: '#/components/schemas/ContentArticleMedia'}
+    AdminArticleActionRequest:
+      type: object
+      required: [version]
+      properties:
+        version: {type: integer, format: int64, minimum: 1}
+        reason: {type: string, maxLength: 2000, description: Required for reject; optional for hide; ignored by submit/approve/publish/restore.}
+    AdminArticleRevision:
+      type: object
+      required: [id, number, status, content, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        number: {type: integer}
+        status: {$ref: '#/components/schemas/ContentArticleStatus'}
+        content:
+          type: object
+          required: [title, slug, category, seo, media]
+          properties:
+            title: {type: string}
+            slug: {type: string}
+            body: {type: string}
+            category: {type: string}
+            seo: {$ref: '#/components/schemas/ContentArticleSEO'}
+            media:
+              type: array
+              items: {$ref: '#/components/schemas/ContentArticleMedia'}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    AdminArticleDecision:
+      type: object
+      required: [id, revision_id, status, reason, actor_id, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+        status: {$ref: '#/components/schemas/ContentArticleStatus'}
+        reason: {type: string}
+        actor_id: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    AdminArticleSlugHistory:
+      type: object
+      required: [slug, created_at]
+      properties:
+        slug: {type: string}
+        created_at: {type: string, format: date-time}
+    AdminArticleAuditEvent:
+      type: object
+      required: [id, revision_id, action, actor_id, reason, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        revision_id: {type: string, format: uuid}
+        action: {type: string}
+        actor_id: {type: string, format: uuid}
+        reason: {type: string}
+        created_at: {type: string, format: date-time}
+    AdminArticleResponse:
+      type: object
+      required: [id, version, visible, current_revision, published_revision_id, published_at, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        version: {type: integer, format: int64}
+        visible: {type: boolean}
+        current_revision:
+          anyOf:
+            - {$ref: '#/components/schemas/AdminArticleRevision'}
+            - {type: 'null'}
+        published_revision_id: {type: ['string','null'], format: uuid}
+        published_at: {type: ['string','null'], format: date-time}
+        revisions:
+          type: array
+          items: {$ref: '#/components/schemas/AdminArticleRevision'}
+        decisions:
+          type: array
+          items: {$ref: '#/components/schemas/AdminArticleDecision'}
+        slug_history:
+          type: array
+          items: {$ref: '#/components/schemas/AdminArticleSlugHistory'}
+        audit:
+          type: array
+          items: {$ref: '#/components/schemas/AdminArticleAuditEvent'}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AdminArticleListResponse:
+      type: object
+      required: [items, total, page, limit]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AdminArticleResponse'}
+        total: {type: integer, minimum: 0}
+        page: {type: integer, minimum: 1}
+        limit: {type: integer, minimum: 1, maximum: 100}
+
   responses:
     ReturnDisposalCommandRecorded:
       description: Frozen original command receipt; no assertion of physical disposal, stock release or refund.
