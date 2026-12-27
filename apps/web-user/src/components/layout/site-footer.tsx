@@ -24,7 +24,7 @@ export function SiteFooter() {
             <h2>Chăm sóc &amp; hỗ trợ</h2>
             <ul>
               <li><Link href="/support/request">Trung tâm hỗ trợ khách hàng</Link></li>
-              <li><Link href="/promotions">Ưu đãi</Link></li>
+              <li><Link href="/bai-viet">Bài viết</Link></li>`n            <li><Link href="/promotions">Ưu đãi</Link></li>
               <li><Link href="/#ocop-traceability">Truy xuất nguồn gốc</Link></li>
             </ul>
           </div>

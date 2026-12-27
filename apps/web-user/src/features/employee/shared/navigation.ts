@@ -34,6 +34,9 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
     { href: "/admin/coupons", label: "Mã giảm giá", icon: "◇", permission: "PROMOTION_VIEW" },
     { href: "/admin/customers", label: "Khách hàng", icon: "♙", permission: "CUSTOMER_PROFILE_VIEW" }
   ] },
+  { group: "Nội dung", items: [
+    { href: "/admin/content/articles", label: "Bài viết", icon: "✎", permission: "CONTENT_ARTICLE_VIEW" }
+  ] },
   { group: "Quản trị", items: [
     { href: "/admin/audit", label: "Nhật ký kiểm toán", icon: "▤", permission: "AUDIT_VIEW" },
     { href: "/admin/administration/employees", label: "Tài khoản nhân viên", icon: "♙", permission: "EMPLOYEE_ACCOUNT_VIEW" },
