@@ -1,3 +1,5 @@
+import { SiteFooter } from "@/components/layout/site-footer";
+import { SiteHeader } from "@/components/layout/site-header";
 import { ArticlesList } from "@/features/content/articles-list";
 
 export const metadata = {
@@ -6,5 +8,11 @@ export const metadata = {
 };
 
 export default function ArticlesPage() {
-  return <ArticlesList />;
+  return (
+    <>
+      <SiteHeader />
+      <ArticlesList />
+      <SiteFooter />
+    </>
+  );
 }
