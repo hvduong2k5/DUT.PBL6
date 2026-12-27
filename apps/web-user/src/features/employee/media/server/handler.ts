@@ -10,7 +10,8 @@ const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/iu;
 const MIME_BY_PURPOSE: Record<string, ReadonlySet<string>> = {
   CATALOG_PRODUCT: new Set(["image/jpeg", "image/png", "image/webp"]),
   CATALOG_CATEGORY: new Set(["image/jpeg", "image/png", "image/webp"]),
-  OCOP_CERTIFICATE: new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"])
+  OCOP_CERTIFICATE: new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]),
+  CONTENT_ARTICLE: new Set(["image/jpeg", "image/png", "image/webp"])
 };
 const FILE_STATUSES = new Set(["AWAITING_UPLOAD", "PROCESSING", "READY", "PROCESSING_FAILED", "ARCHIVED"]);
 
@@ -196,8 +197,10 @@ export async function handleAdminMedia(request: NextRequest, segments: string[])
   }
   try {
     const session = await requireEmployeeSession(request);
-    if (!session.permissions.includes("CATALOG_MANAGE")) {
-      return fail("PERMISSION_FORBIDDEN", "Cần quyền quản lý danh mục để dùng thư viện ảnh & tệp.", 403);
+    const canCatalog = session.permissions.includes("CATALOG_MANAGE");
+    const canContent = session.permissions.some((p) => p.startsWith("CONTENT_ARTICLE_"));
+    if (!canCatalog && !canContent) {
+      return fail("PERMISSION_FORBIDDEN", "Cần quyền quản lý danh mục hoặc quản lý nội dung để dùng thư viện ảnh & tệp.", 403);
     }
     if (request.method !== "GET" && !hasTrustedOrigin(request)) {
       return fail("UNTRUSTED_ORIGIN", "Origin không hợp lệ.", 403);

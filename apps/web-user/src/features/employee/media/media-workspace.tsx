@@ -174,8 +174,8 @@ export function MediaWorkspace() {
           <nav>Quản trị <span>›</span> Danh mục <span>›</span> Thư viện ảnh &amp; tệp</nav>
           <h1>Thư viện ảnh &amp; tệp</h1>
           <p>
-            Nơi lưu ảnh sản phẩm, ảnh danh mục, chứng nhận OCOP và các tệp dùng trong nội dung.
-            Tải ảnh/tệp lên tại đây hoặc ngay trong form sửa sản phẩm/danh mục; trang này ghi nhớ các tệp đã tải lên trên trình duyệt này.
+            Nơi lưu ảnh sản phẩm, ảnh danh mục, chứng nhận OCOP, ảnh bài viết và các tệp dùng trong nội dung.
+            Tải ảnh/tệp lên tại đây hoặc ngay trong form sửa sản phẩm/danh mục/bài viết; trang này ghi nhớ các tệp đã tải lên trên trình duyệt này.
           </p>
         </div>
       </header>
@@ -220,7 +220,7 @@ export function MediaWorkspace() {
             {busy === "upload" ? "Đang tải lên…" : "Tải lên"}
           </button>
         </div>
-        <small>Ảnh sản phẩm/danh mục: JPEG, PNG hoặc WebP. Chứng nhận OCOP: thêm PDF. Tệp mới cần ít phút xử lý trước khi dùng được.</small>
+        <small>Ảnh sản phẩm/danh mục/bài viết: JPEG, PNG hoặc WebP. Chứng nhận OCOP: thêm PDF. Tệp mới cần ít phút xử lý trước khi dùng được.</small>
       </section>
 
       <section className="admin-media-card" aria-label="Tìm tệp theo mã">
@@ -261,8 +261,23 @@ export function MediaWorkspace() {
                 {files.map((file) => (
                   <tr key={file.fileId}>
                     <td>
-                      <strong>{file.fileName || "(không tên)"}</strong>
-                      <small>{file.mediaType} · {file.fileId}</small>
+                      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                        {file.mediaType.startsWith("image/") && file.status === "READY" ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={`/api/content/media/${encodeURIComponent(file.fileId)}`}
+                            alt={file.fileName || "Ảnh"}
+                            style={{ width: 56, height: 56, objectFit: "cover", borderRadius: 4, border: "1px solid #eadfce", background: "#f8f4ee", flex: "0 0 auto" }}
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div style={{ width: 56, height: 56, borderRadius: 4, border: "1px solid #eadfce", background: "#f8f4ee", display: "grid", placeItems: "center", color: "#8a6a4f", fontSize: 11, flex: "0 0 auto" }}>Tệp</div>
+                        )}
+                        <div>
+                          <strong>{file.fileName || "(không tên)"}</strong>
+                          <small>{file.mediaType} · {file.fileId}</small>
+                        </div>
+                      </div>
                     </td>
                     <td>{ADMIN_MEDIA_PURPOSE_LABELS[file.purpose as AdminMediaPurpose] ?? file.purpose}</td>
                     <td>{STATUS_LABELS[file.status] ?? file.status}</td>
@@ -272,6 +287,9 @@ export function MediaWorkspace() {
                       <div className="admin-media-actions">
                         <button type="button" className="admin-secondary-button" disabled={busy !== ""} onClick={() => void refresh(file)}>
                           {busy === `refresh:${file.fileId}` ? "Đang tải…" : "Làm mới"}
+                        </button>
+                        <button type="button" className="admin-secondary-button" onClick={() => { void navigator.clipboard?.writeText(file.fileId); setNotice(`Đã sao chép mã tệp ${file.fileId}.`); }}>
+                          Sao chép mã tệp
                         </button>
                         <button
                           type="button"

@@ -48,6 +48,18 @@ export function ArticleDetail({ slug }: { slug: string }) {
         {item.seo?.description ? <p style={{ margin: 0, fontSize: 18, color: "#5f5248", lineHeight: 1.8, maxWidth: 760 }}>{item.seo.description}</p> : null}
       </header>
 
+      {item.media?.filter((m) => m.kind === "image" && m.file_id).length ? (
+        <div style={{ marginBottom: 24, display: "grid", gap: 12 }}>
+          {item.media.filter((m) => m.kind === "image" && m.file_id).map((m) => (
+            <figure key={m.file_id} style={{ margin: 0 }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/api/content/media/${encodeURIComponent(m.file_id)}`} alt={m.alt || item.title} style={{ width: "100%", maxHeight: 520, objectFit: "cover", borderRadius: 8, border: "1px solid #eadfce", display: "block" }} loading="lazy" />
+              {m.alt ? <figcaption style={{ marginTop: 8, color: "#6b5b4f", fontSize: 14 }}>{m.alt}</figcaption> : null}
+            </figure>
+          ))}
+        </div>
+      ) : null}
+
       <article style={{ color: "#2f241d", lineHeight: 1.9, fontSize: 17, background: "#fffdfa", border: "1px solid #eee4d8", borderRadius: 8, padding: "24px 22px" }}
         dangerouslySetInnerHTML={{ __html: `<div>${bodyHtml}</div>` }} />
 
