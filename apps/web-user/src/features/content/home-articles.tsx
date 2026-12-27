@@ -19,7 +19,7 @@ export function HomeArticles() {
   if (items.length === 0) return null;
 
   return (
-    <section className="gh-home-section" aria-labelledby="gh-articles-title" style={{ background: "linear-gradient(180deg,#fcf8f2 0%,#fff 100%)" }}>
+    <section className="gh-home-section" aria-labelledby="gh-articles-title" style={{ background: "linear-gradient(180deg,#fcf8f2 0%,#fff 100%)", padding: "clamp(36px,5vw,64px) 0" }}>
       <div className="gh-container">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 22 }}>
           <div>
