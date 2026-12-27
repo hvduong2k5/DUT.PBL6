@@ -1,5 +1,11 @@
 # Implementation checkpoint — 2026-11-06
 
+## Cập nhật 2026-12-27 (frontend)
+
+- Đã gỡ placeholder "Thông báo" tĩnh khỏi `apps/web-user` admin shell.
+- Frontend hiện **không** có route/BFF/UI dữ liệu thông báo. Luồng thông báo end-to-end (delivery, read API, badge/list, realtime/polling) được xem là **triển khai mở rộng sau**.
+- Điều kiện trước khi làm frontend: có notification read/query contract, auth/scope, gateway/BFF route, và backend delivery pipeline đủ tối thiểu.
+
 ## Cập nhật 2026-12-18
 
 - PostgreSQL acceptance: **PASS**. `TestPostgresIntake` chạy trên database tạm với `NOTIFICATION_REQUIRE_INTEGRATION=1`; bằng chứng ở [verification/N1_ACCEPTANCE](verification/N1_ACCEPTANCE.md).
