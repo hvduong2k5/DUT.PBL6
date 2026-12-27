@@ -75,7 +75,6 @@ export function SiteHeader() {
               <Link className="gh-collections-panel__all" href="/products">Xem tất cả sản phẩm →</Link>
             </HeaderDropdown>
             <Link className="gh-nav-link" href="/#heritage-story">Chuyện Huế</Link>
-            <Link className="gh-nav-link" href="/bai-viet" aria-current={current("/bai-viet")}>Bài viết</Link>
             <Link className="gh-nav-link" href="/#ocop-traceability" aria-current={current("/trace")}>Truy xuất nguồn gốc</Link>
             <Link className="gh-nav-link" href="/promotions" aria-current={current("/promotions")}>Ưu đãi</Link>
             {showB2B ? <Link className="gh-nav-link" href="/b2b" aria-current={current("/b2b")}>B2B</Link> : null}

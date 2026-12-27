@@ -8,7 +8,7 @@ import { TraceSearchForm } from "@/components/heritage/trace-search-form";
 import { PendingPaymentNotice } from "@/components/orders/pending-payment-notice";
 import { ProductImage } from "@/components/product/product-image";
 import { RecommendationRail } from "@/components/recommendation/recommendation-rail";
-import { HomeArticles } from "@/features/content/home-articles";
+import { HomeStoryArticles } from "@/features/content/home-story-articles";
 
 const photos = ["cat-me-xung", "cat-tra-hue", "hero-tea-table", "cat-qua-bieu"];
 const categories = COLLECTIONS.map((category, index) => ({
@@ -68,39 +68,7 @@ export function HomeExperience() {
       </div>
     </section>
 
-    <section className="gh-story" id="heritage-story" aria-labelledby="gh-story-title">
-      <Motif name="02-canh-hoa" className="gh-story__blossom" />
-      <Motif name="01-hien-nha" className="gh-story__veranda" />
-      <Motif name="10-tuong-thanh" className="gh-story__wall" />
-      <Motif name="12-hoa-sen-cung-dinh-phai" className="gh-story__lotus" />
-      <div className="gh-wrap">
-        <div className="gh-story__grid">
-          <div className="gh-story__copy">
-            <h2 id="gh-story-title">Bên chén trà Huế</h2>
-            <div className="gh-story__rule" aria-hidden="true" />
-            <p>Thưởng chén trà Huế, cảm nhận hương vị thanh dịu và nét tinh tế trong những thức quà mộc mạc của cố đô.</p>
-            <p className="gh-story__muted">Một miếng mè xửng dẻo thơm mùi mạch nha, nhấp cùng ngụm trà sen ấm nóng — lời mời thong thả ngồi lại, kể nhau nghe đôi chuyện xứ kinh kỳ.</p>
-            <Link className="gh-btn gh-btn--paper" href="/products?category=tra-hue">Khám phá Trà Huế <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
-          </div>
-          <div className="gh-frame-plaque gh-story__photo">
-            <ProductImage width={900} height={620} sizes="(max-width: 960px) 100vw, 50vw" src="/images/heritage/photos/story-tra-hue.jpg" alt="Bàn tay rót trà Huế từ ấm sứ hoa lam bên đĩa mè xửng" />
-          </div>
-        </div>
-        <div className="gh-story__grid gh-story__grid--reverse">
-          <div className="gh-frame-plaque gh-story__photo">
-            <ProductImage width={900} height={620} sizes="(max-width: 960px) 100vw, 50vw" src="/images/heritage/photos/story-nha-ruong.jpg" alt="Hiên nhà rường gỗ cổ truyền xứ Huế ngập nắng" />
-          </div>
-          <div className="gh-story__copy">
-            <span className="gh-kicker">Di sản kiến trúc &amp; ẩm thực</span>
-            <h2>Thức quà từ Huế</h2>
-            <div className="gh-story__rule" aria-hidden="true" />
-            <p>Gói Huế mang đến những thức quà mộc mạc mà tinh tế của xứ Huế: mè xửng dẻo thơm, trà Huế thanh dịu và những món quà biếu trang nhã.</p>
-            <p className="gh-story__muted">Mỗi hộp quà lấy cảm hứng từ nếp giấy Dó thủ công, nhịp mái hiên nhà rường và cổng thành cổ kính.</p>
-            <Link className="gh-btn gh-btn--brown gh-btn--fold" href="/products?category=hop-qua">Chọn hộp quà biếu <span className="gh-btn__arrow" aria-hidden="true">→</span></Link>
-          </div>
-        </div>
-      </div>
-    </section>
+    <HomeStoryArticles />
 
     <section className="gh-home-band" id="ocop-traceability" aria-labelledby="gh-trace-title">
       <Motif name="09-cong-thanh" className="gh-band__gate" />
@@ -116,8 +84,6 @@ export function HomeExperience() {
         </HeritageBanner>
       </div>
     </section>
-
-    <HomeArticles />
 
     <section className="gh-home-section" aria-labelledby="gh-account-title">
       <div className="gh-wrap">
