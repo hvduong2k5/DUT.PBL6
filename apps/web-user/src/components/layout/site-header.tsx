@@ -44,6 +44,7 @@ export function SiteHeader() {
             <li><Link href="/account/profile">Hồ sơ cá nhân</Link></li>
             <li><Link href={customerAccess ? "/account/orders" : guestOrderHref}>Đơn hàng của tôi</Link></li>
             {showB2B ? <li><Link href="/b2b">Báo giá sỉ B2B</Link></li> : null}
+            <li><Link href="/support/request">Gửi yêu cầu hỗ trợ</Link></li>
           </>}
         <li><Link href="/settings/password">Đổi mật khẩu</Link></li>
         <li><button type="button" onClick={() => void auth.logout()}>Đăng xuất</button></li>

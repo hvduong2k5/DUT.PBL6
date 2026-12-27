@@ -26,7 +26,8 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   { group: "Vận hành", items: [
     { href: "/admin/traceability", label: "Hồ sơ nguồn gốc", icon: "◇", permission: "traceability.read_internal" },
     { href: "/admin/procurement", label: "Thu mua & nhận nguyên liệu", icon: "▣" },
-    { href: "/admin/packing", label: "Quản lý đóng gói", icon: "▧", permission: "PACKING_MANAGEMENT_VIEW" }
+    { href: "/admin/packing", label: "Quản lý đóng gói", icon: "▧", permission: "PACKING_MANAGEMENT_VIEW" },
+    { href: "/admin/shipping", label: "Quản lý giao vận", icon: "▤", permission: "SHIPMENT_MANAGEMENT_VIEW" }
   ] },
   { group: "Kinh doanh", items: [
     { href: "/admin/orders", label: "Đơn hàng", icon: "▣", permission: "ORDER_VIEW" },
