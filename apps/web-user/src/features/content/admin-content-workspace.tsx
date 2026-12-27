@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useEmployeeSession } from "@/components/auth/employee-session-provider";
 import { contentService } from "./service";
 import type { AdminArticle, ArticleContentInput, ContentArticleStatus } from "./types";
+import { renderMarkdownSafe } from "./markdown";
 
 const STATUS_LABEL: Record<ContentArticleStatus, string> = {
   DRAFT: "Nháp",
@@ -150,6 +151,7 @@ export function ContentArticleEditor({ mode, id }: { mode: "create" | "edit"; id
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [showPreview, setShowPreview] = useState(true);
 
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
@@ -243,7 +245,21 @@ export function ContentArticleEditor({ mode, id }: { mode: "create" | "edit"; id
         <Field label="Tiêu đề"><input style={inputStyle} value={input.title} onChange={(e) => { const title = e.target.value; setInput((p) => ({ ...p, title, seo: { ...p.seo, title: p.seo.title || title } })); if (mode === "create" && !input.slug) setInput((p) => ({ ...p, slug: slugify(title) })); }} /></Field>
         <Field label="Slug"><input style={inputStyle} value={input.slug} onChange={(e) => setInput((p) => ({ ...p, slug: e.target.value }))} placeholder="vd: qua-tet-hue" /></Field>
         <Field label="Danh mục"><input style={inputStyle} value={input.category} onChange={(e) => setInput((p) => ({ ...p, category: e.target.value }))} /></Field>
-        <Field label="Nội dung (Markdown/text)"><textarea style={{ ...inputStyle, minHeight: 260, fontFamily: "inherit" }} value={input.body} onChange={(e) => setInput((p) => ({ ...p, body: e.target.value }))} /></Field>
+        <div style={{ display: "grid", gap: 10 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ fontSize: 13, color: "#4b3a2f", fontWeight: 600 }}>Nội dung (Markdown/text)</span>
+            <button type="button" style={{ ...btn2, padding: "6px 10px" }} onClick={() => setShowPreview((v) => !v)}>{showPreview ? "Ẩn xem trước" : "Xem trước"}</button>
+          </div>
+          <textarea style={{ ...inputStyle, minHeight: 260, fontFamily: "inherit" }} value={input.body} onChange={(e) => setInput((p) => ({ ...p, body: e.target.value }))} placeholder={"Ví dụ: ![Tên ảnh](https://.../image.webp)"} />
+          {showPreview ? (
+            <div style={{ border: "1px solid #eadfce", borderRadius: 6, background: "#fffdfa", padding: 16 }}>
+              <div style={{ fontSize: 12, color: "#8a6a4f", textTransform: "uppercase", marginBottom: 10, letterSpacing: 0.4 }}>Xem trước</div>
+              {input.body.trim() ? (
+                <div style={{ color: "#2f241d", lineHeight: 1.8 }} dangerouslySetInnerHTML={{ __html: `<div>${renderMarkdownSafe(input.body)}</div>` }} />
+              ) : <p style={{ margin: 0, color: "#7a6a5f" }}>Nhập nội dung để xem trước. Hỗ trợ ảnh markdown: <code>![Mô tả](https://...)</code></p>}
+            </div>
+          ) : null}
+        </div>
         <Field label="SEO title"><input style={inputStyle} value={input.seo.title} onChange={(e) => setInput((p) => ({ ...p, seo: { ...p.seo, title: e.target.value } }))} /></Field>
         <Field label="SEO description"><textarea style={{ ...inputStyle, minHeight: 80 }} value={input.seo.description} onChange={(e) => setInput((p) => ({ ...p, seo: { ...p.seo, description: e.target.value } }))} /></Field>
         <Field label="SEO keywords (phân cách dấu phẩy)"><input style={inputStyle} value={keywords} onChange={(e) => setKeywords(e.target.value)} /></Field>
