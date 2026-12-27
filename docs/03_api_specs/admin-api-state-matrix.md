@@ -1569,3 +1569,13 @@ trên trình duyệt và tra cứu theo `fileId`.
 | Empty | Chưa có tệp trên trình duyệt hiển thị hướng dẫn tải lên hoặc tra cứu theo fileId; không suy ra hệ thống không có tệp. |
 | Error | 400 mục đích/tệp không hợp lệ hoặc fileId không phải UUID; 404 tệp/route không tồn tại; 413 vượt 25 MiB; 415 MIME không thuộc mục đích; 502 URL tải xuống upstream không hợp lệ; 503 upstream/credential không khả dụng. Lỗi hiển thị tại trang, danh sách giữ nguyên. |
 | Auth | 401 chưa đăng nhập hoặc phiên hết hạn → đăng nhập lại. 403 thiếu `CATALOG_MANAGE`, Origin không tin cậy (mutation), hoặc media-service từ chối theo chủ tệp/phạm vi. 503 `MEDIA_AUTH_UNAVAILABLE` khi không có credential media phía server. |
+
+
+## Content management (stable)
+
+- `GET /api/v1/admin/articles`: requires `CONTENT_ARTICLE_VIEW#GLOBAL`; loading/empty(`items=[]`,`total=0`)/error/unauthorized/forbidden states; invalid filters show validation error.
+- `POST /api/v1/admin/articles`: requires `CONTENT_ARTICLE_CREATE#GLOBAL`; submit shows pending state; success returns created draft detail; validation/duplicate slug/conflict show safe error; unauthorized/forbidden show access state.
+- `GET /api/v1/admin/articles/{id}`: requires `CONTENT_ARTICLE_VIEW#GLOBAL`; loading/success/not-found/unauthorized/forbidden/error states; detail includes revisions/decisions/slug history/audit as returned.
+- `PATCH /api/v1/admin/articles/{id}`: requires `CONTENT_ARTICLE_EDIT#GLOBAL`; requires `version`; conflict/invalid state/duplicate slug/validation show safe error and keep current form values for correction.
+- Workflow actions (`submit`/`approve`/`reject`/`publish`/`hide`/`restore`): require corresponding `CONTENT_ARTICLE_*#GLOBAL` permission; require `version`; `reject` requires reason; conflict/invalid state/validation show safe error; success refreshes detail/status.
+- `401` = missing/invalid auth. `403` = known identity without required GLOBAL permission. Role names do not authorize.
