@@ -20,7 +20,7 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
     { href: "/admin/work/packing", label: "Trạm đóng gói", icon: "▣", permission: "FULFILLMENT_TASK_READ" }
   ] },
   { group: "Danh mục", items: [
-    { href: "/admin/catalog/products", label: "Sản phẩm & SKU", icon: "◇", permission: "PRODUCT_VIEW" },
+    { href: "/admin/catalog/products", label: "Sản phẩm & mã biến thể (SKU)", icon: "◇", permission: "PRODUCT_VIEW" },
     { href: "/admin/media", label: "Thư viện ảnh & tệp", icon: "▧", permission: "CATALOG_MANAGE" }
   ] },
   { group: "Vận hành", items: [
@@ -37,7 +37,7 @@ export const EMPLOYEE_NAVIGATION: Array<{ group: string; items: EmployeeNavigati
   { group: "Quản trị", items: [
     { href: "/admin/audit", label: "Nhật ký kiểm toán", icon: "▤", permission: "AUDIT_VIEW" },
     { href: "/admin/administration/employees", label: "Tài khoản nhân viên", icon: "♙", permission: "EMPLOYEE_ACCOUNT_VIEW" },
-    { href: "/admin/administration/roles", label: "Role", icon: "◈", permission: "ROLE_VIEW" },
-    { href: "/admin/administration/permissions", label: "Permission", icon: "⌘", permission: "PERMISSION_VIEW" }
+    { href: "/admin/administration/roles", label: "Vai trò", icon: "◈", permission: "ROLE_VIEW" },
+    { href: "/admin/administration/permissions", label: "Quyền hạn", icon: "⌘", permission: "PERMISSION_VIEW" }
   ] }
 ];
