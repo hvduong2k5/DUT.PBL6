@@ -96,7 +96,11 @@ class PilotAuth:
                     "Origin": self.settings.session_origin,
                 }
             )
-            if self.settings.mode == "scoped":
+            # A GLOBAL grant from Identity is authoritative in either mode:
+            # SUPER_ADMIN resolves the full catalogue (including this
+            # permission) but is neither the legacy ADMIN role nor a pilot
+            # allowlist entry, and a stale token must not hide a fresh grant.
+            if self.settings.mode == "scoped" or self.has_global_grant(persona, permission):
                 return self.scoped(persona, permission, persona.permissionGrants)
             if not {"INVENTORY_MANAGEMENT_VIEW", "BATCH_VIEW"}.issubset(persona.permissions):
                 raise forbidden()
@@ -118,14 +122,24 @@ class PilotAuth:
             actor = str(UUID(claims.get("user_id", "")))
         except (jwt.PyJWTError, ValueError, TypeError, AttributeError) as exc:
             raise unauthenticated() from exc
-        if self.settings.mode == "pilot" and actor not in self.settings.pilot_ids:
-            raise forbidden()
         persona = self.identity({"Authorization": header})
         if persona.principalId != actor or persona.idpSubject != claims["sub"]:
             raise forbidden()
-        if self.settings.mode == "scoped":
-            return self.scoped(persona, permission, claims.get("permission_grants"))
+        if self.settings.mode == "scoped" or self.has_global_grant(persona, permission):
+            grants = persona.permissionGrants or claims.get("permission_grants")
+            return self.scoped(persona, permission, grants)
+        if actor not in self.settings.pilot_ids:
+            raise forbidden()
         return self.pilot(persona)
+
+    @staticmethod
+    def has_global_grant(persona, permission):
+        return any(
+            grant.permissionCode == permission
+            and grant.scopeType == "GLOBAL"
+            and grant.scopeId in (None, "")
+            for grant in persona.permissionGrants
+        )
 
     def scoped(self, persona, permission, grants):
         if persona.principalType != "EMPLOYEE" or persona.provisioningStatus != "ACTIVE":
@@ -178,7 +192,8 @@ class PilotAuth:
             or persona.principalType != "EMPLOYEE"
             or persona.provisioningStatus != "ACTIVE"
             or not any(
-                role.roleCode == "ADMIN" and role.scopeType == "GLOBAL" for role in persona.roles
+                role.roleCode in ("ADMIN", "SUPER_ADMIN") and role.scopeType == "GLOBAL"
+                for role in persona.roles
             )
         ):
             raise forbidden()
