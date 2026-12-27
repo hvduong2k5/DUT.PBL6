@@ -2,6 +2,8 @@
 
 **Trạng thái 2026-11-06: N1 local foundation implemented; real database acceptance pending.** Có Go module, internal HTTP API, authorization local, durable PostgreSQL intake/idempotency/audit obligation và explicit migration. Chưa có delivery worker, Kafka consumer hoặc provider gửi Email. Các phase này chờ N1 acceptance và owner gates.
 
+**Frontend (web-user):** chưa triển khai luồng thông báo thực. Placeholder "Thông báo" tĩnh ở admin shell đã được gỡ; UI/route/BFF hiển thị thông báo được hoãn sang đợt mở rộng sau khi có backend delivery/read API và contract rõ ràng.
+
 Nhánh riêng `codex/notification-service`, base `origin/dev` local snapshot `a24492b63c364f93ad19d880798137e554898c3f`. Không fetch, merge, push hoặc sửa service khác. Các remote-tracking refs được đọc là bản đã có trên máy, không phải xác nhận tip mới nhất trên server.
 
 ## Bắt đầu ở đâu

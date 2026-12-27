@@ -26,7 +26,6 @@ export function EmployeeShell({ children, analyticsEnabled = false, fulfillmentE
       </Link>
       <form className="admin-global-search" role="search" onSubmit={(event) => event.preventDefault()}><span aria-hidden="true"><SearchIcon /></span><input aria-label="Tìm nhanh" placeholder="Tìm mã yêu cầu, đơn hàng, khách hàng…" /></form>
       <div className="admin-top-actions">
-        <button className="admin-top-link" type="button">Thông báo</button>
         <Link className="admin-top-link" href="/settings/password">Đổi mật khẩu</Link>
         <div className="admin-employee"><span aria-hidden="true">{initials}</span><div><strong>{session.employee.displayName}</strong><small>{session.employee.jobTitle}</small></div><button type="button" onClick={() => void logout()}>Đăng xuất</button></div>
       </div>
