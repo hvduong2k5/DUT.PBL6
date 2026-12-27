@@ -42,18 +42,14 @@ function StoryFallback() {
 
 export function HomeStoryArticles() {
   const [items, setItems] = useState<PublicArticle[]>([]);
-  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
     let alive = true;
     void contentService.listPublic({ page: 1, limit: 3 })
       .then((data) => { if (alive) setItems((data.items ?? []).slice(0, 3)); })
-      .catch(() => { /* fallback to static story */ })
-      .finally(() => { if (alive) setLoaded(true); });
+      .catch(() => { /* keep static story only */ });
     return () => { alive = false; };
   }, []);
-
-  const hasArticles = loaded && items.length > 0;
 
   return (
     <section className="gh-story" id="heritage-story" aria-labelledby="gh-story-title">
@@ -62,35 +58,33 @@ export function HomeStoryArticles() {
       <Motif name="10-tuong-thanh" className="gh-story__wall" />
       <Motif name="12-hoa-sen-cung-dinh-phai" className="gh-story__lotus" />
       <div className="gh-wrap">
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 24 }}>
-          <div style={{ maxWidth: 720 }}>
-            <p style={{ margin: 0, color: "#8a6a4f", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" }}>Chuyện Huế</p>
-            <h2 id="gh-story-title" style={{ margin: "10px 0 10px", fontSize: "clamp(30px,4vw,42px)", color: "#2f241d" }}>Câu chuyện từ Cố đô</h2>
-            <p style={{ margin: 0, color: "#5f5248", lineHeight: 1.8 }}>
-              Những mẩu chuyện, kiến thức và cảm hứng quà tặng đậm chất Huế — từ bàn trà, nhà rường đến những món quà mang đi.
-            </p>
-          </div>
-          <Link href="/bai-viet" style={{ color: "#8a5a3a", textDecoration: "none", fontWeight: 600, border: "1px solid #d8cfc4", padding: "10px 14px", borderRadius: 4, background: "#fffdfa" }}>
-            Xem tất cả bài viết →
-          </Link>
-        </div>
+        <StoryFallback />
 
-        {hasArticles ? (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18 }}>
-            {items.map((item) => (
-              <article key={item.id} style={{ padding: 22, border: "1px solid #e7ddd1", background: "#fffdfa", borderRadius: 10, boxShadow: "0 6px 18px rgba(47,36,29,0.04)", display: "flex", flexDirection: "column" }}>
-                <p style={{ margin: 0, color: "#8a6a4f", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{item.category || "Bài viết"}{item.published_at ? ` · ${new Date(item.published_at).toLocaleDateString("vi-VN")}` : ""}</p>
-                <h3 style={{ margin: "10px 0", fontSize: 22, lineHeight: 1.35 }}>
-                  <Link href={`/bai-viet/${encodeURIComponent(item.slug)}`} style={{ color: "#2f241d", textDecoration: "none" }}>{item.title}</Link>
-                </h3>
-                {item.seo?.description ? <p style={{ margin: 0, color: "#5f5248", lineHeight: 1.75, fontSize: 14, flex: 1 }}>{item.seo.description}</p> : <p style={{ margin: 0, color: "#7a6a5f", lineHeight: 1.75, fontSize: 14, flex: 1 }}>Khám phá câu chuyện mới từ Gói Huế.</p>}
-                <Link href={`/bai-viet/${encodeURIComponent(item.slug)}`} style={{ display: "inline-block", marginTop: 16, color: "#8a5a3a", fontWeight: 600, textDecoration: "none" }}>Đọc bài →</Link>
-              </article>
-            ))}
+        {items.length > 0 ? (
+          <div style={{ marginTop: 36 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 20 }}>
+              <div>
+                <p style={{ margin: 0, color: "#8a6a4f", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" }}>Bài viết mới</p>
+                <h3 style={{ margin: "8px 0 0", fontSize: "clamp(24px,3vw,32px)", color: "#2f241d" }}>Khám phá thêm câu chuyện Huế</h3>
+              </div>
+              <Link href="/bai-viet" style={{ color: "#8a5a3a", textDecoration: "none", fontWeight: 600, border: "1px solid #d8cfc4", padding: "10px 14px", borderRadius: 4, background: "#fffdfa" }}>
+                Xem tất cả bài viết →
+              </Link>
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 18 }}>
+              {items.map((item) => (
+                <article key={item.id} style={{ padding: 22, border: "1px solid #e7ddd1", background: "#fffdfa", borderRadius: 10, boxShadow: "0 6px 18px rgba(47,36,29,0.04)", display: "flex", flexDirection: "column" }}>
+                  <p style={{ margin: 0, color: "#8a6a4f", fontSize: 12, textTransform: "uppercase", letterSpacing: 0.4 }}>{item.category || "Bài viết"}{item.published_at ? ` · ${new Date(item.published_at).toLocaleDateString("vi-VN")}` : ""}</p>
+                  <h4 style={{ margin: "10px 0", fontSize: 22, lineHeight: 1.35 }}>
+                    <Link href={`/bai-viet/${encodeURIComponent(item.slug)}`} style={{ color: "#2f241d", textDecoration: "none" }}>{item.title}</Link>
+                  </h4>
+                  {item.seo?.description ? <p style={{ margin: 0, color: "#5f5248", lineHeight: 1.75, fontSize: 14, flex: 1 }}>{item.seo.description}</p> : <p style={{ margin: 0, color: "#7a6a5f", lineHeight: 1.75, fontSize: 14, flex: 1 }}>Khám phá câu chuyện mới từ Gói Huế.</p>}
+                  <Link href={`/bai-viet/${encodeURIComponent(item.slug)}`} style={{ display: "inline-block", marginTop: 16, color: "#8a5a3a", fontWeight: 600, textDecoration: "none" }}>Đọc bài →</Link>
+                </article>
+              ))}
+            </div>
           </div>
-        ) : (
-          <StoryFallback />
-        )}
+        ) : null}
       </div>
     </section>
   );
