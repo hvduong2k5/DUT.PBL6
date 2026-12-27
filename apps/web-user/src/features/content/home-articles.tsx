@@ -20,7 +20,7 @@ export function HomeArticles() {
 
   return (
     <section className="gh-home-section" aria-labelledby="gh-articles-title" style={{ background: "linear-gradient(180deg,#fcf8f2 0%,#fff 100%)", padding: "clamp(36px,5vw,64px) 0" }}>
-      <div className="gh-container">
+      <div className="gh-wrap">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "end", flexWrap: "wrap", marginBottom: 22 }}>
           <div>
             <p style={{ margin: 0, color: "#8a6a4f", fontSize: 12, letterSpacing: 1, textTransform: "uppercase" }}>Góc Gói Huế</p>
