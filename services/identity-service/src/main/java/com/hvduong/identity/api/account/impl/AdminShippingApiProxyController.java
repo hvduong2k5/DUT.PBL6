@@ -2,9 +2,11 @@ package com.hvduong.identity.api.account.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.hvduong.identity.application.iam.PermissionSyncService;
 import com.hvduong.identity.infrastructure.persistence.mybatis.mapper.IdentityPrincipalMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -32,12 +34,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /** Session filter resolves/refreshes the bearer; Shipping owns resource authorization. */
+@Slf4j
 @RestController
 @RequiredArgsConstructor
 public class AdminShippingApiProxyController {
     private static final String PREFIX = "/api/v1/admin/shipping-api";
     private static final String ID = "[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}";
     private final IdentityPrincipalMapper principals;
+    private final PermissionSyncService permissionSync;
     private final ObjectMapper json;
     @Value("${app.shipping-api.enabled:false}") private boolean enabled;
     @Value("${app.shipping-api.url:}") private String upstreamUrl;
@@ -54,7 +58,17 @@ public class AdminShippingApiProxyController {
         if (principal == null || !"EMPLOYEE".equals(principal.getPrincipalType())
                 || !"EMPLOYEE".equals(jwt.getClaimAsString("principal_type"))
                 || !"ACTIVE".equals(principal.getProvisioningStatus())
-                || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) return denied(403);
+                || !principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id"))) {
+            // Reason only, never claim values: distinguishes a principal/claim
+            // mismatch from a missing grant, which share the same 403 body.
+            log.warn("Shipping proxy denied [reason=principal_mismatch, principalFound={}, dbEmployee={}, claimEmployee={}, dbActive={}, userIdMatches={}]",
+                    principal != null,
+                    principal != null && "EMPLOYEE".equals(principal.getPrincipalType()),
+                    "EMPLOYEE".equals(jwt.getClaimAsString("principal_type")),
+                    principal != null && "ACTIVE".equals(principal.getProvisioningStatus()),
+                    principal != null && principal.getPrincipalId().toString().equals(jwt.getClaimAsString("user_id")));
+            return denied(403);
+        }
         if (!request.getRequestURI().startsWith(PREFIX + "/")) return denied(404);
         String path = request.getRequestURI().substring(PREFIX.length());
         boolean get = "GET".equals(request.getMethod());
@@ -72,8 +86,36 @@ public class AdminShippingApiProxyController {
             permission = "SHIPMENT_VIEW"; list = path.equals("/shipments");
         } else return denied(404);
         List<String> grants = jwt.getClaimAsStringList("permission_grants");
+        boolean assignNeedsUserView = post && permission.equals("SHIPMENT_ASSIGN");
         if (grants == null || !grants.contains(permission + "#GLOBAL")
-                || (post && permission.equals("SHIPMENT_ASSIGN") && !grants.contains("USER_VIEW#GLOBAL"))) return denied(403);
+                || (assignNeedsUserView && !grants.contains("USER_VIEW#GLOBAL"))) {
+            // The IAM database is the source of truth; the signed token may
+            // predate a catalogue/role seed (e.g. SUPER_ADMIN minted before
+            // SHIPMENT_VIEW reached the Keycloak attribute). Reconcile the
+            // Keycloak projection so the next refresh/re-login carries the
+            // grant. This request still fails closed: the current token is
+            // immutable and Shipping verifies the same signed claim.
+            boolean effectiveHasGrant = false;
+            boolean synced = false;
+            try {
+                var effective = permissionSync.resolveEffectivePermissionGrants(principal.getPrincipalId());
+                effectiveHasGrant = effective != null && effective.stream().anyMatch(g ->
+                        permission.equals(g.permission()) && "GLOBAL".equals(g.scopeType()))
+                        && (!assignNeedsUserView || effective.stream().anyMatch(g ->
+                        "USER_VIEW".equals(g.permission()) && "GLOBAL".equals(g.scopeType())));
+                if (grants != null && effective != null) {
+                    synced = permissionSync.syncPrincipalIfTokenGrantsStale(
+                            principal.getPrincipalId(), grants, effective);
+                }
+            } catch (Exception ex) {
+                log.warn("Shipping proxy grant reconciliation failed [principalId={}]",
+                        principal.getPrincipalId(), ex);
+            }
+            log.warn("Shipping proxy denied [reason={}, principalId={}, permission={}, effectiveHasGrant={}, staleSyncPushed={}]",
+                    effectiveHasGrant ? "grant_missing_stale_token" : "grant_missing",
+                    principal.getPrincipalId(), permission, effectiveHasGrant, synced);
+            return denied(403);
+        }
 
         StringBuilder query = new StringBuilder();
         for (var entry : request.getParameterMap().entrySet()) {
@@ -117,7 +159,11 @@ public class AdminShippingApiProxyController {
             var response = pending.get(8, TimeUnit.SECONDS);
             int status = response.statusCode();
             if (status >= 300 && status < 400) return denied(502);
-            if (status >= 400) return denied(status <= 599 ? status : 502);
+            if (status >= 400) {
+                log.warn("Shipping proxy upstream error [reason=upstream_status, principalId={}, permission={}, status={}]",
+                        principal.getPrincipalId(), permission, status);
+                return denied(status <= 599 ? status : 502);
+            }
             if (status != 200 || !response.headers().firstValue("content-type").orElse("").contains("application/json")) return denied(502);
             try { if (json.readTree(response.body()) == null) return denied(502); } catch (IOException ex) { return denied(502); }
             return ResponseEntity.ok().header("Cache-Control", "private, no-store").header("Content-Type", "application/json").body(response.body());
