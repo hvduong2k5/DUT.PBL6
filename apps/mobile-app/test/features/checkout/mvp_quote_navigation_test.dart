@@ -57,7 +57,11 @@ void main() {
   test(
     'local quote shares complete cart, preserves cart and rejects changed revision/identity',
     () async {
-      final d = RepositoryFactory.create(mode: DataSourceMode.mock);
+      // Without a local checkout there is nothing a visitor could buy with.
+      final d = RepositoryFactory.create(
+        mode: DataSourceMode.mock,
+        localMvpCheckout: false,
+      );
       await login(d);
       await seedCart(d);
       final r = d.mvpPurchaseRepository!;

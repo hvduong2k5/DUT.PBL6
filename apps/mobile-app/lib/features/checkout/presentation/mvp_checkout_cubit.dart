@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
@@ -22,16 +23,40 @@ class MvpCheckoutState {
   bool get canStart => ready && !busy && !storageBlocked && !unresolved;
 }
 
+/// Refusals that prove no order came of a request, unlike a lost reply.
+const _rejections = {
+  'QUOTE_EXPIRED',
+  'QUOTE_NOT_FOUND',
+  'CART_CHANGED',
+  'CART_REPLACED',
+  'QUOTE_INPUT_MISMATCH',
+  'INVALID_REQUEST',
+  'INVALID_IDEMPOTENCY_KEY',
+  'FEATURE_NOT_ENABLED',
+  'GUEST_CHECKOUT_DISABLED',
+  'GUEST_PENDING_ORDER_LIMIT',
+};
+
 class MvpCheckoutCubit extends Cubit<MvpCheckoutState> {
   MvpCheckoutCubit(
     this.runtime, {
     required this._principal,
     Stream<String?>? identityChanges,
+    this._sessionChanges,
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now,
        super(const MvpCheckoutState()) {
     _identity = identityChanges?.distinct().listen((_) => unawaited(restore()));
+    _sessionChanges?.addListener(_restoreForSession);
   }
+
+  /// A visitor's checkout belongs to a guest session, which opens and ends
+  /// without a sign-in.
+  final Listenable? _sessionChanges;
+  void _restoreForSession() {
+    if (_principal() != _owner) unawaited(restore());
+  }
+
   final MvpCheckoutRuntime runtime;
   final String? Function() _principal;
   final DateTime Function() _now;
@@ -221,6 +246,21 @@ class MvpCheckoutCubit extends Cubit<MvpCheckoutState> {
       }
     } catch (error) {
       if (error is ApiException &&
+          error.failure.operationId == null &&
+          attempt.pollId == null &&
+          _rejections.contains(error.failure.code) &&
+          _valid(generation, attempt.owner)) {
+        try {
+          await runtime.store.clear(attempt.owner, attempt.scope);
+          if (_valid(generation, attempt.owner)) {
+            emit(MvpCheckoutState(ready: true, message: error.failure.message));
+          }
+          return;
+        } catch (_) {
+          // Still stored: keep it on screen as an unresolved request.
+        }
+      }
+      if (error is ApiException &&
           error.failure.operationId != null &&
           attempt.pollId == null &&
           _valid(generation, attempt.owner)) {
@@ -258,6 +298,7 @@ class MvpCheckoutCubit extends Cubit<MvpCheckoutState> {
   @override
   Future<void> close() async {
     ++_generation;
+    _sessionChanges?.removeListener(_restoreForSession);
     await _identity?.cancel();
     return super.close();
   }

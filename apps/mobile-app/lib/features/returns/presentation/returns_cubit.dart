@@ -36,6 +36,12 @@ class ReturnsCubit extends Cubit<ReturnsState> {
     }
   }
 
+  /// Forgets the order on screen. A request already sent stays stored.
+  void reset() {
+    if (state.loading || state.pending) return;
+    emit(const ReturnsState());
+  }
+
   void _fail(Object error) {
     if (isClosed) return;
     final ctx = state.context;
@@ -60,6 +66,9 @@ class ReturnsCubit extends Cubit<ReturnsState> {
         draft.details.length < 10 ||
         draft.details.length > 1000) {
       return 'Chọn ít nhất một sản phẩm với số lượng hợp lệ, lý do và mô tả 10–1000 ký tự.';
+    }
+    if (draft.quantities.length > maxReturnLines) {
+      return 'Mỗi yêu cầu có tối đa $maxReturnLines dòng sản phẩm.';
     }
     if (ctx.collectsEvidenceAndBank &&
         (draft.evidenceFileIds.isEmpty ||
@@ -104,6 +113,7 @@ class ReturnsCubit extends Cubit<ReturnsState> {
       draft.quantities,
       draft.reason,
       draft.details,
+      draft.resolution.code,
       draft.evidenceFileIds,
       draft.bank,
       draft.account,

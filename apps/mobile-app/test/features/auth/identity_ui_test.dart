@@ -38,6 +38,7 @@ AppDependencies identityDependencies(AuthRepository auth) {
     reviewsRepository: d.reviewsRepository,
     recommendationsRepository: d.recommendationsRepository,
     aiChatRepository: d.aiChatRepository,
+    articlesRepository: d.articlesRepository,
   );
 }
 
