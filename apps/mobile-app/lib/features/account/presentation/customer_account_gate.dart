@@ -17,12 +17,16 @@ class CustomerAccountGate extends StatelessWidget {
     super.key,
     required this.returnLocation,
     required this.child,
+    this.allowGuest = false,
     this.capability,
     this.requireB2b = false,
     this.signedInOnly = false,
   });
   final String returnLocation;
   final Widget child;
+
+  /// Visitors reach the page too. An account still needs its capability.
+  final bool allowGuest;
   final String? capability;
   final bool requireB2b;
 
@@ -66,6 +70,8 @@ class CustomerAccountGate extends StatelessWidget {
                 },
             child: child,
           )
+        : allowGuest
+        ? child
         : Scaffold(
             appBar: const AppMobileHeader(
               title: 'Tài khoản Tri Kỷ',

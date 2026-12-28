@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/orders/domain/mvp_order_models.dart';
 import 'package:mobile_app/features/orders/domain/mvp_orders_repository.dart';
 
@@ -133,15 +134,16 @@ class MvpPaymentCubit extends Cubit<MvpPaymentState> {
           elapsedAtRead: receivedAt,
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (_valid(generation, owner)) {
         emit(
           MvpPaymentState(
             loading: false,
             order: order ?? previous.order,
             status: status ?? previous.status,
-            message:
-                'Chưa thể xác nhận thông tin thanh toán. Hướng dẫn chuyển khoản tạm ẩn; vui lòng kiểm tra lại.',
+            message: error is ApiException && error.failure.aboutGuest
+                ? error.failure.message
+                : 'Chưa thể xác nhận thông tin thanh toán. Hướng dẫn chuyển khoản tạm ẩn; vui lòng kiểm tra lại.',
           ),
         );
       }

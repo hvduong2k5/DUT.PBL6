@@ -137,6 +137,7 @@ Hỗ trợ khách hàng và đổi trả cần `AUTH_MODE=identity`. `backend.js
 | Đăng nhập, tài khoản | Identity `/public/auth/*`, `/users/me`, `/profile`, `/customer/capabilities` | Bật (`AUTH_MODE=identity`) |
 | Đổi mật khẩu (`/settings/password`) | Identity `PUT /users/me/password` (cần đăng nhập) | Bật (`AUTH_MODE=identity`) |
 | Giỏ, báo giá, đặt đơn, thanh toán, đơn hàng, hủy | `/cart`, `/checkout/quote`, `/checkout`, `/checkout-operations/{id}`, `/orders/*` | Bật |
+| Mua hàng không đăng nhập | `/guest-sessions`, cùng các route giỏ và đặt đơn ở trên, `/orders/{id}/guest-payment-access` | Bật |
 | Địa chỉ | `/profile/addresses`, `/profile/addresses/{id}/default` | Bật |
 | Thông báo | Chưa có contract | Danh sách trống, không dùng dữ liệu mẫu |
 | Hỗ trợ khách hàng | Care qua Identity: `/care-api/tickets` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_SUPPORT`) |
@@ -170,6 +171,13 @@ Ba màn đổi trả phụ dùng cờ tương ứng với web, để hai nền t
 Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, `FEATURE_ARTICLES`, `FEATURE_RETURN_OPTIONS`, `FEATURE_RETURN_INTAKE_HISTORY`, `FEATURE_RETURN_CREATE`, `FEATURE_RETURN_EXCHANGE`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
 
 Có thể dùng `--dart-define` trực tiếp thay cho file. `API_BASE_URL` luôn có ưu tiên cao nhất. Nếu không ghi đè, cấu hình mặc định nhận biết platform mà không dùng `dart:io`: Android Emulator dùng `10.0.2.2`; web/desktop dùng `localhost`. Mockoon dùng cổng `4010`, backend development dùng cổng `8000`, và backend production mặc định dùng `https://api.omama.vn`.
+
+Mua hàng không đăng nhập:
+
+- Phiên khách do Order cấp khi thêm sản phẩm đầu tiên, sống tối đa 24 giờ và lưu trong secure storage. App dùng một `ApiClient` riêng cho phiên này, không gửi kèm token tài khoản.
+- `/track-order` luôn mở được và liệt kê đơn đã đặt trên máy. Biểu mẫu tra cứu bằng mã đơn và mã xác minh chỉ hiện khi bật `FEATURE_GUEST_ORDER_LOOKUP`, vì Gateway chưa có route này.
+- Khi đăng nhập, giỏ khách được gộp vào tài khoản qua `POST /cart` với `guest_token`. Order kết thúc phiên khách sau khi gộp, nên đơn khách cũ không mở được nữa trên app; danh sách vẫn giữ mã đơn.
+- Khách chưa hủy được đơn trên app vì Order từ chối thao tác này.
 
 `RepositoryFactory` trong `lib/app/app_dependencies.dart` là điểm duy nhất lựa chọn repository. `mockoon` và `backend` dùng cùng các lớp REST; chỉ URL/môi trường khác nhau.
 

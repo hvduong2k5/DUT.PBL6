@@ -1,4 +1,13 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mobile_app/core/config/app_config.dart';
+import 'package:mobile_app/features/account/data/guest_address_repository.dart';
+import 'package:mobile_app/features/auth/data/guest_session.dart';
+import 'package:mobile_app/features/cart/data/guest_cart_repository.dart';
+import 'package:mobile_app/features/checkout/data/guest_mvp_checkout_repositories.dart';
+import 'package:mobile_app/features/orders/data/guest_mvp_orders_repository.dart';
+import 'package:mobile_app/features/orders/domain/guest_order_book.dart';
 import 'package:mobile_app/features/cart/data/mvp_cart_repository.dart';
 import 'package:mobile_app/features/account/data/profile_address_repository.dart';
 import 'package:mobile_app/features/auth/data/identity_mvp_guards.dart';
@@ -86,6 +95,7 @@ class AppDependencies {
     this.mvpPurchaseRepository,
     this.mvpCheckoutRuntime,
     this.mvpOrdersRuntime,
+    this.guestPurchase,
     required this.catalogRepository,
     required this.cartRepository,
     required this.checkoutRepository,
@@ -111,6 +121,9 @@ class AppDependencies {
   final MvpPurchaseRepository? mvpPurchaseRepository;
   final MvpCheckoutRuntime? mvpCheckoutRuntime;
   final MvpOrdersRuntime? mvpOrdersRuntime;
+
+  /// Null when buying needs an account.
+  final GuestPurchase? guestPurchase;
   final CartRepository cartRepository;
   final CheckoutRepository checkoutRepository;
   final OrdersRepository ordersRepository;
@@ -143,6 +156,7 @@ abstract final class RepositoryFactory {
     Set<String>? identityAuthorizationOrigins,
     IdentityBrowser? identityBrowser,
     IdentitySessionStore? identityStore,
+    @visibleForTesting HttpClientAdapter? httpClientAdapter,
   }) {
     final selectedMode = mode ?? AppConfig.dataSourceMode;
     if (!selectedMode.isRemote) {
@@ -157,11 +171,16 @@ abstract final class RepositoryFactory {
       throw StateError('Remote data source requires a non-empty API base URL.');
     }
     final tokens = tokenStore ?? TokenStore();
+    Dio? testDio() => httpClientAdapter == null
+        ? null
+        : (Dio(BaseOptions(baseUrl: baseUrl))
+            ..httpClientAdapter = httpClientAdapter);
     final useIdentity =
         identityAuth ?? const String.fromEnvironment('AUTH_MODE') == 'identity';
     final identity = useIdentity
         ? IdentityAuthRepository(
             api: IdentityApi(
+              dio: testDio(),
               baseUri: Uri.parse(
                 identityBaseUrl ??
                     const String.fromEnvironment('IDENTITY_BASE_URL'),
@@ -187,12 +206,34 @@ abstract final class RepositoryFactory {
           )
         : null;
     final client = ApiClient(
+      dio: testDio(),
       baseUrl: baseUrl,
       tokenStore: tokens,
       accessTokenReader: identity?.accessToken,
       manageCookies: !useIdentity,
     );
     if (identity != null) client.recoverSession = identity.refreshSession;
+    // A visitor's credential has its own client: it opens only the guest
+    // routes, and never travels together with a customer's.
+    final guests = GuestSessions(client, scope: baseUrl);
+    final guestClient = ApiClient(
+      dio: testDio(),
+      baseUrl: baseUrl,
+      accessTokenReader: guests.token,
+      manageCookies: false,
+    );
+    final guestOrders = GuestOrderBook(
+      sessionId: () => guests.id,
+      scope: baseUrl,
+      storage: const FlutterSecureStorage(),
+      sessionChanges: guests,
+    );
+    final guestMvpOrders = GuestMvpOrdersRepository(
+      guestClient,
+      guests,
+      guestOrders,
+    );
+    final guestAddresses = GuestAddressRepository();
     final CartRepository cart = useIdentity
         ? MvpCartRepository(client)
         : RestCartRepository(client);
@@ -205,6 +246,8 @@ abstract final class RepositoryFactory {
         : IdentityMvpOrdersGuard(
             RestMvpOrdersRepository(client),
             () => identity.currentUser,
+            guest: guestMvpOrders,
+            guestOrders: guestOrders,
           );
     final catalog = RestCatalogRepository(RestCatalogRemoteDataSource(client));
     return AppDependencies(
@@ -223,7 +266,19 @@ abstract final class RepositoryFactory {
       ),
       cartRepository: identity == null
           ? cart
-          : IdentityCartGuard(cart, () => identity.currentUser),
+          : IdentityCartGuard(
+              cart,
+              () => identity.currentUser,
+              guest: GuestCartRepository(
+                MvpCartRepository(guestClient, catalog: client),
+                guests,
+              ),
+              merge: GuestCartMerge(
+                customer: client,
+                guest: guestClient,
+                sessions: guests,
+              ),
+            ),
       checkoutRepository: identity == null
           ? checkout
           : IdentityCheckoutGuard(checkout, () => identity.currentUser),
@@ -233,6 +288,11 @@ abstract final class RepositoryFactory {
           : IdentityMvpPurchaseGuard(
               RestMvpPurchaseRepository(client),
               () => identity.currentUser,
+              guest: GuestMvpPurchaseRepository(
+                RestMvpPurchaseRepository(guestClient),
+                guestAddresses,
+                guests,
+              ),
             ),
       mvpCheckoutRuntime: identity == null
           ? null
@@ -240,6 +300,12 @@ abstract final class RepositoryFactory {
               repository: IdentityMvpCheckoutGuard(
                 RestMvpCheckoutRepository(client),
                 () => identity.currentUser,
+                guest: GuestMvpCheckoutRepository(
+                  RestMvpCheckoutRepository(guestClient),
+                  guests,
+                  guestOrders,
+                  guestMvpOrders,
+                ),
               ),
               store: const SecureMvpCheckoutStore(),
               scope: 'identity-mvp:$baseUrl',
@@ -251,8 +317,20 @@ abstract final class RepositoryFactory {
               cancellations: const SecureMvpCancellationStore(),
               scope: 'identity-mvp:$baseUrl',
             ),
-      addressRepository: useIdentity
-          ? ProfileAddressRepository(client)
+      guestPurchase: identity == null
+          ? null
+          : GuestPurchase(
+              orders: guestOrders,
+              owner: () => 'guest:${guests.id ?? ''}',
+              sessionChanges: guests,
+              load: () => (guests.token(), guestOrders.load()).wait,
+            ),
+      addressRepository: identity != null
+          ? ShopperAddressRepository(
+              customer: ProfileAddressRepository(client),
+              guest: guestAddresses,
+              signedIn: () => identity.currentUser != null,
+            )
           : RestAddressRepository(client),
       authRepository: auth,
       // No notification endpoint exists in the supplied contracts.
@@ -294,16 +372,23 @@ abstract final class RepositoryFactory {
     final cart = InMemoryCartRepository(
       principal: localMvpCheckout ? () => auth.currentUser?.id : null,
     );
+    // Local checkout serves visitors as the real service does.
+    const guestOwner = 'guest';
+    String? shopper() =>
+        auth.currentUser?.id ?? (localMvpCheckout ? guestOwner : null);
+    final guestOrders = GuestOrderBook(
+      sessionId: () => auth.currentUser == null ? guestOwner : null,
+    );
     final purchase = LocalMvpPurchaseRepository(
       cart,
-      () => auth.currentUser != null,
-      principal: () => auth.currentUser?.id,
+      () => shopper() != null,
+      principal: shopper,
     );
     final orders = MockOrdersRepository(
       authenticated: () => auth.currentUser != null,
       principal: localMvpCheckout ? () => auth.currentUser?.id : null,
     );
-    final mvpOrders = LocalMvpOrdersRepository(() => auth.currentUser?.id);
+    final mvpOrders = LocalMvpOrdersRepository(shopper);
     return AppDependencies(
       catalogRepository: catalog,
       recommendationsRepository: MockRecommendationsRepository(catalog),
@@ -325,12 +410,26 @@ abstract final class RepositoryFactory {
           ? MvpCheckoutRuntime(
               repository: LocalMvpCheckoutRepository(
                 purchase,
-                () => auth.currentUser?.id,
-                onPlaced: mvpOrders.record,
+                shopper,
+                onPlaced: (owner, orderId, operationId, quote) async {
+                  mvpOrders.record(owner, orderId, operationId, quote);
+                  if (owner != guestOwner) return;
+                  final order = await mvpOrders.order(orderId);
+                  await guestOrders.record(orderId);
+                  await guestOrders.describe(order);
+                },
               ),
               store: MemoryMvpCheckoutStore(),
               scope: 'local-process-mvp-v1',
               local: true,
+            )
+          : null,
+      guestPurchase: localMvpCheckout
+          ? GuestPurchase(
+              orders: guestOrders,
+              owner: () => guestOwner,
+              sessionChanges: guestOrders,
+              load: guestOrders.load,
             )
           : null,
       reviewsRepository: MockReviewsRepository(

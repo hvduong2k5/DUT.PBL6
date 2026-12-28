@@ -78,6 +78,22 @@ abstract final class ApiErrorMapper {
         'Thông tin giao hàng chưa hợp lệ. Kiểm tra họ tên, số điện thoại và địa chỉ.',
     'INVALID_ADMINISTRATIVE_UNIT':
         'Phường/Xã chưa khớp với Tỉnh/Thành phố đã chọn.',
+    'GUEST_SESSIONS_DISABLED':
+        'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
+    'GUEST_CART_DISABLED':
+        'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
+    'GUEST_CHECKOUT_DISABLED':
+        'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
+    'GUEST_RATE_LIMITED':
+        'Mạng này vừa mở quá nhiều phiên mua hàng. Vui lòng chờ ít phút hoặc đăng nhập.',
+    'GUEST_SESSION_UNAVAILABLE':
+        'Chưa mở được phiên mua hàng. Vui lòng thử lại sau.',
+    'GUEST_LIMIT_UNAVAILABLE':
+        'Chưa mở được phiên mua hàng. Vui lòng thử lại sau.',
+    'GUEST_PENDING_ORDER_LIMIT':
+        'Bạn đang có quá nhiều đơn chờ thanh toán. Hoàn tất các đơn đó rồi đặt tiếp.',
+    'GUEST_PAYMENT_ACCESS_UNAVAILABLE':
+        'Chưa mở được thông tin thanh toán của đơn. Vui lòng thử lại sau ít phút.',
     'SHIPPING_PROVIDER_UNAVAILABLE':
         'Chưa thể tính phí vận chuyển lúc này. Vui lòng thử lại sau.',
   };

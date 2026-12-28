@@ -16,6 +16,9 @@ const _publicTracePath = '/api/v2/trace/';
 /// Request option: go out as a visitor, without the customer's credential.
 const _anonymous = 'anonymous';
 
+/// Request option: a credential for this request only, such as a payment grant.
+const _bearer = 'bearer';
+
 class ApiClient {
   ApiClient({
     Dio? dio,
@@ -62,6 +65,11 @@ class ApiClient {
             );
             return;
           }
+          if (options.extra[_bearer] case final String bearer) {
+            options.headers['Authorization'] = 'Bearer $bearer';
+            handler.next(options);
+            return;
+          }
           if (options.extra[_anonymous] == true) {
             options.headers.remove('Authorization');
             handler.next(options);
@@ -101,6 +109,7 @@ class ApiClient {
     if (error.response?.statusCode != 401 ||
         error.requestOptions.path.startsWith('/api/v1/auth/') ||
         error.requestOptions.extra[_anonymous] == true ||
+        error.requestOptions.extra[_bearer] != null ||
         recoverSession == null) {
       return false;
     }
@@ -154,12 +163,16 @@ class ApiClient {
     Map<String, dynamic>? query,
     Map<String, dynamic>? headers,
     bool anonymous = false,
+    String? bearer,
   }) async => _asMap(
     await _repeatable(
       () => dio.get<Object?>(
         path,
         queryParameters: query,
-        options: Options(headers: headers, extra: {_anonymous: anonymous}),
+        options: Options(
+          headers: headers,
+          extra: {_anonymous: anonymous, _bearer: ?bearer},
+        ),
       ),
     ),
   );
