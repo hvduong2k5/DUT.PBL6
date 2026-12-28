@@ -19,11 +19,15 @@ class CustomerAccountGate extends StatelessWidget {
     required this.child,
     this.capability,
     this.requireB2b = false,
+    this.allowGuest = false,
   });
   final String returnLocation;
   final Widget child;
   final String? capability;
   final bool requireB2b;
+
+  /// Visitors reach the page too. An account still needs its capability.
+  final bool allowGuest;
   @override
   Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
     builder: (context, state) => state.status == AuthStatus.restoring
@@ -60,6 +64,8 @@ class CustomerAccountGate extends StatelessWidget {
                 },
             child: child,
           )
+        : allowGuest
+        ? child
         : Scaffold(
             appBar: const AppMobileHeader(
               title: 'Tài khoản Tri Kỷ',

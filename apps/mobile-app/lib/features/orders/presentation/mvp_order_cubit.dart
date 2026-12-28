@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/orders/domain/mvp_order_models.dart';
 import 'package:mobile_app/features/orders/domain/mvp_orders_repository.dart';
 
@@ -72,16 +73,18 @@ class MvpOrderCubit extends Cubit<MvpOrderState> {
         command = previous.command;
       }
       emit(MvpOrderState(loading: false, order: order, command: command));
-    } catch (_) {
+    } catch (error) {
       if (_valid(generation, owner)) {
+        final guest = error is ApiException && error.failure.aboutGuest;
         emit(
           MvpOrderState(
             loading: false,
             order: order ?? previous.order,
             command: previous.command,
-            storageBlocked: true,
-            message:
-                'Chưa thể đồng bộ đơn và yêu cầu hủy. Hãy tải lại trước khi thao tác.',
+            storageBlocked: !guest,
+            message: guest
+                ? error.failure.message
+                : 'Chưa thể đồng bộ đơn và yêu cầu hủy. Hãy tải lại trước khi thao tác.',
           ),
         );
       }

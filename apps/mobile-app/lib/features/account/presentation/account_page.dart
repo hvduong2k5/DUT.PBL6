@@ -16,6 +16,7 @@ import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
+import 'package:mobile_app/features/orders/domain/guest_order_book.dart';
 import 'package:mobile_app/features/auth/presentation/purchase_access_banner.dart';
 import 'package:mobile_app/features/auth/presentation/identity_password_page.dart';
 
@@ -27,6 +28,12 @@ class AccountPage extends StatelessWidget {
     builder: (context, authState) => BlocBuilder<CartCubit, CartState>(
       builder: (context, cartState) {
         final isGuest = authState.status != AuthStatus.authenticated;
+        final guestOrders = context.read<GuestPurchase?>()?.orders;
+        final tracksGuestOrders =
+            isGuest &&
+                (guestOrders != null ||
+                    AppFeatures.current.enabled(AppFeature.guestOrderLookup)) ||
+            (guestOrders?.orders.isNotEmpty ?? false);
         return Scaffold(
           appBar: const AppMobileHeader(
             title: 'Tài khoản',
@@ -104,10 +111,7 @@ class AccountPage extends StatelessWidget {
                     onTap: () => context.push(AppRoutes.addresses),
                   ),
                 ],
-                if ((isGuest &&
-                        AppFeatures.current.enabled(
-                          AppFeature.guestOrderLookup,
-                        )) ||
+                if (tracksGuestOrders ||
                     [
                       AppFeature.b2b,
                       AppFeature.promotions,
@@ -118,8 +122,7 @@ class AccountPage extends StatelessWidget {
                   const SizedBox(height: AppSpacing.md),
                   const _SectionLabel('MUA SẮM & HỖ TRỢ'),
                 ],
-                if (isGuest &&
-                    AppFeatures.current.enabled(AppFeature.guestOrderLookup))
+                if (tracksGuestOrders)
                   _MenuRow(
                     icon: Icons.manage_search_outlined,
                     label: 'Tra cứu đơn khách',

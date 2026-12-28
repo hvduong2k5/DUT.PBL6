@@ -55,7 +55,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ưu đãi Tri Kỷ'), findsNothing);
       expect(find.text('Truy xuất nguồn gốc'), findsNothing);
-      expect(find.text('MUA SẮM & HỖ TRỢ'), findsNothing);
+      // Orders placed without an account need no optional feature.
+      expect(find.text('Tra cứu đơn khách'), findsOneWidget);
     },
   );
 }

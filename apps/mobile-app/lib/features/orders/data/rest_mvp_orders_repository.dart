@@ -4,8 +4,18 @@ import 'package:mobile_app/features/orders/domain/mvp_order_models.dart';
 import 'package:mobile_app/features/orders/domain/mvp_orders_repository.dart';
 
 class RestMvpOrdersRepository implements MvpOrdersRepository {
-  const RestMvpOrdersRepository(this._client);
+  const RestMvpOrdersRepository(
+    this._client, {
+    this._paymentBearer,
+    this._withheldActions = const {},
+  });
   final ApiClient _client;
+
+  /// Reads payments with this grant instead of the client's own credential.
+  final String? _paymentBearer;
+
+  /// Actions the service lists but refuses to the current reader.
+  final Set<String> _withheldActions;
   String _path(String id) => '/api/v1/orders/${checkoutId(id)}';
   @override
   Future<MvpOrderPageData> firstPage() async => MvpOrderPageData.fromJson(
@@ -13,9 +23,14 @@ class RestMvpOrdersRepository implements MvpOrdersRepository {
   );
   @override
   Future<MvpOrder> order(String id) async {
-    final value = MvpOrder.fromJson(
-      await _client.getJson(_path(id), headers: mvpCustomerHeaders),
-    );
+    final json = await _client.getJson(_path(id), headers: mvpCustomerHeaders);
+    final value = MvpOrder.fromJson({
+      ...json,
+      'allowed_actions': [
+        for (final action in json['allowed_actions'] as List)
+          if (!_withheldActions.contains(action)) action,
+      ],
+    });
     if (value.id != id) throw const FormatException('Order identity mismatch');
     return value;
   }
@@ -26,6 +41,7 @@ class RestMvpOrdersRepository implements MvpOrdersRepository {
       await _client.getJson(
         '${_path(id)}/payment',
         headers: mvpCustomerHeaders,
+        bearer: _paymentBearer,
       ),
     );
     if (value.orderId != id) {
@@ -40,6 +56,7 @@ class RestMvpOrdersRepository implements MvpOrdersRepository {
       await _client.getJson(
         '${_path(id)}/payment-instructions',
         headers: mvpCustomerHeaders,
+        bearer: _paymentBearer,
       ),
     );
     if (value.orderId != id) {

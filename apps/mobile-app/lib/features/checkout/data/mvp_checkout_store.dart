@@ -15,6 +15,10 @@ class MemoryMvpCheckoutStore implements MvpCheckoutStore {
   Future<void> write(MvpCheckoutAttempt attempt) async {
     _attempts[_key(attempt.owner, attempt.scope)] = attempt;
   }
+
+  @override
+  Future<void> clear(String owner, String scope) async =>
+      _attempts.remove(_key(owner, scope));
 }
 
 class SecureMvpCheckoutStore implements MvpCheckoutStore {
@@ -38,4 +42,8 @@ class SecureMvpCheckoutStore implements MvpCheckoutStore {
     key: _key(attempt.owner, attempt.scope),
     value: jsonEncode(attempt.toJson()),
   );
+
+  @override
+  Future<void> clear(String owner, String scope) =>
+      _storage.delete(key: _key(owner, scope));
 }

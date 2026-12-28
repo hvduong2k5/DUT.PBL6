@@ -11,6 +11,7 @@ abstract interface class MvpCheckoutRepository {
 abstract interface class MvpCheckoutStore {
   Future<MvpCheckoutAttempt?> read(String owner, String scope);
   Future<void> write(MvpCheckoutAttempt attempt);
+  Future<void> clear(String owner, String scope);
 }
 
 class MvpCheckoutRuntime {

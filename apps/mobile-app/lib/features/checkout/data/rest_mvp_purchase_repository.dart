@@ -22,8 +22,26 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
   }) async {
-    if (cartRevision < 0 || addressId.trim().isEmpty) {
-      throw ArgumentError('Quote requires cart revision and saved address');
+    if (addressId.trim().isEmpty) {
+      throw ArgumentError('Quote requires a saved address');
+    }
+    final quote = await quoteFor(
+      cartRevision: cartRevision,
+      destination: {'shipping_address_id': addressId},
+    );
+    if (quote.sourceAddressId != null && quote.sourceAddressId != addressId) {
+      throw const FormatException('Quote does not match requested context');
+    }
+    return quote;
+  }
+
+  /// [destination] names either a saved address or a typed one, never both.
+  Future<MvpQuote> quoteFor({
+    required int cartRevision,
+    required Map<String, dynamic> destination,
+  }) async {
+    if (cartRevision < 0) {
+      throw ArgumentError('Quote requires cart revision');
     }
     final quote = MvpQuote.fromJson(
       await _client.postJson(
@@ -32,13 +50,11 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
         data: {
           'cart_revision': cartRevision,
           'payment_method': 'VIETQR',
-          'shipping_address_id': addressId,
+          ...destination,
         },
       ),
     );
-    if (quote.cartRevision != cartRevision ||
-        quote.paymentMethod != 'VIETQR' ||
-        quote.sourceAddressId != null && quote.sourceAddressId != addressId) {
+    if (quote.cartRevision != cartRevision || quote.paymentMethod != 'VIETQR') {
       throw const FormatException('Quote does not match requested context');
     }
     return quote;

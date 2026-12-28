@@ -2,6 +2,7 @@ import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/domain/customer_capabilities.dart';
+import 'package:mobile_app/features/cart/data/guest_cart_repository.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
@@ -18,11 +19,25 @@ void requireCustomerPurchase(AuthUser? user) {
 }
 
 class IdentityCartGuard implements CartRepository {
-  IdentityCartGuard(this.inner, this.user);
+  IdentityCartGuard(this.inner, this.user, {this.guest, this.merge});
   final CartRepository inner;
+
+  /// Serves visitors; without it they reach [inner] and its own refusal.
+  final CartRepository? guest;
+  final GuestCartMerge? merge;
   final AuthUser? Function() user;
+  CartRepository get _current => user() == null ? guest ?? inner : inner;
+
   @override
-  Future<Cart> getCart() => inner.getCart();
+  Future<Cart> getCart() async {
+    if (user()?.canPurchase != true) return _current.getCart();
+    final notice = await merge?.run();
+    final cart = await _current.getCart();
+    return notice == null
+        ? cart
+        : Cart(id: cart.id, items: cart.items, merge: notice);
+  }
+
   @override
   Future<Cart> add(
     Product product,
@@ -30,19 +45,19 @@ class IdentityCartGuard implements CartRepository {
     int quantity,
   ) async {
     requireCustomerPurchase(user());
-    return inner.add(product, variant, quantity);
+    return _current.add(product, variant, quantity);
   }
 
   @override
   Future<Cart> update(String itemId, int quantity) async {
     requireCustomerPurchase(user());
-    return inner.update(itemId, quantity);
+    return _current.update(itemId, quantity);
   }
 
   @override
-  Future<Cart> remove(String itemId) => inner.remove(itemId);
+  Future<Cart> remove(String itemId) => _current.remove(itemId);
   @override
-  Future<Cart> clear() => inner.clear();
+  Future<Cart> clear() => _current.clear();
 }
 
 class IdentityCheckoutGuard implements CheckoutRepository {
