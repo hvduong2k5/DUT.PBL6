@@ -63,7 +63,8 @@ class RestCartRepository implements CartRepository {
         sku: sku,
         name: item['variant_name'].toString(),
         price: price,
-        stock: item['in_stock'] == true ? 999999 : 0,
+        stock: (item['stock_available'] as num?)?.toInt() ?? 0,
+        stockKnown: item['stock_available'] != null,
       );
       final product = Product(
         id: sku,

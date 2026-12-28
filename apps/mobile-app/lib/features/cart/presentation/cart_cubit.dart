@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:math';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
@@ -32,9 +32,9 @@ class CartState extends Equatable {
   Set<String> get availableIds => cart.items
       .where(
         (line) =>
-            // The checkout checks stock again, so unknown is not sold out.
             !line.variant.stockKnown ||
-            line.product.inStock && line.variant.stock > 0,
+            (line.product.inStock &&
+                line.quantity <= purchaseLimit(line.variant)),
       )
       .map((line) => line.itemId)
       .toSet();
@@ -144,15 +144,18 @@ class CartCubit extends Cubit<CartState> {
             .firstOrNull
             ?.quantity ??
         0;
+    final limit = cartQuantityLimit(variant);
     if (quantity < 1 ||
         !product.inStock ||
-        variant.stock < 1 ||
-        quantity + existing > purchaseLimit(variant)) {
+        limit == null ||
+        quantity + existing > limit) {
       emit(
         state.copyWith(
-          message: existing == 0
-              ? 'Chỉ có thể mua từ 1 đến ${purchaseLimit(variant)} sản phẩm.'
-              : 'Chỉ có thể mua tối đa ${purchaseLimit(variant)} sản phẩm, trong giỏ đã có $existing.',
+          message: limit == null
+              ? 'Tồn kho đang được đồng bộ. Vui lòng thử lại sau.'
+              : !product.inStock || limit == 0
+              ? 'Quy cách hiện không khả dụng.'
+              : 'Giỏ đã có $existing sản phẩm loại này. Số lượng tối đa hiện tại là $limit.',
         ),
       );
       return false;
@@ -164,13 +167,14 @@ class CartCubit extends Cubit<CartState> {
   }
 
   Future<bool> update(String itemId, int quantity) async {
+    if (quantity < 1 || quantity > maxCartItemQuantity) return false;
     final line = state.cart.items
-        .where((line) => line.itemId == itemId)
+        .where((item) => item.itemId == itemId)
         .firstOrNull;
-    // A line above the stock may still be reduced step by step.
-    if (line == null ||
-        quantity < 1 ||
-        quantity > max(purchaseLimit(line.variant), line.quantity)) {
+    if (line == null) return false;
+    // A stock decrease must not prevent the customer from reducing a line.
+    if (quantity > line.quantity &&
+        (!line.canIncrease || quantity > line.quantityLimit!)) {
       return false;
     }
     return _mutate(() => _repository.update(itemId, quantity));
@@ -209,7 +213,10 @@ class CartCubit extends Cubit<CartState> {
   }) async {
     if (isClosed || state.pending) return false;
     final generation = ++_generation, owner = _principal?.call();
-    final selected = state.selectedIds;
+    // Preserve implicit selection while an over-stock line is reduced.
+    final selected =
+        state.selectedItemIds ??
+        state.cart.items.map((line) => line.itemId).toSet();
     final previousIds = state.cart.items.map((line) => line.itemId).toSet();
     emit(state.copyWith(pending: true));
     try {

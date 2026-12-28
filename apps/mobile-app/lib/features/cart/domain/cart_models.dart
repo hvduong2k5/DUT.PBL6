@@ -12,6 +12,9 @@ int purchaseLimit(ProductVariant variant) => variant.stockKnown
     ? min(variant.stock, maxCartItemQuantity)
     : maxCartItemQuantity;
 
+int? cartQuantityLimit(ProductVariant variant) =>
+    variant.stockKnown ? purchaseLimit(variant) : null;
+
 class CartLine extends Equatable {
   const CartLine({
     required this.itemId,
@@ -23,6 +26,8 @@ class CartLine extends Equatable {
   final Product product;
   final ProductVariant variant;
   final int quantity;
+  int? get quantityLimit => cartQuantityLimit(variant);
+  bool get canIncrease => product.inStock && quantity < (quantityLimit ?? 0);
   Money get subtotal => variant.price.times(quantity);
   CartLine copyWith({int? quantity}) => CartLine(
     itemId: itemId,
