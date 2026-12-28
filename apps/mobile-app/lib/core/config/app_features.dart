@@ -18,7 +18,8 @@ enum AppFeature {
   b2b('Quà biếu doanh nghiệp'),
   guestOrderLookup('Tra cứu đơn khách'),
   recommendations('Gợi ý sản phẩm'),
-  aiChat('Trợ lý Gói Huế');
+  aiChat('Trợ lý Gói Huế'),
+  articles('Bài viết');
 
   const AppFeature(this.label);
   final String label;
@@ -47,6 +48,7 @@ class AppFeatures {
     ),
     AppFeature.recommendations: bool.fromEnvironment('FEATURE_RECOMMENDATIONS'),
     AppFeature.aiChat: bool.fromEnvironment('FEATURE_AI_CHAT'),
+    AppFeature.articles: bool.fromEnvironment('FEATURE_ARTICLES'),
   };
 
   static AppFeatures resolve(
@@ -75,6 +77,7 @@ class AppFeatures {
     if (under('/b2b')) return AppFeature.b2b;
     if (under('/track-order')) return AppFeature.guestOrderLookup;
     if (under('/assistant')) return AppFeature.aiChat;
+    if (under('/articles')) return AppFeature.articles;
     return null;
   }
 }

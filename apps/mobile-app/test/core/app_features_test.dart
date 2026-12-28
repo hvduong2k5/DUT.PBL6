@@ -34,6 +34,8 @@ void main() {
     expect(AppFeatures.forPath('/trace/QR'), AppFeature.trace);
     expect(AppFeatures.forPath('/b2b/quotes/Q'), AppFeature.b2b);
     expect(AppFeatures.forPath('/track-order'), AppFeature.guestOrderLookup);
+    expect(AppFeatures.forPath('/articles'), AppFeature.articles);
+    expect(AppFeatures.forPath('/articles/tra-hue'), AppFeature.articles);
     expect(AppFeatures.forPath('/orders/O1'), isNull);
     expect(AppFeatures.forPath('/catalog'), isNull);
     expect(AppFeatures.forPath('/tracery'), isNull);

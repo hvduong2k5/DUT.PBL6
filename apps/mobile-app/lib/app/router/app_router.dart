@@ -45,6 +45,10 @@ import 'package:mobile_app/features/catalog/domain/catalog_repository.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_page.dart';
 import 'package:mobile_app/features/catalog/presentation/home_page.dart';
+import 'package:mobile_app/features/articles/domain/articles_repository.dart';
+import 'package:mobile_app/features/articles/presentation/article_page.dart';
+import 'package:mobile_app/features/articles/presentation/articles_cubit.dart';
+import 'package:mobile_app/features/articles/presentation/articles_page.dart';
 import 'package:mobile_app/features/catalog/presentation/product_detail_page.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
@@ -205,6 +209,30 @@ GoRouter createAppRouter({
           child: const AiChatPage(),
         ),
       ),
+    ),
+    GoRoute(
+      path: AppRoutes.articles,
+      builder: (context, state) => SafeBackScope(
+        child: BlocProvider(
+          create: (_) =>
+              ArticlesCubit(context.read<ArticlesRepository>())..load(),
+          child: const ArticlesPage(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.article,
+      builder: (context, state) {
+        final slug = state.pathParameters['slug']!;
+        return SafeBackScope(
+          child: BlocProvider(
+            key: ValueKey(slug),
+            create: (_) =>
+                ArticleCubit(context.read<ArticlesRepository>())..load(slug),
+            child: ArticlePage(slug: slug),
+          ),
+        );
+      },
     ),
     GoRoute(
       path: AppRoutes.trace,

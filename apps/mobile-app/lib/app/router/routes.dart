@@ -34,6 +34,8 @@ abstract final class AppRoutes {
   static const returnCases = '/after-sales';
   static const returnCase = '/after-sales/:id';
   static const assistant = '/assistant';
+  static const articles = '/articles';
+  static const article = '/articles/:slug';
   static const b2b = '/b2b';
   static const b2bQuote = '/b2b/quotes/:id';
 }

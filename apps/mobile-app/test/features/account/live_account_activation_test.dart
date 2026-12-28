@@ -274,6 +274,7 @@ AppDependencies liveDependencies(
     reviewsRepository: d.reviewsRepository,
     recommendationsRepository: d.recommendationsRepository,
     aiChatRepository: chat ?? d.aiChatRepository,
+    articlesRepository: d.articlesRepository,
   );
 }
 
