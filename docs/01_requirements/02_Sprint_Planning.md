@@ -63,7 +63,7 @@ Việc phân kỳ tuân theo thứ tự ưu tiên trong Product Backlog: `Must H
 | **Promotion** | Coupon, Combo, KM đang áp dụng, Áp coupon checkout (US-PROMO-01~04, US-CHK-05) |
 | **Loyalty** | Tích điểm, Đổi ưu đãi, Reorder (US-LOY-01~03) |
 | **Gifting** | Gửi tặng, Lời chúc, Ẩn giá (US-GIFT-01~03) |
-| **Review** | Đánh giá, Ảnh, Verified, Quản lý review (US-REV-01~06) |
+| **Review** | Đánh giá, Ảnh, Verified, Quản lý review, tóm tắt AI cho khách và theo dõi chủ đề trong Admin (US-REV-01~08) |
 | **Content & SEO** | Blog, SEO sản phẩm, URL thân thiện, Duyệt nội dung (US-CONTENT-01~07) |
 | **Marketing** | Chiến dịch, KPI, Duyệt KH, ROI (US-MKTG-01~07) |
 | **CSKH nâng cao** | Ticket system, Lịch sử, Cảnh báo (US-CS-02~06) |
