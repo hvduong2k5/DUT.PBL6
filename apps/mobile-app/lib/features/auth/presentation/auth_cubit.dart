@@ -129,12 +129,13 @@ class AuthCubit extends Cubit<AuthState> {
     if (!canChangePassword || state.pending || state.user == null) {
       throw StateError('Account session unavailable');
     }
-    final revision = _sessionRevision;
+    // The session may be refreshed on the way; only another account matters.
+    final account = state.user!.id;
     await (_repository as PasswordChangeRepository).changePassword(
       currentPassword: current,
       newPassword: next,
     );
-    if (revision != _sessionRevision || state.user == null) {
+    if (state.user?.id != account) {
       throw StateError('Account session changed');
     }
   }

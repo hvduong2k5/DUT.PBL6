@@ -4,5 +4,20 @@
   "AUTH_MODE": "identity",
   "API_BASE_URL": "https://api.omama.vn",
   "IDENTITY_BASE_URL": "https://api.omama.vn/api/v1",
-  "IDENTITY_AUTHORIZATION_ORIGINS": "https://auth.omama.vn"
+  "IDENTITY_AUTHORIZATION_ORIGINS": "https://auth.omama.vn",
+  "FEATURE_PROMOTIONS": "true",
+  "FEATURE_LOYALTY": "true",
+  "FEATURE_SUPPORT": "true",
+  "FEATURE_RETURNS": "true",
+  "FEATURE_RETURN_OPTIONS": "true",
+  "FEATURE_RETURN_INTAKE_HISTORY": "true",
+  "FEATURE_RETURN_CREATE": "true",
+  "FEATURE_RETURN_EXCHANGE": "true",
+  "FEATURE_TRACE": "true",
+  "FEATURE_RECOMMENDATIONS": "true",
+  "FEATURE_AI_CHAT": "true",
+  "FEATURE_ARTICLES": "true",
+  "FEATURE_REVIEWS": "false",
+  "FEATURE_B2B": "false",
+  "FEATURE_GUEST_ORDER_LOOKUP": "false"
 }

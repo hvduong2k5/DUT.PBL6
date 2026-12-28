@@ -34,6 +34,7 @@ import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/auth/domain/auth_repository.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/identity_password_page.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_page.dart';
 import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 import 'package:mobile_app/features/promotions/presentation/promotions_cubit.dart';
@@ -45,6 +46,10 @@ import 'package:mobile_app/features/catalog/domain/catalog_repository.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_page.dart';
 import 'package:mobile_app/features/catalog/presentation/home_page.dart';
+import 'package:mobile_app/features/articles/domain/articles_repository.dart';
+import 'package:mobile_app/features/articles/presentation/article_page.dart';
+import 'package:mobile_app/features/articles/presentation/articles_cubit.dart';
+import 'package:mobile_app/features/articles/presentation/articles_page.dart';
 import 'package:mobile_app/features/catalog/presentation/product_detail_page.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
@@ -78,6 +83,7 @@ import 'package:mobile_app/features/trace/presentation/trace_page.dart';
 import 'package:mobile_app/features/orders/presentation/order_actions_pages.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/presentation/returns_cubit.dart';
+import 'package:mobile_app/features/returns/presentation/return_tools_pages.dart';
 import 'package:mobile_app/features/returns/presentation/returns_pages.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_cubits.dart';
@@ -185,6 +191,34 @@ GoRouter createAppRouter({
         ),
       ),
     ),
+    // Before the case route, which would read these names as a case id.
+    for (final (path, page) in [
+      (
+        AppRoutes.returnCreate,
+        (String orderId) => BlocProvider(
+          create: (context) => ReturnsCubit(context.read<ReturnsRepository>()),
+          child: ReturnRequestPage.standalone(orderId: orderId),
+        ),
+      ),
+      (
+        AppRoutes.returnPrepare,
+        (String orderId) => ReturnPreparePage(orderId: orderId),
+      ),
+      (
+        AppRoutes.returnIntakes,
+        (String orderId) => ReturnIntakesPage(orderId: orderId),
+      ),
+    ])
+      GoRoute(
+        path: path,
+        builder: (context, state) => SafeBackScope(
+          child: CustomerAccountGate(
+            capability: 'ORDER_HISTORY_VIEW',
+            returnLocation: state.uri.toString(),
+            child: page(state.uri.queryParameters['orderId'] ?? ''),
+          ),
+        ),
+      ),
     GoRoute(
       path: AppRoutes.returnCase,
       builder: (context, state) => SafeBackScope(
@@ -211,6 +245,30 @@ GoRouter createAppRouter({
           child: const AiChatPage(),
         ),
       ),
+    ),
+    GoRoute(
+      path: AppRoutes.articles,
+      builder: (context, state) => SafeBackScope(
+        child: BlocProvider(
+          create: (_) =>
+              ArticlesCubit(context.read<ArticlesRepository>())..load(),
+          child: const ArticlesPage(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.article,
+      builder: (context, state) {
+        final slug = state.pathParameters['slug']!;
+        return SafeBackScope(
+          child: BlocProvider(
+            key: ValueKey(slug),
+            create: (_) =>
+                ArticleCubit(context.read<ArticlesRepository>())..load(slug),
+            child: ArticlePage(slug: slug),
+          ),
+        );
+      },
     ),
     GoRoute(
       path: AppRoutes.trace,
@@ -298,6 +356,16 @@ GoRouter createAppRouter({
                 ProfileCubit(context.read<CustomerAccountRepository>())..load(),
             child: const ProfilePage(),
           ),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.password,
+      builder: (context, state) => const SafeBackScope(
+        child: CustomerAccountGate(
+          returnLocation: AppRoutes.password,
+          signedInOnly: true,
+          child: IdentityPasswordPage(),
         ),
       ),
     ),

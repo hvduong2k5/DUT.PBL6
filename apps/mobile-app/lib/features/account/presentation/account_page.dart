@@ -18,7 +18,6 @@ import 'package:mobile_app/features/auth/presentation/capabilities_cubit.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/orders/domain/guest_order_book.dart';
 import 'package:mobile_app/features/auth/presentation/purchase_access_banner.dart';
-import 'package:mobile_app/features/auth/presentation/identity_password_page.dart';
 
 class AccountPage extends StatelessWidget {
   const AccountPage({super.key});
@@ -75,14 +74,7 @@ class AccountPage extends StatelessWidget {
                     _MenuRow(
                       icon: Icons.lock_outline,
                       label: 'Đổi mật khẩu',
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => BlocProvider.value(
-                            value: context.read<AuthCubit>(),
-                            child: const IdentityPasswordPage(),
-                          ),
-                        ),
-                      ),
+                      onTap: () => context.push(AppRoutes.password),
                     ),
                   if (AppFeatures.current.enabled(AppFeature.loyalty) &&
                       context.select(

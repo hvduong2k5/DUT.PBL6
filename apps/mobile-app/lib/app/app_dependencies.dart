@@ -82,6 +82,9 @@ import 'package:mobile_app/features/recommendations/domain/recommendations_repos
 import 'package:mobile_app/features/recommendations/data/recommendations_repositories.dart';
 import 'package:mobile_app/features/reviews/data/rest_reviews_repository.dart';
 import 'package:mobile_app/features/reviews/data/mock_reviews_repository.dart';
+import 'package:mobile_app/features/articles/domain/articles_repository.dart';
+import 'package:mobile_app/features/articles/data/mock_articles_repository.dart';
+import 'package:mobile_app/features/articles/data/rest_articles_repository.dart';
 import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 import 'package:mobile_app/features/assistant/data/ai_conversation_store.dart';
 import 'package:mobile_app/features/assistant/data/rest_ai_chat_repository.dart';
@@ -111,6 +114,7 @@ class AppDependencies {
     required this.reviewsRepository,
     required this.recommendationsRepository,
     required this.aiChatRepository,
+    required this.articlesRepository,
   });
 
   final CatalogRepository catalogRepository;
@@ -137,6 +141,7 @@ class AppDependencies {
   final ReviewsRepository reviewsRepository;
   final RecommendationsRepository recommendationsRepository;
   final AiChatRepository aiChatRepository;
+  final ArticlesRepository articlesRepository;
 }
 
 abstract final class RepositoryFactory {
@@ -252,6 +257,7 @@ abstract final class RepositoryFactory {
         catalog,
         access: aiAccess,
       ),
+      articlesRepository: RestArticlesRepository(client),
       aiChatRepository: RestAiChatRepository(
         client,
         customerId: () => identity?.currentUser?.id,
@@ -386,6 +392,7 @@ abstract final class RepositoryFactory {
     return AppDependencies(
       catalogRepository: catalog,
       recommendationsRepository: MockRecommendationsRepository(catalog),
+      articlesRepository: const MockArticlesRepository(),
       aiChatRepository: MockAiChatRepository(
         catalog,
         () => auth.currentUser?.id,

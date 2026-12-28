@@ -8,6 +8,93 @@ const returnReasons = {
   'OTHER': 'Lý do khác',
 };
 
+enum ReturnResolution {
+  refund('RETURN_AND_REFUND'),
+  exchange('EXCHANGE_SAME_SKU');
+
+  const ReturnResolution(this.code);
+  final String code;
+}
+
+/// Most lines Care accepts in one request.
+const maxReturnLines = 50;
+
+/// How long a snapshot of an order or its requests may be shown.
+const _snapshotAge = Duration(minutes: 3);
+
+class ReturnOptionLine {
+  const ReturnOptionLine({
+    required this.name,
+    required this.sku,
+    required this.purchased,
+    required this.available,
+  });
+  final String name, sku;
+  final int purchased, available;
+}
+
+/// What an order allowed to return at [capturedAt]; it reserves nothing.
+class ReturnOptions {
+  const ReturnOptions({
+    required this.orderId,
+    required this.capturedAt,
+    required this.eligibleUntil,
+    required this.maxLines,
+    required this.maxFiles,
+    required this.lines,
+  });
+  final String orderId;
+  final DateTime capturedAt, eligibleUntil;
+  final int maxLines, maxFiles;
+  final List<ReturnOptionLine> lines;
+
+  /// Measured between two server times, so a wrong device clock is harmless.
+  Duration get validFor {
+    final left = eligibleUntil.difference(capturedAt);
+    return left < _snapshotAge ? left : _snapshotAge;
+  }
+}
+
+enum ReturnIntakeState {
+  pending('PENDING_LOCAL', 'Đang chờ tạo hồ sơ'),
+  committed('CASE_COMMITTED', 'Đã tạo hồ sơ trả hàng'),
+  cancelled(
+    'CANCELLED_LOCAL',
+    'Đã hủy yêu cầu, chưa xác nhận trạng thái đơn hàng',
+  );
+
+  const ReturnIntakeState(this.code, this.label);
+  final String code, label;
+}
+
+class ReturnIntakeRecord {
+  const ReturnIntakeRecord({
+    required this.state,
+    required this.createdAt,
+    this.caseId,
+  });
+  final ReturnIntakeState state;
+  final DateTime createdAt;
+
+  /// Only a committed request has a case to open.
+  final String? caseId;
+}
+
+/// One page of the requests Care has kept for an order.
+class ReturnIntakeHistory {
+  const ReturnIntakeHistory({
+    required this.orderId,
+    required this.observedAt,
+    required this.items,
+    this.nextAfter,
+  });
+  final String orderId;
+  final DateTime observedAt;
+  final List<ReturnIntakeRecord> items;
+  final String? nextAfter;
+  Duration get validFor => _snapshotAge;
+}
+
 class ReturnLine {
   const ReturnLine({
     required this.id,
@@ -69,12 +156,14 @@ class ReturnDraft {
     required this.quantities,
     required this.reason,
     required this.details,
+    this.resolution = ReturnResolution.refund,
     this.evidenceFileIds = const [],
     this.bank = '',
     this.account = '',
     this.holder = '',
   });
   final String orderId, reason, details, bank, account, holder;
+  final ReturnResolution resolution;
 
   /// Requested quantity by order line id.
   final Map<String, int> quantities;
@@ -156,6 +245,12 @@ class ReturnCasePageData {
 
 abstract interface class ReturnsRepository {
   Future<ReturnFormContext> context(String orderId);
+
+  /// Reads what an order allows to return, without preparing a request.
+  Future<ReturnOptions> options(String orderId);
+
+  /// Reads the requests kept for an order; it never sends one again.
+  Future<ReturnIntakeHistory> intakes(String orderId, {String? after});
 
   /// Returns the id of the opened case.
   Future<String> create(ReturnDraft draft, {required String idempotencyKey});

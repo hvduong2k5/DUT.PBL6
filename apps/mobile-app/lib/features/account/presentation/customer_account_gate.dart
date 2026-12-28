@@ -20,6 +20,7 @@ class CustomerAccountGate extends StatelessWidget {
     this.allowGuest = false,
     this.capability,
     this.requireB2b = false,
+    this.signedInOnly = false,
   });
   final String returnLocation;
   final Widget child;
@@ -28,6 +29,9 @@ class CustomerAccountGate extends StatelessWidget {
   final bool allowGuest;
   final String? capability;
   final bool requireB2b;
+
+  /// For what every account may do, whatever its customer capabilities.
+  final bool signedInOnly;
   @override
   Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
     builder: (context, state) => state.status == AuthStatus.restoring
@@ -50,6 +54,8 @@ class CustomerAccountGate extends StatelessWidget {
               ),
             ),
           )
+        : state.status == AuthStatus.authenticated && signedInOnly
+        ? child
         : state.status == AuthStatus.authenticated
         ? CustomerCapabilityGate(
             requireB2b: requireB2b,
