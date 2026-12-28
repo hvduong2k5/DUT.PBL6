@@ -154,7 +154,7 @@ func (s *Service) consume(ctx context.Context) {
 	if topic == "" {
 		topic = "order.sources.v1"
 	}
-	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: splitBrokers(s.C.Kafka), Topic: topic, GroupID: consumerGroup(s.C), MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
+	reader := s.newKafkaReader(kafka.ReaderConfig{Topic: topic, GroupID: consumerGroup(s.C), MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
 	defer reader.Close()
 	for {
 		m, e := reader.FetchMessage(ctx)

@@ -45,7 +45,7 @@ func (s *Service) ProcessCareReturnHold(ctx context.Context, raw []byte) error {
 // stop this stream until operator reconciliation; they never silently clear holds.
 func (s *Service) consumeCareReturnHolds(ctx context.Context) {
 	defer s.stop.Done()
-	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: splitBrokers(s.C.Kafka), Topic: careprovider.HoldTopic, GroupID: consumerGroup(s.C) + "-care-return-holds-v1", StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
+	reader := s.newKafkaReader(kafka.ReaderConfig{Topic: careprovider.HoldTopic, GroupID: consumerGroup(s.C) + "-care-return-holds-v1", StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
 	defer reader.Close()
 	for ctx.Err() == nil {
 		message, err := reader.FetchMessage(ctx)

@@ -93,7 +93,7 @@ func (s *Service) ProcessFulfillmentNotification(ctx context.Context, raw []byte
 }
 func (s *Service) consumeFulfillment(ctx context.Context, topic string) {
 	defer s.stop.Done()
-	reader := kafka.NewReader(kafka.ReaderConfig{Brokers: splitBrokers(s.C.Kafka), Topic: topic, GroupID: consumerGroup(s.C) + "-" + topic, StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
+	reader := s.newKafkaReader(kafka.ReaderConfig{Topic: topic, GroupID: consumerGroup(s.C) + "-" + topic, StartOffset: kafka.FirstOffset, MinBytes: 1, MaxBytes: 1 << 20, CommitInterval: 0})
 	defer reader.Close()
 	for ctx.Err() == nil {
 		message, e := reader.FetchMessage(ctx)
