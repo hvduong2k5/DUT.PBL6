@@ -135,6 +135,7 @@ Hỗ trợ khách hàng và đổi trả cần `AUTH_MODE=identity`. `backend.js
 |---|---|---|
 | Danh mục, sản phẩm, tìm kiếm | `/categories`, `/products`, `/products/search`, `/products/{id}`; `/products/variants/{sku}` (catalog có, runbook ghi) | Bật |
 | Đăng nhập, tài khoản | Identity `/public/auth/*`, `/users/me`, `/profile`, `/customer/capabilities` | Bật (`AUTH_MODE=identity`) |
+| Đổi mật khẩu (`/settings/password`) | Identity `PUT /users/me/password` (cần đăng nhập) | Bật (`AUTH_MODE=identity`) |
 | Giỏ, báo giá, đặt đơn, thanh toán, đơn hàng, hủy | `/cart`, `/checkout/quote`, `/checkout`, `/checkout-operations/{id}`, `/orders/*` | Bật |
 | Địa chỉ | `/profile/addresses`, `/profile/addresses/{id}/default` | Bật |
 | Thông báo | Chưa có contract | Danh sách trống, không dùng dữ liệu mẫu |

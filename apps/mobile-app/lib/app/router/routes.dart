@@ -23,6 +23,7 @@ abstract final class AppRoutes {
   static const payment = '/payment/:id';
   static const profile = '/account/profile';
   static const loyalty = '/account/loyalty';
+  static const password = '/settings/password';
   static const guestOrderLookup = '/track-order';
   static const supportRequest = '/support/request';
   static const supportTickets = '/support/tickets';

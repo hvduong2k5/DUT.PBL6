@@ -27,6 +27,7 @@ String safeAuthReturnLocation(String? value) {
     '/promotions',
     '/account/profile',
     '/account/loyalty',
+    '/settings/password',
     '/track-order',
     '/after-sales',
     '/support/request',
