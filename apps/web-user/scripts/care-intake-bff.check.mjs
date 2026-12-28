@@ -29,8 +29,14 @@ async function stop(child) {
 test("Care intake BFF uses actual Next routes with isolated session/fault providers", { timeout: 180000 }, async t => {
   const portProbe = net.createServer(); portProbe.listen(0, "127.0.0.1"); await once(portProbe, "listening");
   const web = `http://127.0.0.1:${portProbe.address().port}`;
-  await new Promise(resolve => portProbe.close(resolve));
-  const fixture = createCareIntakeFixture(web); fixture.listen(0, "127.0.0.1"); await once(fixture, "listening");
+  // Reserve the Web port while the fixture binds. Both can return 401 on the readiness route.
+  const fixture = createCareIntakeFixture(web);
+  try {
+    fixture.listen(0, "127.0.0.1");
+    await once(fixture, "listening");
+  } finally {
+    await new Promise(resolve => portProbe.close(resolve));
+  }
   const upstream = `http://127.0.0.1:${fixture.address().port}`;
   const generated = path.join(root, "next-env.d.ts"); const original = await readFile(generated, "utf8");
   let child; let logs = "";
@@ -45,6 +51,7 @@ test("Care intake BFF uses actual Next routes with isolated session/fault provid
       }
     }
   });
+  assert.notEqual(web, upstream, "Next and the Care fixture must use distinct ports");
   const output = path.join(root, ".next", "care-intake-http-test");
   await mkdir(output, { recursive: true });
   await writeFile(path.join(root, ".next", "care-intake-http-tsconfig.json"), JSON.stringify({ extends: "../tsconfig.json", compilerOptions: { incremental: false }, include: ["../next-env.d.ts", "../src/**/*.ts", "../src/**/*.tsx"], exclude: ["../node_modules"] }), "utf8");
