@@ -20,7 +20,8 @@ func (publish outboxPublisherFunc) Publish(ctx context.Context, topic, key strin
 	return publish(ctx, topic, key, payload)
 }
 
-func TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable(t *testing.T) {
+func workerDatabase(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	dsn := os.Getenv("SHIPPING_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("SHIPPING_TEST_DATABASE_URL is required for PostgreSQL integration")
@@ -30,18 +31,18 @@ func TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close()
+	t.Cleanup(admin.Close)
 
 	schema := "outbox_" + uuid.NewString()
 	schemaSQL := pgx.Identifier{schema}.Sanitize()
 	if _, err = admin.Exec(ctx, "CREATE SCHEMA "+schemaSQL); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		if _, err := admin.Exec(ctx, "DROP SCHEMA "+schemaSQL+" CASCADE"); err != nil {
 			t.Error(err)
 		}
-	}()
+	})
 
 	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
@@ -52,11 +53,18 @@ func TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool.Close()
+	t.Cleanup(pool.Close)
 
 	if _, err = migrations.Apply(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	return pool
+}
+
+func TestOutboxPublishesQAShipmentsWhenLegacyTopicIsUnavailable(t *testing.T) {
+	ctx := context.Background()
+	pool := workerDatabase(t)
+	var err error
 	cod := uuid.MustParse("02aefafc-4ef8-445a-96e0-f93c366e22c3")
 	vietQR := uuid.MustParse("6dfb4426-3e92-4971-8d70-4ecfbb55801e")
 	legacyHead, legacyNext := uuid.New(), uuid.New()
