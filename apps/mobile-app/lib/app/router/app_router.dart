@@ -34,6 +34,7 @@ import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/auth/domain/auth_repository.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/identity_password_page.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_page.dart';
 import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 import 'package:mobile_app/features/promotions/presentation/promotions_cubit.dart';
@@ -287,6 +288,16 @@ GoRouter createAppRouter({
                 ProfileCubit(context.read<CustomerAccountRepository>())..load(),
             child: const ProfilePage(),
           ),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.password,
+      builder: (context, state) => const SafeBackScope(
+        child: CustomerAccountGate(
+          returnLocation: AppRoutes.password,
+          signedInOnly: true,
+          child: IdentityPasswordPage(),
         ),
       ),
     ),
