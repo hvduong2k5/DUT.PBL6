@@ -166,16 +166,19 @@ func (s *Service) mutateRedisCartWith(ctx context.Context, q interface {
 			for _, i := range c.Items {
 				items[i.SKU] = i.Quantity
 			}
+			// WATCH may retry with the same cart revision. Always apply the
+			// original request to this attempt's snapshot.
+			nextQuantity := qty
 			if add {
-				qty += items[sku]
+				nextQuantity += items[sku]
 			}
-			if qty > 999 {
+			if nextQuantity > 999 {
 				return domain.E("INVALID_QUANTITY", 422)
 			}
-			if qty == 0 {
+			if nextQuantity == 0 {
 				delete(items, sku)
 			} else {
-				items[sku] = qty
+				items[sku] = nextQuantity
 			}
 			if len(items) > 100 {
 				return domain.E("TOO_MANY_ITEMS", 422)
