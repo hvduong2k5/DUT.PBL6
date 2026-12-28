@@ -3,6 +3,7 @@ import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart
 import 'package:mobile_app/features/checkout/domain/mvp_checkout_repository.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
 import 'package:mobile_app/features/orders/domain/mvp_orders_repository.dart';
+import 'package:mobile_app/features/orders/domain/guest_order_book.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -29,6 +30,7 @@ import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/reviews/domain/reviews_repository.dart';
 import 'package:mobile_app/features/recommendations/domain/recommendations_repository.dart';
+import 'package:mobile_app/features/articles/domain/articles_repository.dart';
 import 'package:mobile_app/features/assistant/domain/ai_chat_repository.dart';
 
 class OmaApp extends StatefulWidget {
@@ -58,6 +60,7 @@ class _OmaAppState extends State<OmaApp> {
   void initState() {
     super.initState();
     _dependencies = widget.dependencies ?? RepositoryFactory.create();
+    _dependencies.guestPurchase?.load();
     _onboardingStore = widget.onboardingStore ?? OnboardingStore();
     _router = createAppRouter(
       onboardingStore: _onboardingStore,
@@ -75,6 +78,9 @@ class _OmaAppState extends State<OmaApp> {
   @override
   Widget build(BuildContext context) => MultiRepositoryProvider(
     providers: [
+      RepositoryProvider<GuestPurchase?>.value(
+        value: _dependencies.guestPurchase,
+      ),
       RepositoryProvider<MvpOrdersRuntime?>.value(
         value: _dependencies.mvpOrdersRuntime,
       ),
@@ -86,6 +92,9 @@ class _OmaAppState extends State<OmaApp> {
       ),
       RepositoryProvider<ReviewsRepository>.value(
         value: _dependencies.reviewsRepository,
+      ),
+      RepositoryProvider<ArticlesRepository>.value(
+        value: _dependencies.articlesRepository,
       ),
       RepositoryProvider<AiChatRepository>.value(
         value: _dependencies.aiChatRepository,
@@ -152,9 +161,11 @@ class _OmaAppState extends State<OmaApp> {
             lazy: false,
             create: (context) {
               final auth = context.read<AuthCubit>();
+              final guest = _dependencies.guestPurchase;
               return MvpCheckoutCubit(
                 _dependencies.mvpCheckoutRuntime!,
-                principal: () => auth.state.user?.id,
+                principal: () => auth.state.user?.id ?? guest?.owner(),
+                sessionChanges: guest?.sessionChanges,
                 identityChanges: auth.stream.map((s) => s.user?.id),
               )..restore();
             },

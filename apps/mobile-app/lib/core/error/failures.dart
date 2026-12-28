@@ -34,6 +34,9 @@ class Failure extends Equatable {
   final int? retryAfterSeconds;
   final String? operationId;
 
+  /// About buying without an account, so its message says what to do next.
+  bool get aboutGuest => code?.startsWith('GUEST_') ?? false;
+
   @override
   List<Object?> get props => [
     kind,

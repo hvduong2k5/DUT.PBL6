@@ -12,6 +12,8 @@ const _missing =
     'Hồ sơ đổi trả không tồn tại hoặc không thuộc tài khoản của bạn.';
 const _missingOrder =
     'Không tìm thấy đơn hàng đủ điều kiện đổi trả. Kiểm tra đơn hoặc liên hệ hỗ trợ.';
+const _missingHistory =
+    'Chưa thể tra cứu yêu cầu của đơn này. Vui lòng liên hệ hỗ trợ.';
 const _maxNoteBytes = 2000;
 
 const _exchangeLabels = {
@@ -64,9 +66,99 @@ class RestReturnsRepository implements ReturnsRepository {
         'Thông tin hoặc thời hạn đổi trả đã thay đổi. Hãy tải lại hoặc liên hệ hỗ trợ.',
   );
 
+  /// Lookups take a typed id, so a wrong one is reported as such.
+  static String _lookupId(String value) {
+    final id = value.trim().toLowerCase();
+    if (isCareId(id)) return id;
+    throw const ApiException(
+      Failure(
+        kind: FailureKind.validation,
+        message: 'Mã đơn hàng chưa đúng. Mở từ chi tiết đơn để điền sẵn mã.',
+      ),
+    );
+  }
+
+  @override
+  Future<ReturnOptions> options(String orderId) async {
+    _owner();
+    final order = _lookupId(orderId);
+    return _care(() async {
+      final data =
+          (await _client.getJson('$_root/orders/$order/intake-options'))['data']
+              as Map;
+      if (data['order_id'] != order) {
+        throw const FormatException('Return options order mismatch');
+      }
+      return ReturnOptions(
+        orderId: order,
+        capturedAt: DateTime.parse(data['captured_at'] as String),
+        eligibleUntil: DateTime.parse(data['eligibility_expires_at'] as String),
+        maxLines: data['max_requested_lines'] as int,
+        maxFiles: data['max_evidence_files'] as int,
+        lines: [
+          for (final line in (data['lines'] as List).cast<Map>())
+            ReturnOptionLine(
+              name: _lineName(line),
+              sku: line['sku'] as String,
+              purchased: line['purchased_quantity'] as int,
+              available: line['order_reported_available_quantity'] as int,
+            ),
+        ],
+      );
+    }, notFound: _missingOrder);
+  }
+
+  @override
+  Future<ReturnIntakeHistory> intakes(String orderId, {String? after}) async {
+    _owner();
+    final order = _lookupId(orderId);
+    return _care(() async {
+      final data =
+          (await _client.getJson(
+                '$_root/orders/$order/intakes',
+                query: {'after_intake_id': ?after},
+              ))['data']
+              as Map;
+      if (data['order_id'] != order) {
+        throw const FormatException('Return intakes order mismatch');
+      }
+      return ReturnIntakeHistory(
+        orderId: order,
+        observedAt: DateTime.parse(data['observed_at'] as String),
+        items: [
+          for (final item in (data['items'] as List).cast<Map>()) _intake(item),
+        ],
+        nextAfter: data['has_more'] as bool
+            ? data['next_after_intake_id'] as String
+            : null,
+      );
+    }, notFound: _missingHistory);
+  }
+
+  static ReturnIntakeRecord _intake(Map item) {
+    final state = ReturnIntakeState.values
+        .where((value) => value.code == item['local_state'])
+        .firstOrNull;
+    final committed = state == ReturnIntakeState.committed;
+    if (state == null || committed && item['case_id'] != item['intake_id']) {
+      throw const FormatException('Unknown return intake record');
+    }
+    return ReturnIntakeRecord(
+      state: state,
+      createdAt: DateTime.parse(item['created_at'] as String),
+      caseId: committed ? item['case_id'] as String : null,
+    );
+  }
+
+  static String _lineName(Map line) {
+    final name = line['product_name'] as String;
+    return name.isEmpty ? line['sku'] as String : name;
+  }
+
   @override
   Future<ReturnFormContext> context(String orderId) => _care(() async {
-    final owner = _owner(), order = careId(orderId, notFound: _missingOrder);
+    final owner = _owner(),
+        order = careId(orderId.toLowerCase(), notFound: _missingOrder);
     final stored = await store.read(owner, scope, order);
     if (stored != null) {
       return ReturnFormContext(
@@ -103,9 +195,7 @@ class RestReturnsRepository implements ReturnsRepository {
         for (final line in (data['lines'] as List).cast<Map>())
           ReturnLine(
             id: line['order_line_id'] as String,
-            name: (line['product_name'] as String).isEmpty
-                ? line['sku'] as String
-                : line['product_name'] as String,
+            name: _lineName(line),
             variant: line['sku'] as String,
             maximum: line['order_reported_available_quantity'] as int,
           ),
@@ -130,7 +220,7 @@ class RestReturnsRepository implements ReturnsRepository {
     }
     final body = <String, dynamic>{
       'order_id': order,
-      'requested_resolution': 'RETURN_AND_REFUND',
+      'requested_resolution': draft.resolution.code,
       'reason_code': draft.reason,
       'customer_note': draft.details,
       'lines': [

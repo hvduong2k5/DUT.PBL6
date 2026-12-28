@@ -15,8 +15,11 @@ import 'package:mobile_app/features/checkout/domain/checkout_location.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
 
 class AddressFormPage extends StatefulWidget {
-  const AddressFormPage({super.key, this.address});
+  const AddressFormPage({super.key, this.address, this.guest = false});
   final Address? address;
+
+  /// A visitor types the address for this purchase; no account keeps it.
+  final bool guest;
 
   @override
   State<AddressFormPage> createState() => _AddressFormPageState();
@@ -86,7 +89,10 @@ class _AddressFormPageState extends State<AddressFormPage> {
   String? get _phoneError {
     if (!_submitted) return null;
     if (_phone.text.trim().isEmpty) return 'Bắt buộc';
-    return RegExp(r'^0\d{9}$').hasMatch(_phone.text.trim())
+    // Order takes mobile numbers only; an account hears that from Profile.
+    return RegExp(
+          widget.guest ? r'^0[35789]\d{8}$' : r'^0\d{9}$',
+        ).hasMatch(_phone.text.trim())
         ? null
         : 'Không hợp lệ';
   }
@@ -136,7 +142,9 @@ class _AddressFormPageState extends State<AddressFormPage> {
         if (context.canPop()) {
           context.pop(true);
         } else {
-          context.go(AppRoutes.addresses);
+          context.go(
+            widget.guest ? AppRoutes.quoteReview : AppRoutes.addresses,
+          );
         }
       }
     } catch (error) {
@@ -167,7 +175,11 @@ class _AddressFormPageState extends State<AddressFormPage> {
         .firstOrNull;
     return Scaffold(
       appBar: AppMobileHeader(
-        title: widget.address == null ? 'Thêm địa chỉ' : 'Sửa địa chỉ',
+        title: widget.guest
+            ? 'Địa chỉ nhận hàng'
+            : widget.address == null
+            ? 'Thêm địa chỉ'
+            : 'Sửa địa chỉ',
         showBack: true,
       ),
       body: HeritageSurface(
@@ -269,13 +281,14 @@ class _AddressFormPageState extends State<AddressFormPage> {
                   _fieldErrors['street_address'] ?? _required(_street.text),
             ),
             const SizedBox(height: 16),
-            SwitchListTile(
-              title: const Text('Đặt làm địa chỉ mặc định'),
-              value: _isDefault,
-              onChanged: _saving
-                  ? null
-                  : (value) => setState(() => _isDefault = value),
-            ),
+            if (!widget.guest)
+              SwitchListTile(
+                title: const Text('Đặt làm địa chỉ mặc định'),
+                value: _isDefault,
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _isDefault = value),
+              ),
             const SizedBox(height: 18),
             if (_message != null)
               Padding(
@@ -283,7 +296,7 @@ class _AddressFormPageState extends State<AddressFormPage> {
                 child: Semantics(liveRegion: true, child: Text(_message!)),
               ),
             AppPrimaryButton(
-              label: 'Lưu địa chỉ',
+              label: widget.guest ? 'Dùng địa chỉ này' : 'Lưu địa chỉ',
               loading: _saving,
               onPressed: _loadingLocations || _locationsError != null
                   ? null

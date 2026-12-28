@@ -9,8 +9,12 @@ import 'package:mobile_app/features/catalog/domain/catalog_models.dart';
 
 /// The MVP cart uses integer VND and an explicit revision on every mutation.
 class MvpCartRepository implements CartRepository {
-  MvpCartRepository(this.client)
-    : _catalog = RestCatalogRemoteDataSource(client);
+  /// The catalog takes no guest credential, so a guest cart reads products
+  /// through its own [catalog] client.
+  MvpCartRepository(this.client, {ApiClient? catalog})
+    : _products = catalog ?? client,
+      _catalog = RestCatalogRemoteDataSource(catalog ?? client);
+  final ApiClient _products;
   final RestCatalogRemoteDataSource _catalog;
 
   /// SKU to product id. It never changes, so each SKU is searched once.
@@ -86,7 +90,7 @@ class MvpCartRepository implements CartRepository {
   /// Null once the product is off sale: the line stays so it can be removed.
   Future<Map<String, dynamic>?> _variant(String sku) async {
     try {
-      final response = await client.getJson(
+      final response = await _products.getJson(
         '/api/v1/products/variants/${Uri.encodeComponent(sku)}',
       );
       return Map<String, dynamic>.from(response['variant'] as Map);

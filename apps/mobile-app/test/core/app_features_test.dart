@@ -22,6 +22,28 @@ void main() {
     expect(real.enabled(AppFeature.promotions), isFalse);
   });
 
+  test('return tools need the same parent gates as the web storefront', () {
+    const tools = {
+      AppFeature.returnOptions,
+      AppFeature.returnIntakeHistory,
+      AppFeature.returnCreate,
+      AppFeature.returnExchange,
+    };
+    const all = AppFeatures.only({AppFeature.returns, ...tools});
+    expect(tools.every(all.enabled), isTrue);
+    expect(tools.any(const AppFeatures.only(tools).enabled), isFalse);
+
+    const noHistory = AppFeatures.only({
+      AppFeature.returns,
+      AppFeature.returnOptions,
+      AppFeature.returnCreate,
+      AppFeature.returnExchange,
+    });
+    expect(noHistory.enabled(AppFeature.returnOptions), isTrue);
+    expect(noHistory.enabled(AppFeature.returnCreate), isFalse);
+    expect(noHistory.enabled(AppFeature.returnExchange), isFalse);
+  });
+
   test('gated routes map to their feature', () {
     expect(AppFeatures.forPath('/promotions'), AppFeature.promotions);
     expect(AppFeatures.forPath('/account/loyalty'), AppFeature.loyalty);
@@ -30,10 +52,21 @@ void main() {
       AppFeatures.forPath('/orders/O1/after-sales/request'),
       AppFeature.returns,
     );
+    expect(AppFeatures.forPath('/after-sales/create'), AppFeature.returnCreate);
+    expect(
+      AppFeatures.forPath('/after-sales/prepare'),
+      AppFeature.returnOptions,
+    );
+    expect(
+      AppFeatures.forPath('/after-sales/intakes'),
+      AppFeature.returnIntakeHistory,
+    );
     expect(AppFeatures.forPath('/support/tickets/T1'), AppFeature.support);
     expect(AppFeatures.forPath('/trace/QR'), AppFeature.trace);
     expect(AppFeatures.forPath('/b2b/quotes/Q'), AppFeature.b2b);
     expect(AppFeatures.forPath('/track-order'), AppFeature.guestOrderLookup);
+    expect(AppFeatures.forPath('/articles'), AppFeature.articles);
+    expect(AppFeatures.forPath('/articles/tra-hue'), AppFeature.articles);
     expect(AppFeatures.forPath('/orders/O1'), isNull);
     expect(AppFeatures.forPath('/catalog'), isNull);
     expect(AppFeatures.forPath('/tracery'), isNull);
@@ -55,7 +88,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ưu đãi Tri Kỷ'), findsNothing);
       expect(find.text('Truy xuất nguồn gốc'), findsNothing);
-      expect(find.text('MUA SẮM & HỖ TRỢ'), findsNothing);
+      // Orders placed without an account need no optional feature.
+      expect(find.text('Tra cứu đơn khách'), findsOneWidget);
     },
   );
 }

@@ -115,7 +115,7 @@ flutter build apk --release --dart-define-from-file=config/real-api.json
 
 `config/real-api.json` bật `DATA_SOURCE=backend`, `AUTH_MODE=identity` và URL Gateway/Identity. Mock (`config/mock.json`, mặc định khi không truyền define) chỉ dùng cho test và làm UI local.
 
-Chạy với gateway đang triển khai của nhóm (bật sẵn hỗ trợ, đổi trả, truy xuất, gợi ý và trợ lý AI):
+Chạy với gateway đang triển khai của nhóm:
 
 ```bash
 flutter run --dart-define-from-file=config/team-gateway.json
@@ -136,25 +136,57 @@ Cả hai không phải bản phát hành production, TestFlight hay App Store.
 
 Contract công khai chuẩn là `docs/03_api_specs/mvp-customer.openapi.yaml` (xem `packages/contracts/mvp/README.md`); route thật nằm trong `services/api-gateway/config/kong.yml`.
 
+Ba cấu hình `backend.json`, `real-api.json` và `team-gateway.json` bật cùng một bộ tính năng: những gì gateway đã phục vụ thì `true`, phần còn thiếu thì `false`. `test/core/feature_config_test.dart` giữ ba file khớp với danh sách này. `mockoon.json` không bật tính năng nào; `mock.json` không cần cờ vì chế độ mock luôn mở toàn bộ.
+
+Hỗ trợ khách hàng và đổi trả cần `AUTH_MODE=identity`. `backend.json` chưa đặt giá trị này, nên phải truyền thêm các define Identity khi muốn thử hai nhóm đó.
+
 | Tính năng | API thật | Ở chế độ backend |
 |---|---|---|
 | Danh mục, sản phẩm, tìm kiếm | `/categories`, `/products`, `/products/search`, `/products/{id}`; `/products/variants/{sku}` (catalog có, runbook ghi) | Bật |
 | Đăng nhập, tài khoản | Identity `/public/auth/*`, `/users/me`, `/profile`, `/customer/capabilities` | Bật (`AUTH_MODE=identity`) |
+| Đổi mật khẩu (`/settings/password`) | Identity `PUT /users/me/password` (cần đăng nhập) | Bật (`AUTH_MODE=identity`) |
 | Giỏ, báo giá, đặt đơn, thanh toán, đơn hàng, hủy | `/cart`, `/checkout/quote`, `/checkout`, `/checkout-operations/{id}`, `/orders/*` | Bật |
+| Mua hàng không đăng nhập | `/guest-sessions`, cùng các route giỏ và đặt đơn ở trên, `/orders/{id}/guest-payment-access` | Bật |
 | Địa chỉ | `/profile/addresses`, `/profile/addresses/{id}/default` | Bật |
 | Thông báo | Chưa có contract | Danh sách trống, không dùng dữ liệu mẫu |
-| Hỗ trợ khách hàng | Care qua Identity: `/care-api/tickets` (cần đăng nhập) | Tắt, bật bằng `FEATURE_SUPPORT` |
-| Đổi trả & hậu mãi | Care qua Identity: `/care-returns-api/returns` (cần đăng nhập) | Tắt, bật bằng `FEATURE_RETURNS`. Chưa có tải ảnh bằng chứng, tạo yêu cầu đổi hàng và xác nhận đã nhận hàng đổi |
-| Truy xuất nguồn gốc | `/api/v2/trace/{code}` (công khai) | Tắt, bật bằng `FEATURE_TRACE` |
-| Gợi ý sản phẩm | `/ai/recommendations`, ảnh lấy từ `/products/{id}` | Tắt, bật bằng `FEATURE_RECOMMENDATIONS` |
-| Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Tắt, bật bằng `FEATURE_AI_CHAT` |
-| Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Tắt, bật bằng `FEATURE_PROMOTIONS` |
-| Ví điểm | `/loyalty/points` (cần đăng nhập) | Tắt, bật bằng `FEATURE_LOYALTY` |
-| Đánh giá, B2B, tra cứu đơn khách | Chỉ có trong contract stable, Gateway chưa route | Tắt: ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng" |
+| Hỗ trợ khách hàng | Care qua Identity: `/care-api/tickets` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_SUPPORT`) |
+| Đổi trả & hậu mãi | Care qua Identity: `/care-returns-api/returns` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_RETURNS`). Chưa có tải ảnh bằng chứng và xác nhận đã nhận hàng đổi |
+| Ba màn đổi trả phụ: tạo, chuẩn bị, tra cứu yêu cầu | `/care-returns-api/returns/intakes`, `/returns/orders/{id}/intake-options`, `/returns/orders/{id}/intakes` (cần đăng nhập) | Bật trong cấu hình, xem bảng cờ bên dưới |
+| Truy xuất nguồn gốc | `/api/v2/trace/{code}` (công khai) | Bật trong cấu hình (`FEATURE_TRACE`) |
+| Gợi ý sản phẩm | `/ai/recommendations`, ảnh lấy từ `/products/{id}` | Bật trong cấu hình (`FEATURE_RECOMMENDATIONS`) |
+| Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Bật trong cấu hình (`FEATURE_AI_CHAT`) |
+| Bài viết | `/articles`, `/articles/{slug}`, ảnh lấy từ `/media/{fileId}/view-url` (công khai) | Bật trong cấu hình (`FEATURE_ARTICLES`) |
+| Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Bật trong cấu hình (`FEATURE_PROMOTIONS`) |
+| Ví điểm | `/loyalty/points` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_LOYALTY`) |
 
-Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
+Tính năng còn tắt vì thiếu backend (ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng"):
+
+| Tính năng | Backend còn thiếu | Cờ hiện tại |
+|---|---|---|
+| Đánh giá sản phẩm | `/api/v1/reviews`, `/api/v1/reviews/products/{id}`: có trong contract stable, chưa có route Gateway và chưa service nào xử lý | `FEATURE_REVIEWS=false` |
+| Quà biếu doanh nghiệp | `/api/v1/b2b/context`, `/b2b/quote-requests`, `/b2b/quotes/{id}`, `/b2b/quotes/{id}/accept`: có trong contract stable, chưa có route Gateway và chưa service nào xử lý | `FEATURE_B2B=false` |
+| Tra cứu đơn khách | `/api/v1/orders/guest-access/challenges` và `/{id}/verify`: Gateway chuyển `/api/v1/orders/*` tới Order nhưng Order chưa có handler | `FEATURE_GUEST_ORDER_LOOKUP=false` |
+
+Ba màn đổi trả phụ dùng cờ tương ứng với web, để hai nền tảng bật/tắt giống nhau. Tắt cờ cha thì cờ con cũng tắt:
+
+| Màn hình mobile | Cờ mobile | Cờ web | Cờ cha |
+|---|---|---|---|
+| `/after-sales` và các màn con | `FEATURE_RETURNS` | `CARE_RETURNS_ENABLED` | |
+| `/after-sales/prepare` | `FEATURE_RETURN_OPTIONS` | `CARE_RETURN_OPTIONS_ENABLED` | `FEATURE_RETURNS` |
+| `/after-sales/intakes` | `FEATURE_RETURN_INTAKE_HISTORY` | `CARE_RETURN_INTAKE_HISTORY_ENABLED` | `FEATURE_RETURNS` |
+| `/after-sales/create` | `FEATURE_RETURN_CREATE` | `CARE_RETURN_CREATE_ENABLED` và `CARE_RETURN_CREATE_FORM_ENABLED` | hai cờ trên |
+| Lựa chọn đổi cùng sản phẩm ở màn tạo | `FEATURE_RETURN_EXCHANGE` | `CARE_SAME_SKU_EXCHANGE_ENABLED` | `FEATURE_RETURN_CREATE` |
+
+Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, `FEATURE_ARTICLES`, `FEATURE_RETURN_OPTIONS`, `FEATURE_RETURN_INTAKE_HISTORY`, `FEATURE_RETURN_CREATE`, `FEATURE_RETURN_EXCHANGE`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
 
 Có thể dùng `--dart-define` trực tiếp thay cho file. `API_BASE_URL` luôn có ưu tiên cao nhất. Nếu không ghi đè, cấu hình mặc định nhận biết platform mà không dùng `dart:io`: Android Emulator dùng `10.0.2.2`; web/desktop dùng `localhost`. Mockoon dùng cổng `4010`, backend development dùng cổng `8000`, và backend production mặc định dùng `https://api.omama.vn`.
+
+Mua hàng không đăng nhập:
+
+- Phiên khách do Order cấp khi thêm sản phẩm đầu tiên, sống tối đa 24 giờ và lưu trong secure storage. App dùng một `ApiClient` riêng cho phiên này, không gửi kèm token tài khoản.
+- `/track-order` luôn mở được và liệt kê đơn đã đặt trên máy. Biểu mẫu tra cứu bằng mã đơn và mã xác minh chỉ hiện khi bật `FEATURE_GUEST_ORDER_LOOKUP`, vì Gateway chưa có route này.
+- Khi đăng nhập, giỏ khách được gộp vào tài khoản qua `POST /cart` với `guest_token`. Order kết thúc phiên khách sau khi gộp, nên đơn khách cũ không mở được nữa trên app; danh sách vẫn giữ mã đơn.
+- Khách chưa hủy được đơn trên app vì Order từ chối thao tác này.
 
 `RepositoryFactory` trong `lib/app/app_dependencies.dart` là điểm duy nhất lựa chọn repository. `mockoon` và `backend` dùng cùng các lớp REST; chỉ URL/môi trường khác nhau.
 

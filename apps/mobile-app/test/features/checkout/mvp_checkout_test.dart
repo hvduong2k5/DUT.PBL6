@@ -52,6 +52,33 @@ class _Store extends MemoryMvpCheckoutStore {
 
 void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+  for (final (code, released) in [
+    ('GUEST_PENDING_ORDER_LIMIT', true),
+    ('QUOTE_EXPIRED', true),
+    ('ORDER_UNAVAILABLE', false),
+  ]) {
+    test(
+      '$code ${released ? 'frees' : 'keeps'} the checkout attempt',
+      () async {
+        final r = _Repo(), store = _Store();
+        r.response = () async => throw ApiException(
+          Failure(kind: FailureKind.unknown, code: code, message: 'Lý do'),
+        );
+        final c = MvpCheckoutCubit(
+          MvpCheckoutRuntime(repository: r, store: store, scope: 'b'),
+          principal: () => 'a',
+          now: () => checkoutNow,
+        );
+        await c.restore();
+        await c.start(checkoutQuote());
+        // Only a definite refusal proves that no order can come of the attempt.
+        expect(c.state.canStart, released);
+        expect(await store.read('a', 'b'), released ? isNull : isNotNull);
+        if (released) expect(c.state.message, 'Lý do');
+        await c.close();
+      },
+    );
+  }
   test(
     'invalid quote identity cannot throw through UI or start an operation',
     () async {

@@ -13,6 +13,8 @@ import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_empty_view.dart';
+import 'package:mobile_app/features/account/domain/address.dart';
+import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
 import 'package:mobile_app/app/router/routes.dart';
@@ -23,8 +25,12 @@ class MvpQuotePage extends StatefulWidget {
     this.localPreview = false,
     this.now,
     this.checkoutEnabled = false,
+    this.guest = false,
   });
   final bool localPreview;
+
+  /// A visitor has one typed address instead of an address book.
+  final bool guest;
   final bool checkoutEnabled;
   final DateTime Function()? now;
   @override
@@ -43,9 +49,23 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
     });
   }
 
-  Future<void> _addAddress() async {
+  Future<void> _addAddress([MvpSavedAddress? typed]) async {
     final cubit = context.read<MvpQuoteCubit>();
-    final saved = await context.push<bool>(AppRoutes.addressForm);
+    final saved = await context.push<bool>(
+      AppRoutes.addressForm,
+      extra: typed == null
+          ? null
+          : Address(
+              id: typed.id,
+              recipientName: typed.recipient,
+              phoneNumber: typed.phone,
+              streetAddress: typed.street,
+              ward: typed.wardName ?? '',
+              province: typed.provinceName ?? '',
+              wardCode: typed.wardCode,
+              provinceCode: typed.provinceCode,
+            ),
+    );
     if (saved == true && !cubit.isClosed) await cubit.load(chooseNew: true);
   }
 
@@ -89,20 +109,24 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
             if (state.status == MvpQuoteStatus.noAddress) {
               return AppEmptyView(
                 title: 'Chưa có địa chỉ giao hàng',
-                message:
-                    'Thêm địa chỉ nhận hàng để xem phí giao và tổng tiền. Giỏ hàng của bạn vẫn được giữ lại.',
+                message: widget.guest
+                    ? 'Nhập địa chỉ nhận hàng để xem phí giao và tổng tiền. Bạn không cần đăng nhập.'
+                    : 'Thêm địa chỉ nhận hàng để xem phí giao và tổng tiền. Giỏ hàng của bạn vẫn được giữ lại.',
                 icon: Icons.location_on_outlined,
                 action: Column(
                   children: [
                     AppPrimaryButton(
-                      label: 'Thêm địa chỉ',
+                      label: widget.guest
+                          ? 'Nhập địa chỉ nhận hàng'
+                          : 'Thêm địa chỉ',
                       icon: Icons.add,
                       onPressed: _addAddress,
                     ),
-                    TextButton(
-                      onPressed: cubit.load,
-                      child: const Text('Tải lại địa chỉ'),
-                    ),
+                    if (!widget.guest)
+                      TextButton(
+                        onPressed: cubit.load,
+                        child: const Text('Tải lại địa chỉ'),
+                      ),
                   ],
                 ),
               );
@@ -157,32 +181,34 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  key: ValueKey(state.addressId),
-                  initialValue: state.addressId,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Địa chỉ đã lưu',
-                  ),
-                  items: state.addresses
-                      .map(
-                        (a) => DropdownMenuItem(
-                          value: a.id,
-                          child: Text(
-                            a.recipient,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                if (!widget.guest) ...[
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(state.addressId),
+                    initialValue: state.addressId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Địa chỉ đã lưu',
+                    ),
+                    items: state.addresses
+                        .map(
+                          (a) => DropdownMenuItem(
+                            value: a.id,
+                            child: Text(
+                              a.recipient,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: pending
-                      ? null
-                      : (id) {
-                          if (id != null) cubit.selectAddress(id);
-                        },
-                ),
-                const SizedBox(height: 12),
+                        )
+                        .toList(),
+                    onChanged: pending
+                        ? null
+                        : (id) {
+                            if (id != null) cubit.selectAddress(id);
+                          },
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -202,9 +228,15 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: pending ? null : _addAddress,
-                      icon: const Icon(Icons.add),
-                      label: const Text('Thêm địa chỉ khác'),
+                      onPressed: pending
+                          ? null
+                          : () => _addAddress(widget.guest ? selected : null),
+                      icon: Icon(
+                        widget.guest ? Icons.edit_outlined : Icons.add,
+                      ),
+                      label: Text(
+                        widget.guest ? 'Sửa địa chỉ' : 'Thêm địa chỉ khác',
+                      ),
                     ),
                   ),
                 const SizedBox(height: 16),

@@ -10,10 +10,14 @@ import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/features/orders/presentation/mvp_order_cubit.dart';
+import 'package:mobile_app/features/returns/presentation/return_tools_pages.dart';
 
 class MvpOrderPage extends StatelessWidget {
-  const MvpOrderPage({super.key, this.local = false});
+  const MvpOrderPage({super.key, this.local = false, this.guest = false});
   final bool local;
+
+  /// Placed without an account: only this device can open it.
+  final bool guest;
   Future<void> _cancel(BuildContext context) async {
     final reason = await showDialog<String>(
       context: context,
@@ -55,6 +59,13 @@ class MvpOrderPage extends StatelessWidget {
                     order.code,
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
+                  if (guest)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Lưu lại mã đơn. Đơn đặt không đăng nhập chỉ mở được trên máy này, trong tối đa 24 giờ kể từ khi bắt đầu mua.',
+                      ),
+                    ),
                   Semantics(
                     liveRegion: true,
                     child: Text(
@@ -152,14 +163,21 @@ class MvpOrderPage extends StatelessWidget {
                     if (order.shipmentId != null)
                       Text('Mã tham chiếu vận chuyển: ${order.shipmentId}'),
                   ],
-                  if (AppFeatures.current.enabled(AppFeature.returns) &&
+                  if (!guest &&
+                      AppFeatures.current.enabled(AppFeature.returns) &&
                       const {'DELIVERED', 'COMPLETED'}.contains(order.status))
-                    TextButton.icon(
-                      onPressed: () => context.push(
-                        '/orders/${order.id}/after-sales/request',
-                      ),
-                      icon: const Icon(Icons.assignment_return_outlined),
-                      label: const Text('Tạo yêu cầu đổi trả'),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => context.push(
+                            '/orders/${order.id}/after-sales/request',
+                          ),
+                          icon: const Icon(Icons.assignment_return_outlined),
+                          label: const Text('Tạo yêu cầu đổi trả'),
+                        ),
+                        ReturnToolLinks(orderId: order.id, create: false),
+                      ],
                     ),
                   if (AppFeatures.current.enabled(AppFeature.support) &&
                       (order.actions.contains('CONTACT_SUPPORT') ||
@@ -174,8 +192,12 @@ class MvpOrderPage extends StatelessWidget {
                     child: const Text('Tải lại đơn hàng'),
                   ),
                   OutlinedButton(
-                    onPressed: () => context.go(AppRoutes.orders),
-                    child: const Text('Danh sách đơn hàng'),
+                    onPressed: () => context.go(
+                      guest ? AppRoutes.guestOrderLookup : AppRoutes.orders,
+                    ),
+                    child: Text(
+                      guest ? 'Đơn đã đặt trên máy này' : 'Danh sách đơn hàng',
+                    ),
                   ),
                 ],
               ),

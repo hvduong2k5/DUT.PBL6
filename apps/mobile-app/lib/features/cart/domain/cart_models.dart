@@ -34,13 +34,26 @@ class CartLine extends Equatable {
   List<Object?> get props => [itemId, product, variant, quantity];
 }
 
+/// What came of moving a guest's cart into the account at sign-in. Only told
+/// when the customer has something to check or to retry.
+class CartMergeNotice extends Equatable {
+  const CartMergeNotice(this.message, {this.retry = false});
+  final String message;
+
+  /// The guest cart is still there; loading the cart again tries once more.
+  final bool retry;
+  @override
+  List<Object?> get props => [message, retry];
+}
+
 class Cart extends Equatable {
-  const Cart({this.id = 'CART-LOCAL-GUEST', this.items = const []});
+  const Cart({this.id = 'CART-LOCAL-GUEST', this.items = const [], this.merge});
   final String id;
   final List<CartLine> items;
+  final CartMergeNotice? merge;
   int get totalItems => items.fold(0, (sum, item) => sum + item.quantity);
   Money get subtotal =>
       items.fold(Money.vnd(0), (sum, item) => sum + item.subtotal);
   @override
-  List<Object?> get props => [id, items];
+  List<Object?> get props => [id, items, merge];
 }

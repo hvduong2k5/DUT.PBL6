@@ -313,12 +313,25 @@ class IdentityAuthRepository
     if (currentPassword.isEmpty || newPassword.isEmpty) {
       throw _error('Vui lòng nhập đủ mật khẩu.');
     }
-    await api.request(
+    Future<void> send(IdentitySessionRecord session) => api.request(
       'PUT',
       '/users/me/password',
-      session: record,
+      session: session,
       body: {'currentPassword': currentPassword, 'newPassword': newPassword},
     );
+    try {
+      await send(record);
+    } on ApiException catch (error) {
+      // An expired token is refused before the password is looked at, so the
+      // change can be sent once more. A wrong password answers 400 instead.
+      if (error.failure.kind != FailureKind.unauthenticated ||
+          !await refreshSession()) {
+        rethrow;
+      }
+      final refreshed = await store.read();
+      if (refreshed == null) rethrow;
+      await send(refreshed);
+    }
   }
 
   // Identity owns password entry in its system-browser login page.

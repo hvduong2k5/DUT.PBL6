@@ -106,15 +106,21 @@ class CartPage extends StatelessWidget {
             _ when cart.items.isEmpty => AppEmptyView(
               title: 'Giỏ hàng trống',
               message:
+                  cart.merge?.message ??
                   'Bạn chưa có sản phẩm nào trong giỏ. Khám phá những món quà mang hương vị xứ Huế.',
               icon: Icons.shopping_bag_outlined,
-              action: SizedBox(
-                width: 220,
-                child: AppPrimaryButton(
-                  label: 'Khám phá sản phẩm',
-                  icon: Icons.arrow_forward,
-                  onPressed: () => context.go(AppRoutes.catalog),
-                ),
+              action: Column(
+                children: [
+                  SizedBox(
+                    width: 220,
+                    child: AppPrimaryButton(
+                      label: 'Khám phá sản phẩm',
+                      icon: Icons.arrow_forward,
+                      onPressed: () => context.go(AppRoutes.catalog),
+                    ),
+                  ),
+                  if (cart.merge?.retry ?? false) const _RetryMerge(),
+                ],
               ),
             ),
             _ => ListView(
@@ -147,6 +153,11 @@ class CartPage extends StatelessWidget {
                     label: const Text('Dọn giỏ hàng'),
                   ),
                 ),
+                if (cart.merge case final merge?) ...[
+                  Semantics(liveRegion: true, child: Text(merge.message)),
+                  if (merge.retry) const _RetryMerge(),
+                  const SizedBox(height: 12),
+                ],
                 if (state.message != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
@@ -331,6 +342,15 @@ class CartPage extends StatelessWidget {
         ),
       );
     },
+  );
+}
+
+class _RetryMerge extends StatelessWidget {
+  const _RetryMerge();
+  @override
+  Widget build(BuildContext context) => TextButton(
+    onPressed: context.read<CartCubit>().load,
+    child: const Text('Gộp lại giỏ hàng'),
   );
 }
 

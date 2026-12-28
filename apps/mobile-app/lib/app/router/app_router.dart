@@ -34,6 +34,7 @@ import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/auth/domain/auth_repository.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_cubit.dart';
+import 'package:mobile_app/features/auth/presentation/identity_password_page.dart';
 import 'package:mobile_app/features/auth/presentation/recovery_page.dart';
 import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 import 'package:mobile_app/features/promotions/presentation/promotions_cubit.dart';
@@ -45,6 +46,10 @@ import 'package:mobile_app/features/catalog/domain/catalog_repository.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_page.dart';
 import 'package:mobile_app/features/catalog/presentation/home_page.dart';
+import 'package:mobile_app/features/articles/domain/articles_repository.dart';
+import 'package:mobile_app/features/articles/presentation/article_page.dart';
+import 'package:mobile_app/features/articles/presentation/articles_cubit.dart';
+import 'package:mobile_app/features/articles/presentation/articles_page.dart';
 import 'package:mobile_app/features/catalog/presentation/product_detail_page.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
@@ -57,6 +62,7 @@ import 'package:mobile_app/features/account/presentation/customer_account_gate.d
 import 'package:mobile_app/features/account/presentation/profile_cubit.dart';
 import 'package:mobile_app/features/account/presentation/profile_page.dart';
 import 'package:mobile_app/features/account/presentation/loyalty_page.dart';
+import 'package:mobile_app/features/orders/domain/guest_order_book.dart';
 import 'package:mobile_app/features/orders/domain/guest_orders_repository.dart';
 import 'package:mobile_app/features/orders/presentation/guest_lookup_cubit.dart';
 import 'package:mobile_app/features/orders/presentation/guest_lookup_page.dart';
@@ -77,6 +83,7 @@ import 'package:mobile_app/features/trace/presentation/trace_page.dart';
 import 'package:mobile_app/features/orders/presentation/order_actions_pages.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/presentation/returns_cubit.dart';
+import 'package:mobile_app/features/returns/presentation/return_tools_pages.dart';
 import 'package:mobile_app/features/returns/presentation/returns_pages.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_cubits.dart';
@@ -99,6 +106,11 @@ GoRouter createAppRouter({
   redirect: (context, state) {
     final feature = AppFeatures.forPath(state.uri.path);
     if (feature == null || (features ?? AppFeatures.current).enabled(feature)) {
+      return null;
+    }
+    // The device lists its own guest orders without the lookup service.
+    if (feature == AppFeature.guestOrderLookup &&
+        context.read<GuestPurchase?>() != null) {
       return null;
     }
     return '${AppRoutes.unavailable}?feature=${feature.name}';
@@ -179,6 +191,34 @@ GoRouter createAppRouter({
         ),
       ),
     ),
+    // Before the case route, which would read these names as a case id.
+    for (final (path, page) in [
+      (
+        AppRoutes.returnCreate,
+        (String orderId) => BlocProvider(
+          create: (context) => ReturnsCubit(context.read<ReturnsRepository>()),
+          child: ReturnRequestPage.standalone(orderId: orderId),
+        ),
+      ),
+      (
+        AppRoutes.returnPrepare,
+        (String orderId) => ReturnPreparePage(orderId: orderId),
+      ),
+      (
+        AppRoutes.returnIntakes,
+        (String orderId) => ReturnIntakesPage(orderId: orderId),
+      ),
+    ])
+      GoRoute(
+        path: path,
+        builder: (context, state) => SafeBackScope(
+          child: CustomerAccountGate(
+            capability: 'ORDER_HISTORY_VIEW',
+            returnLocation: state.uri.toString(),
+            child: page(state.uri.queryParameters['orderId'] ?? ''),
+          ),
+        ),
+      ),
     GoRoute(
       path: AppRoutes.returnCase,
       builder: (context, state) => SafeBackScope(
@@ -205,6 +245,30 @@ GoRouter createAppRouter({
           child: const AiChatPage(),
         ),
       ),
+    ),
+    GoRoute(
+      path: AppRoutes.articles,
+      builder: (context, state) => SafeBackScope(
+        child: BlocProvider(
+          create: (_) =>
+              ArticlesCubit(context.read<ArticlesRepository>())..load(),
+          child: const ArticlesPage(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.article,
+      builder: (context, state) {
+        final slug = state.pathParameters['slug']!;
+        return SafeBackScope(
+          child: BlocProvider(
+            key: ValueKey(slug),
+            create: (_) =>
+                ArticleCubit(context.read<ArticlesRepository>())..load(slug),
+            child: ArticlePage(slug: slug),
+          ),
+        );
+      },
     ),
     GoRoute(
       path: AppRoutes.trace,
@@ -273,7 +337,12 @@ GoRouter createAppRouter({
         child: BlocProvider(
           create: (_) =>
               GuestLookupCubit(context.read<GuestOrdersRepository>()),
-          child: const GuestLookupPage(),
+          child: GuestLookupPage(
+            deviceOrders: context.read<GuestPurchase?>()?.orders,
+            verification: (features ?? AppFeatures.current).enabled(
+              AppFeature.guestOrderLookup,
+            ),
+          ),
         ),
       ),
     ),
@@ -291,6 +360,16 @@ GoRouter createAppRouter({
       ),
     ),
     GoRoute(
+      path: AppRoutes.password,
+      builder: (context, state) => const SafeBackScope(
+        child: CustomerAccountGate(
+          returnLocation: AppRoutes.password,
+          signedInOnly: true,
+          child: IdentityPasswordPage(),
+        ),
+      ),
+    ),
+    GoRoute(
       path: AppRoutes.loyalty,
       builder: (context, state) => const SafeBackScope(
         child: CustomerAccountGate(
@@ -303,26 +382,24 @@ GoRouter createAppRouter({
       path: AppRoutes.payment,
       builder: (context, state) => SafeBackScope(
         child: _useMvpOrder(context, state.pathParameters['id'])
-            ? CustomerAccountGate(
+            ? _OrderGate(
+                orderId: state.pathParameters['id']!,
                 returnLocation: state.uri.toString(),
-                capability: 'ORDER_HISTORY_VIEW',
-                child: Builder(
-                  builder: (context) {
-                    final runtime = context.read<MvpOrdersRuntime?>()!,
-                        auth = context.read<AuthCubit>();
-                    return BlocProvider(
-                      key: ValueKey(
-                        'payment:${auth.state.user?.id}:${state.pathParameters['id']}',
-                      ),
-                      create: (_) => MvpPaymentCubit(
-                        runtime.repository,
-                        state.pathParameters['id']!,
-                        () => auth.state.user?.id,
-                      )..load(),
-                      child: MvpPaymentPage(local: runtime.local),
-                    );
-                  },
-                ),
+                builder: (context, guest) {
+                  final runtime = context.read<MvpOrdersRuntime?>()!,
+                      auth = context.read<AuthCubit>();
+                  return BlocProvider(
+                    key: ValueKey(
+                      'payment:${auth.state.user?.id}:${state.pathParameters['id']}',
+                    ),
+                    create: (_) => MvpPaymentCubit(
+                      runtime.repository,
+                      state.pathParameters['id']!,
+                      () => auth.state.user?.id ?? (guest ? 'guest' : null),
+                    )..load(),
+                    child: MvpPaymentPage(local: runtime.local),
+                  );
+                },
               )
             : PaymentPage(
                 orderId: state.pathParameters['id']!,
@@ -414,6 +491,7 @@ GoRouter createAppRouter({
       builder: (context, state) => SafeBackScope(
         child: CustomerAccountGate(
           returnLocation: AppRoutes.quoteReview,
+          allowGuest: context.read<GuestPurchase?>() != null,
           child: Builder(
             builder: (context) {
               final repository = context.read<MvpPurchaseRepository?>();
@@ -438,6 +516,7 @@ GoRouter createAppRouter({
                 child: MvpQuotePage(
                   localPreview: repository is LocalMvpPurchaseRepository,
                   checkoutEnabled: context.read<MvpCheckoutRuntime?>() != null,
+                  guest: context.read<AuthCubit>().state.user == null,
                 ),
               );
             },
@@ -450,6 +529,7 @@ GoRouter createAppRouter({
       builder: (context, state) => SafeBackScope(
         child: CustomerAccountGate(
           returnLocation: AppRoutes.checkoutOperation,
+          allowGuest: context.read<GuestPurchase?>() != null,
           child: context.read<MvpCheckoutRuntime?>() == null
               ? const Scaffold(
                   body: AppEmptyView(
@@ -547,26 +627,24 @@ GoRouter createAppRouter({
       path: AppRoutes.orderDetail,
       builder: (context, state) => SafeBackScope(
         child: _useMvpOrder(context, state.pathParameters['id'])
-            ? CustomerAccountGate(
+            ? _OrderGate(
+                orderId: state.pathParameters['id']!,
                 returnLocation: state.uri.toString(),
-                capability: 'ORDER_HISTORY_VIEW',
-                child: Builder(
-                  builder: (context) {
-                    final runtime = context.read<MvpOrdersRuntime?>()!,
-                        auth = context.read<AuthCubit>();
-                    return BlocProvider(
-                      key: ValueKey(
-                        'order:${auth.state.user?.id}:${state.pathParameters['id']}',
-                      ),
-                      create: (_) => MvpOrderCubit(
-                        runtime,
-                        state.pathParameters['id']!,
-                        () => auth.state.user?.id,
-                      )..load(),
-                      child: MvpOrderPage(local: runtime.local),
-                    );
-                  },
-                ),
+                builder: (context, guest) {
+                  final runtime = context.read<MvpOrdersRuntime?>()!,
+                      auth = context.read<AuthCubit>();
+                  return BlocProvider(
+                    key: ValueKey(
+                      'order:${auth.state.user?.id}:${state.pathParameters['id']}',
+                    ),
+                    create: (_) => MvpOrderCubit(
+                      runtime,
+                      state.pathParameters['id']!,
+                      () => auth.state.user?.id ?? (guest ? 'guest' : null),
+                    )..load(),
+                    child: MvpOrderPage(local: runtime.local, guest: guest),
+                  );
+                },
               )
             : OrderDetailPage(orderId: state.pathParameters['id']!),
       ),
@@ -593,7 +671,13 @@ GoRouter createAppRouter({
       builder: (context, state) => SafeBackScope(
         child: CustomerAccountGate(
           returnLocation: AppRoutes.addressForm,
-          child: AddressFormPage(address: state.extra as Address?),
+          allowGuest: context.read<GuestPurchase?>() != null,
+          child: Builder(
+            builder: (context) => AddressFormPage(
+              address: state.extra as Address?,
+              guest: context.read<AuthCubit>().state.user == null,
+            ),
+          ),
         ),
       ),
     ),
@@ -654,6 +738,33 @@ bool _useMvpOrder(BuildContext context, String? id) {
   // This exception is local-only; it never downgrades a real MVP request.
   final uuid = RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$');
   return runtime != null && !(runtime.local && !uuid.hasMatch(id ?? ''));
+}
+
+/// An order opens for the account that owns it, or on the device that placed
+/// it without an account. Everyone else signs in first.
+class _OrderGate extends StatelessWidget {
+  const _OrderGate({
+    required this.orderId,
+    required this.returnLocation,
+    required this.builder,
+  });
+  final String orderId, returnLocation;
+  final Widget Function(BuildContext context, bool guest) builder;
+  @override
+  Widget build(BuildContext context) {
+    final account = CustomerAccountGate(
+      returnLocation: returnLocation,
+      capability: 'ORDER_HISTORY_VIEW',
+      child: Builder(builder: (context) => builder(context, false)),
+    );
+    final orders = context.read<GuestPurchase?>()?.orders;
+    if (orders == null) return account;
+    return ListenableBuilder(
+      listenable: orders,
+      builder: (context, _) =>
+          orders.contains(orderId) ? builder(context, true) : account,
+    );
+  }
 }
 
 /// Real tickets need a customer session; local mode also serves guests.
