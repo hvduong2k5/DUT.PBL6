@@ -144,16 +144,16 @@ Contract công khai chuẩn là `docs/03_api_specs/mvp-customer.openapi.yaml` (x
 | Ví điểm | `/loyalty/points` (cần đăng nhập) | Tắt, bật bằng `FEATURE_LOYALTY` |
 | Đánh giá, B2B, tra cứu đơn khách | Chỉ có trong contract stable, Gateway chưa route | Tắt: ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng" |
 
+Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
+
+Có thể dùng `--dart-define` trực tiếp thay cho file. `API_BASE_URL` luôn có ưu tiên cao nhất. Nếu không ghi đè, cấu hình mặc định nhận biết platform mà không dùng `dart:io`: Android Emulator dùng `10.0.2.2`; web/desktop dùng `localhost`. Mockoon dùng cổng `4010`, backend development dùng cổng `8000`, và backend production mặc định dùng `https://api.omama.vn`.
+
 Mua hàng không đăng nhập:
 
 - Phiên khách do Order cấp khi thêm sản phẩm đầu tiên, sống tối đa 24 giờ và lưu trong secure storage. App dùng một `ApiClient` riêng cho phiên này, không gửi kèm token tài khoản.
 - `/track-order` luôn mở được và liệt kê đơn đã đặt trên máy. Biểu mẫu tra cứu bằng mã đơn và mã xác minh chỉ hiện khi bật `FEATURE_GUEST_ORDER_LOOKUP`, vì Gateway chưa có route này.
 - Khi đăng nhập, giỏ khách được gộp vào tài khoản qua `POST /cart` với `guest_token`. Order kết thúc phiên khách sau khi gộp, nên đơn khách cũ không mở được nữa trên app; danh sách vẫn giữ mã đơn.
 - Khách chưa hủy được đơn trên app vì Order từ chối thao tác này.
-
-Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
-
-Có thể dùng `--dart-define` trực tiếp thay cho file. `API_BASE_URL` luôn có ưu tiên cao nhất. Nếu không ghi đè, cấu hình mặc định nhận biết platform mà không dùng `dart:io`: Android Emulator dùng `10.0.2.2`; web/desktop dùng `localhost`. Mockoon dùng cổng `4010`, backend development dùng cổng `8000`, và backend production mặc định dùng `https://api.omama.vn`.
 
 `RepositoryFactory` trong `lib/app/app_dependencies.dart` là điểm duy nhất lựa chọn repository. `mockoon` và `backend` dùng cùng các lớp REST; chỉ URL/môi trường khác nhau.
 

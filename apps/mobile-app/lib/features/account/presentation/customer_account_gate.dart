@@ -17,17 +17,17 @@ class CustomerAccountGate extends StatelessWidget {
     super.key,
     required this.returnLocation,
     required this.child,
+    this.allowGuest = false,
     this.capability,
     this.requireB2b = false,
-    this.allowGuest = false,
   });
   final String returnLocation;
   final Widget child;
-  final String? capability;
-  final bool requireB2b;
 
   /// Visitors reach the page too. An account still needs its capability.
   final bool allowGuest;
+  final String? capability;
+  final bool requireB2b;
   @override
   Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
     builder: (context, state) => state.status == AuthStatus.restoring
