@@ -10,6 +10,7 @@ import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/features/orders/presentation/mvp_order_cubit.dart';
+import 'package:mobile_app/features/returns/presentation/return_tools_pages.dart';
 
 class MvpOrderPage extends StatelessWidget {
   const MvpOrderPage({super.key, this.local = false});
@@ -153,7 +154,10 @@ class MvpOrderPage extends StatelessWidget {
                       Text('Mã tham chiếu vận chuyển: ${order.shipmentId}'),
                   ],
                   if (AppFeatures.current.enabled(AppFeature.returns) &&
-                      const {'DELIVERED', 'COMPLETED'}.contains(order.status))
+                      const {
+                        'DELIVERED',
+                        'COMPLETED',
+                      }.contains(order.status)) ...[
                     TextButton.icon(
                       onPressed: () => context.push(
                         '/orders/${order.id}/after-sales/request',
@@ -161,6 +165,8 @@ class MvpOrderPage extends StatelessWidget {
                       icon: const Icon(Icons.assignment_return_outlined),
                       label: const Text('Tạo yêu cầu đổi trả'),
                     ),
+                    ReturnToolLinks(orderId: order.id, create: false),
+                  ],
                   if (AppFeatures.current.enabled(AppFeature.support) &&
                       (order.actions.contains('CONTACT_SUPPORT') ||
                           order.actions.contains('REQUEST_CANCELLATION') ||

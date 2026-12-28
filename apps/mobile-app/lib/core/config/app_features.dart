@@ -1,12 +1,12 @@
 import 'package:mobile_app/core/config/app_config.dart';
 import 'package:mobile_app/core/config/data_source_mode.dart';
 
-/// Customer features whose public API is not yet in the MVP customer contract
-/// (`docs/03_api_specs/mvp-customer.openapi.yaml`) or routed by the gateway
+/// Customer features that depend on what the gateway routes
 /// (`services/api-gateway/config/kong.yml`).
 ///
 /// With real data (`DATA_SOURCE=backend`/`mockoon`) they are off unless turned
-/// on with `--dart-define=FEATURE_<NAME>=true` once the backend ships them.
+/// on with `--dart-define=FEATURE_<NAME>=true`. The backend profiles in
+/// `config/` turn on the ones the backend serves.
 /// Mock mode keeps them on for local UI work and tests.
 enum AppFeature {
   promotions('Ưu đãi'),
@@ -19,7 +19,11 @@ enum AppFeature {
   guestOrderLookup('Tra cứu đơn khách'),
   recommendations('Gợi ý sản phẩm'),
   aiChat('Trợ lý Gói Huế'),
-  articles('Bài viết');
+  articles('Bài viết'),
+  returnOptions('Chuẩn bị yêu cầu trả hàng'),
+  returnIntakeHistory('Tra cứu yêu cầu trả hàng'),
+  returnCreate('Tạo yêu cầu trả hàng mới'),
+  returnExchange('Đổi cùng sản phẩm');
 
   const AppFeature(this.label);
   final String label;
@@ -32,8 +36,20 @@ class AppFeatures {
   /// `null` means every feature is on.
   final Set<AppFeature>? _enabled;
 
+  /// Parent switches, the same as the `CARE_*` ones of the web storefront.
+  static const _requires = <AppFeature, Set<AppFeature>>{
+    AppFeature.returnOptions: {AppFeature.returns},
+    AppFeature.returnIntakeHistory: {AppFeature.returns},
+    AppFeature.returnCreate: {
+      AppFeature.returnOptions,
+      AppFeature.returnIntakeHistory,
+    },
+    AppFeature.returnExchange: {AppFeature.returnCreate},
+  };
+
   bool enabled(AppFeature feature) =>
-      _enabled == null || _enabled.contains(feature);
+      (_enabled == null || _enabled.contains(feature)) &&
+      (_requires[feature] ?? const {}).every(enabled);
 
   static const _defines = <AppFeature, bool>{
     AppFeature.promotions: bool.fromEnvironment('FEATURE_PROMOTIONS'),
@@ -49,6 +65,12 @@ class AppFeatures {
     AppFeature.recommendations: bool.fromEnvironment('FEATURE_RECOMMENDATIONS'),
     AppFeature.aiChat: bool.fromEnvironment('FEATURE_AI_CHAT'),
     AppFeature.articles: bool.fromEnvironment('FEATURE_ARTICLES'),
+    AppFeature.returnOptions: bool.fromEnvironment('FEATURE_RETURN_OPTIONS'),
+    AppFeature.returnIntakeHistory: bool.fromEnvironment(
+      'FEATURE_RETURN_INTAKE_HISTORY',
+    ),
+    AppFeature.returnCreate: bool.fromEnvironment('FEATURE_RETURN_CREATE'),
+    AppFeature.returnExchange: bool.fromEnvironment('FEATURE_RETURN_EXCHANGE'),
   };
 
   static AppFeatures resolve(
@@ -68,6 +90,9 @@ class AppFeatures {
     bool under(String prefix) => path == prefix || path.startsWith('$prefix/');
     if (under('/promotions')) return AppFeature.promotions;
     if (under('/account/loyalty')) return AppFeature.loyalty;
+    if (under('/after-sales/create')) return AppFeature.returnCreate;
+    if (under('/after-sales/prepare')) return AppFeature.returnOptions;
+    if (under('/after-sales/intakes')) return AppFeature.returnIntakeHistory;
     if (under('/after-sales') ||
         RegExp(r'^/orders/[^/]+/after-sales(/|$)').hasMatch(path)) {
       return AppFeature.returns;
