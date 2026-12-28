@@ -114,6 +114,49 @@ class MockReturnsRepository implements ReturnsRepository {
     );
   }
 
+  @override
+  Future<ReturnOptions> options(String orderId) async {
+    final ctx = await context(orderId);
+    if (ctx.blockingMessage case final message?) {
+      throw ApiException(Failure(kind: FailureKind.conflict, message: message));
+    }
+    final now = DateTime.now();
+    return ReturnOptions(
+      orderId: orderId,
+      capturedAt: now,
+      eligibleUntil: now.add(const Duration(days: 7)),
+      maxLines: maxReturnLines,
+      maxFiles: 6,
+      lines: [
+        for (final line in ctx.lines)
+          ReturnOptionLine(
+            name: line.name,
+            sku: line.variant,
+            purchased: line.maximum + (_claimed[line.id] ?? 0),
+            available: line.maximum,
+          ),
+      ],
+    );
+  }
+
+  @override
+  Future<ReturnIntakeHistory> intakes(String orderId, {String? after}) async {
+    final cases = (await this.cases()).items;
+    return ReturnIntakeHistory(
+      orderId: orderId,
+      observedAt: DateTime.now(),
+      items: [
+        for (final value in cases)
+          if (value.orderId == orderId)
+            ReturnIntakeRecord(
+              state: ReturnIntakeState.committed,
+              createdAt: value.createdAt,
+              caseId: value.id,
+            ),
+      ],
+    );
+  }
+
   static Future<CustomerOrder> _mvpOrder(
     LocalMvpOrdersRepository orders,
     String id,
@@ -166,13 +209,18 @@ class MockReturnsRepository implements ReturnsRepository {
       );
     }
     final id = 'LOCAL-RET-${const Uuid().v4()}';
+    final exchange = draft.resolution == ReturnResolution.exchange;
     _cases[id] = ReturnCase(
       id: id,
       number: 'RT-${id.substring(10, 18).toUpperCase()}',
       orderId: draft.orderId,
       status: 'REQUESTED',
       reason: draft.details,
-      refund: ReturnRefund('PENDING_APPROVAL', Money.vnd(0)),
+      exchange: exchange ? 'Đổi cùng sản phẩm và quy cách' : '',
+      refund: ReturnRefund(
+        exchange ? 'NOT_REQUIRED' : 'PENDING_APPROVAL',
+        Money.vnd(0),
+      ),
       lines: [
         for (final entry in draft.quantities.entries)
           ReturnCaseLine(lines[entry.key]!.name, entry.value),

@@ -81,6 +81,7 @@ import 'package:mobile_app/features/trace/presentation/trace_page.dart';
 import 'package:mobile_app/features/orders/presentation/order_actions_pages.dart';
 import 'package:mobile_app/features/returns/domain/returns_repository.dart';
 import 'package:mobile_app/features/returns/presentation/returns_cubit.dart';
+import 'package:mobile_app/features/returns/presentation/return_tools_pages.dart';
 import 'package:mobile_app/features/returns/presentation/returns_pages.dart';
 import 'package:mobile_app/features/b2b/domain/b2b_repository.dart';
 import 'package:mobile_app/features/b2b/presentation/b2b_cubits.dart';
@@ -183,6 +184,34 @@ GoRouter createAppRouter({
         ),
       ),
     ),
+    // Before the case route, which would read these names as a case id.
+    for (final (path, page) in [
+      (
+        AppRoutes.returnCreate,
+        (String orderId) => BlocProvider(
+          create: (context) => ReturnsCubit(context.read<ReturnsRepository>()),
+          child: ReturnRequestPage.standalone(orderId: orderId),
+        ),
+      ),
+      (
+        AppRoutes.returnPrepare,
+        (String orderId) => ReturnPreparePage(orderId: orderId),
+      ),
+      (
+        AppRoutes.returnIntakes,
+        (String orderId) => ReturnIntakesPage(orderId: orderId),
+      ),
+    ])
+      GoRoute(
+        path: path,
+        builder: (context, state) => SafeBackScope(
+          child: CustomerAccountGate(
+            capability: 'ORDER_HISTORY_VIEW',
+            returnLocation: state.uri.toString(),
+            child: page(state.uri.queryParameters['orderId'] ?? ''),
+          ),
+        ),
+      ),
     GoRoute(
       path: AppRoutes.returnCase,
       builder: (context, state) => SafeBackScope(
