@@ -33,8 +33,13 @@ abstract final class AppRoutes {
   static const orderTracking = '/orders/:id/tracking';
   static const returnRequest = '/orders/:id/after-sales/request';
   static const returnCases = '/after-sales';
+  static const returnCreate = '/after-sales/create';
+  static const returnPrepare = '/after-sales/prepare';
+  static const returnIntakes = '/after-sales/intakes';
   static const returnCase = '/after-sales/:id';
   static const assistant = '/assistant';
+  static const articles = '/articles';
+  static const article = '/articles/:slug';
   static const b2b = '/b2b';
   static const b2bQuote = '/b2b/quotes/:id';
 }
