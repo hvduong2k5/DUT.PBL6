@@ -115,6 +115,13 @@ flutter build apk --release --dart-define-from-file=config/real-api.json
 
 `config/real-api.json` bật `DATA_SOURCE=backend`, `AUTH_MODE=identity` và URL Gateway/Identity. Mock (`config/mock.json`, mặc định khi không truyền define) chỉ dùng cho test và làm UI local.
 
+Bản kiểm thử nội bộ do CI build: mỗi lần push vào `main` hoặc `release/**`, workflow `.github/workflows/mobile-cd.yml` chạy analyze, test rồi tải lên hai artifact, đều dùng `config/team-gateway.json`. Tên artifact gồm nhánh, SHA ngắn và phiên bản trong `pubspec.yaml`.
+
+- `mobile-android-internal-test-*`: APK ký bằng debug key tạo riêng cho mỗi lần chạy, nên phải gỡ bản cũ trước khi cài bản mới.
+- `mobile-ios-unsigned-internal-test-*`: IPA chưa ký, phải ký bằng chứng chỉ Apple của người thử mới cài được lên iPhone.
+
+Cả hai không phải bản phát hành production, TestFlight hay App Store.
+
 Chạy với gateway đang triển khai của nhóm (bật sẵn hỗ trợ, đổi trả, truy xuất, gợi ý và trợ lý AI):
 
 ```bash
