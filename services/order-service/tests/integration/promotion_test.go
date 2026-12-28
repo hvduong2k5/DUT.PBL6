@@ -50,7 +50,7 @@ func checkoutVoucher(t *testing.T, h *harness, code string) (domain.Quote, domai
 		t.Fatal("cart", status)
 	}
 	var q domain.Quote
-	if status := h.request(h.API.URL, "POST", "/api/v1/checkout/quote", h.Token, domain.QuoteInput{Revision: cart.Revision, Method: "VIETQR", Voucher: code, Address: &domain.Address{Name: "Synthetic Customer", Phone: "+84905123456", Street: "Test only", Ward: "HUE-01", Province: "75"}}, &q, "Accept", app.CustomerMediaType); status != 200 {
+	if status := h.request(h.API.URL, "POST", "/api/v1/checkout/quote", h.Token, domain.QuoteInput{Revision: cart.Revision, Method: "VIETQR", Voucher: code, Address: &domain.Address{Name: "Synthetic Customer", Phone: "+84905123456", Street: "Test only", Ward: "19753", Province: "46"}}, &q, "Accept", app.CustomerMediaType); status != 200 {
 		t.Fatal("voucher quote", status, q)
 	}
 	if q.MerchandiseDiscount != 10000 || q.Final != q.Subtotal+q.Shipping-10000 || q.Voucher != code {
