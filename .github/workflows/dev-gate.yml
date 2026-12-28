@@ -31,6 +31,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  migration-history:
+    uses: ./.github/workflows/migration-history.yml
+
   ci:
     name: CI (contract verification + catalog tests)
     uses: ./.github/workflows/ci.yml
