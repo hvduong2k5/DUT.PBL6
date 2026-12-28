@@ -9,7 +9,10 @@ describe("employee navigation", () => {
   it("puts the overview group first in the sidebar", () => {
     expect(EMPLOYEE_NAVIGATION[0]).toEqual({
       group: "Tổng quan",
-      items: [{ href: "/admin", label: "Bảng điều khiển", icon: "⌂" }]
+      items: [
+        { href: "/admin", label: "Bảng điều khiển", icon: "⌂" },
+        { href: "/admin/analytics", label: "Báo cáo & điều hành", icon: "▤", permission: "BATCH_VIEW" }
+      ]
     });
   });
 
