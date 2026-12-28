@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/google/uuid"
 	"github.com/omamx/fulfillment-service/internal/application"
 	"github.com/omamx/fulfillment-service/internal/persistence"
@@ -56,6 +57,11 @@ func (r *Runtime) Step(ctx context.Context) {
 			}
 		}
 	}
+	r.MediaStep(ctx)
+}
+
+// MediaStep is separate from object cleanup so recovery never promotes a file twice.
+func (r *Runtime) MediaStep(ctx context.Context) {
 	if r.Media != nil && r.Media.Storage != nil && r.Media.Scanner != nil {
 		j, found, e := r.Store.ClaimJob(ctx, r.Owner, "MEDIA_VERIFY")
 		if e == nil && found {
@@ -63,7 +69,13 @@ func (r *Runtime) Step(ctx context.Context) {
 				File string `json:"file_id"`
 			}
 			e = json.Unmarshal(j.Input, &in)
-			if e == nil {
+			if e == nil && j.Reconcile {
+				// Never repeat a promotion after exhausting the execution budget.
+				file, err := r.Store.File(ctx, in.File)
+				if err != nil || file.TaskID != j.TaskID || (file.Status != "VERIFIED" && file.Status != "REJECTED") {
+					e = errors.New("media verification outcome unresolved")
+				}
+			} else if e == nil {
 				c, cancel := context.WithTimeout(ctx, 45*time.Second)
 				e = r.Media.Verify(c, in.File)
 				cancel()
