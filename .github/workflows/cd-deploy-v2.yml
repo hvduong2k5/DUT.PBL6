@@ -421,7 +421,25 @@ jobs:
             done
             return 1
           }
+          # Probe Order through Kong without creating a guest session or a cart.
+          check_cart() {
+            local body code i
+            body=$(mktemp) || return 1
+            for i in $(seq 1 6); do
+              code=$(curl -sS -o "$body" -w '%{http_code}' --connect-timeout 4 --max-time 10 --resolve "api-pbl6.hvduong.qzz.io:443:$VPS_IP" "https://api-pbl6.hvduong.qzz.io/api/v1/cart") || code=000
+              echo "Order cart -> $code (try $i, expected authentication challenge)"
+              if [ "$code" = 401 ] && python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit((d.get("code") or d.get("error", {}).get("code")) != "UNAUTHENTICATED")' < "$body" 2>/dev/null; then
+                rm -f "$body"
+                return 0
+              fi
+              if [ "$i" -lt 6 ]; then sleep 10; fi
+            done
+            rm -f "$body"
+            echo "::error::Order cart did not return its anonymous authentication challenge. Check Order startup and schema before retrying."
+            return 1
+          }
           fail=0
+          check_cart || fail=1
           check "https://api-pbl6.hvduong.qzz.io/api/v1/products" || fail=1
           if echo '${{ needs.detect.outputs.apps }}' | jq -e 'index("ai")' >/dev/null; then
             check "https://api-pbl6.hvduong.qzz.io/api/v1/ai/recommendations?placement=home" || fail=1
@@ -434,7 +452,7 @@ jobs:
             else
               echo "SMOKE FAILED after deploying: ${{ needs.detect.outputs.apps }}"
               echo ""
-              echo "Rollback (manual, proven in W4 R3): Coolify -> the app -> Deployments -> roll back to the previous deployment, then restart Kong. The deployed/<app> ledger tags were NOT moved for apps whose readback failed; re-run this workflow (workflow_dispatch) to retry."
+              echo "Check deployed tags, live readiness and schema compatibility before authorizing recovery. Smoke runs after the tag step."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           exit $fail
