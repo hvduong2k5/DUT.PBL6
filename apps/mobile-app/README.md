@@ -115,7 +115,7 @@ flutter build apk --release --dart-define-from-file=config/real-api.json
 
 `config/real-api.json` bật `DATA_SOURCE=backend`, `AUTH_MODE=identity` và URL Gateway/Identity. Mock (`config/mock.json`, mặc định khi không truyền define) chỉ dùng cho test và làm UI local.
 
-Chạy với gateway đang triển khai của nhóm (bật sẵn hỗ trợ, đổi trả, truy xuất, gợi ý và trợ lý AI):
+Chạy với gateway đang triển khai của nhóm (bật sẵn hỗ trợ, đổi trả, truy xuất, gợi ý, trợ lý AI và bài viết):
 
 ```bash
 flutter run --dart-define-from-file=config/team-gateway.json
@@ -139,11 +139,12 @@ Contract công khai chuẩn là `docs/03_api_specs/mvp-customer.openapi.yaml` (x
 | Truy xuất nguồn gốc | `/api/v2/trace/{code}` (công khai) | Tắt, bật bằng `FEATURE_TRACE` |
 | Gợi ý sản phẩm | `/ai/recommendations`, ảnh lấy từ `/products/{id}` | Tắt, bật bằng `FEATURE_RECOMMENDATIONS` |
 | Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Tắt, bật bằng `FEATURE_AI_CHAT` |
+| Bài viết | `/articles`, `/articles/{slug}`, ảnh lấy từ `/media/{fileId}/view-url` (công khai) | Tắt, bật bằng `FEATURE_ARTICLES` |
 | Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Tắt, bật bằng `FEATURE_PROMOTIONS` |
 | Ví điểm | `/loyalty/points` (cần đăng nhập) | Tắt, bật bằng `FEATURE_LOYALTY` |
 | Đánh giá, B2B, tra cứu đơn khách | Chỉ có trong contract stable, Gateway chưa route | Tắt: ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng" |
 
-Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
+Khi backend mở một tính năng, bật bằng define tương ứng (không cần sửa code): `FEATURE_PROMOTIONS`, `FEATURE_LOYALTY`, `FEATURE_RETURNS`, `FEATURE_REVIEWS`, `FEATURE_SUPPORT`, `FEATURE_TRACE`, `FEATURE_B2B`, `FEATURE_GUEST_ORDER_LOOKUP`, `FEATURE_RECOMMENDATIONS`, `FEATURE_AI_CHAT`, `FEATURE_ARTICLES`, ví dụ `--dart-define=FEATURE_SUPPORT=true`. Danh sách nằm ở `lib/core/config/app_features.dart`.
 
 Có thể dùng `--dart-define` trực tiếp thay cho file. `API_BASE_URL` luôn có ưu tiên cao nhất. Nếu không ghi đè, cấu hình mặc định nhận biết platform mà không dùng `dart:io`: Android Emulator dùng `10.0.2.2`; web/desktop dùng `localhost`. Mockoon dùng cổng `4010`, backend development dùng cổng `8000`, và backend production mặc định dùng `https://api.omama.vn`.
 

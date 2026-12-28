@@ -11,5 +11,6 @@
   "FEATURE_RETURNS": "true",
   "FEATURE_TRACE": "true",
   "FEATURE_RECOMMENDATIONS": "true",
-  "FEATURE_AI_CHAT": "true"
+  "FEATURE_AI_CHAT": "true",
+  "FEATURE_ARTICLES": "true"
 }

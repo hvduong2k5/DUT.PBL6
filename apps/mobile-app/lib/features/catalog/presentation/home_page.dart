@@ -18,6 +18,7 @@ import 'package:mobile_app/core/widgets/heritage/heritage_icons.dart';
 import 'package:mobile_app/core/widgets/heritage/heritage_motif.dart';
 import 'package:mobile_app/core/widgets/heritage/heritage_section_header.dart';
 import 'package:mobile_app/core/widgets/heritage/heritage_surface.dart';
+import 'package:mobile_app/features/articles/presentation/latest_articles.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/catalog_cubit.dart';
 import 'package:mobile_app/features/catalog/presentation/widgets/product_card.dart';
@@ -25,7 +26,7 @@ import 'package:mobile_app/features/recommendations/domain/recommendations_repos
 import 'package:mobile_app/features/recommendations/presentation/recommendation_rail.dart';
 
 /// Home in the same order as the web storefront:
-/// hero -> featured -> collections -> story -> trace -> account CTA.
+/// hero -> featured -> collections -> story -> articles -> trace -> account CTA.
 class HomePage extends StatelessWidget {
   const HomePage({super.key});
 
@@ -107,6 +108,8 @@ class _HomeBody extends StatelessWidget {
         const _Divider(),
         _Collections(state: state),
         const _Story(),
+        if (AppFeatures.current.enabled(AppFeature.articles))
+          const LatestArticles(),
         if (AppFeatures.current.enabled(AppFeature.trace)) const _Trace(),
         const _AccountCta(),
         // Clears the assistant button that floats above the last section.
