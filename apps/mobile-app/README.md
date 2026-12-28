@@ -123,6 +123,15 @@ flutter run --dart-define-from-file=config/team-gateway.json
 
 Ngày 2026-12-23, `api.omama.vn` trong `config/real-api.json` không phân giải được tên miền; gateway và Keycloak đang chạy là hai host trong `config/team-gateway.json`.
 
+#### Bản kiểm thử nội bộ từ CI
+
+Bản kiểm thử nội bộ do CI build: mỗi lần push vào `main` hoặc `release/**`, workflow `.github/workflows/mobile-cd.yml` chạy analyze, test rồi tải lên hai artifact, đều dùng `config/team-gateway.json`. Tên artifact gồm nhánh, SHA ngắn và phiên bản trong `pubspec.yaml`.
+
+- `mobile-android-internal-test-*`: APK ký bằng debug key tạo riêng cho mỗi lần chạy, nên phải gỡ bản cũ trước khi cài bản mới.
+- `mobile-ios-unsigned-internal-test-*`: IPA chưa ký, phải ký bằng chứng chỉ Apple của người thử mới cài được lên iPhone.
+
+Cả hai không phải bản phát hành production, TestFlight hay App Store.
+
 #### Tính năng theo contract API thật
 
 Contract công khai chuẩn là `docs/03_api_specs/mvp-customer.openapi.yaml` (xem `packages/contracts/mvp/README.md`); route thật nằm trong `services/api-gateway/config/kong.yml`.
