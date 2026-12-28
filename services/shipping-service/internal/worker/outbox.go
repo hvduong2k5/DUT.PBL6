@@ -96,7 +96,11 @@ func (w *Outbox) publishBatch(ctx context.Context) error {
 			// Keep the head event pending for this key. Other keys and topics can advance.
 			if _, err := tx.Exec(ctx, `
 				UPDATE outbox_events
-				SET attempts=attempts+1, last_error=$2, next_attempt_at=clock_timestamp()+interval '30 seconds'
+				SET attempts=attempts+1, last_error=$2,
+                    next_attempt_at=clock_timestamp()+CASE
+                        WHEN attempts >= 9 THEN interval '5 minutes'
+                        ELSE interval '30 seconds'
+                    END
 				WHERE id=$1`, record.id, publishErr.Error()); err != nil {
 				return err
 			}

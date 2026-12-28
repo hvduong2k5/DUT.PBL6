@@ -41,6 +41,10 @@ jobs:
         run: |
           docker compose run --rm --no-deps --entrypoint ruff tests check --no-cache src tests scripts
           docker compose run --rm --no-deps --entrypoint ruff tests format --no-cache --check src tests scripts
+      - name: Rehearse isolated PostgreSQL 18 and ClickHouse 25.11 recovery
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash services/analytics-service/tests/run-recovery.sh
       - name: Test actual API, Kafka, PostgreSQL and ClickHouse
         run: docker compose run -T --name analytics-ci-tests tests
       - name: Collect verification evidence

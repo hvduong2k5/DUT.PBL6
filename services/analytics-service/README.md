@@ -50,6 +50,24 @@ Sau khi deploy Identity có V14, migration SQL trực tiếp **không tự chạ
 
 Đặt `ANALYTICS_CLICKHOUSE_SECURE=1` và `ANALYTICS_CLICKHOUSE_PORT=8443` nếu dùng HTTPS. Tạo role PostgreSQL trước migrate. Role ClickHouse của API có SELECT, role builder có SELECT, INSERT và ALTER DELETE trên database Analytics. Migration cần quyền tạo database/bảng. Kafka cần Describe/Read cho `order.events.v3` và quyền nhóm của pipeline. Bản đầu dùng topic có `cleanup.policy=delete` và producer Order không giao dịch Kafka, nên offset nhảy bất thường sẽ khóa coverage.
 
+### Điều kiện dọn snapshot
+
+Trước khi bật builder, kiểm tra bằng đúng role của builder trên từng máy chủ ClickHouse. Truy vấn phải chạy thành công kể cả khi không có dòng nào.
+
+```sql
+SELECT 1 FROM system.mutations
+WHERE database = 'analytics_db'
+  AND table IN ('order_milestone_daily', 'order_milestone_fact')
+  AND is_done = 0 LIMIT 1;
+```
+
+Quyền đọc tối thiểu bổ sung là `SELECT(database, table, is_done) ON system.mutations`. Quyền này cho phép đọc tên DB, tên bảng và trạng thái trên toàn máy chủ. Không cấp cho API. Việc cấp quyền ở môi trường thật phải được duyệt riêng. File `tests/init-clickhouse.sql` chỉ dùng trong Compose cô lập.
+
+Nếu không đọc được hàng đợi, builder dừng lần dọn đó và không đánh dấu đã xóa. Nếu có mutation chưa xong trên bảng, chờ chu kỳ sau. Các builder dùng chung PostgreSQL và cùng máy chủ ClickHouse. Không chạy đồng thời bản cũ và bản mới. Khi quay lui, dừng tác vụ dọn nếu còn hàng đợi để tránh bản cũ gửi lại DELETE. Không hủy mutation hay ghi purged_at thủ công.
+
+GitHub Actions chạy `tests/run-recovery.sh` trên hai DB dùng dữ liệu giả. Kịch bản phục hồi sang DB riêng, kiểm tra ledger, pointer, cutoff, checksum và số lượng trước và sau xử lý lệnh trùng. Không dùng script này trên production.
+
+
 1. Chạy `docker compose -f services/analytics-service/compose.dev.yml run --rm migrate`. Dùng cùng Compose file để chạy các lệnh bên dưới với service `collector` hoặc `builder`.
 2. Chạy `run --rm collector topic` để xác minh topic ID và partitions. Lưu manifest bootstrap gồm `topicId` và `offsets` theo bằng chứng Order. Mount manifest trong thư mục collector và chạy `run --rm collector bootstrap /run/analytics/bootstrap.json`. Khởi động `up -d collector builder`, theo dõi `run --rm collector status`.
 3. Đối soát ngày đã đóng với Order. Coverage manifest bổ sung `businessDate`, `sourceAsOf` có timezone, `counts` với `PAID` và `COMPLETED`, `approvedBy` và `evidenceRef`. Dùng `run --rm collector coverage /run/analytics/coverage.json`, rồi `run --rm builder build-once`. Topic và partitions phải khớp, journal phải đọc tới các checkpoint trong manifest và số đếm phải khớp. Xác nhận riêng từng ngày. Freshness mặc định 24 giờ kể từ lần xác nhận. Nộp lại cùng bằng chứng giữ nguyên thời điểm xác nhận.
