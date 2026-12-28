@@ -154,19 +154,20 @@ class MvpOrderPage extends StatelessWidget {
                       Text('Mã tham chiếu vận chuyển: ${order.shipmentId}'),
                   ],
                   if (AppFeatures.current.enabled(AppFeature.returns) &&
-                      const {
-                        'DELIVERED',
-                        'COMPLETED',
-                      }.contains(order.status)) ...[
-                    TextButton.icon(
-                      onPressed: () => context.push(
-                        '/orders/${order.id}/after-sales/request',
-                      ),
-                      icon: const Icon(Icons.assignment_return_outlined),
-                      label: const Text('Tạo yêu cầu đổi trả'),
+                      const {'DELIVERED', 'COMPLETED'}.contains(order.status))
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => context.push(
+                            '/orders/${order.id}/after-sales/request',
+                          ),
+                          icon: const Icon(Icons.assignment_return_outlined),
+                          label: const Text('Tạo yêu cầu đổi trả'),
+                        ),
+                        ReturnToolLinks(orderId: order.id, create: false),
+                      ],
                     ),
-                    ReturnToolLinks(orderId: order.id, create: false),
-                  ],
                   if (AppFeatures.current.enabled(AppFeature.support) &&
                       (order.actions.contains('CONTACT_SUPPORT') ||
                           order.actions.contains('REQUEST_CANCELLATION') ||
