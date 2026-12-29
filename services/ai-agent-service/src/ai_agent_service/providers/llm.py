@@ -385,6 +385,8 @@ class BedrockProvider:
                     for t in request.tools
                 ]
             }
+            if request.metadata.get("require_tool"):
+                kwargs["toolConfig"]["toolChoice"] = {"any": {}}
         return kwargs
 
     @staticmethod

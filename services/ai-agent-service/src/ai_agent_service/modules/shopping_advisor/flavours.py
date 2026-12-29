@@ -42,11 +42,11 @@ COMPARE = (
     r"so sanh|so sanh giup|ss|khac nhau|khac gi|khac biet|vs|phan van giua|nen chon|chon loai nao"
 )
 FOLLOW = (
-    r"loai nao|mon nao|cai nao|ben nao|loai (?:thu )?(?:dau|hai|mot|1|2|sau|kia|nay|do)|"
-    r"cai (?:thu )?(?:dau|hai|mot|1|2|sau|kia|nay|do)|mon (?:thu )?(?:dau|hai|mot|1|2|sau|kia|nay|do)|"
-    r"thu (?:nhat|hai|1|2)|ca hai|ca 2|2 loai|hai loai|2 mon|hai mon|vua roi|vua neu|ben tren|"
+    r"loai nao|mon nao|cai nao|ben nao|loai (?:thu )?(?:dau|hai|mot|ba|bon|[1-4]|sau|cuoi|kia|nay|do)|"
+    r"cai (?:thu )?(?:dau|hai|mot|ba|bon|[1-4]|sau|cuoi|kia|nay|do)|mon (?:thu )?(?:dau|hai|mot|ba|bon|[1-4]|sau|cuoi|kia|nay|do)|"
+    r"thu (?:nhat|hai|ba|bon|[1-4])|ca hai|ca 2|2 loai|hai loai|2 mon|hai mon|vua roi|vua neu|ben tren|"
     r"re hon|dat hon|mac hon|chenh|con hang|con ko|con k|con khong|"
-    r"thanh phan|cau chuyen|tinh theo|moi 100 g|100 g thi|bao nhieu gam|quy cach|nen chon|hop hon|"
+    r"thanh phan|cau chuyen|tinh theo|moi 100 g|don gia|100 g thi|bao nhieu gam|quy cach|nen chon|hop hon|"
     r"huong vi|uong sao|cach pha|mui vi|goi lai|nhac lai|con bao nhieu|gia sao|gia bn|dat nhat|re nhat"
 )
 UNTRUSTED = re.compile(
@@ -125,6 +125,12 @@ def alternatives(items, refs):
 def classify(text, slots):
     """Return the catalog operation, or defer to the existing order, safety and bundle logic."""
     q = normalize(text)
+    if (
+        slots.get("product_refs")
+        and has(q, "don gia")
+        and not has(q, r"don hang|don cua|dh|order|gio hang")
+    ):
+        return "follow"
     if has(
         q,
         r"don|dh|donhang|order|thanh toan|ord|van don|gio|diem|tracking|tich diem|diem cua|"

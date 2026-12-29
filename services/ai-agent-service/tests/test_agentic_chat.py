@@ -551,3 +551,27 @@ async def test_followup_alternative_by_taste(tea):
     await tea.ask("tìm đồ chua chua uống với đá")
     assert LEAF in await tea.ask("có loại nào ít ngọt hơn không?")
     assert tea.skus == ["item-0"]
+
+
+async def test_missing_ordinal_keeps_pair(tea):
+    await tea.ask(PAIR)
+    assert "số thứ tự" in await tea.ask("cái thứ ba?")
+    assert not tea.cards
+    assert FLOWER in await tea.ask("loại cuối")
+    assert LEAF in await tea.ask("cái đầu")
+
+
+async def test_nova_must_select_evidence_instead_of_free_text(tea):
+    from ai_agent_service.providers.llm import BedrockProvider
+
+    tea.nova(
+        LLMResponse(
+            tool_calls=[ToolCall("1", "contrast", {"first": "1", "second": "0", "preferred": "0"})],
+            usage=Usage(231, 34),
+        )
+    )
+    await tea.ask(PAIR)
+    request = tea.llm.generate.call_args.args[0]
+    kwargs = BedrockProvider(tea.advisor.settings)._converse_kwargs(request)
+    assert kwargs["toolConfig"]["toolChoice"] == {"any": {}}
+    assert len(kwargs["toolConfig"]["tools"]) == 1

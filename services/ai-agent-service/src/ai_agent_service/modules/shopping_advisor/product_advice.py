@@ -116,6 +116,8 @@ def describe(row, more=False):
 
 
 def select_index(q, n, focus):
+    if has(q, r"(?:cai|mon|loai) cuoi"):
+        return n - 1
     if has(q, r"cai kia|loai kia|mon kia|con lai") and n == 2:
         return 1 - focus
     for idx, number in enumerate(("dau|nhat|mot|1", "hai|sau|2", "ba|3", "bon|4")):
@@ -157,8 +159,11 @@ async def product_reply(advisor, state, text, ctx, rows, slots):
         if not options:
             return "Các món này đều có đặc điểm bạn muốn tránh. Bạn muốn tìm loại khác không?", []
         return (
-            "Mô tả các món sau không nhắc tới "
-            + ", ".join(sorted(excluded))
+            "Mô tả sản phẩm không nhắc đến "
+            + ", ".join(
+                "vị " + x if x in ("đắng", "chát", "mặn", "chua", "cay") else x
+                for x in sorted(excluded)
+            )
             + ". Mình chưa thể đảm bảo món hoàn toàn không có đặc điểm đó.\n"
             + "\n".join(describe(p, True) for p in options)
         ), options

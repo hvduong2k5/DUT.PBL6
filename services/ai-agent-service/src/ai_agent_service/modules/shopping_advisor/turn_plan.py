@@ -294,7 +294,7 @@ async def constrained_call(advisor, state, system, content, tool):
         system_prompt=system,
         tools=[tool],
         config=GenerationConfig(temperature=0, max_tokens=output),
-        metadata={"planner": True},
+        metadata={"planner": True, "require_tool": tool.name == "contrast"},
     )
     try:
         result = await asyncio.wait_for(
