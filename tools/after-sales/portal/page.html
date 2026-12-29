@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Đổi trả &amp; hoàn tiền · Gói Huế QA</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5ed;color:#39291e;font:16px/1.5 system-ui,sans-serif}main,header{max-width:1040px;margin:auto;padding:20px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #dbcbb7}header strong,h1,h2{font-family:Georgia,serif}header strong{font-size:24px}h1{font-size:clamp(26px,4vw,36px);line-height:1.2;margin:12px 0}h2{font-size:21px;margin:0 0 12px}article,aside{background:#fffefa;border:1px solid #e8decd;border-radius:16px;padding:24px;min-width:0;overflow-wrap:anywhere}section{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:18px}button,input,select,textarea,a{font:inherit;color:inherit;border-radius:9px;padding:10px 13px;border:1px solid #d5c5b0;background:#fffefa}input,select,textarea{width:100%;margin-top:5px}input[type=number]{max-width:80px}label{display:block;margin:14px 0;font-size:15px;font-weight:600}button,a{text-decoration:none;cursor:pointer;font-weight:600}button:first-of-type,a[aria-current=true]{background:#673d28;color:white;border-color:#673d28}button:hover,a:hover{outline:2px solid #a5845b}nav{justify-content:flex-start;gap:7px;margin:16px 0;font-size:14px}p{margin:9px 0}small,.muted{color:#736452;font-size:14px}.badge{color:#805123;background:#f3e6cb;padding:6px 10px;border-radius:8px;font-weight:600;font-size:14px}.item{padding:12px 0;border-bottom:1px solid #ede3d5}.money{font-size:22px;color:#8b391a}ol{display:flex;padding:0;gap:5px;list-style:none}li{border-top:4px solid #ddd4c6;padding-top:7px;flex:1;text-align:center;font-size:14px;color:#746457}li.active{border-color:#267260;color:#165b4b;font-weight:bold}.notice{background:#e3f1e9;color:#165442;padding:12px;border-radius:10px}[role=alert]{background:#ffe5de;color:#8b3018;border-radius:8px;padding:12px}.login{max-width:450px;margin:4vh auto}textarea{resize:vertical}.row form{margin:0}button{margin:4px 0}hr{border:none;border-top:1px solid #e5d5c4;margin:16px 0}
+@media(max-width:700px){section{display:flex;flex-direction:column}article,aside{width:100%;padding:16px}main,header{padding:14px}li{font-size:12px}nav{flex-wrap:nowrap;overflow:auto;padding:4px}nav a{white-space:nowrap}}
+</style></head>
+<body><header><strong>Gói Huế <span class="badge">Hậu mãi · QA</span></strong>
+{{if .Session.Role}}<div class="row">{{index roles .Session.Role}}<form method="post"><input type="hidden" name="csrf" value="{{.Session.CSRF}}"><button name="action" value="logout">Đăng xuất</button></form></div>{{end}}</header>
+<main>
+<p class="muted">Môi trường thử nghiệm riêng · Không chuyển tiền, gọi hãng vận chuyển hoặc nhập lại tồn kho.</p>
+{{if .Error}}<p role="alert">{{.Error}}</p>{{end}}
+{{if not .Session.Role}}
+<article class="login"><h1>Đổi trả &amp; hoàn tiền</h1><p>Dùng tài khoản QA được cấp cho từng vai trò.</p>
+<form method="post"><label>Vai trò<select name="role">{{range $id,$name:=roles}}<option value="{{$id}}">{{$name}}</option>{{end}}</select></label>
+<label>Mật khẩu QA<input type="password" name="password" autocomplete="current-password" required></label>
+<label>Mã xác thực cho kế toán và kiểm soát viên<input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+<button name="action" value="login">Đăng nhập</button></form></article>
+{{else if not .Orders}}<h1>Chưa có hồ sơ</h1><a href="/hau-mai/">Tải lại</a>
+{{else}}
+<nav aria-label="Đơn hàng">{{range .Orders}}<a aria-current="{{eq $.Order.Code .Code}}" href="?order={{.Code}}">{{.Code}}{{if index $.Statuses .ID}} •{{end}}</a>{{end}}</nav>
+<div class="row"><small>Đơn {{.Order.Code}} {{if .Case.Code}} · Hồ sơ {{.Case.Code}}{{end}}</small><a href="?order={{.Order.Code}}">Cập nhật</a></div>
+<h1 data-next="{{.Next}}">{{.Stage.Title}}</h1>
+{{if .Stage.Role}}<p>Bước tiếp theo do <strong>{{index roles .Stage.Role}}</strong> xử lý.</p>{{end}}
+<ol>{{range $i,$name:=phases}}<li {{if le $i $.Stage.Phase}}class="active"{{end}}>{{$name}}</li>{{end}}</ol>
+<section><article>
+{{if .Case.Code}}
+<h2>{{reason .Case.ReasonCode}}</h2>
+<p>{{if and .Case.Decision (eq .Case.Decision.ReasonCode "QA_WAIVE")}}Được miễn gửi trả hàng{{else}}Trả hàng và hoàn tiền{{end}}</p>
+<p>{{.Case.CustomerNote}}</p>
+{{if .Question}}<p class="notice">CSKH cần thêm thông tin · {{.Question}}</p>{{end}}
+{{range .Case.Supplements}}<p class="notice">Khách bổ sung · {{.Message}}</p>{{end}}
+{{if .Case.Decision}}<hr><p>Quyết định của CSKH · {{.Case.Decision.Reason}}</p>{{end}}
+{{if .Case.ReverseShipmentID}}<p class="muted">Vận đơn trả hàng QA · {{.Case.ReverseShipmentID}}</p>{{end}}
+{{if .Result}}<p>Kết quả kiểm hàng · {{.Result}}</p>{{end}}
+{{if eq .Next "done"}}<p class="notice">Đã đối soát khoản hoàn {{money .Total}} trên sổ thử nghiệm.</p>{{end}}
+{{if eq .Next "hold"}}<p class="notice">Chưa đủ căn cứ để hoàn tiền. Cần kiểm tra lại hồ sơ.</p>{{end}}
+{{else}}<h2>Đơn đã giao</h2><p>Gửi yêu cầu trong 48 giờ kể từ khi nhận hàng. Phí giao hàng không tính vào tiền hoàn.</p>{{end}}
+{{if or (eq .Session.Role .Stage.Role) (.Can "waive")}}
+<form method="post">
+<input type="hidden" name="stage" value="{{.Stamp}}"><input type="hidden" name="key" value="{{.Key}}"><input type="hidden" name="csrf" value="{{.Session.CSRF}}">
+{{if eq .Next "create"}}
+{{range .Order.Items}}<label class="row">{{.Name}}<input name="{{.LineID}}" type="number" min="0" max="{{.Quantity}}" value="0" required></label>{{end}}
+<p>Yêu cầu trả hàng và hoàn tiền</p>
+<label>Lý do<select name="reason"><option value="DAMAGED">Hàng hư hỏng</option><option value="WRONG_ITEM">Giao sai hàng</option><option value="OTHER">Lý do khác</option></select></label>
+{{else if eq .Next "decide"}}<h2>Số lượng duyệt</h2>
+{{range .Case.Lines}}<label class="row">{{.ProductName}}<input name="{{.ID}}" type="number" min="0" max="{{.RequestedQuantity}}" value="{{.RequestedQuantity}}" required></label>{{end}}
+{{end}}
+<label>Ghi chú<textarea name="note" rows="3" maxlength="300" placeholder="Ghi rõ lý do, không nhập thông tin cá nhân" required></textarea></label>
+{{range .Stage.Actions}}{{if $.Can .}}<button name="action" value="{{.}}">{{label .}}</button> {{end}}{{end}}</form>
+{{end}}</article>
+<aside><h2>Chi tiết đơn hàng</h2>
+{{range .Order.Items}}<div class="item">{{.Name}}<div class="row muted"><span>{{.Quantity}} × {{money .UnitPrice}}</span><strong>{{money .LineSubtotal}}</strong></div></div>{{end}}
+{{if .Case.Code}}<h2 style="margin-top:20px">Sản phẩm yêu cầu</h2>
+{{range .Case.Lines}}<div class="item">{{.ProductName}} × {{.RequestedQuantity}}{{if $.Case.Decision}}<p>Đã duyệt {{index $.Approved .ID}} sản phẩm</p>{{end}}</div>{{end}}
+{{if or (eq .Next "reject") (eq .Next "closed")}}<p>Không phát sinh hoàn tiền.</p>{{else}}<p>{{if eq .Next "done"}}Đã hoàn{{else if .Case.Decision}}Số tiền đã duyệt{{else}}Mức hoàn tối đa{{end}}</p><strong class="money">{{money .Total}}</strong>{{end}}{{end}}
+</aside></section>{{end}}</main></body></html>

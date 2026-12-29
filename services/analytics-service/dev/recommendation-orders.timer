@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh optional Order history independently of Catalog and Inventory
+
+[Timer]
+OnActiveSec=10s
+OnUnitInactiveSec=15min
+AccuracySec=5s
+Unit=recommendation-orders.service
+
+[Install]
+WantedBy=timers.target

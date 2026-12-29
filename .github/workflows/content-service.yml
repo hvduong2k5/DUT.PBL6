@@ -1,0 +1,69 @@
+name: Content service gates
+on:
+  pull_request:
+    paths:
+      - 'services/content-service/**'
+      - 'docs/03_api_specs/admin-draft-planned.openapi.yaml'
+      - 'docs/03_api_specs/customer-draft-planned.openapi.yaml'
+      - 'docs/03_api_specs/admin-api-state-matrix.md'
+      - 'docs/03_api_specs/customer-api-state-matrix.md'
+      - '.github/workflows/content-service.yml'
+  push:
+    branches: [dev, main]
+    paths:
+      - 'services/content-service/**'
+      - '.github/workflows/content-service.yml'
+jobs:
+  content-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/content-service
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: content
+          POSTGRES_PASSWORD: content
+          POSTGRES_DB: content_test
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U content"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      CONTENT_TEST_DATABASE_URL: 'postgres://content:content@localhost:5432/content_test?sslmode=disable'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/content-service/go.mod
+          cache-dependency-path: services/content-service/go.sum
+      - name: Format check
+        run: |
+          test -z "$(gofmt -l cmd internal tests migrations)"
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Unit, HTTP and PostgreSQL integration tests with race detector
+        run: go test -race -count=1 ./...
+      - name: Explicit PostgreSQL integration run (never silently skipped)
+        run: go test -count=1 -v ./tests/integration
+      - name: Build development image
+        working-directory: .
+        run: docker build -f services/content-service/Dockerfile -t omamx/content-service:ci services/content-service
+      - name: Build Coolify image
+        working-directory: .
+        run: docker build -f services/content-service/Dockerfile.coolify -t omamx/content-service:coolify-ci services/content-service
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Lint content contracts
+        working-directory: .
+        run: |
+          npx --yes @redocly/cli lint docs/03_api_specs/admin-draft-planned.openapi.yaml
+          npx --yes @redocly/cli lint docs/03_api_specs/customer-draft-planned.openapi.yaml

@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/profile/v1/profile_updated.event.json",
+  "title": "CustomerProfileUpdatedEventV1",
+  "description": "Profile Service transactional-outbox event emitted when a customer profile row is updated. Topic: profile.events.v1. Partition key: aggregate_id (customer_id). Producer: services/profile-service/internal/repository/customer_repository.go. The outbox publisher (services/profile-service/internal/worker/outbox_publisher.go) builds a CloudEvents 1.0 envelope without subject, traceparent or correlationid.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "time", "datacontenttype", "aggregate_type", "aggregate_id", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid", "description": "Outbox row id; stable across publisher retries." },
+    "source": { "const": "/profile-service" },
+    "type": { "const": "vn.omama.profile.updated.v1" },
+    "time": { "type": "string", "format": "date-time", "description": "Publisher time (RFC3339, second precision)." },
+    "datacontenttype": { "const": "application/json" },
+    "aggregate_type": { "const": "CustomerProfile" },
+    "aggregate_id": { "type": "string", "format": "uuid", "description": "Customer profile id; also the Kafka partition key." },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["customer_id", "new_version"],
+      "properties": {
+        "customer_id": { "type": "string", "format": "uuid" },
+        "new_version": { "type": "integer", "minimum": 1, "description": "Optimistic-lock version after the update." }
+      }
+    }
+  }
+}

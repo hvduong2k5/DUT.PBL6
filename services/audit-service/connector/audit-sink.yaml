@@ -1,0 +1,82 @@
+# Audit sink: consume audit.events.v1 and append to PostgreSQL through the
+# SECURITY DEFINER function audit.append_event(jsonb).
+#
+# Uses the non-deprecated `redpanda` input/output components (Franz-based Kafka
+# client), which work against Apache Kafka as well as Redpanda.
+#
+# Required environment:
+#   REDPANDA_BROKERS - Kafka bootstrap servers (comma separated)
+#   AUDIT_DB_DSN     - postgres://audit_consumer:<password>@<host>:5432/audit_db?sslmode=verify-full
+input:
+  redpanda:
+    seed_brokers:
+      - ${REDPANDA_BROKERS:localhost:9092}
+    topics:
+      - audit.events.v1
+    consumer_group: audit-service-writer
+    start_offset: earliest
+    # Rejected messages are handled by the fallback output below instead of
+    # being replayed forever.
+    auto_replay_nacks: false
+    # tls:
+    #   enabled: true
+    # sasl:
+    #   - mechanism: SCRAM-SHA-512
+    #     username: ${REDPANDA_SASL_USERNAME}
+    #     password: ${REDPANDA_SASL_PASSWORD}
+
+pipeline:
+  processors:
+    # Validate the CloudEvent envelope and the data fields required by
+    # packages/events/schemas/audit/v1/audit_record.event.json. A failed
+    # mapping marks the message as errored instead of dropping it.
+    - mapping: |
+        root = match {
+          this.type != "vn.omama.audit.record.v1" => throw("audit sink: unexpected CloudEvent type"),
+          this.specversion != "1.0" => throw("audit sink: specversion must be 1.0"),
+          this.datacontenttype != "application/json" => throw("audit sink: datacontenttype must be application/json"),
+          !this.exists("id") || this.id == "" => throw("audit sink: id is required"),
+          !this.exists("source") || this.source == "" => throw("audit sink: source is required"),
+          !this.exists("subject") || this.subject == "" => throw("audit sink: subject is required"),
+          !this.exists("time") || this.time == "" => throw("audit sink: time is required"),
+          !this.exists("traceparent") || this.traceparent == "" => throw("audit sink: traceparent is required"),
+          !this.exists("data") => throw("audit sink: data is required"),
+          !this.exists("data.actor_id") || this.data.actor_id == "" => throw("audit sink: data.actor_id is required"),
+          !this.exists("data.actor_role") => throw("audit sink: data.actor_role is required"),
+          !this.exists("data.ip_address") => throw("audit sink: data.ip_address is required"),
+          !this.exists("data.action") || this.data.action == "" => throw("audit sink: data.action is required"),
+          !this.exists("data.entity_type") || this.data.entity_type == "" => throw("audit sink: data.entity_type is required"),
+          !this.exists("data.entity_id") || this.data.entity_id == "" => throw("audit sink: data.entity_id is required"),
+          !this.exists("data.before_state") => throw("audit sink: data.before_state is required"),
+          !this.exists("data.after_state") => throw("audit sink: data.after_state is required"),
+          !this.exists("data.prev_entity_hash") => throw("audit sink: data.prev_entity_hash is required"),
+          !this.exists("data.current_entity_hash") || this.data.current_entity_hash == "" => throw("audit sink: data.current_entity_hash is required"),
+          _ => this,
+        }
+
+output:
+  fallback:
+    # Valid messages are appended; processor failures and database errors are
+    # rejected here so the fallback below can dead-letter them.
+    - reject_errored:
+        sql_raw:
+          driver: postgres
+          dsn: ${AUDIT_DB_DSN}
+          query: SELECT audit.append_event($1::jsonb)
+          args_mapping: root = [ content().string() ]
+          batching:
+            count: 100
+            period: 1s
+    # Dead-letter instead of silently dropping. The message keeps its original
+    # payload and gains the `fallback_error` metadata set by the fallback.
+    - redpanda:
+        seed_brokers:
+          - ${REDPANDA_BROKERS:localhost:9092}
+        topic: audit.events.dlq.v1
+        key: ${! @kafka_key }
+        # tls:
+        #   enabled: true
+        # sasl:
+        #   - mechanism: SCRAM-SHA-512
+        #     username: ${REDPANDA_SASL_USERNAME}
+        #     password: ${REDPANDA_SASL_PASSWORD}

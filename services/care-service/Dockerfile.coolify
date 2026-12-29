@@ -1,0 +1,32 @@
+# syntax=docker/dockerfile:1
+# Build context: services/care-service (this module has no shared proto imports).
+FROM golang:1.27.3-bookworm AS builder
+ENV GOTOOLCHAIN=local
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN --mount=type=cache,target=/go/pkg/mod go mod download
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+COPY migrations/ ./migrations/
+ARG TARGETOS
+ARG TARGETARCH
+RUN --mount=type=cache,target=/go/pkg/mod \
+    --mount=type=cache,target=/root/.cache/go-build \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/care-service ./cmd/server && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/care-migrate ./cmd/migrate && \
+    CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath -ldflags="-s -w" -o /out/care-return-intake-status ./cmd/return-intake-status
+
+FROM alpine:3.20 AS runtime
+ENV ENVIRONMENT=production
+RUN apk add --no-cache ca-certificates tzdata wget && \
+    addgroup -g 10001 -S appgroup && \
+    adduser -u 10001 -S appuser -G appgroup
+WORKDIR /app
+COPY --from=builder --chown=10001:10001 --chmod=0555 /out/care-service /app/care-service
+COPY --from=builder --chown=10001:10001 --chmod=0555 /out/care-migrate /app/care-migrate
+COPY --from=builder --chown=10001:10001 --chmod=0555 /out/care-return-intake-status /app/care-return-intake-status
+USER appuser:appgroup
+EXPOSE 8006
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${HTTP_PORT:-8006}/health/live" || exit 1
+ENTRYPOINT ["/app/care-service"]

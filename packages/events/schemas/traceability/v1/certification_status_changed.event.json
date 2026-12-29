@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/traceability/v1/certification_status_changed.event.json",
+  "title": "TraceabilityCertificationStatusChangedEventV1",
+  "description": "Traceability Service event emitted by the certificate expiry scan when a published profile is no longer certificate-eligible. Topic: traceability.events.v1. Partition key: profile_id. Subject: profile:<profile_id>. Producer: services/traceability-service/internal/infrastructure/postgres/expiry.go; envelope shape validated in services/traceability-service/internal/domain/event.go. Status stays ACTIVE; eligible is always false and reason_code explains why.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "traceparent", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "const": "https://omama.vn/services/traceability-service" },
+    "type": { "const": "vn.omama.traceability.certification.status.changed.v1" },
+    "subject": { "type": "string", "pattern": "^profile:[0-9a-f-]{36}$" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "const": "application/json" },
+    "traceparent": { "type": "string", "pattern": "^00-(?!0{32}-)[0-9a-f]{32}-(?!0{16}-)[0-9a-f]{16}-0[01]$" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile_id", "aggregate_version", "revision", "mode", "status", "eligible", "reason_code"],
+      "properties": {
+        "profile_id": { "type": "string", "format": "uuid" },
+        "aggregate_version": { "type": "integer", "minimum": 1 },
+        "revision": { "type": "integer", "minimum": 1, "description": "Current public revision." },
+        "mode": { "enum": ["sandbox", "integration", "production"] },
+        "status": { "const": "ACTIVE" },
+        "eligible": { "const": false },
+        "reason_code": { "enum": ["CERTIFICATE_EXPIRED", "CERTIFICATE_REVIEW_DUE"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "TicketSlaBreachedEvent",
+  "description": "Published by the care SLA worker when a ticket SLA milestone passes its due time. Topic: care.events.v1. Partition key: ticket_id. Producer: services/care-service/internal/worker/sla_alerts.go.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "type": "string", "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "type": "string", "const": "https://omama.vn/services/care-service" },
+    "type": { "type": "string", "const": "vn.omama.care.ticket.sla-breached.v1" },
+    "subject": { "type": "string", "pattern": "^TICKET_SLA_MILESTONE:" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "type": "string", "const": "application/json" },
+    "correlationid": { "type": "string" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_id", "ticket_code", "milestone_id", "milestone_type", "priority", "due_at", "observed_at", "assigned_staff_id"],
+      "properties": {
+        "ticket_id": { "type": "string", "format": "uuid" },
+        "ticket_code": { "type": "string" },
+        "milestone_id": { "type": "string", "format": "uuid" },
+        "milestone_type": { "type": "string", "description": "SLA milestone kind, for example first response or resolution." },
+        "priority": { "type": "string", "description": "Ticket priority at observation time." },
+        "due_at": { "type": "string", "format": "date-time" },
+        "observed_at": { "type": "string", "format": "date-time" },
+        "assigned_staff_id": { "type": ["string", "null"], "format": "uuid" }
+      }
+    }
+  }
+}

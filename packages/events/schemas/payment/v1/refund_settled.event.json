@@ -1,0 +1,38 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://contracts.omama.example/payment/v1/refund_settled.event.json",
+  "title": "PaymentRefundSettledEventV1",
+  "description": "Financial fact emitted by Order Service when a manual refund is verified as sent and settled. Topic: payment.events.v1. Partition key: refund_id. Subject: refund:<refund_id>. Envelope built by services/order-service/internal/persistence/payment_events.go (paymentEvent); payload by Payment verify-refund evidence in services/order-service/internal/persistence/payment_refund_evidence.go. The service-local candidate services/order-service/docs/contracts/order-payment-events.candidate.schema.json describes the same wire shape and is not activated by this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["specversion", "id", "source", "type", "subject", "time", "datacontenttype", "data"],
+  "properties": {
+    "specversion": { "const": "1.0" },
+    "id": { "type": "string", "format": "uuid" },
+    "source": { "const": "https://omama.vn/services/order-service" },
+    "type": { "const": "vn.omama.payment.refund_settled.v1" },
+    "subject": { "type": "string", "pattern": "^refund:[0-9a-f-]{36}$" },
+    "time": { "type": "string", "format": "date-time" },
+    "datacontenttype": { "const": "application/json" },
+    "data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aggregate_id", "version", "ordinal", "refund_id", "receipt_id", "order_id", "amount", "currency", "settled_at", "evidence_hash"],
+      "properties": {
+        "aggregate_id": { "type": "string", "format": "uuid", "description": "Refund aggregate id; equals refund_id." },
+        "version": { "type": "integer", "minimum": 1, "description": "Refund version after verification." },
+        "ordinal": { "type": "integer", "minimum": 0 },
+        "refund_id": { "type": "string", "format": "uuid" },
+        "receipt_id": { "type": "string", "format": "uuid" },
+        "order_id": {
+          "oneOf": [{ "type": "string", "format": "uuid" }, { "type": "null" }],
+          "description": "Owning order, or null when the refund is not linked to an order."
+        },
+        "amount": { "type": "integer", "minimum": 1 },
+        "currency": { "const": "VND" },
+        "settled_at": { "type": "string", "format": "date-time", "description": "Bank settlement time from verified evidence." },
+        "evidence_hash": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      }
+    }
+  }
+}

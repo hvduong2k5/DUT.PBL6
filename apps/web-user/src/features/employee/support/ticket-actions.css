@@ -1,0 +1,11 @@
+.ticket-actions { padding: 1.25rem; border-top: 1px solid #e4d9c9; }
+.ticket-actions h3 { margin: 0 0 1rem; }
+.ticket-actions form, .ticket-actions label { display: grid; gap: .6rem; }
+.ticket-actions textarea, .ticket-actions select {
+  font: inherit; color: inherit; padding: .7rem; border: 1px solid #baad9b;
+  border-radius: .5rem; background: white; width: 100%; box-sizing: border-box;
+}
+.ticket-actions textarea { min-height: 6rem; resize: vertical; }
+.ticket-actions button { justify-self: start; }
+.ticket-actions [role="alert"] { color: #982d18; }
+.ticket-actions [role="status"] { color: #286442; }

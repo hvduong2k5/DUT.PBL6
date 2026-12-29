@@ -1,0 +1,17 @@
+{
+  "specversion": "1.0",
+  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  "source": "https://omama.vn/services/order-service",
+  "type": "vn.omama.order.campaign_payment_balance.v1",
+  "subject": "order:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  "time": "2026-12-04T02:00:00Z",
+  "datacontenttype": "application/json",
+  "data": {
+    "order_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    "campaign_id": "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    "version": 2,
+    "currency": "VND",
+    "paid_amount": 140000,
+    "refunded_amount": 40000
+  }
+}

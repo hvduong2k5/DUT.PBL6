@@ -1,0 +1,59 @@
+name: Notification service gates
+on:
+  pull_request:
+    paths:
+      - 'services/notification-service/**'
+      - '.github/workflows/notification-service.yml'
+  push:
+    branches: [dev, main]
+    paths:
+      - 'services/notification-service/**'
+      - '.github/workflows/notification-service.yml'
+jobs:
+  notification-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/notification-service
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: notification
+          POSTGRES_PASSWORD: notification
+          POSTGRES_DB: notification_test
+        ports:
+          - '5432:5432'
+        options: >-
+          --health-cmd "pg_isready -U notification"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NOTIFICATION_TEST_DATABASE_URL: 'postgres://notification:notification@localhost:5432/notification_test?sslmode=disable'
+      NOTIFICATION_REQUIRE_INTEGRATION: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: services/notification-service/go.mod
+          cache-dependency-path: services/notification-service/go.sum
+      - name: Format check
+        run: |
+          test -z "$(gofmt -l cmd internal tests migrations)"
+      - name: Vet
+        run: go vet ./...
+      - name: Build
+        run: go build ./...
+      - name: Unit, HTTP, contract and PostgreSQL tests with race detector
+        run: go test -race -count=1 ./...
+      - name: Explicit PostgreSQL integration run (never silently skipped)
+        run: go test -count=1 -v ./tests/integration
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate pinned event and local command contracts
+        run: |
+          python -m pip install jsonschema==4.26.0
+          python scripts/verify-contracts.py

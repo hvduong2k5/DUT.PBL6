@@ -1,0 +1,18 @@
+# Run in UTC with a FreshClam-managed database. Share the socket directory
+# with Care and grant its UID access via the scanner group.
+Foreground yes
+User clamav
+DatabaseDirectory /var/lib/clamav
+LocalSocket /run/clamav/clamd.sock
+LocalSocketMode 660
+FixStaleSocket yes
+StreamMaxLength 110M
+MaxFileSize 110M
+MaxScanSize 400M
+MaxScanTime 35000
+MaxRecursion 17
+MaxFiles 10000
+AlertExceedsMax yes
+MaxThreads 4
+FailIfCvdOlderThan 3
+SelfCheck 300

@@ -1,0 +1,15 @@
+{
+  "baseline": "a24492b63c364f93ad19d880798137e554898c3f",
+  "enabled": false,
+  "reason": "recipient and producer authority gates G02/G03 open",
+  "events": [
+    {
+      "topic": "order.events.v3",
+      "type": "vn.omama.order.placed.v3",
+      "source": "https://omama.vn/services/order-service",
+      "partition_key": "data.aggregate_id",
+      "schema": "order.placed.v3.schema.json",
+      "sha256": "324cdc7d83d4a0b3bc1c14602b5277e633f9077aac1aa2ee8f0e1c3f3a764952"
+    }
+  ]
+}
