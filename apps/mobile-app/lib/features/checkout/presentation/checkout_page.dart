@@ -31,6 +31,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
   final _ward = TextEditingController();
   final _district = TextEditingController();
   final _province = TextEditingController();
+  final _voucher = TextEditingController();
 
   void _syncAddressFields(CheckoutState state) {
     _name.text = state.fullName;
@@ -50,6 +51,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
       _ward,
       _district,
       _province,
+      _voucher,
     ]) {
       controller.dispose();
     }
@@ -338,12 +340,21 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 'Sản phẩm trong đơn',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
+              const SizedBox(height: AppSpacing.xs),
+              AppTextField(
+                controller: _voucher,
+                label: 'Mã ưu đãi',
+                enabled: !submitting,
+                errorText: state.fieldErrors['voucherCode'],
+                onChanged: context.read<CheckoutCubit>().setVoucher,
+              ),
+              const SizedBox(height: AppSpacing.xs),
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.local_offer_outlined),
-                  title: const Text('Kiểm tra mã ưu đãi'),
+                  title: const Text('Xem mã ưu đãi'),
                   subtitle: const Text(
-                    'Việc áp mã vào đơn hiện chưa khả dụng.',
+                    'Mức giảm được xác nhận khi đơn hàng được tiếp nhận.',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: submitting

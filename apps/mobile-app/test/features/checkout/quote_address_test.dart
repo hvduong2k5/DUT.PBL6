@@ -43,7 +43,12 @@ class _Purchase implements MvpPurchaseRepository {
   Future<MvpQuote> quote({
     required int cartRevision,
     required String addressId,
-  }) => inner.quote(cartRevision: cartRevision, addressId: addressId);
+    String? voucherCode,
+  }) => inner.quote(
+    cartRevision: cartRevision,
+    addressId: addressId,
+    voucherCode: voucherCode,
+  );
 }
 
 const _home = Address(

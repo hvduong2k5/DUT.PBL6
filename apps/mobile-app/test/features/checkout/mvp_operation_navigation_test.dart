@@ -32,10 +32,20 @@ void main() {
       expect(find.text('Thanh toán'), findsNothing);
       await tester.tap(find.text('Xem báo giá'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Lấy báo giá cả giỏ'), 250);
+      await tester.scrollUntilVisible(
+        find.text('Lấy báo giá cả giỏ'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(find.text('Lấy báo giá cả giỏ'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Lấy báo giá cả giỏ'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Xác nhận đặt hàng'), 150);
+      await tester.scrollUntilVisible(
+        find.text('Xác nhận đặt hàng'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Xác nhận đặt hàng'));
       await tester.pumpAndSettle();
       expect(find.text('Đang tạo đơn hàng'), findsOneWidget);

@@ -96,7 +96,22 @@ abstract final class ApiErrorMapper {
         'Chưa mở được thông tin thanh toán của đơn. Vui lòng thử lại sau ít phút.',
     'SHIPPING_PROVIDER_UNAVAILABLE':
         'Chưa thể tính phí vận chuyển lúc này. Vui lòng thử lại sau.',
+    // Order gives one code for every reason a voucher does not fit.
+    'VOUCHER_NOT_APPLICABLE':
+        'Mã này không áp dụng được cho đơn hàng. Mã có thể không tồn tại, đã hết hạn, hết lượt hoặc đơn chưa đạt giá trị tối thiểu.',
+    'INVALID_VOUCHER_INPUT':
+        'Mã ưu đãi chỉ dùng được khi đăng nhập và thanh toán bằng VietQR.',
+    'VOUCHER_FEATURE_DISABLED':
+        'Cửa hàng hiện chưa nhận mã ưu đãi khi đặt hàng.',
+    'ZERO_PAYMENT_NOT_SUPPORTED':
+        'Mã này đưa tổng tiền về 0đ nên chưa dùng được cho đơn hàng.',
+    'PROMOTION_UNAVAILABLE':
+        'Chưa kiểm tra được mã ưu đãi. Vui lòng thử lại hoặc gỡ mã để đặt hàng.',
+    'INVALID_PROMOTION_PROOF':
+        'Chưa kiểm tra được mã ưu đãi. Vui lòng thử lại hoặc gỡ mã để đặt hàng.',
   };
+
+  static String? messageOf(String code) => _codeMessages[code];
 
   static FailureKind _kindForStatus(int? status) => switch (status) {
     400 || 422 => FailureKind.validation,

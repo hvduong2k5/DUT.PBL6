@@ -379,10 +379,13 @@ abstract final class RepositoryFactory {
     final guestOrders = GuestOrderBook(
       sessionId: () => auth.currentUser == null ? guestOwner : null,
     );
+    final promotions = MockPromotionsRepository();
     final purchase = LocalMvpPurchaseRepository(
       cart,
       () => shopper() != null,
       principal: shopper,
+      vouchers: promotions.vouchers,
+      signedIn: () => auth.currentUser != null,
     );
     final orders = MockOrdersRepository(
       authenticated: () => auth.currentUser != null,
@@ -445,7 +448,7 @@ abstract final class RepositoryFactory {
       ),
       authRepository: auth,
       notificationsRepository: LocalNotificationsRepository(),
-      promotionsRepository: MockPromotionsRepository(),
+      promotionsRepository: promotions,
       customerAccountRepository: MockCustomerAccountRepository(
         currentUser: () => auth.currentUser,
         onUpdate: auth.updateUser,

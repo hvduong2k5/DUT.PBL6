@@ -1,11 +1,15 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:uuid/uuid.dart';
 import 'package:mobile_app/core/error/failures.dart';
+import 'package:mobile_app/core/network/api_error_mapper.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
+import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
+import 'package:mobile_app/features/promotions/domain/promotions_repository.dart';
 
 // Explicit local-only fixtures, never a fallback for a failing remote quote.
 class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
@@ -14,12 +18,16 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
     this._authenticated, {
     DateTime Function()? now,
     String? Function()? principal,
+    this._vouchers,
+    this._signedIn,
   }) : _now = now ?? DateTime.now,
        _principal = principal ?? (() => 'local-fixture');
   final CartRepository _cart;
   final bool Function() _authenticated;
   final DateTime Function() _now;
   final String? Function() _principal;
+  final Future<List<Voucher>> Function()? _vouchers;
+  final bool Function()? _signedIn;
   final _issued = <String, ({String? owner, MvpQuote quote})>{};
 
   MvpQuote issuedQuote(String id) {
@@ -89,10 +97,34 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
     ];
   }
 
+  /// Refuses codes for the same reasons Order does.
+  Future<Voucher?> _voucher(String? code, int subtotal) async {
+    if (code == null) return null;
+    Never refuse(String reason) => throw ApiException(
+      Failure(
+        kind: FailureKind.validation,
+        code: reason,
+        message: ApiErrorMapper.messageOf(reason)!,
+      ),
+    );
+    if (_vouchers == null) refuse('VOUCHER_FEATURE_DISABLED');
+    if (!(_signedIn?.call() ?? true)) refuse('INVALID_VOUCHER_INPUT');
+    final voucher = (await _vouchers())
+        .where(
+          (v) =>
+              v.code == code &&
+              v.minimum <= subtotal &&
+              v.expiresAt.isAfter(_now()),
+        )
+        .firstOrNull;
+    return voucher ?? refuse('VOUCHER_NOT_APPLICABLE');
+  }
+
   @override
   Future<MvpQuote> quote({
     required int cartRevision,
     required String addressId,
+    String? voucherCode,
   }) async {
     final current = await cart();
     final lines = (await _cart.getCart()).items;
@@ -113,6 +145,18 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
       0,
       (sum, l) => sum + int.parse(l.subtotal.units.toString()),
     );
+    final voucher = await _voucher(normalizeVoucher(voucherCode), subtotal);
+    const shippingFee = 15000;
+    final freeShipping = voucher?.type == 'FREESHIP';
+    final discount = voucher == null
+        ? 0
+        : [
+            voucher.type == 'PERCENTAGE'
+                ? subtotal * voucher.value ~/ 100
+                : voucher.value,
+            ?voucher.maximum,
+            freeShipping ? shippingFee : subtotal,
+          ].reduce(min);
     final expiry = _now()
         .toUtc()
         .add(const Duration(minutes: 2))
@@ -134,8 +178,11 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
       'catalog_snapshot_id': 'LOCAL-CATALOG',
       'shipping_quote_reference': 'LOCAL-SHIPPING',
       'subtotal': subtotal,
-      'shipping_fee': 15000,
-      'final_amount': subtotal + 15000,
+      'shipping_fee': shippingFee,
+      'voucher_code': voucher?.code,
+      'merchandise_discount': freeShipping ? 0 : discount,
+      'shipping_discount': freeShipping ? discount : 0,
+      'final_amount': subtotal + shippingFee - discount,
       'expires_at': expiry,
       'catalog_expires_at': expiry,
       'shipping_expires_at': expiry,

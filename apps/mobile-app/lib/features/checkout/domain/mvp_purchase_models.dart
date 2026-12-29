@@ -1,4 +1,5 @@
 import 'package:mobile_app/core/models/money.dart';
+import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
 
 // Public MVP target at dev7f22226. Deliberately separate from ZIP legacy DTOs.
 int _integer(Object? value, {int minimum = 0}) {
@@ -116,19 +117,38 @@ class MvpQuote {
       shippingQuoteReference = _text(json['shipping_quote_reference']),
       subtotal = _vnd(json['subtotal']),
       shippingFee = _vnd(json['shipping_fee']),
+      merchandiseDiscount = _vnd(json['merchandise_discount'] ?? 0),
+      shippingDiscount = _vnd(json['shipping_discount'] ?? 0),
+      voucherCode = normalizeVoucher(json['voucher_code'] as String?),
       total = _vnd(json['final_amount']),
       expiresAt = _date(json['expires_at']),
       catalogExpiresAt = _date(json['catalog_expires_at']),
       shippingExpiresAt = _date(json['shipping_expires_at']);
 
   final String id, paymentMethod, catalogSnapshotId, shippingQuoteReference;
-  final String? sourceAddressId;
+  final String? sourceAddressId, voucherCode;
   final int cartRevision;
   final int? sourceAddressVersion;
   final List<MvpCartItem> items;
   final MvpQuoteAddress address;
   final Money subtotal, shippingFee, total;
+  final Money merchandiseDiscount, shippingDiscount;
   final DateTime expiresAt, catalogExpiresAt, shippingExpiresAt;
+
+  /// Whether the total follows from the amounts shown above it.
+  bool get addsUp =>
+      merchandiseDiscount.compareTo(subtotal) <= 0 &&
+      shippingDiscount.compareTo(shippingFee) <= 0 &&
+      total + merchandiseDiscount + shippingDiscount == subtotal + shippingFee;
+
+  /// Label and amount of each discount the server granted.
+  List<(String, String)> get discountRows => [
+    for (final (label, amount) in [
+      ('Giảm tiền hàng', merchandiseDiscount),
+      ('Giảm phí giao hàng', shippingDiscount),
+    ])
+      if (amount.units > BigInt.zero) (label, '−${amount.format()}'),
+  ];
 
   DateTime get validUntil => [catalogExpiresAt, shippingExpiresAt].fold(
     expiresAt,

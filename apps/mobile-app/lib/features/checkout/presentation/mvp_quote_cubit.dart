@@ -1,7 +1,9 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
+import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
 
 enum MvpQuoteStatus {
   initial,
@@ -22,12 +24,19 @@ class MvpQuoteState {
     this.addressId,
     this.quote,
     this.message,
+    this.voucherCode,
+    this.voucherFailure,
   });
   final MvpQuoteStatus status;
   final MvpCart? cart;
   final List<MvpSavedAddress> addresses;
   final String? addressId, message;
   final MvpQuote? quote;
+
+  /// Sent with every quote until removed, even after a refusal: dropping it
+  /// quietly would quote the full price.
+  final String? voucherCode;
+  final Failure? voucherFailure;
   bool usableAt(DateTime now) =>
       status == MvpQuoteStatus.ready && (quote?.isUsableAt(now) ?? false);
 }
@@ -43,14 +52,20 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
   /// With [chooseNew], an address added since the last load becomes the choice.
   Future<void> load({bool chooseNew = false}) async {
     final revision = ++_revision;
-    final selected = state.addressId;
+    final selected = state.addressId, voucher = state.voucherCode;
     final known = {for (final address in state.addresses) address.id};
-    emit(const MvpQuoteState(status: MvpQuoteStatus.loading));
+    emit(MvpQuoteState(status: MvpQuoteStatus.loading, voucherCode: voucher));
     try {
       final cart = await _repository.cart();
       if (isClosed || revision != _revision) return;
       if (cart.items.isEmpty) {
-        emit(MvpQuoteState(status: MvpQuoteStatus.emptyCart, cart: cart));
+        emit(
+          MvpQuoteState(
+            status: MvpQuoteStatus.emptyCart,
+            cart: cart,
+            voucherCode: voucher,
+          ),
+        );
         return;
       }
       final addresses = List<MvpSavedAddress>.unmodifiable(
@@ -72,6 +87,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           cart: cart,
           addresses: addresses,
           addressId: address?.id,
+          voucherCode: voucher,
         ),
       );
     } catch (error) {
@@ -80,6 +96,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           MvpQuoteState(
             status: MvpQuoteStatus.failure,
             message: _message(error),
+            voucherCode: voucher,
           ),
         );
       }
@@ -95,6 +112,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
         cart: state.cart,
         addresses: state.addresses,
         addressId: id,
+        voucherCode: state.voucherCode,
       ),
     );
   }
@@ -120,23 +138,26 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
     final revision = ++_revision,
         cart = state.cart!,
         addressId = state.addressId!;
-    final addresses = state.addresses;
+    final addresses = state.addresses, voucher = state.voucherCode;
     emit(
       MvpQuoteState(
         status: MvpQuoteStatus.quoting,
         cart: cart,
         addresses: addresses,
         addressId: addressId,
+        voucherCode: voucher,
       ),
     );
     try {
       final quote = await _repository.quote(
         cartRevision: cart.revision,
         addressId: addressId,
+        voucherCode: voucher,
       );
       if (isClosed || revision != _revision) return;
       if (quote.cartRevision != cart.revision ||
           quote.paymentMethod != 'VIETQR' ||
+          quote.voucherCode != voucher ||
           quote.sourceAddressId != null && quote.sourceAddressId != addressId ||
           !quote.isUsableAt(_now())) {
         throw const FormatException('Expired or mismatched quote');
@@ -148,20 +169,77 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           addresses: addresses,
           addressId: addressId,
           quote: quote,
+          voucherCode: voucher,
         ),
       );
     } catch (error) {
-      if (!isClosed && revision == _revision) {
-        // Discard stale authority. Retry starts with load(), not a new order.
+      if (isClosed || revision != _revision) return;
+      if (error is ApiException &&
+          voucher != null &&
+          isVoucherFailure(error.failure)) {
+        // Cart and address still hold; only the code needs another look.
         emit(
           MvpQuoteState(
-            status: MvpQuoteStatus.failure,
-            message: _message(error),
+            status: MvpQuoteStatus.editing,
+            cart: cart,
+            addresses: addresses,
+            addressId: addressId,
+            voucherCode: voucher,
+            voucherFailure: error.failure,
           ),
         );
+        return;
       }
+      // Discard stale authority. Retry starts with load(), not a new order.
+      emit(
+        MvpQuoteState(
+          status: MvpQuoteStatus.failure,
+          message: _message(error),
+          voucherCode: voucher,
+        ),
+      );
     }
   }
+
+  /// Quotes the cart with [raw]; the server decides what it is worth.
+  Future<void> applyVoucher(String raw) async {
+    if (state.status == MvpQuoteStatus.quoting) return;
+    final code = normalizeVoucher(raw);
+    if (code == null || !isVoucherCode(code)) {
+      _setVoucher(
+        state.voucherCode,
+        failure: Failure(
+          kind: FailureKind.validation,
+          message: code == null
+              ? 'Vui lòng nhập mã ưu đãi.'
+              : malformedVoucherMessage,
+        ),
+      );
+      return;
+    }
+    _setVoucher(code);
+    await requestQuote();
+  }
+
+  Future<void> removeVoucher() async {
+    if (state.status == MvpQuoteStatus.quoting) return;
+    final requote = state.voucherCode != null;
+    _setVoucher(null);
+    if (requote) await requestQuote();
+  }
+
+  void _setVoucher(String? code, {Failure? failure}) => emit(
+    MvpQuoteState(
+      status: state.status,
+      cart: state.cart,
+      addresses: state.addresses,
+      addressId: state.addressId,
+      quote: state.quote,
+      message: state.message,
+      voucherCode: code,
+      voucherFailure: failure,
+    ),
+  );
 
   String _message(Object error) => error is ApiException
       ? error.failure.message
