@@ -97,7 +97,7 @@ def options(text, slots):
         r"giao|van don|van chuyen|ship|tracking|track|den dau|toi dau|toi chua|dang o dau|"
         r"toi ch|den ch|nhan ch|hang minh|hang cua minh|bjo den|bao h toi|chua toi|chua thay hang|"
         r"khi nao (den|toi|nhan)|bao gio (den|toi|nhan)|bao lau.*(toi|den|nhan)|"
-        r"chung nao|nhan dc|eta|hang dau|hang (toi|ve|den)|hang cua"
+        r"chung nao|nhan dc|eta|hang dau|hang (toi|ve|den)|hang cua|van chua den|shipper|chua nhan duoc"
     )
     history = has(
         r"da (mua|dat)|tung mua|mua gi(?! lam qua| tang| cho)|mua nhung|lich su mua|vua mua|mua gan day|lan truoc|"
@@ -116,6 +116,15 @@ def options(text, slots):
     fee = has(r"phi ship|phi van chuyen|phi giao|ship (het |mat )?(bao nhieu|bn)|tien ship")
     if fee and not voucher and not CODE.search(text):
         return Options(["shipping_fee"], ["shipping_fee"])
+    if not CODE.search(text) and (
+        has(
+            r"huong dan|cach quet|quet ma|kiem tra ma|dieu kien voucher|ho tro|khieu nai|thanh phan|han su dung|hsd|bao quan|han dung|de duoc bao lau"
+        )
+        or (trace and not slots.get("order_ids") and not has(r"don|dh|da mua|cua toi"))
+    ):
+        return Options([FAQ], [FAQ])
+    if slots.get("cart_focus") and has(r"ma nao|voucher|giam gia|uu dai|ma giam"):
+        cart = voucher = True
     account = []
     if cart or "giỏ" in text.lower():
         account.append(CART)
@@ -142,7 +151,15 @@ def options(text, slots):
         or has(
             r"don|dh|d h|donhang|order|donhag|donh|donhg|don hn|don nao|ord|donhangnao|don hang|dhang"
         )
-        or (not product and (history or shipping or follow or has(r"co dat gi|dat gi|lsmh|da mua")))
+        or (
+            not product
+            and (
+                history
+                or shipping
+                or follow
+                or has(r"co dat gi|dat gi|lsmh|da mua|mua j|mua cai j|mua nhung j|mua gi gan day")
+            )
+        )
     ):
         focus = "recent"
         if has(r"dang giao|dang van chuyen|dang ship"):
@@ -191,7 +208,7 @@ def options(text, slots):
         return Options(["greeting"], ["greeting"])
     if has(r"so sanh|khac nhau|khac gi|vs|va loai nao"):
         return Options(["compare_products", "search_products"], ["compare_products"])
-    if has(r"lam duoc gi|giup gi|ban la ai"):
+    if has(r"lam duoc gi|giup gi|ban la ai|biet lam gi"):
         return Options(["help"], ["help"])
     if (
         not slots.get("catalog_topic")

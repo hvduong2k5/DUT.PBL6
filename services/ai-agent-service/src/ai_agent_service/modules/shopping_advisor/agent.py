@@ -26,6 +26,7 @@ from .turn_plan import (
     choose,
     clean,
     options,
+    redacted,
 )
 
 LOGIN = "Bạn đăng nhập bằng tài khoản đã mua hàng nhé. Sau đó mình có thể tra cứu cho bạn mà không cần nhập mã đơn."
@@ -155,7 +156,9 @@ async def order_answer(advisor, ctx, state, text, slots, opt, plan):
         if (
             required == LIST
             and not index
-            and not any(x in plan + next_reads for x in (TRACK, DETAIL))
+            and (
+                next_reads == ["finish"] or not any(x in plan + next_reads for x in (TRACK, DETAIL))
+            )
         ):
             return describe(row)
         plan = next_reads or plan
@@ -296,11 +299,15 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
             action = plan[0]
             try:
                 if action in ORDER_READS:
+                    slots.pop("cart_focus", None)
                     intent = "order_status"
                     reply = await order_answer(advisor, ctx, state, text, slots, opt, plan)
                     await asyncio.to_thread(store.set_slots, conv.id, slots)
                 elif action in (CART, POINTS, VOUCHERS):
                     reply = await account_answer(advisor, ctx, state, opt, plan)
+                    slots.pop("order_ids", None)
+                    slots["cart_focus"] = CART in opt.actions
+                    await asyncio.to_thread(store.set_slots, conv.id, slots)
                 elif action == "shipping_fee":
                     reply = (
                         "Phí giao hàng được tính ở bước thanh toán theo địa chỉ nhận và kiện hàng."
@@ -318,7 +325,7 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
                     reply = "Bạn muốn mình kiểm tra các đơn hàng của bạn đúng không?"
                 elif action == FAQ:
                     intent = "faq"
-                    ctx.question = text
+                    ctx.question = redacted(text)
                     data = await read(advisor, ctx, state, FAQ)
                     reply = (
                         data.get("answer")

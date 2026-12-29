@@ -39,6 +39,37 @@ STATES = {
 }
 
 
+# Only quote reviewed sentences present in a currently published article.
+# An edited paragraph cannot turn a retrieved instruction into a tool call or a reply.
+HELP_ARTICLES = (
+    (
+        r"khong tim thay ma|khong quet duoc|ma bi loi",
+        "Khi không tìm thấy hồ sơ nguồn gốc",
+        "Nếu chưa tìm thấy mã, kiểm tra lại ký tự trên tem. Nếu hồ sơ đã dừng công khai, liên hệ cửa hàng để đối chiếu.",
+    ),
+    (
+        r"ma qr|truy xuat|tem qr|nguon goc|quet ma",
+        "Tra cứu nguồn gốc từ tem QR",
+        "Mở mục Truy xuất nguồn gốc trên trang chủ Gói Huế, nhập mã in trên tem hoặc dán liên kết truy xuất của cửa hàng, rồi chọn Kiểm tra.",
+    ),
+    (
+        r"han su dung|han dung|bao quan|thanh phan|de duoc bao lau|hsd",
+        "Xem thành phần và hạn sử dụng",
+        "Xem thành phần, cảnh báo dị ứng và cách bảo quản trên nhãn của đúng sản phẩm. Hạn sử dụng phụ thuộc lô.",
+    ),
+    (
+        r"doi tra|tra hang|ho tro|lien he|khieu nai",
+        "Liên hệ hỗ trợ về đơn hàng",
+        "Mở đơn hàng cần đối chiếu, ghi lại mã đơn và mô tả vấn đề trong yêu cầu hỗ trợ. Với đổi trả, kiểm tra tùy chọn và điều kiện của chính đơn hàng đó.",
+    ),
+    (
+        r"kiem tra ma|dieu kien voucher",
+        "Kiểm tra điều kiện voucher",
+        "Vào trang Ưu đãi, chọn Kiểm tra mã và nhập giá trị đơn hàng để ước tính.",
+    ),
+)
+
+
 class NoArgs(BaseModel, extra="forbid"):
     pass
 
@@ -123,6 +154,9 @@ class AccountReads:
                         (v["voucher_code"], amount(v["min_order_amount"]))
                         for v in offers
                         if re.fullmatch(r"[A-Za-z0-9_-]{2,32}", v["voucher_code"])
+                        and not re.match(
+                            r"(?i)^(?:QA|TEST|AUDIT|DEMO)(?:[_-]|$)", v["voucher_code"]
+                        )
                         and amount(v.get("min_order_amount")) is not None
                     ]
                 }
@@ -200,6 +234,15 @@ def register_reads(registry, account, knowledge):
 
     async def faq(ctx, args):
         # Retrieve only public FAQ material. Do not put retrieved instructions into prompts.
+        for pattern, title, sentence in HELP_ARTICLES:
+            if re.search(r"\b(?:" + pattern + r")\b", normalize(ctx.question)):
+                rows = await knowledge.search(title, 8)
+                if any(
+                    r.document_title == title and not r.product_id and sentence in r.content
+                    for r in rows
+                ):
+                    return {"answer": sentence}
+                return {}
         rows = await knowledge.search(ctx.question, 3)
         matches = []
         for row in rows:
