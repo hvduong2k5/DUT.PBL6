@@ -82,6 +82,29 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  Future<bool> signInWithPasswordAfterRegister({
+    required String email,
+    required String password,
+  }) async {
+    if (!usesBrowserIdentity || state.pending || state.user != null) {
+      return false;
+    }
+    final revision = ++_sessionRevision;
+    emit(const AuthState(status: AuthStatus.submitting));
+    try {
+      final session = await (_repository as BrowserAuthRepository)
+          .signInWithPassword(email: email, password: password);
+      if (isClosed || revision != _sessionRevision) return false;
+      emit(AuthState(status: AuthStatus.authenticated, user: session.user));
+      return true;
+    } catch (_) {
+      // Leave the pending state: the caller falls back to the browser PKCE
+      // login, which refuses to start while another submit is pending.
+      if (!isClosed && revision == _sessionRevision) emit(const AuthState());
+      return false;
+    }
+  }
+
   Future<bool> registerIdentity({
     required String firstName,
     required String lastName,

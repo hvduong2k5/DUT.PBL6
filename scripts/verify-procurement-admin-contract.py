@@ -175,7 +175,7 @@ def main():
     # no backend endpoint, so Kong must not invent routes for them.
     all_services = {s["name"]: s for s in kong["services"]}
     assert len(kong["services"]) == 20
-    assert sum(len(s.get("routes", [])) for s in kong["services"]) == 64
+    assert sum(len(s.get("routes", [])) for s in kong["services"]) == 65
     identity_routes = {r["name"]: r for r in all_services["identity-service"]["routes"]}
     assert identity_routes["identity-procurement-bff"]["paths"] == ["~/api/v1/admin/procurement-api(/|$)"]
     analytics = all_services["analytics-service"]

@@ -47,7 +47,7 @@
       "clientId": "frontend-web",
       "enabled": true,
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": false,
+      "directAccessGrantsEnabled": true,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
         "https://api.omama.vn/api/v1/public/auth/callback",
@@ -127,7 +127,7 @@
       "clientId": "mobile-app",
       "enabled": true,
       "standardFlowEnabled": true,
-      "directAccessGrantsEnabled": false,
+      "directAccessGrantsEnabled": true,
       "clientAuthenticatorType": "client-secret",
       "redirectUris": [
         "omama://auth/callback"

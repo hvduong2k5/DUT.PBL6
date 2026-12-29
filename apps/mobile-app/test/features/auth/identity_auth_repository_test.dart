@@ -414,6 +414,37 @@ void main() {
     },
   );
   test(
+    'password session after register signs in without opening the browser',
+    () async {
+      final f = Fixture();
+      f.overrides['/api/v1/public/auth/password-session'] = {
+        ...session.toJson(),
+        'sessionId': 'password.cookie',
+      };
+      final cubit = AuthCubit(f.repo);
+      expect(
+        await cubit.signInWithPasswordAfterRegister(
+          email: 'QA@EXAMPLE.INVALID',
+          password: 'SyntheticTest!2026',
+        ),
+        isTrue,
+      );
+      expect(cubit.state.user, isNotNull);
+      expect(f.browserCalls, 0);
+      final request = f.requests.lastWhere(
+        (r) => r.uri.path.endsWith('/password-session'),
+      );
+      expect(request.method, 'POST');
+      expect(request.data, {
+        'email': 'qa@example.invalid',
+        'password': 'SyntheticTest!2026',
+        'clientType': 'mobile',
+      });
+      expect((await f.store.read())!.sessionId, 'password.cookie');
+      await cubit.close();
+    },
+  );
+  test(
     'password change and logout use target verbs; local logout survives server failure',
     () async {
       final f = Fixture();

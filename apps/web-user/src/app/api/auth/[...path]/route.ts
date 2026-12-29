@@ -6,7 +6,7 @@ import { getTrustedAccessToken } from "@/lib/auth/server-credential";
 import { ownerLogout, ownerRequest } from "@/lib/auth/owner-bff";
 import { clearOidc, oidcLogout, oidcSessionResponse, trustedOidcOrigin } from "@/lib/auth/oidc";
 import { identitySession } from "@/lib/auth/identity-session";
-import { registerIdentity } from "@/lib/auth/registration";
+import { registerAutoSession, registerIdentity } from "@/lib/auth/registration";
 import {
   mapCustomerCoreSession,
   toCustomerCoreLogin,
@@ -117,6 +117,7 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
       if (method !== "GET" && !trustedOwnerOrigin(request)) return NextResponse.json({ code: "ORIGIN_NOT_ALLOWED" }, { status: 403 });
       const credential = getTrustedAccessToken(request);
       if (method === "POST" && path === "register") return await registerIdentity(request);
+      if (method === "POST" && path === "password-session") return await registerAutoSession(request);
       if (method === "POST" && path === "logout") return await ownerLogout(credential);
       if ((method === "GET" && path === "me") || (method === "POST" && path === "refresh")) {
         if (!credential) return NextResponse.json({ code: "AUTH_REQUIRED" }, { status: 401 });
