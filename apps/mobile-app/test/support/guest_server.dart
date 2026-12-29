@@ -38,6 +38,15 @@ class GuestServer implements HttpClientAdapter {
   final mergeKeys = <String>[];
   Set<String> offSale = {};
 
+  /// What `GET /profile/addresses` answers for the account.
+  List<Map<String, dynamic>> addresses = [];
+
+  /// Codes Promotion accepts: (kind, amount, minimum order).
+  final vouchers = <String, (String, int, int)>{};
+
+  /// Whether Order has a Promotion provider configured.
+  bool vouchersEnabled = true;
+
   /// Refuses `METHOD /path` with this status and code.
   final refusals = <String, (int, String)>{};
   String principalType = 'CUSTOMER';
@@ -225,7 +234,7 @@ class GuestServer implements HttpClientAdapter {
           ],
         });
       case 'GET /profile/addresses':
-        return _json(200, <Object>[]);
+        return _json(200, addresses);
       case 'POST /cart':
         final guest = sessions[body['guest_token']];
         if (guest == null) return _refuse(401, 'GUEST_SESSION_INVALID');
@@ -293,10 +302,28 @@ class GuestServer implements HttpClientAdapter {
         );
         return _json(200, _cart(owner));
       case 'POST /checkout/quote':
-        final address = body['address'];
-        if ((address == null) == (body['shipping_address_id'] == null)) {
+        // The order of these checks is the one Order uses.
+        final code = body['voucher_code'];
+        if (code != null && !vouchersEnabled) {
+          return _refuse(422, 'VOUCHER_FEATURE_DISABLED');
+        }
+        if (code != null && owner != _customer) {
+          return _refuse(422, 'INVALID_VOUCHER_INPUT');
+        }
+        final savedId = body['shipping_address_id'];
+        if ((body['address'] == null) == (savedId == null)) {
           return _refuse(422, 'ADDRESS_REQUIRED');
         }
+        final saved = addresses.where((a) => a['id'] == savedId).firstOrNull;
+        final address =
+            body['address'] ??
+            {
+              'recipient_name': saved!['recipient_name'],
+              'phone': saved['phone_number'],
+              'street': saved['street_address'],
+              'ward_code': saved['ward_code'],
+              'province_code': saved['province_code'],
+            };
         if (body['cart_revision'] != (revisions[owner] ?? 0)) {
           return _refuse(409, 'VERSION_CONFLICT');
         }
@@ -305,6 +332,12 @@ class GuestServer implements HttpClientAdapter {
           0,
           (sum, i) => sum + 25000 * ((i as Map)['quantity'] as int),
         );
+        final voucher = vouchers[code];
+        if (code != null && (voucher == null || subtotal < voucher.$3)) {
+          return _refuse(422, 'VOUCHER_NOT_APPLICABLE');
+        }
+        final amount = voucher?.$2 ?? 0;
+        final freeShipping = voucher?.$1 == 'FREE_SHIPPING';
         final expiry = _in(const Duration(minutes: 5));
         return _json(
           200,
@@ -318,7 +351,10 @@ class GuestServer implements HttpClientAdapter {
             'shipping_quote_reference': 'shipping',
             'subtotal': subtotal,
             'shipping_fee': 15000,
-            'final_amount': subtotal + 15000,
+            'voucher_code': ?code,
+            'merchandise_discount': freeShipping ? 0 : amount,
+            'shipping_discount': freeShipping ? amount : 0,
+            'final_amount': subtotal + 15000 - amount,
             'expires_at': expiry,
             'catalog_expires_at': expiry,
             'shipping_expires_at': expiry,

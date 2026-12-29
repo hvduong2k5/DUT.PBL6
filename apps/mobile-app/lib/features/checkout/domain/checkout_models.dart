@@ -20,6 +20,7 @@ class CheckoutDraft extends Equatable {
     required this.province,
     required this.cart,
     this.paymentMethod = PaymentMethod.cod,
+    this.voucherCode,
   });
   final String fullName;
   final String phone;
@@ -29,6 +30,7 @@ class CheckoutDraft extends Equatable {
   final String province;
   final Cart cart;
   final PaymentMethod paymentMethod;
+  final String? voucherCode;
   @override
   List<Object?> get props => [
     fullName,
@@ -39,6 +41,7 @@ class CheckoutDraft extends Equatable {
     province,
     cart,
     paymentMethod,
+    voucherCode,
   ];
 }
 

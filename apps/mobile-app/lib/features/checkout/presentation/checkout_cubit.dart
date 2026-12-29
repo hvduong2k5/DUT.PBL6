@@ -5,6 +5,7 @@ import 'package:mobile_app/features/account/domain/address_repository.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
+import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_location.dart';
@@ -25,6 +26,7 @@ class CheckoutState extends Equatable {
     this.loadingSavedAddress = false,
     this.checkedSavedAddresses = false,
     this.paymentMethod = PaymentMethod.cod,
+    this.voucherCode = '',
     this.fieldErrors = const {},
     this.message,
     this.confirmation,
@@ -44,6 +46,7 @@ class CheckoutState extends Equatable {
   final bool loadingSavedAddress;
   final bool checkedSavedAddresses;
   final PaymentMethod paymentMethod;
+  final String voucherCode;
   final Map<String, String> fieldErrors;
   final String? message;
   final OrderConfirmation? confirmation;
@@ -63,6 +66,7 @@ class CheckoutState extends Equatable {
     bool? loadingSavedAddress,
     bool? checkedSavedAddresses,
     PaymentMethod? paymentMethod,
+    String? voucherCode,
     Map<String, String>? fieldErrors,
     String? message,
     OrderConfirmation? confirmation,
@@ -83,6 +87,7 @@ class CheckoutState extends Equatable {
     loadingSavedAddress: loadingSavedAddress ?? this.loadingSavedAddress,
     checkedSavedAddresses: checkedSavedAddresses ?? this.checkedSavedAddresses,
     paymentMethod: paymentMethod ?? this.paymentMethod,
+    voucherCode: voucherCode ?? this.voucherCode,
     fieldErrors: fieldErrors ?? this.fieldErrors,
     message: message,
     confirmation: confirmation ?? this.confirmation,
@@ -106,6 +111,7 @@ class CheckoutState extends Equatable {
     loadingSavedAddress,
     checkedSavedAddresses,
     paymentMethod,
+    voucherCode,
     fieldErrors,
     message,
     confirmation,
@@ -249,6 +255,12 @@ class CheckoutCubit extends Cubit<CheckoutState> {
 
   void setPayment(PaymentMethod value) =>
       _edit(state.copyWith(paymentMethod: value));
+  void setVoucher(String value) => _edit(
+    state.copyWith(
+      voucherCode: value,
+      fieldErrors: {...state.fieldErrors}..remove('voucherCode'),
+    ),
+  );
   Map<String, String> validate() {
     final errors = <String, String>{};
     if (state.fullName.trim().length < 2) {
@@ -273,6 +285,10 @@ class CheckoutCubit extends Cubit<CheckoutState> {
         !province.wards.any((item) => item.name == state.ward)) {
       errors['locations'] =
           'Vui lòng chọn tỉnh/thành và phường/xã trong khu vực giao hàng.';
+    }
+    final voucher = normalizeVoucher(state.voucherCode);
+    if (voucher != null && !isVoucherCode(voucher)) {
+      errors['voucherCode'] = malformedVoucherMessage;
     }
     return errors;
   }
@@ -314,6 +330,7 @@ class CheckoutCubit extends Cubit<CheckoutState> {
           province: state.province.trim(),
           cart: _cart,
           paymentMethod: state.paymentMethod,
+          voucherCode: normalizeVoucher(state.voucherCode),
         ),
         idempotencyKey: _idempotencyKey,
       );
@@ -328,7 +345,11 @@ class CheckoutCubit extends Cubit<CheckoutState> {
         state.copyWith(
           status: CheckoutStatus.failure,
           fieldErrors: error is ApiException
-              ? error.failure.fieldErrors
+              ? {
+                  ...error.failure.fieldErrors,
+                  if (isVoucherFailure(error.failure))
+                    'voucherCode': error.failure.message,
+                }
               : const {},
           message: error is ApiException
               ? error.failure.message

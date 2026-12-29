@@ -187,7 +187,7 @@ class _PromotionsPageState extends State<PromotionsPage> {
               ],
               const SizedBox(height: 16),
               Text(
-                '${cubit.canValidate ? 'Kiểm tra mã chưa áp dụng ưu đãi vào đơn. ' : ''}Tính năng áp mã khi đặt hàng hiện chưa khả dụng.',
+                '${cubit.canValidate ? 'Kiểm tra mã chưa áp dụng ưu đãi vào đơn. ' : ''}Nhập mã khi xem báo giá giỏ hàng để được giảm. Mã dùng cho tài khoản đã đăng nhập.',
                 style: const TextStyle(
                   fontSize: 13,
                   color: AppColors.textMuted,

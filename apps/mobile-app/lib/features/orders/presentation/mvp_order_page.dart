@@ -130,6 +130,7 @@ class MvpOrderPage extends StatelessWidget {
                     rows: [
                       ('Tiền hàng', order.subtotal.format()),
                       ('Phí giao hàng', order.shippingFee.format()),
+                      ...?order.snapshot?.discountRows,
                     ],
                     total: ('Tổng đơn', order.total.format()),
                   ),

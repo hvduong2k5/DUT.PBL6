@@ -45,6 +45,7 @@ class GuestMvpPurchaseRepository implements MvpPurchaseRepository {
   Future<MvpQuote> quote({
     required int cartRevision,
     required String addressId,
+    String? voucherCode,
   }) async {
     final address = (await savedAddresses())
         .where((address) => address.id == addressId)
@@ -60,6 +61,7 @@ class GuestMvpPurchaseRepository implements MvpPurchaseRepository {
     return _sessions.run(
       () => _purchase.quoteFor(
         cartRevision: cartRevision,
+        voucherCode: voucherCode,
         destination: {
           'address': {
             'recipient_name': address.recipient,

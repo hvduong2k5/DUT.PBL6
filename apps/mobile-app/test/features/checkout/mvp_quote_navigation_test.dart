@@ -45,10 +45,15 @@ class _Scenario implements MvpPurchaseRepository {
   Future<MvpQuote> quote({
     required int cartRevision,
     required String addressId,
+    String? voucherCode,
   }) {
     quoteCalls++;
     return pending?.future ??
-        delegate.quote(cartRevision: cartRevision, addressId: addressId);
+        delegate.quote(
+          cartRevision: cartRevision,
+          addressId: addressId,
+          voucherCode: voucherCode,
+        );
   }
 }
 
@@ -110,14 +115,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Báo giá cả giỏ'), findsOneWidget);
       expect(find.byType(Checkbox), findsNothing);
-      await tester.scrollUntilVisible(find.text('Lấy báo giá cả giỏ'), 250);
+      await tester.scrollUntilVisible(
+        find.text('Lấy báo giá cả giỏ'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Lấy báo giá cả giỏ'));
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Tổng báo giá'), -250);
+      await tester.scrollUntilVisible(
+        find.text('Tổng báo giá'),
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Tổng báo giá'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.textContaining('Chưa thể đặt hàng'),
         100,
+        scrollable: find.byType(Scrollable).first,
       );
       expect(find.textContaining('Chưa thể đặt hàng'), findsOneWidget);
       expect((await d.cartRepository.getCart()).items.length, 2);
@@ -159,7 +173,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('Lấy báo giá cả giỏ'), 250);
+      await tester.scrollUntilVisible(
+        find.text('Lấy báo giá cả giỏ'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Lấy báo giá cả giỏ'));
       await tester.pumpAndSettle();
       final expiredId = c.state.quote!.id;
@@ -168,14 +186,23 @@ void main() {
       await tester.scrollUntilVisible(
         find.textContaining('Báo giá đã hết hạn'),
         150,
+        scrollable: find.byType(Scrollable).first,
       );
       expect(find.textContaining('Báo giá đã hết hạn'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Lấy báo giá mới'), 150);
+      await tester.scrollUntilVisible(
+        find.text('Lấy báo giá mới'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Lấy báo giá mới'));
       await tester.pumpAndSettle();
       expect(c.state.quote!.id, isNot(expiredId));
       expect(c.state.usableAt(now), isTrue);
-      await tester.scrollUntilVisible(find.text('Tổng báo giá'), -150);
+      await tester.scrollUntilVisible(
+        find.text('Tổng báo giá'),
+        -150,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('Tổng báo giá'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -209,7 +236,11 @@ void main() {
       await tester.tap(find.text('Tải lại địa chỉ'));
       await tester.pumpAndSettle();
       r.pending = Completer<MvpQuote>();
-      await tester.scrollUntilVisible(find.text('Lấy báo giá cả giỏ'), 250);
+      await tester.scrollUntilVisible(
+        find.text('Lấy báo giá cả giỏ'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Lấy báo giá cả giỏ'));
       await tester.pump();
       expect(find.text('Đang xử lý...'), findsOneWidget);

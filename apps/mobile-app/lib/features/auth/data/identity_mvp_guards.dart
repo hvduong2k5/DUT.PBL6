@@ -42,7 +42,12 @@ class IdentityMvpPurchaseGuard implements MvpPurchaseRepository {
   Future<MvpQuote> quote({
     required int cartRevision,
     required String addressId,
-  }) => _current.quote(cartRevision: cartRevision, addressId: addressId);
+    String? voucherCode,
+  }) => _current.quote(
+    cartRevision: cartRevision,
+    addressId: addressId,
+    voucherCode: voucherCode,
+  );
 }
 
 class IdentityMvpCheckoutGuard implements MvpCheckoutRepository {

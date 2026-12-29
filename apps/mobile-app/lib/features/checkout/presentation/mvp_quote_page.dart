@@ -15,8 +15,10 @@ import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_empty_view.dart';
 import 'package:mobile_app/features/account/domain/address.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
+import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_checkout_cubit.dart';
+import 'package:mobile_app/features/checkout/presentation/quote_voucher_section.dart';
 import 'package:mobile_app/app/router/routes.dart';
 
 class MvpQuotePage extends StatefulWidget {
@@ -39,6 +41,7 @@ class MvpQuotePage extends StatefulWidget {
 
 class _MvpQuotePageState extends State<MvpQuotePage> {
   Timer? _timer;
+  final _voucher = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -51,6 +54,7 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
 
   Future<void> _addAddress([MvpSavedAddress? typed]) async {
     final cubit = context.read<MvpQuoteCubit>();
+    final requote = cubit.state.quote != null;
     final saved = await context.push<bool>(
       AppRoutes.addressForm,
       extra: typed == null
@@ -66,12 +70,36 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
               provinceCode: typed.provinceCode,
             ),
     );
-    if (saved == true && !cubit.isClosed) await cubit.load(chooseNew: true);
+    if (saved != true || cubit.isClosed) return;
+    await cubit.load(chooseNew: true);
+    if (requote && !cubit.isClosed) await cubit.requestQuote();
+  }
+
+  void _applyVoucher() {
+    _voucher.text = normalizeVoucher(_voucher.text) ?? '';
+    context.read<MvpQuoteCubit>().applyVoucher(_voucher.text);
+  }
+
+  void _removeVoucher() {
+    _voucher.clear();
+    context.read<MvpQuoteCubit>().removeVoucher();
+  }
+
+  /// Quotes with whatever the code field holds now.
+  void _quote() {
+    final cubit = context.read<MvpQuoteCubit>();
+    final typed = normalizeVoucher(_voucher.text);
+    if (typed != cubit.state.voucherCode) {
+      typed == null ? _removeVoucher() : _applyVoucher();
+    } else {
+      cubit.state.quote == null ? cubit.requestQuote() : cubit.refreshQuote();
+    }
   }
 
   @override
   void dispose() {
     _timer?.cancel();
+    _voucher.dispose();
     super.dispose();
   }
 
@@ -204,7 +232,9 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                     onChanged: pending
                         ? null
                         : (id) {
-                            if (id != null) cubit.selectAddress(id);
+                            if (id == null) return;
+                            cubit.selectAddress(id);
+                            if (quote != null) cubit.requestQuote();
                           },
                   ),
                   const SizedBox(height: 12),
@@ -262,6 +292,14 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                       ),
                     ),
                   ),
+                const SizedBox(height: 16),
+                QuoteVoucherSection(
+                  state: state,
+                  controller: _voucher,
+                  guest: widget.guest,
+                  onApply: _applyVoucher,
+                  onRemove: _removeVoucher,
+                ),
                 if (quote != null) ...[
                   const SizedBox(height: 16),
                   HeritageFrame(
@@ -271,6 +309,8 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                       children: [
                         _Amount('Tiền hàng', quote.subtotal.format()),
                         _Amount('Phí giao hàng', quote.shippingFee.format()),
+                        for (final (label, amount) in quote.discountRows)
+                          _Amount(label, amount),
                         const Divider(height: 16),
                         _Amount(
                           'Tổng báo giá',
@@ -308,6 +348,11 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                           ? () => context.push(AppRoutes.checkoutOperation)
                           : usable && checkout?.canStart == true
                           ? () async {
+                              // A code typed but not applied yet would be lost.
+                              if (normalizeVoucher(_voucher.text) !=
+                                  state.voucherCode) {
+                                return _quote();
+                              }
                               final controller = context
                                   .read<MvpCheckoutCubit>();
                               await controller.start(quote);
@@ -330,14 +375,12 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                         ? 'Lấy báo giá cả giỏ'
                         : 'Lấy báo giá mới',
                     loading: pending,
-                    onPressed: quote == null
-                        ? cubit.requestQuote
-                        : cubit.refreshQuote,
+                    onPressed: _quote,
                   )
                 else
                   AppSecondaryButton(
                     label: pending ? 'Đang xử lý...' : 'Lấy báo giá mới',
-                    onPressed: pending ? null : cubit.refreshQuote,
+                    onPressed: pending ? null : _quote,
                   ),
                 const SizedBox(height: 8),
                 OutlinedButton(
