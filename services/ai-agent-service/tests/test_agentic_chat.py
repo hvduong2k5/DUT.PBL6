@@ -355,3 +355,28 @@ async def test_no_model_access_to_order_code(bot):
 async def test_public_trace_instructions_do_not_require_identity(bot, q):
     await bot.ask(q)
     assert bot.tools == ["search_knowledge"] and not bot.requests
+
+
+@pytest.mark.parametrize(
+    "text", ["có gì bên trong?", "ben trong", "gom j", "tôi đặt gì trong đó", "có j"]
+)
+async def test_short_contents_follow_up(bot, text):
+    await bot.ask("đh?", OWNER)
+    assert "Mè xửng" in await bot.ask(text, OWNER)
+    assert bot.tools == [DETAIL]
+
+
+async def test_semantic_follow_up_can_only_recheck_verified_selection(bot):
+    await bot.ask("đh?", OWNER)
+    bot.nova(response(DETAIL))
+    assert "Mè xửng" in await bot.ask("chiếc vừa nãy ấy", OWNER)
+    assert bot.tools == [DETAIL]
+    bot.nova(response(LIST))
+    assert "vừa rồi" in await bot.ask("chiếc vừa nãy ấy", OWNER)
+    assert not bot.tools
+
+
+async def test_switch_to_product_after_order(bot):
+    await bot.ask("đh?", OWNER)
+    assert "45.000đ" in await bot.ask("trà tim sen giá bao nhiêu", OWNER)
+    assert LIST not in bot.tools and DETAIL not in bot.tools

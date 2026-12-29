@@ -87,9 +87,12 @@ async def order_answer(advisor, ctx, state, text, slots, opt, plan):
     code = CODE.search(text)
     index = selection(q)
     required = opt.fallback[0]
+    if required == "clarify" and len(previous) == 1:
+        required = plan[0]
+        ctx.selected_order = previous[0]
     if code:
         ctx.selected_order = code[1].lower()
-    elif index and previous:
+    elif not ctx.selected_order and index and previous:
         if index > len(previous):
             return "Danh sách vừa rồi không có đơn ở vị trí đó. Bạn chọn lại số thứ tự nhé."
         ctx.selected_order = previous[index - 1]
@@ -319,6 +322,8 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
                     return
                 elif action == "greeting":
                     reply = "Chào bạn! " + HELP
+                elif action == "clarify" and opt.fallback == ["clarify"]:
+                    reply = "Bạn muốn xem các món trong đơn vừa rồi hay kiểm tra lúc giao hàng?"
                 elif action == "ask_orders":
                     slots["confirm_orders"] = True
                     await asyncio.to_thread(store.set_slots, conv.id, slots)
