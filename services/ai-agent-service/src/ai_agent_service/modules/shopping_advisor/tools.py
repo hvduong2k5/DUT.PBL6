@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from ...platform.gateway import Tool, ToolContext, ToolRegistry
 from .catalog_advice import normalize, rank_catalog
-from .flavours import rank_sensory
+from .flavours import alternatives, rank_sensory
 from .turn_plan import redacted
 
 
@@ -84,11 +84,14 @@ def build_registry(backends: Backends, catalog_index=None) -> ToolRegistry:
                 p for p in data["products"] if (p["id"], p["sku"]) in ctx.product_refs
             ]
             return data
-        if ctx.product_mode == "sensory":
+        if ctx.product_mode in ("sensory", "alternatives"):
+            other = ctx.product_mode == "alternatives"
+            if other:
+                items = alternatives(items, ctx.product_refs)
             scores = (
                 await catalog_index.scores(redacted(ctx.question), items) if catalog_index else {}
             )
-            selected = rank_sensory(items, ctx.question, scores, args.budget, args.limit)
+            selected = rank_sensory(items, ctx.question, scores, args.budget, args.limit, other)
             return await resolve(ctx, selected, "")
         selected, topic, action = rank_catalog(items, ctx.question, args.topic, args.budget)
         return await resolve(ctx, selected[:args.limit], topic, action)

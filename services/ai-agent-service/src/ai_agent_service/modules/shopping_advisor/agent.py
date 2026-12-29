@@ -323,18 +323,20 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
             plan = plan or opt.fallback
             action = plan[0]
             try:
-                if mode in ("sensory", "follow"):
+                if mode in ("sensory", "follow", "alternatives"):
                     ctx.product_mode = mode
                     ctx.question = text
                     ctx.customer_id = ctx.authorization = None
                     ctx.allowed_tools = frozenset({"catalog_advice"})
-                    if mode == "follow":
+                    if mode in ("follow", "alternatives"):
                         ctx.product_refs = tuple(tuple(pair) for pair in slots["product_refs"])
                     else:
                         slots = {}
                         await asyncio.to_thread(store.set_slots, conv.id, slots)
                     cap, decision = (
-                        budget_for(text, {}) if not q.isdigit() or len(q) > 1 else (None, "")
+                        budget_for(text, slots if mode == "alternatives" else {})
+                        if not q.isdigit() or len(q) > 1
+                        else (None, "")
                     )
                     if decision in ("invalid_blocked", "ambiguous_clarify") or cap == 0:
                         reply = "Bạn muốn chi tối đa bao nhiêu cho một món?"
@@ -344,8 +346,8 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
                             advisor.gateway, "catalog_advice", {"limit": 3, "budget": cap}, ctx
                         )
                         ctx.allowed_tools = frozenset({"check_stock"})
-                        if mode == "sensory":
-                            slots["budget_vnd"] = cap
+                        if mode in ("sensory", "alternatives"):
+                            slots = {"budget_vnd": cap}
                         async for event in advisor._present(
                             store, conv, ctx, state, text, slots, result
                         ):

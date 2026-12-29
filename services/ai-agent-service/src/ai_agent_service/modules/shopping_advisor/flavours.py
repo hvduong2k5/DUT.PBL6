@@ -24,6 +24,7 @@ SENSES = {
     "xốp": r"xop|tan trong mieng",
     "thanh": r"thanh|thanh mat|thanh nhe",
     "hương mộc": r"huong moc|mui moc|moc nhe|thoang mui la",
+    "lá sen": r"(?:huong|mui) la sen|la sen cat",
     "hương sen": r"huong (?:hoa )?sen|mui (?:hoa )?sen|hoa sen|uop sen",
     "trà xanh": r"tra xanh|luc tra",
     "hậu vị dịu": r"hau (?:vi )?(?:ngot|diu|nhe)|diu dan|hau vi diu",
@@ -80,6 +81,47 @@ def senses(text):
     return {label for label, pat in SENSES.items() if has(q, pat)}
 
 
+def avoided(text):
+    """A missing note is not a guarantee that the product lacks that taste."""
+    q = normalize(text)
+    result = set()
+    for label, pat in SENSES.items():
+        if has(
+            q,
+            rf"(?:khong|ko|k|dung|tranh|ngai|so|it|bot)(?: thich| muon| qua| co| an| bi| lay)?(?: mui| vi| do)? (?:{pat})",
+        ):
+            result.add(label)
+    return result
+
+
+def alternatives(items, refs):
+    ids = {pid for pid, _ in refs}
+
+    def family(item):
+        name = normalize(item["name"])
+        return next(
+            (
+                s
+                for s in (
+                    "me xung",
+                    "hop qua",
+                    "tra",
+                    "banh",
+                    "mut",
+                    "keo",
+                    "mam",
+                    "hat sen",
+                    "tinh dau",
+                )
+                if name.startswith(s + " ")
+            ),
+            None,
+        )
+
+    families = {family(p) for p in items if p["product_id"] in ids} - {None}
+    return [p for p in items if p["product_id"] not in ids and family(p) in families]
+
+
 def classify(text, slots):
     """Return the catalog operation, or defer to the existing order, safety and bundle logic."""
     q = normalize(text)
@@ -113,8 +155,28 @@ def classify(text, slots):
     refs = slots.get("product_refs")
     if not refs and has(q, r"thanh phan|nguyen lieu"):
         return ""
-    if refs and len(refs) == 1 and has(q, "re hon") and not has(q, COMPARE):
-        return ""
+    if (
+        refs
+        and not has(q, FAMILY)
+        and (
+            has(q, r"(?:mon|loai|cai|lua chon|goi y)(?: nao)? khac|doi loai|goi y them")
+            or (
+                len(refs) == 1
+                and (has(q, "re hon") or (has(q, "loai nao|mon nao|cai nao") and senses(text)))
+            )
+        )
+    ):
+        return "alternatives"
+    if (
+        refs
+        and senses(text)
+        and not has(q, FAMILY)
+        and (
+            has(q, "co vi|co mui|co huong")
+            or re.fullmatch(r"(?:con |co )?\w+(?: nhe| hon)?(?: ko| khong| k| a)?", q)
+        )
+    ):
+        return "follow"
     if refs and (
         re.match(r"^(?:con )?(?:vi |mui |huong )?.+ thi sao$", q)
         and senses(text)
@@ -151,6 +213,8 @@ def classify(text, slots):
         return ""
     if has(q, r"so sanh|ss|khac nhau|khac gi") and not pair:
         return "ask"
+    if avoided(text):
+        return "sensory"
     if has(q, r"khong thich|khong an|tranh|khong dung") and not has(q, r"khong thich ngot"):
         return ""
     notes = senses(text)
@@ -171,9 +235,10 @@ def classify(text, slots):
     return ""
 
 
-def rank_sensory(items, text, scores, budget, limit):
+def rank_sensory(items, text, scores, budget, limit, other=False):
     q = normalize(text)
-    wanted = senses(text)
+    excluded = avoided(text)
+    wanted = senses(text) - excluded
     if has(q, "khong duong|it duong|khong co duong|khong caffeine"):
         return []
     beverage = has(q, r"tra|uong|nuoc giai khat|pha am|giai khat")
@@ -206,8 +271,12 @@ def rank_sensory(items, text, scores, budget, limit):
         if not note:
             continue
         features = senses(note + " " + item["name"])
+        if features & excluded:
+            continue
         matches = wanted & features
         if "ít ngọt" in wanted and "ít ngọt" not in matches:
+            continue
+        if "lá sen" in wanted and "lá sen" not in matches:
             continue
         if "chát" in wanted and "chát" not in matches:
             continue
@@ -219,7 +288,7 @@ def rank_sensory(items, text, scores, budget, limit):
         vector = max(0, scores.get(item["product_id"], 0))
         if wanted and not matches:
             continue
-        if not wanted and not tokens and vector < 0.4:
+        if not wanted and not tokens and vector < 0.4 and not (other or excluded):
             continue
         # Lexical evidence stabilises close matches; vector search rescues paraphrases.
         score = sum(1 if x not in {"thanh", "mềm"} else 0.45 for x in matches)

@@ -743,7 +743,7 @@ class ShoppingAdvisor:
                 async for event in self._emit_reply(store, conv, reply, "clarification"):
                     yield event
                 return
-        expected = 2 if ctx.compare else len(ctx.product_refs)
+        expected = 2 if ctx.compare else len(ctx.product_refs) if ctx.product_mode == "follow" else 0
         if expected and len(available) != expected:
             reply = "Mình chưa xác nhận được đủ các món vừa xem còn hàng. Bạn chọn lại sản phẩm giúp mình nhé."
             async for event in self._emit_reply(store, conv, reply, "clarification"):

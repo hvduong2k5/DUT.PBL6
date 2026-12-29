@@ -523,3 +523,31 @@ async def test_injected_copy_cannot_supply_comparison(tea):
     reply = await tea.ask(PAIR)
     assert "FAKE_VALUE" not in reply and "275.000đ" in reply
     assert not tea.requests
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "Tôi muốn loại trà không đắng, thơm mùi lá sen",
+        "mình thích trà ít ngọt, không đắng",
+        "tra mui la sen ko dang",
+        "Mình không thích vị đắng, thích hương mộc",
+    ],
+)
+async def test_negative_preferences_never_recommend_bitter(tea, query):
+    response_text = await tea.ask(query)
+    assert tea.skus == ["item-0"]
+    assert "chưa thể đảm bảo" in response_text
+
+
+async def test_followup_alternatives(tea):
+    await tea.ask("Trà lá sen và trà tim sen khác nhau như thế nào?")
+    assert "Trà tim sen" in await tea.ask("có vị đắng không?")
+    await tea.ask("có loại nào khác không?")
+    assert set(tea.skus) == {"item-1", "item-2"}
+
+
+async def test_followup_alternative_by_taste(tea):
+    await tea.ask("tìm đồ chua chua uống với đá")
+    assert LEAF in await tea.ask("có loại nào ít ngọt hơn không?")
+    assert tea.skus == ["item-0"]
