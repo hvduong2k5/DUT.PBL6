@@ -3,6 +3,8 @@ package com.hvduong.identity.api.account.impl;
 import com.hvduong.identity.api.account.AuthenticationApi;
 import com.hvduong.identity.application.account.AuthenticationService;
 import com.hvduong.identity.common.response.ApiResponse;
+import com.hvduong.identity.application.dto.request.PasswordSessionRequest;
+import com.hvduong.identity.application.dto.response.AuthTokenResponse;
 import com.hvduong.identity.application.dto.response.AuthUrlResponse;
 import com.hvduong.identity.application.dto.response.BffCallbackResult;
 import com.hvduong.identity.application.dto.response.SessionResponse;
@@ -98,6 +100,19 @@ public class AuthenticationController implements AuthenticationApi {
     }
 
     public ResponseEntity<?> handleCallback(String code,String state,String error,String description) {return handleCallback(code,state,error,description,null,null,null);}
+
+    @Override
+    public ResponseEntity<ApiResponse<AuthTokenResponse>> createPasswordSession(PasswordSessionRequest request) {
+        boolean nativeClient = "mobile".equalsIgnoreCase(request.getClientType());
+        BffSession session = authenticationService.createPasswordSession(request.getEmail(), request.getPassword(), nativeClient);
+        var tokens = AuthTokenResponse.builder().tokenType("Bearer")
+                .accessToken(session.getAccessToken()).refreshToken(session.getRefreshToken())
+                .sessionId(session.getSessionId()).principalId(session.getPrincipalId()).email(session.getEmail())
+                .expiresAt(session.getAccessTokenExpiresAt()).expiresIn(Math.max(0, java.time.Duration.between(java.time.Instant.now(), session.getAccessTokenExpiresAt()).getSeconds())).build();
+        ResponseCookie cookie = buildSessionCookie(session.getSessionId().toString(), Duration.ofDays(30));
+        return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie.toString())
+                .body(ApiResponse.success("Đăng nhập thành công", tokens));
+    }
 
     @Override
     public ResponseEntity<ApiResponse<SessionResponse>> getSession(String sessionCookie) {

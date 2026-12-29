@@ -4,6 +4,8 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -158,79 +160,11 @@ public class AuthenticationServiceImpl implements AuthenticationService {
             long expiresIn = root.path("expires_in").asLong(accessTokenLifespanSeconds);
             long refreshExpiresIn = root.path("refresh_expires_in").asLong(refreshTokenLifespanSeconds);
 
-            String subject = extractClaim(accessToken, IdentityConstants.CLAIM_SUB);
-            String email = null;
-            if (root.has("id_token") && !root.path("id_token").asText().isBlank()) {
-                email = extractClaim(root.path("id_token").asText(), IdentityConstants.CLAIM_EMAIL);
-            }
-            if (email == null || email.isBlank()) {
-                email = extractClaim(accessToken, IdentityConstants.CLAIM_EMAIL);
-            }
-            if (email == null || email.isBlank()) {
-                email = extractClaim(accessToken, IdentityConstants.CLAIM_PREFERRED_USERNAME);
-            }
-            if ((email == null || email.isBlank()) && keycloakAdminClient != null && subject != null) {
-                email = keycloakAdminClient.getUserById(subject)
-                        .map(org.keycloak.representations.idm.UserRepresentation::getEmail)
-                        .orElse(null);
-            }
-
-            IdentityPrincipalRow principal = principalMapper.findBySubject(subject);
-            if (principal != null) {
-                if (ProvisioningStatus.SUSPENDED.matches(principal.getProvisioningStatus())) {
-                    log.warn("Blocked login attempt for suspended user subject={}", subject);
-                    auditService.recordAudit(auditActor(principal), principal.getPrincipalId(), null, "LOGIN_BLOCKED_SUSPENDED",
-                            "AUTH", principal.getPrincipalId().toString(), "FAILURE", null, null, null,
-                            Map.of("subject", subject, "reason", "ACCOUNT_SUSPENDED"));
-                    throw new IllegalStateException("Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.");
-                }
-
-                auditService.recordAudit(auditActor(principal), principal.getPrincipalId(), null, "LOGIN_SUCCESS",
-                        "AUTH", subject, "SUCCESS", null, null, null,
-                        Map.of("email", email != null ? email : ""));
-            } else {
-                // JIT Provisioning (Just-In-Time)
-                UUID newPrincipalId = UUID.randomUUID();
-                OffsetDateTime now = OffsetDateTime.now();
-                principal = new IdentityPrincipalRow();
-                principal.setPrincipalId(newPrincipalId);
-                principal.setIdpIssuer(publicUrl + "/realms/" + realm);
-                principal.setIdpSubject(subject);
-                principal.setPrincipalType(PrincipalType.CUSTOMER.name());
-                principal.setProvisioningStatus(ProvisioningStatus.ACTIVE.name());
-                principal.setCreatedAt(now);
-                principal.setUpdatedAt(now);
-                principal.setVersion(0L);
-
-                principalMapper.insert(principal);
-                log.info("JIT provisioned new user principalId={} subject={}", newPrincipalId, subject);
-
-                if (keycloakAdminClient != null && subject != null) {
-                    try {
-                        keycloakAdminClient.setUserAttribute(subject, IdentityConstants.ATTR_APP_USER_ID, newPrincipalId.toString());
-                        keycloakAdminClient.setUserAttribute(subject, IdentityConstants.ATTR_PRINCIPAL_TYPE, PrincipalType.CUSTOMER.name());
-                    } catch (Exception ex) {
-                        log.warn("Failed to set Keycloak attributes for JIT customer [subject={}]", subject, ex);
-                    }
-                }
-
-                auditService.recordAudit(PrincipalType.CUSTOMER.name(), newPrincipalId, null, "JIT_PROVISION_SUCCESS",
-                        "AUTH", subject, "SUCCESS", null, null, null,
-                        Map.of("email", email != null ? email : ""));
-            }
-
-            BffSession session = bffSessionStore.createSession(
-                    subject,
-                    principal.getPrincipalId(),
-                    email,
-                    accessToken,
-                    refreshToken,
-                    expiresIn,
-                    refreshExpiresIn
-            );
-
-            session.setNativeClient(pendingState.isNativeClient());
-            session.setOauthClientId(pendingState.getClientId());
+            BffSession session = establishSession(accessToken, refreshToken, expiresIn, refreshExpiresIn,
+                    root.has("id_token") && !root.path("id_token").asText().isBlank() ? root.path("id_token").asText() : null,
+                    pendingState.isNativeClient(),
+                    pendingState.getClientId() != null ? pendingState.getClientId() : publicClientId,
+                    null);
             return BffCallbackResult.builder()
                     .session(session)
                     .redirectUri(pendingState.getRedirectUri())
@@ -246,6 +180,135 @@ public class AuthenticationServiceImpl implements AuthenticationService {
         } catch (Exception ex) {
             log.error("Unexpected error during authorization callback", ex);
             throw new RuntimeException("Lỗi hệ thống trong quá trình xử lý đăng nhập, vui lòng thử lại sau.", ex);
+        }
+    }
+
+
+    private BffSession establishSession(String accessToken, String refreshToken, long expiresIn, long refreshExpiresIn,
+                                        String idToken, boolean nativeClient, String oauthClientId, String auditChannel) {
+        String subject = extractClaim(accessToken, IdentityConstants.CLAIM_SUB);
+        String email = null;
+        if (idToken != null && !idToken.isBlank()) {
+            email = extractClaim(idToken, IdentityConstants.CLAIM_EMAIL);
+        }
+        if (email == null || email.isBlank()) {
+            email = extractClaim(accessToken, IdentityConstants.CLAIM_EMAIL);
+        }
+        if (email == null || email.isBlank()) {
+            email = extractClaim(accessToken, IdentityConstants.CLAIM_PREFERRED_USERNAME);
+        }
+        if ((email == null || email.isBlank()) && keycloakAdminClient != null && subject != null) {
+            email = keycloakAdminClient.getUserById(subject)
+                    .map(org.keycloak.representations.idm.UserRepresentation::getEmail)
+                    .orElse(null);
+        }
+
+        IdentityPrincipalRow principal = principalMapper.findBySubject(subject);
+        if (principal != null) {
+            if (ProvisioningStatus.SUSPENDED.matches(principal.getProvisioningStatus())) {
+                log.warn("Blocked login attempt for suspended user subject={}", subject);
+                auditService.recordAudit(auditActor(principal), principal.getPrincipalId(), null, "LOGIN_BLOCKED_SUSPENDED",
+                        "AUTH", principal.getPrincipalId().toString(), "FAILURE", null, null, null,
+                        Map.of("subject", subject, "reason", "ACCOUNT_SUSPENDED"));
+                throw new IllegalStateException("Tài khoản của bạn đã bị tạm khóa. Vui lòng liên hệ quản trị viên.");
+            }
+
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("email", email != null ? email : "");
+            if (auditChannel != null) {
+                details.put("channel", auditChannel);
+            }
+            auditService.recordAudit(auditActor(principal), principal.getPrincipalId(), null, "LOGIN_SUCCESS",
+                    "AUTH", subject, "SUCCESS", null, null, null, details);
+        } else {
+            // JIT Provisioning (Just-In-Time)
+            UUID newPrincipalId = UUID.randomUUID();
+            OffsetDateTime now = OffsetDateTime.now();
+            principal = new IdentityPrincipalRow();
+            principal.setPrincipalId(newPrincipalId);
+            principal.setIdpIssuer(publicUrl + "/realms/" + realm);
+            principal.setIdpSubject(subject);
+            principal.setPrincipalType(PrincipalType.CUSTOMER.name());
+            principal.setProvisioningStatus(ProvisioningStatus.ACTIVE.name());
+            principal.setCreatedAt(now);
+            principal.setUpdatedAt(now);
+            principal.setVersion(0L);
+
+            principalMapper.insert(principal);
+            log.info("JIT provisioned new user principalId={} subject={}", newPrincipalId, subject);
+
+            if (keycloakAdminClient != null && subject != null) {
+                try {
+                    keycloakAdminClient.setUserAttribute(subject, IdentityConstants.ATTR_APP_USER_ID, newPrincipalId.toString());
+                    keycloakAdminClient.setUserAttribute(subject, IdentityConstants.ATTR_PRINCIPAL_TYPE, PrincipalType.CUSTOMER.name());
+                } catch (Exception ex) {
+                    log.warn("Failed to set Keycloak attributes for JIT customer [subject={}]", subject, ex);
+                }
+            }
+
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("email", email != null ? email : "");
+            if (auditChannel != null) {
+                details.put("channel", auditChannel);
+            }
+            auditService.recordAudit(PrincipalType.CUSTOMER.name(), newPrincipalId, null, "JIT_PROVISION_SUCCESS",
+                    "AUTH", subject, "SUCCESS", null, null, null, details);
+        }
+
+        BffSession session = bffSessionStore.createSession(
+                subject,
+                principal.getPrincipalId(),
+                email,
+                accessToken,
+                refreshToken,
+                expiresIn,
+                refreshExpiresIn
+        );
+
+        session.setNativeClient(nativeClient);
+        session.setOauthClientId(oauthClientId);
+        return session;
+    }
+
+    @Override
+    public BffSession createPasswordSession(String email, String password, boolean nativeClient) {
+        if (email == null || email.isBlank() || password == null || password.isBlank()) {
+            throw new IllegalArgumentException("Email hoặc mật khẩu không đúng.");
+        }
+        String oauthClientId = nativeClient ? mobileClientId : publicClientId;
+        String tokenUrl = buildTokenEndpoint();
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
+        MultiValueMap<String, String> body = new LinkedMultiValueMap<>();
+        body.add("grant_type", "password");
+        body.add("client_id", oauthClientId);
+        body.add("username", email.trim().toLowerCase(Locale.ROOT));
+        body.add("password", password);
+        try {
+            ResponseEntity<String> response = restTemplate.postForEntity(tokenUrl, new HttpEntity<>(body, headers), String.class);
+            JsonNode root = objectMapper.readTree(response.getBody());
+            String accessToken = root.path("access_token").asText();
+            if (accessToken == null || accessToken.isBlank()) {
+                throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác.");
+            }
+            return establishSession(accessToken, root.path("refresh_token").asText(),
+                    root.path("expires_in").asLong(accessTokenLifespanSeconds),
+                    root.path("refresh_expires_in").asLong(refreshTokenLifespanSeconds),
+                    root.has("id_token") && !root.path("id_token").asText().isBlank() ? root.path("id_token").asText() : null,
+                    nativeClient, oauthClientId, "register-auto-login");
+        } catch (HttpStatusCodeException ex) {
+            log.warn("Password session exchange failed: status={}", ex.getStatusCode());
+            Map<String, Object> details = new LinkedHashMap<>();
+            details.put("channel", "register-auto-login");
+            details.put("statusCode", ex.getStatusCode().toString());
+            auditService.recordAudit("ANONYMOUS", null, null, "LOGIN_FAILED", "AUTH", null, "FAILURE",
+                    null, null, null, details);
+            throw new IllegalArgumentException("Email hoặc mật khẩu không chính xác.");
+        } catch (IllegalArgumentException | IllegalStateException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("Unexpected error during password session creation", ex);
+            throw new RuntimeException("Lỗi hệ thống trong quá trình tạo phiên, vui lòng thử lại sau.", ex);
         }
     }
 
