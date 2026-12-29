@@ -69,6 +69,8 @@ void main() {
         await tester.tap(find.text('Xem đơn hàng'));
         await tester.pumpAndSettle();
         await tester.scrollUntilVisible(find.text('Yêu cầu hủy đơn'), 200);
+        await tester.ensureVisible(find.text('Yêu cầu hủy đơn'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Yêu cầu hủy đơn'));
         await tester.pumpAndSettle();
         final send = find.widgetWithText(FilledButton, 'Gửi yêu cầu hủy');

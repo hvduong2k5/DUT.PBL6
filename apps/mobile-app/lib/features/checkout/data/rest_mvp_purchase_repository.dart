@@ -1,4 +1,5 @@
 import 'package:mobile_app/core/network/api_client.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
@@ -23,6 +24,7 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) async {
     if (addressId.trim().isEmpty) {
       throw ArgumentError('Quote requires a saved address');
@@ -31,6 +33,7 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
       cartRevision: cartRevision,
       destination: {'shipping_address_id': addressId},
       voucherCode: voucherCode,
+      paymentMethod: paymentMethod,
     );
     if (quote.sourceAddressId != null && quote.sourceAddressId != addressId) {
       throw const FormatException('Quote does not match requested context');
@@ -43,6 +46,7 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
     required int cartRevision,
     required Map<String, dynamic> destination,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) async {
     if (cartRevision < 0) {
       throw ArgumentError('Quote requires cart revision');
@@ -54,14 +58,14 @@ class RestMvpPurchaseRepository implements MvpPurchaseRepository {
         headers: mvpCustomerHeaders,
         data: {
           'cart_revision': cartRevision,
-          'payment_method': 'VIETQR',
+          'payment_method': paymentMethod.apiValue,
           ...destination,
           'voucher_code': ?voucher,
         },
       ),
     );
     if (quote.cartRevision != cartRevision ||
-        quote.paymentMethod != 'VIETQR' ||
+        quote.paymentMethod != paymentMethod.apiValue ||
         quote.voucherCode != voucher ||
         !quote.addsUp) {
       throw const FormatException('Quote does not match requested context');

@@ -6,6 +6,7 @@ import 'package:mobile_app/core/network/api_error_mapper.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/cart/domain/cart_models.dart';
 import 'package:mobile_app/features/cart/domain/cart_repository.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
@@ -98,7 +99,11 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
   }
 
   /// Refuses codes for the same reasons Order does.
-  Future<Voucher?> _voucher(String? code, int subtotal) async {
+  Future<Voucher?> _voucher(
+    String? code,
+    int subtotal,
+    PaymentMethod method,
+  ) async {
     if (code == null) return null;
     Never refuse(String reason) => throw ApiException(
       Failure(
@@ -108,7 +113,9 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
       ),
     );
     if (_vouchers == null) refuse('VOUCHER_FEATURE_DISABLED');
-    if (!(_signedIn?.call() ?? true)) refuse('INVALID_VOUCHER_INPUT');
+    if (!(_signedIn?.call() ?? true) || method != PaymentMethod.vietqr) {
+      refuse('INVALID_VOUCHER_INPUT');
+    }
     final voucher = (await _vouchers())
         .where(
           (v) =>
@@ -125,6 +132,7 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) async {
     final current = await cart();
     final lines = (await _cart.getCart()).items;
@@ -145,7 +153,11 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
       0,
       (sum, l) => sum + int.parse(l.subtotal.units.toString()),
     );
-    final voucher = await _voucher(normalizeVoucher(voucherCode), subtotal);
+    final voucher = await _voucher(
+      normalizeVoucher(voucherCode),
+      subtotal,
+      paymentMethod,
+    );
     const shippingFee = 15000;
     final freeShipping = voucher?.type == 'FREESHIP';
     final discount = voucher == null
@@ -164,7 +176,7 @@ class LocalMvpPurchaseRepository implements MvpPurchaseRepository {
     final quote = MvpQuote.fromJson({
       'quote_id': const Uuid().v4(),
       'cart_revision': cartRevision,
-      'payment_method': 'VIETQR',
+      'payment_method': paymentMethod.apiValue,
       'source_address_id': addressId,
       'source_address_version': 1,
       'items': lines.map(_item).toList(),

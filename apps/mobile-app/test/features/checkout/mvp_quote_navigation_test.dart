@@ -8,11 +8,13 @@ import 'package:mobile_app/app/app_dependencies.dart';
 import 'package:mobile_app/core/config/data_source_mode.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/core/theme/app_theme.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/data/local_mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_cubit.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_page.dart';
+import 'package:mobile_app/features/checkout/presentation/payment_method_options.dart';
 
 Future<void> seedCart(AppDependencies d) async {
   final a = await d.catalogRepository.product('PROD-MX-GION-500');
@@ -46,6 +48,7 @@ class _Scenario implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) {
     quoteCalls++;
     return pending?.future ??
@@ -53,6 +56,7 @@ class _Scenario implements MvpPurchaseRepository {
           cartRevision: cartRevision,
           addressId: addressId,
           voucherCode: voucherCode,
+          paymentMethod: paymentMethod,
         );
   }
 }
@@ -246,12 +250,18 @@ void main() {
       expect(find.text('Đang xử lý...'), findsOneWidget);
       final button = tester.widget<FilledButton>(find.byType(FilledButton));
       expect(button.onPressed, isNull);
+      final options = tester.widget<PaymentMethodOptions>(
+        find.byType(PaymentMethodOptions, skipOffstage: false),
+      );
+      expect(options.onChanged, isNull);
+      final address = find.byType(DropdownButtonFormField<String>);
+      await tester.scrollUntilVisible(
+        address,
+        -250,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(
-        tester
-            .widget<DropdownButtonFormField<String>>(
-              find.byType(DropdownButtonFormField<String>, skipOffstage: false),
-            )
-            .onChanged,
+        tester.widget<DropdownButtonFormField<String>>(address).onChanged,
         isNull,
       );
       expect(r.quoteCalls, 1);

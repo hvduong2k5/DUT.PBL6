@@ -4,6 +4,7 @@ import 'package:mobile_app/app/router/routes.dart';
 import 'package:mobile_app/core/theme/app_colors.dart';
 import 'package:mobile_app/core/widgets/app_text_field.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_cubit.dart';
 
 /// Entry of a voucher code; only a server quote says whether it applies.
@@ -23,6 +24,20 @@ class QuoteVoucherSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (state.paymentMethod != PaymentMethod.vietqr) {
+      final code = state.voucherCode;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Ưu đãi', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          Text(
+            'Mã ưu đãi chỉ dùng được khi chuyển khoản VietQR.'
+            '${code == null ? '' : ' Chọn lại VietQR để dùng mã $code.'}',
+          ),
+        ],
+      );
+    }
     final pending = state.status == MvpQuoteStatus.quoting;
     final applied = state.quote?.voucherCode;
     final failure = state.voucherFailure;
