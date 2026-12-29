@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ...observability import CHAT_TURNS
 from ...providers.llm import GenerationConfig, LLMRequest, Message, ProviderError, ToolSpec
 from .needs import FAMILIES, TASTES, Needs
+from .turn_plan import redacted
 
 READS = ("catalog_advice", "find_gifts", "match_preferences")
 SYSTEM = (
@@ -64,7 +65,7 @@ class Plan(BaseModel):
 async def propose(llm, settings, state, question: str, needs: Needs) -> Plan | None:
     if not settings.bedrock_credentials_present:
         return None
-    content = json.dumps({"question": question, "context": needs.model_dump()}, ensure_ascii=False)
+    content = json.dumps({"question": redacted(question), "context": needs.model_dump()}, ensure_ascii=False)
     # Reserve UTF-8 bytes plus framing headroom and the full output allowance BEFORE
     # sending. Rates are operator policy weights in micro-USD, not provider invoices.
     reserve = len((SYSTEM + content + json.dumps(asdict(PLAN), ensure_ascii=False)).encode()) + 512
@@ -73,7 +74,8 @@ async def propose(llm, settings, state, question: str, needs: Needs) -> Plan | N
     if (
         min(*rates, output) <= 0
         or reserve > settings.planner_input_limit
-        or reserve * rates[0] + output * rates[1] > settings.planner_cost_limit_micros
+        or state.reserved_micros + reserve * rates[0] + output * rates[1]
+        > settings.planner_cost_limit_micros
     ):
         CHAT_TURNS.labels(outcome="planner_limit").inc()
         return None
@@ -86,11 +88,11 @@ async def propose(llm, settings, state, question: str, needs: Needs) -> Plan | N
     )
     try:
         result = await asyncio.wait_for(llm.generate(request), settings.llm_timeout_seconds)
-        state.tokens_in = result.usage.input_tokens
-        state.tokens_out = result.usage.output_tokens
+        state.tokens_in += result.usage.input_tokens
+        state.tokens_out += result.usage.output_tokens
         if (
-            state.tokens_in > reserve
-            or state.tokens_out > output
+            result.usage.input_tokens > reserve
+            or result.usage.output_tokens > output
             or len(result.tool_calls) != 1
             or result.tool_calls[0].name != PLAN.name
             or result.finish_reason == "max_tokens"

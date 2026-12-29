@@ -18,6 +18,7 @@ class BudgetExceeded(Exception):
 class TurnState:
     max_steps: int = 8
     max_tool_calls: int = 6
+    reserved_micros: int = 0
     tokens_in: int = 0
     tokens_out: int = 0
     steps: int = 0

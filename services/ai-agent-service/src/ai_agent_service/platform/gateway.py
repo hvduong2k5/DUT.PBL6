@@ -34,6 +34,10 @@ class ToolContext:
     allowed_tools: frozenset[str] | None = None
     catalog_items: list[dict] | None = None
     current_stock: dict[str, int] | None = None
+    profile_id: str | None = None
+    selected_order: str = ""
+    verified_order: dict | None = None
+    compare: bool = False
 
 
 Handler = Callable[[ToolContext, BaseModel], Awaitable[dict]]

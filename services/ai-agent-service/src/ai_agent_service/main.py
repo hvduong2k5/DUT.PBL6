@@ -15,6 +15,7 @@ from . import __version__, db
 from .api_errors import SAFE_MESSAGES, ApiError
 from .config import Settings, read_secret_file
 from .modules.recommendation.service import RecommendationService
+from .modules.shopping_advisor.account_reads import AccountReads, register_reads
 from .modules.shopping_advisor.routes import build_router
 from .modules.shopping_advisor.seed import seed_knowledge
 from .modules.shopping_advisor.tools import Backends, build_registry
@@ -99,8 +100,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def record_tool(record: dict) -> None:
         await asyncio.to_thread(run_recorder.record_tool, record)
 
+    registry = build_registry(backends)
+    if settings.agentic_chat and settings.catalog_advisor and not settings.fixtures_mode:
+        register_reads(registry, AccountReads(settings.customer_gateway, settings.order_base_url), knowledge)
     gateway = ToolGateway(
-        build_registry(backends),
+        registry,
         timeout_seconds=settings.tool_timeout_seconds,
         recorder=record_tool,
     )

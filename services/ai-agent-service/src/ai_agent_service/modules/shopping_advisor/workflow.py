@@ -26,6 +26,7 @@ from ...platform.gateway import ToolContext, ToolError, ToolGateway
 from ...platform.knowledge import KnowledgeStore
 from ...platform.runtime import BudgetExceeded, TurnState
 from ...providers.llm import LLMRequest, Message, ProviderError, ToolSpec
+from .agent import agent_turn
 from .bundles import bundle, format_vnd
 from .catalog_advice import budget_for, normalize
 from .execution import execute_reads, safety_reply
@@ -207,6 +208,10 @@ class ShoppingAdvisor:
         if self.settings.catalog_advisor:
             state.step()
             ctx.allowed_tools = frozenset()
+            if self.settings.agentic_chat and not self.settings.fixtures_mode:
+                async for event in agent_turn(self, store, conv, principal, ctx, state, user_text):
+                    yield event
+                return
             blocked = safety_reply(low)
             if blocked:
                 async for event in self._emit_reply(store, conv, blocked, "clarification"):
@@ -762,7 +767,19 @@ class ShoppingAdvisor:
             return
 
         if self.settings.catalog_advisor:
-            if result.get("anchor"):
+            if self.settings.agentic_chat and not multi and not result.get("anchor"):
+                slots["last_price"] = available[0]["price_vnd"]
+                slots["single_product"] = available[0]["id"] if len(available) == 1 else None
+                await asyncio.to_thread(store.set_slots, conv.id, slots)
+                rows = sorted(available, key=lambda p: p["price_vnd"])
+                reply = "\n".join(
+                    f"{p['name']} giá {format_vnd(p['price_vnd'])}, còn {p['stock']} sản phẩm."
+                    for p in rows[:4]
+                )
+                if ctx.compare and len(rows) > 1:
+                    diff = rows[-1]["price_vnd"] - rows[0]["price_vnd"]
+                    reply += f"\nChênh lệch giá cao nhất là {format_vnd(diff)}."
+            elif result.get("anchor"):
                 reply = "Bạn có thể chọn thêm một trong các món đang còn hàng dưới đây."
                 if "remaining" in result:
                     reply = (f"Sau khi tính {format_vnd(result['anchor']['price_vnd'])} cho "

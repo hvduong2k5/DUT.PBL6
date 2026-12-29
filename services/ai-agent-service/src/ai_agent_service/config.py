@@ -57,6 +57,8 @@ class Settings:
     # Business adapters (read-only; always via the Tool Gateway)
     fixtures_mode: bool = True
     catalog_advisor: bool = False
+    agentic_chat: bool = False
+    customer_gateway: str = "http://kong:8000"
     bedrock_credentials_present: bool = False
     catalog_base_url: str = "http://localhost:8006"
     order_base_url: str = "http://localhost:8004"
@@ -115,6 +117,8 @@ class Settings:
             embedding_dim=_int("AI_EMBEDDING_DIM", 1024),
             fixtures_mode=_bool("AI_FIXTURES", True),
             catalog_advisor=_bool("AI_CATALOG_ADVISOR", False),
+            agentic_chat=_bool("AI_AGENTIC_CHAT", True),
+            customer_gateway=_env("AI_CUSTOMER_GATEWAY", "http://kong:8000"),
             bedrock_credentials_present=bool(
                 _env("AWS_ACCESS_KEY_ID") and _env("AWS_SECRET_ACCESS_KEY")
             ),
