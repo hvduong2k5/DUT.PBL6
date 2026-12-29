@@ -7,16 +7,16 @@ import { optionsError, orderIdPattern, parseOptionsJson, parseReturnOptions, typ
 class OptionsLookupError extends Error {}
 
 export function ReturnOptionsSnapshot({ options }: { options: ReturnOptions }) {
-  return <section aria-label="Thông tin chuẩn bị trả hàng">
+  return <section className="support-card care-form" aria-label="Thông tin chuẩn bị trả hàng">
     <h2>Thông tin trả hàng</h2><Link href={`/orders/${encodeURIComponent(options.order_id)}`}>Xem đơn hàng</Link>
-    <p>Dữ liệu lúc {options.captured_at}. Hạn theo Order: {options.eligibility_expires_at}.</p>
-    <p>Số lượng dưới đây do Order báo tại thời điểm tra cứu, chưa trừ mọi yêu cầu đang xử lý. Đây không phải giữ chỗ, báo giá hoàn tiền hay xác nhận chấp thuận trả hàng.</p>
-    {!options.lines.length ? <p>Order không báo sản phẩm còn số lượng có thể yêu cầu trả.</p> : <table>
+    <p>Dữ liệu lúc {new Date(options.captured_at).toLocaleString("vi-VN")}. Hạn theo Order: {new Date(options.eligibility_expires_at).toLocaleString("vi-VN")}.</p>
+    <p className="care-hint">Số lượng dưới đây do Order báo tại thời điểm tra cứu, chưa trừ mọi yêu cầu đang xử lý. Đây không phải giữ chỗ, báo giá hoàn tiền hay xác nhận chấp thuận trả hàng.</p>
+    {!options.lines.length ? <p>Order không báo sản phẩm còn số lượng có thể yêu cầu trả.</p> : <table className="care-table">
       <caption>Sản phẩm để tham khảo khi chuẩn bị yêu cầu</caption>
       <thead><tr><th scope="col">Sản phẩm</th><th scope="col">SKU</th><th scope="col">Đã mua</th><th scope="col">Order báo còn</th></tr></thead>
       <tbody>{options.lines.map(line => <tr key={line.order_line_id}><td>{line.product_name || "Sản phẩm"}</td><td>{line.sku || "—"}</td><td>{line.purchased_quantity}</td><td>{line.order_reported_available_quantity}</td></tr>)}</tbody>
     </table>}
-    <p>Giới hạn khi tính năng tạo được mở: tối đa {options.max_requested_lines} dòng và {options.max_evidence_files} ảnh bằng chứng. Mọi điều kiện và số lượng phải được kiểm tra lại khi gửi yêu cầu.</p>
+    <p className="care-hint">Giới hạn khi tính năng tạo được mở: tối đa {options.max_requested_lines} dòng và {options.max_evidence_files} ảnh bằng chứng. Mọi điều kiện và số lượng phải được kiểm tra lại khi gửi yêu cầu.</p>
   </section>;
 }
 
