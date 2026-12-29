@@ -14,6 +14,9 @@ import 'package:mobile_app/core/widgets/app_loading_view.dart';
 import 'package:mobile_app/core/widgets/app_error_view.dart';
 import 'package:mobile_app/core/widgets/app_empty_view.dart';
 import 'package:mobile_app/features/account/domain/address.dart';
+import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
+import 'package:mobile_app/features/checkout/presentation/payment_method_options.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
 import 'package:mobile_app/features/checkout/presentation/mvp_quote_cubit.dart';
@@ -75,6 +78,15 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
     if (requote && !cubit.isClosed) await cubit.requestQuote();
   }
 
+  void _selectPayment(PaymentMethod method) {
+    final cubit = context.read<MvpQuoteCubit>(), before = cubit.state;
+    if (method == before.paymentMethod) return;
+    cubit.selectPayment(method);
+    if (before.quote != null || before.paymentFailure != null) {
+      cubit.requestQuote();
+    }
+  }
+
   void _applyVoucher() {
     _voucher.text = normalizeVoucher(_voucher.text) ?? '';
     context.read<MvpQuoteCubit>().applyVoucher(_voucher.text);
@@ -89,7 +101,8 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
   void _quote() {
     final cubit = context.read<MvpQuoteCubit>();
     final typed = normalizeVoucher(_voucher.text);
-    if (typed != cubit.state.voucherCode) {
+    if (cubit.state.paymentMethod == PaymentMethod.vietqr &&
+        typed != cubit.state.voucherCode) {
       typed == null ? _removeVoucher() : _applyVoucher();
     } else {
       cubit.state.quote == null ? cubit.requestQuote() : cubit.refreshQuote();
@@ -293,6 +306,36 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                     ),
                   ),
                 const SizedBox(height: 16),
+                Text(
+                  'Phương thức thanh toán',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                PaymentMethodOptions(
+                  selected: state.paymentMethod,
+                  onChanged: pending ? null : _selectPayment,
+                ),
+                if (state.paymentFailure case final failure?) ...[
+                  const SizedBox(height: 8),
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      failure.message,
+                      style: const TextStyle(color: AppColors.darkRed),
+                    ),
+                  ),
+                  if (widget.guest && failure.code == 'GUEST_CHECKOUT_DISABLED')
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () => context.push(
+                          authLocation(AppRoutes.login, AppRoutes.quoteReview),
+                        ),
+                        child: const Text('Đăng nhập'),
+                      ),
+                    ),
+                ],
+                const SizedBox(height: 16),
                 QuoteVoucherSection(
                   state: state,
                   controller: _voucher,
@@ -335,8 +378,10 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                       'Chưa thể đặt hàng trong phiên này. Báo giá chưa tạo đơn và chưa giữ hàng.',
                     ),
                   if (widget.checkoutEnabled) ...[
-                    const Text(
-                      'Xác nhận để gửi yêu cầu tạo đơn. Chỉ thanh toán sau khi đơn được tạo thành công.',
+                    Text(
+                      state.paymentMethod == PaymentMethod.cod
+                          ? 'Xác nhận để gửi yêu cầu tạo đơn. Bạn trả ${quote.total.format()} khi nhận hàng.'
+                          : 'Xác nhận để gửi yêu cầu tạo đơn. Chỉ thanh toán sau khi đơn được tạo thành công.',
                     ),
                     const SizedBox(height: 12),
                     AppPrimaryButton(
@@ -349,8 +394,9 @@ class _MvpQuotePageState extends State<MvpQuotePage> {
                           : usable && checkout?.canStart == true
                           ? () async {
                               // A code typed but not applied yet would be lost.
-                              if (normalizeVoucher(_voucher.text) !=
-                                  state.voucherCode) {
+                              if (state.paymentMethod == PaymentMethod.vietqr &&
+                                  normalizeVoucher(_voucher.text) !=
+                                      state.voucherCode) {
                                 return _quote();
                               }
                               final controller = context

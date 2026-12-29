@@ -24,6 +24,13 @@ public interface AuthenticationService {
     BffCallbackResult handleCallback(String code, String state);
 
     /**
+     * Cấp phiên ngay sau khi đăng ký bằng grant mật khẩu phía server.
+     * Chỉ dành cho lời gọi server-to-server (Web BFF) và mobile app đã
+     * đăng ký thành công trong cùng luồng; mật khẩu không bao giờ lưu lại.
+     */
+    com.hvduong.identity.infrastructure.session.BffSession createPasswordSession(String email, String password, boolean nativeClient);
+
+    /**
      * Điều hướng khi IdP trả về lỗi trong quá trình xác thực callback.
      */
     String resolveErrorRedirectUri(String state, String error, String errorDescription);

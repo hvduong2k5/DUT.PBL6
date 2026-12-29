@@ -277,6 +277,16 @@ services:
           - /api/v1/customer-api
           - /api/v1/admin/packing-api
         strip_path: false
+      - name: identity-password-session
+        paths: ['~/api/v1/public/auth/password-session$']
+        methods: [POST]
+        strip_path: false
+        regex_priority: 20
+        plugins:
+          - name: rate-limiting
+            config:
+              minute: 10
+              policy: local
       - name: identity-traceability-bff
         paths: [/api/v1/admin/trace-api]
         strip_path: false

@@ -7,7 +7,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { getFieldErrors, getSafeErrorMessage } from "@/lib/auth/ui-error";
 import { AuthApiError } from "@/lib/auth/types";
 import { isPasswordValid, isValidEmail } from "@/lib/auth/validation";
-import { registerCustomer } from "@/services/auth-service";
+import { createPasswordSession, registerCustomer } from "@/services/auth-service";
 
 export function RegistrationFlow({ returnUrl }: { returnUrl: string }) {
   const { login, isEmployee, isLoading } = useAuth();
@@ -36,6 +36,13 @@ export function RegistrationFlow({ returnUrl }: { returnUrl: string }) {
     setPending(true); setError(""); setFieldErrors({});
     try {
       await registerCustomer({ firstName, lastName, email, rawPassword: password });
+      try {
+        const autoSession = await createPasswordSession({ email, password });
+        if (autoSession?.authenticated) {
+          window.location.assign(returnUrl === "/" ? "/account/profile" : returnUrl);
+          return;
+        }
+      } catch { /* Provisioning may still be running; fall back to the manual login step below. */ }
       setSuccess(true);
     } catch (caught) {
       const backendErrors = getFieldErrors(caught);
