@@ -96,30 +96,32 @@ export function CustomerTicketWorkspace({ ticketId, create = false, initialOrder
   }
   const unverified = files.some(file => !file.id);
   const attachmentInput = <div><label className="support-field">Tệp bằng chứng (ảnh/PDF, tối đa 5 tệp × 10 MiB)<FilePicker accept="image/jpeg,image/png,image/webp,application/pdf" multiple disabled={busy} ariaLabel="Tệp bằng chứng" onChange={event => { void upload(event.target.files); event.target.value = ""; }} /></label>
-    <ul>{files.map(file => (
+    <ul className="care-files">{files.map(file => (
       <li key={file.job.localID}>
         {file.job.file.name} — {file.id ? "Đã xác minh READY/CLEAN" : file.job.isBlocked ? "Đã chặn" : "Chưa xác minh, chưa thể đính kèm"}
         {file.error ? <p role="alert">{file.error}</p> : null}
         {!file.id && !file.job.isBlocked ? (
-          <button type="button" disabled={busy} onClick={() => void retryAttachment(file)}>Tiếp tục xác minh tệp</button>
+          <button className="secondary-button" type="button" disabled={busy} onClick={() => void retryAttachment(file)}>Tiếp tục xác minh tệp</button>
         ) : null}
-        <button type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item !== file))}>Bỏ tệp</button>
+        <button className="secondary-button" type="button" disabled={busy} onClick={() => setFiles(current => current.filter(item => item !== file))}>Bỏ tệp</button>
       </li>
     ))}</ul>
   </div>;
-  return <main className="support-page"><header><h1>{detail ? `Ticket ${detail.code}` : create ? "Gửi yêu cầu hỗ trợ" : "Ticket của tôi"}</h1><p>Hỗ trợ khách hàng đã đăng ký. Trao đổi trong ứng dụng; thời hạn mục tiêu được ghi trên từng Ticket.</p><nav><Link href="/support/tickets">Ticket của tôi</Link> · <Link href="/support/request">Tạo Ticket</Link></nav><button type="button" disabled={loading || busy} onClick={() => void load()}>Làm mới</button></header>
+  return <main className="support-page care-page">
+    <nav className="detail-breadcrumbs"><Link href="/">Trang chủ</Link><span>›</span><strong>Hỗ trợ khách hàng</strong></nav>
+    <header className="support-hero"><span className="eyebrow">Chăm sóc khách hàng</span><h1>{detail ? `Ticket ${detail.code}` : create ? "Gửi yêu cầu hỗ trợ" : "Ticket của tôi"}</h1><p>Hỗ trợ khách hàng đã đăng ký. Trao đổi trong ứng dụng; thời hạn mục tiêu được ghi trên từng Ticket.</p><nav className="care-links"><Link href="/support/tickets">Ticket của tôi</Link><Link href="/support/request">Tạo Ticket</Link><button type="button" disabled={loading || busy} onClick={() => void load()}>Làm mới</button></nav></header>
     {error ? <p className="status-notice error" role="alert">{error}</p> : null}{loading ? <p role="status">Đang tải…</p> : null}
-    {create && !loading && page && !error.startsWith("403:") ? <form className="support-card" onSubmit={event => void send(event, false)}>
+    {create && !loading && page && !error.startsWith("403:") ? <form className="support-card care-form" onSubmit={event => void send(event, false)}>
       <label className="support-field">Tiêu đề<input required minLength={3} maxLength={200} value={subject} disabled={busy} onChange={event => setSubject(event.target.value)} /></label>
       <label className="support-field">Chủ đề<select value={category} disabled={busy} onChange={event => setCategory(event.target.value)}>{Object.entries({
         ORDER: "Đơn hàng", PAYMENT: "Thanh toán", SHIPPING: "Vận chuyển", PRODUCT_QUALITY: "Chất lượng sản phẩm",
         RETURN_REFUND: "Đổi trả và hoàn tiền", ACCOUNT: "Tài khoản", OTHER: "Khác",
       }).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      {category === "RETURN_REFUND" && <p>Đây là câu hỏi cho bộ phận hỗ trợ. Gửi ticket chưa tạo yêu cầu trả hàng hoặc hoàn tiền.</p>}
+      {category === "RETURN_REFUND" && <p className="care-hint">Đây là câu hỏi cho bộ phận hỗ trợ. Gửi ticket chưa tạo yêu cầu trả hàng hoặc hoàn tiền.</p>}
       <label className="support-field">ID đơn hàng liên quan (không bắt buộc)<input value={order} disabled={busy} onChange={event => setOrder(event.target.value.toLowerCase())} placeholder="Mở từ chi tiết đơn để điền tự động" /></label>
       <label className="support-field">Nội dung<textarea required maxLength={10000} value={message} disabled={busy} onChange={event => setMessage(event.target.value)} /></label>{attachmentInput}<button className="primary-button" disabled={busy || unverified || !subject.trim() || !message.trim()}>{busy ? "Đang xử lý…" : "Gửi Ticket"}</button>
     </form> : null}
-    {!create && page ? <section><ul>{page.data.map(item => <li key={item.id}><Link href={`/support/tickets/${item.id}`}>{item.code} — {item.subject}</Link> · {item.status}</li>)}</ul>{!page.data.length ? <p>Chưa có Ticket.</p> : null}<button type="button" disabled={!page.meta.next_cursor || busy} onClick={async () => { setBusy(true); try { setPage(await api<Page>("tickets?cursor=" + encodeURIComponent(page.meta.next_cursor!))); } catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được trang."); } finally { setBusy(false); } }}>Trang tiếp theo</button></section> : null}
+    {!create && page ? <section className="support-card care-form"><ul>{page.data.map(item => <li key={item.id}><Link href={`/support/tickets/${item.id}`}>{item.code} — {item.subject}</Link> · {item.status}</li>)}</ul>{!page.data.length ? <p>Chưa có Ticket.</p> : null}<button className="secondary-button" type="button" disabled={!page.meta.next_cursor || busy} onClick={async () => { setBusy(true); try { setPage(await api<Page>("tickets?cursor=" + encodeURIComponent(page.meta.next_cursor!))); } catch (cause) { setError(cause instanceof Error ? cause.message : "Không tải được trang."); } finally { setBusy(false); } }}>Trang tiếp theo</button></section> : null}
     {detail ? <section className="support-card"><h2>{detail.subject}</h2><p>Trạng thái: {detail.status} · Hạn phản hồi: {new Date(detail.first_response_due_at).toLocaleString("vi-VN")}</p>{detail.order_id ? <p><Link href={`/orders/${encodeURIComponent(detail.order_id)}`}>Xem đơn hàng liên quan</Link></p> : null}<ol>{detail.messages?.map(item => <li key={item.id}><strong>{item.sender_type === "STAFF" ? "Chăm sóc khách hàng" : "Bạn"}</strong><p>{item.content}</p><small>{new Date(item.created_at).toLocaleString("vi-VN")}</small>{item.file_ids.map(id => <button key={id} type="button" onClick={() => void openFile(id)}>Xem tệp</button>)}</li>)}</ol>
       {detail.status !== "CLOSED" ? <form onSubmit={event => void send(event, true)}><label className="support-field">Phản hồi<textarea required maxLength={10000} value={reply} disabled={busy} onChange={event => setReply(event.target.value)} /></label>{attachmentInput}<button className="primary-button" disabled={busy || unverified || !reply.trim()}>{busy ? "Đang gửi…" : "Gửi phản hồi"}</button></form> : <p>Ticket đã đóng. Bạn có thể tạo yêu cầu mới.</p>}
     </section> : null}
