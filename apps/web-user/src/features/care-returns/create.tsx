@@ -64,45 +64,49 @@ export function CustomerReturnCreate({ initialOrderId = "", allowExchange = fals
   const selected = state.options?.lines.filter(line => Number(quantities[line.order_line_id] ?? "0") > 0) ?? [];
   const invalidQuantity = state.options?.lines.some(line => { const value = quantities[line.order_line_id] ?? "0"; return !/^(?:0|[1-9][0-9]*)$/u.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) > Math.min(line.order_reported_available_quantity, 2147483647); });
   const canSubmit = fresh && !!reason.trim() && bytes(reason.trim()) <= 50 && bytes(note.trim()) <= 2000 && selected.length > 0 && selected.length <= 50 && !invalidQuantity && !uploading && files.every(file => !!file.id);
-  return <main className="support-page">
-    <h1>Tạo yêu cầu trả hàng mới</h1>
-    <p>Chỉ dành cho yêu cầu mới đầu tiên của đơn. Đã từng gửi, mất khóa hoặc không rõ kết quả? Hãy tra cứu/hỗ trợ thay vì tạo yêu cầu thay thế.</p>
-    <p>Bản gốc chỉ giữ trong bộ nhớ trang. Trình duyệt chỉ lưu dấu chặn ngẫu nhiên, không lưu ghi chú, ảnh, mã đơn, khóa retry hay token. Dấu chặn không chứng minh trạng thái Order và không tự hết hạn.</p>
-    <nav><Link href="/care/returns">Hồ sơ của tôi</Link> · <Link href="/care/returns/intakes">Tra cứu intake cục bộ</Link> · <Link href="/support/tickets">Liên hệ hỗ trợ</Link></nav>
-    {state.message && <p role={state.phase === "sending" || state.phase === "preparing" ? "status" : "alert"}>{state.message}</p>}
-    {error && <p role="alert">{error}</p>}
-    {["idle", "preparing", "ready"].includes(state.phase) && <form onSubmit={event => { event.preventDefault(); if (!uploading) { clear(); setOrder(order.trim()); void session.prepare(order.trim()); } }}>
-      <label>Mã đơn hàng (UUID)<input value={order} maxLength={36} autoComplete="off" spellCheck={false} disabled={uploading} onChange={event => { session.cancelPreparation(); clear(); setOrder(event.target.value); }} /></label>
-      <button disabled={state.phase === "preparing" || uploading}>Tra cứu trước khi tạo</button>
+  return <main className="support-page care-page">
+    <nav className="detail-breadcrumbs"><Link href="/">Trang chủ</Link><span>›</span><strong>Yêu cầu trả hàng</strong></nav>
+    <header className="support-hero">
+      <span className="eyebrow">Chăm sóc khách hàng</span>
+      <h1>Tạo yêu cầu trả hàng mới</h1>
+      <p>Chỉ dành cho yêu cầu mới đầu tiên của đơn. Đã từng gửi, mất khóa hoặc không rõ kết quả? Hãy tra cứu/hỗ trợ thay vì tạo yêu cầu thay thế.</p>
+      <p>Bản gốc chỉ giữ trong bộ nhớ trang. Trình duyệt chỉ lưu dấu chặn ngẫu nhiên, không lưu ghi chú, ảnh, mã đơn, khóa retry hay token. Dấu chặn không chứng minh trạng thái Order và không tự hết hạn.</p>
+      <nav className="care-links"><Link href="/care/returns">Hồ sơ của tôi</Link><Link href="/care/returns/intakes">Tra cứu intake cục bộ</Link><Link href="/support/tickets">Liên hệ hỗ trợ</Link></nav>
+    </header>
+    {state.message && <p className="status-notice info" role={state.phase === "sending" || state.phase === "preparing" ? "status" : "alert"}>{state.message}</p>}
+    {error && <p className="status-notice error" role="alert">{error}</p>}
+    {["idle", "preparing", "ready"].includes(state.phase) && <form className="support-card care-lookup" onSubmit={event => { event.preventDefault(); if (!uploading) { clear(); setOrder(order.trim()); void session.prepare(order.trim()); } }}>
+      <label className="support-field">Mã đơn hàng (UUID)<input value={order} maxLength={36} autoComplete="off" spellCheck={false} disabled={uploading} onChange={event => { session.cancelPreparation(); clear(); setOrder(event.target.value); }} /></label>
+      <button className="secondary-button" disabled={state.phase === "preparing" || uploading}>Tra cứu trước khi tạo</button>
     </form>}
     {state.phase === "ready" && state.options && <>
       <ReturnOptionsSnapshot options={state.options} />
-      <form onSubmit={event => { event.preventDefault(); if (!canSubmit || upload.current) return; setError(""); void session.submit({ resolution: allowExchange && exchange ? "EXCHANGE_SAME_SKU" : "RETURN_AND_REFUND", reason, note, fresh, lines: selected.map(line => ({ order_line_id: line.order_line_id, quantity: Number(quantities[line.order_line_id]) })), evidence: files.map(file => file.id!) }); }}>
-        {allowExchange && <fieldset disabled={uploading}>
+      <form className="support-card care-form" onSubmit={event => { event.preventDefault(); if (!canSubmit || upload.current) return; setError(""); void session.submit({ resolution: allowExchange && exchange ? "EXCHANGE_SAME_SKU" : "RETURN_AND_REFUND", reason, note, fresh, lines: selected.map(line => ({ order_line_id: line.order_line_id, quantity: Number(quantities[line.order_line_id]) })), evidence: files.map(file => file.id!) }); }}>
+        {allowExchange && <fieldset className="care-choices" disabled={uploading}>
           <legend>Bạn muốn xử lý thế nào?</legend>
           <label><input type="radio" name="resolution" checked={!exchange} onChange={() => { setExchange(false); setFresh(false); }} />Trả hàng và hoàn tiền</label>
           <label><input type="radio" name="resolution" checked={exchange} onChange={() => { setExchange(true); setFresh(false); }} />Đổi đúng sản phẩm và quy cách đã mua</label>
           {exchange && <p>Kho cần nhận và kiểm tra hàng cũ trước khi chuẩn bị hàng thay thế. Yêu cầu đổi không kèm hoàn tiền.</p>}
         </fieldset>}
         <h2>Chọn sản phẩm và số lượng</h2>
-        {state.options.lines.map(line => <label key={line.order_line_id}>{line.product_name || line.sku || "Sản phẩm"} — số lượng muốn trả<input type="number" min={0} max={Math.min(line.order_reported_available_quantity, 2147483647)} step={1} disabled={uploading} value={quantities[line.order_line_id] ?? "0"} onChange={event => setQuantities(current => ({ ...current, [line.order_line_id]: event.target.value }))} /></label>)}
-        <p>Chọn 1–50 dòng. Số lượng chỉ là tham khảo, Order sẽ kiểm tra lại khi gửi.</p>
-        <label>Lý do trả hàng<input value={reason} maxLength={50} disabled={uploading} onChange={event => setReason(event.target.value)} /></label><p>{bytes(reason.trim())}/50 byte</p>
-        <label>Ghi chú<textarea value={note} maxLength={2000} disabled={uploading} onChange={event => setNote(event.target.value)} /></label><p>{bytes(note.trim())}/2000 byte</p>
-        <label>Ảnh bằng chứng (không bắt buộc)<FilePicker multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || files.length >= 6} ariaLabel="Ảnh bằng chứng" onChange={event => { const incoming = Array.from(event.target.files ?? []); event.target.value = ""; if (incoming.length) void processRows(files, incoming); }} /></label>
-        <p>Chỉ ảnh đã xác minh READY/CLEAN mới được gắn vào yêu cầu; tối đa 6 ảnh, 10 MiB/ảnh. Không nhập URL hoặc mã tệp thủ công.</p>
+        {state.options.lines.map(line => <label className="care-quantity" key={line.order_line_id}><span>{line.product_name || line.sku || "Sản phẩm"} — số lượng muốn trả</span><input type="number" min={0} max={Math.min(line.order_reported_available_quantity, 2147483647)} step={1} disabled={uploading} value={quantities[line.order_line_id] ?? "0"} onChange={event => setQuantities(current => ({ ...current, [line.order_line_id]: event.target.value }))} /></label>)}
+        <p className="care-hint">Chọn 1–50 dòng. Số lượng chỉ là tham khảo, Order sẽ kiểm tra lại khi gửi.</p>
+        <label className="support-field">Lý do trả hàng<input value={reason} maxLength={50} disabled={uploading} onChange={event => setReason(event.target.value)} /></label><p className="care-count">{bytes(reason.trim())}/50 byte</p>
+        <label className="support-field">Ghi chú<textarea value={note} maxLength={2000} disabled={uploading} onChange={event => setNote(event.target.value)} /></label><p className="care-count">{bytes(note.trim())}/2000 byte</p>
+        <label className="support-field">Ảnh bằng chứng (không bắt buộc)<FilePicker multiple accept="image/jpeg,image/png,image/webp" disabled={uploading || files.length >= 6} ariaLabel="Ảnh bằng chứng" onChange={event => { const incoming = Array.from(event.target.files ?? []); event.target.value = ""; if (incoming.length) void processRows(files, incoming); }} /></label>
+        <p className="care-hint">Chỉ ảnh đã xác minh READY/CLEAN mới được gắn vào yêu cầu; tối đa 6 ảnh, 10 MiB/ảnh. Không nhập URL hoặc mã tệp thủ công.</p>
         {uploading && <p role="status">Đang tải và xác minh ảnh…</p>}
-        <ul>{files.map((file, index) => <li key={index}>{file.name} — {file.id ? "Đã xác minh" : file.error ?? "Đang xử lý"} <button type="button" disabled={uploading} onClick={() => setFiles(current => current.filter((_, position) => position !== index))}>Bỏ ảnh {index + 1}</button></li>)}</ul>
-        {files.some(file => !file.id) && <button type="button" disabled={uploading} onClick={() => void processRows(files)}>Thử lại tác vụ ảnh chưa xác minh</button>}
-        <label><input type="checkbox" checked={fresh} disabled={uploading} onChange={event => setFresh(event.target.checked)} />Đây là yêu cầu mới đầu tiên, không phải gửi lại một lần đã gửi hoặc đã mất bản gốc. Tôi hiểu đóng/đổi trang có thể mất bản gốc và cần hỗ trợ đối soát.</label>
-        <button disabled={!canSubmit}>Khóa bản gốc và gửi yêu cầu mới</button>
+        <ul className="care-files">{files.map((file, index) => <li key={index}>{file.name} — {file.id ? "Đã xác minh" : file.error ?? "Đang xử lý"} <button className="secondary-button" type="button" disabled={uploading} onClick={() => setFiles(current => current.filter((_, position) => position !== index))}>Bỏ ảnh {index + 1}</button></li>)}</ul>
+        {files.some(file => !file.id) && <button className="secondary-button" type="button" disabled={uploading} onClick={() => void processRows(files)}>Thử lại tác vụ ảnh chưa xác minh</button>}
+        <label className="care-check"><input type="checkbox" checked={fresh} disabled={uploading} onChange={event => setFresh(event.target.checked)} />Đây là yêu cầu mới đầu tiên, không phải gửi lại một lần đã gửi hoặc đã mất bản gốc. Tôi hiểu đóng/đổi trang có thể mất bản gốc và cần hỗ trợ đối soát.</label>
+        <button className="primary-button" disabled={!canSubmit}>Khóa bản gốc và gửi yêu cầu mới</button>
       </form>
     </>}
-    {state.phase === "uncertain" && <>
+    {state.phase === "uncertain" && <section className="support-card care-form">
       <p>Không sửa nội dung, không tạo khóa khác, không xóa dấu chặn để gửi mới. Mọi lỗi có thể xuất hiện sau khi hồ sơ đã được lưu.</p>
       {state.retryAt && state.retryAt > now && <p>Chờ tối thiểu đến {new Date(state.retryAt).toISOString()}; hệ thống không tự retry.</p>}
-      {state.retryAllowed !== false ? <button type="button" disabled={!!state.retryAt && state.retryAt > now} onClick={() => void session.submit()}>Thử lại đúng bản gốc</button> : <p>Phản hồi yêu cầu xem xét thủ công; hãy liên hệ hỗ trợ, không tự sửa yêu cầu đã khóa.</p>}
-    </>}
-    {state.phase === "committed" && state.receipt && <section aria-label="Biên nhận yêu cầu trả hàng"><h2>Đã tạo hồ sơ trả hàng</h2><dl><dt>Thời điểm gửi</dt><dd>{state.receipt.created_at}</dd></dl><Link href={`/care/returns/${state.receipt.case_id}`}>Xem hồ sơ vừa tạo</Link></section>}
+      {state.retryAllowed !== false ? <button className="primary-button" type="button" disabled={!!state.retryAt && state.retryAt > now} onClick={() => void session.submit()}>Thử lại đúng bản gốc</button> : <p>Phản hồi yêu cầu xem xét thủ công; hãy liên hệ hỗ trợ, không tự sửa yêu cầu đã khóa.</p>}
+    </section>}
+    {state.phase === "committed" && state.receipt && <section className="support-card care-form" aria-label="Biên nhận yêu cầu trả hàng"><h2>Đã tạo hồ sơ trả hàng</h2><dl><dt>Thời điểm gửi</dt><dd>{new Date(state.receipt.created_at).toLocaleString("vi-VN")}</dd></dl><Link className="primary-link" href={`/care/returns/${state.receipt.case_id}`}>Xem hồ sơ vừa tạo</Link></section>}
   </main>;
 }
