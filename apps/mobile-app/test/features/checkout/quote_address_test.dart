@@ -10,6 +10,7 @@ import 'package:mobile_app/features/account/data/in_memory_address_repository.da
 import 'package:mobile_app/features/account/domain/address.dart';
 import 'package:mobile_app/features/account/domain/address_repository.dart';
 import 'package:mobile_app/features/account/presentation/address_form_page.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
@@ -44,10 +45,12 @@ class _Purchase implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) => inner.quote(
     cartRevision: cartRevision,
     addressId: addressId,
     voucherCode: voucherCode,
+    paymentMethod: paymentMethod,
   );
 }
 

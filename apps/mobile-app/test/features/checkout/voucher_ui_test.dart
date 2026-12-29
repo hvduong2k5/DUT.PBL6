@@ -34,7 +34,7 @@ const _typedAddress = Address(
 final _code = field('Mã ưu đãi');
 final _list = find.byType(Scrollable).first;
 
-extension on WidgetTester {
+extension QuotePageTester on WidgetTester {
   Future<void> show(Finder finder, [double step = 120]) async {
     // Starts from the top, so earlier steps cannot leave the target behind.
     widget<Scrollable>(_list).controller?.jumpTo(0);

@@ -47,6 +47,9 @@ class GuestServer implements HttpClientAdapter {
   /// Whether Order has a Promotion provider configured.
   bool vouchersEnabled = true;
 
+  /// Whether Order can collect on delivery, and lets visitors ask for it.
+  bool codEnabled = true, guestCodEnabled = true;
+
   /// Refuses `METHOD /path` with this status and code.
   final refusals = <String, (int, String)>{};
   String principalType = 'CUSTOMER';
@@ -304,10 +307,14 @@ class GuestServer implements HttpClientAdapter {
       case 'POST /checkout/quote':
         // The order of these checks is the one Order uses.
         final code = body['voucher_code'];
+        final cod = body['payment_method'] == 'COD';
+        if (cod && owner != _customer && !guestCodEnabled) {
+          return _refuse(403, 'GUEST_CHECKOUT_DISABLED');
+        }
         if (code != null && !vouchersEnabled) {
           return _refuse(422, 'VOUCHER_FEATURE_DISABLED');
         }
-        if (code != null && owner != _customer) {
+        if (code != null && (owner != _customer || cod)) {
           return _refuse(422, 'INVALID_VOUCHER_INPUT');
         }
         final savedId = body['shipping_address_id'];
@@ -327,6 +334,7 @@ class GuestServer implements HttpClientAdapter {
         if (body['cart_revision'] != (revisions[owner] ?? 0)) {
           return _refuse(409, 'VERSION_CONFLICT');
         }
+        if (cod && !codEnabled) return _refuse(422, 'COD_NOT_AVAILABLE');
         final id = _uuid(), items = _cart(owner)['items'] as List;
         final subtotal = items.fold<int>(
           0,
@@ -363,6 +371,9 @@ class GuestServer implements HttpClientAdapter {
       case 'POST /checkout':
         final quote = _quotes[body['quote_id']];
         if (quote == null) return _refuse(404, 'QUOTE_NOT_FOUND');
+        if (body['payment_method'] != quote['payment_method']) {
+          return _refuse(409, 'QUOTE_MISMATCH');
+        }
         final id = _uuid(), order = _uuid();
         _operations[id] = (owner: owner, orderId: order, polls: 0);
         orders[order] = (
@@ -441,13 +452,14 @@ class GuestServer implements HttpClientAdapter {
     };
   }
 
+  bool _cod(_Order order) => order.quote['payment_method'] == 'COD';
   Map<String, dynamic> _order(_Order order) => {
     'order_id': order.id,
     'operation_id': order.id,
     'order_code': order.code,
-    'status': 'PENDING_PAYMENT',
+    'status': _cod(order) ? 'CONFIRMED_COD' : 'PENDING_PAYMENT',
     'payment_status': 'UNPAID',
-    'payment_method': 'VIETQR',
+    'payment_method': order.quote['payment_method'],
     'subtotal': order.quote['subtotal'],
     'shipping_fee': order.quote['shipping_fee'],
     'final_amount': order.quote['final_amount'],
@@ -456,7 +468,10 @@ class GuestServer implements HttpClientAdapter {
     'cancellation_status': 'NONE',
     'compensation_status': 'NOT_REQUIRED',
     // Order offers cancelling to every owner, though it refuses guests.
-    'allowed_actions': ['CONTACT_SUPPORT', 'PAY', 'CANCEL'],
+    'allowed_actions': [
+      'CONTACT_SUPPORT',
+      if (!_cod(order)) ...['PAY', 'CANCEL'],
+    ],
     'created_at': _accepted.toIso8601String(),
     'updated_at': _accepted.toIso8601String(),
     'snapshot': order.quote,

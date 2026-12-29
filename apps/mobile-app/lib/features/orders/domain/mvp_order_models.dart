@@ -1,4 +1,5 @@
 import 'package:mobile_app/core/models/money.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 
@@ -64,6 +65,26 @@ class MvpOrder {
       !hold &&
       cancellationStatus == 'NONE';
   String get statusLabel => mvpOrderStatusLabel(status);
+  String get paymentMethodLabel =>
+      PaymentMethod.values
+          .where((method) => method.apiValue == paymentMethod)
+          .firstOrNull
+          ?.label ??
+      paymentMethod;
+
+  /// The carrier collects cash, so an unpaid cash order is not overdue.
+  String get paymentStatusLabel =>
+      paymentStatus == 'UNPAID' && paymentMethod == 'COD'
+      ? 'Thu khi giao hàng'
+      : const {
+              'UNPAID': 'Chưa ghi nhận thanh toán',
+              'PENDING': 'Đang chờ xử lý',
+              'CONFIRMED': 'Đã ghi nhận tiền',
+              'RECONCILIATION_REQUIRED': 'Cần đối soát',
+              'PARTIALLY_REFUNDED': 'Đã hoàn một phần',
+              'REFUNDED': 'Đã hoàn tiền',
+            }[paymentStatus] ??
+            'Đang cập nhật';
 }
 
 String mvpOrderStatusLabel(String status) =>
