@@ -93,6 +93,9 @@ class OrderConfirmationPage extends StatelessWidget {
                           if (confirmation != null) ...[
                             const SizedBox(height: 10),
                             Text(confirmation!.total.format()),
+                            if (confirmation!.discount case final discount?
+                                when discount.units > BigInt.zero)
+                              Text('Đã giảm ${discount.format()}'),
                           ],
                         ],
                       ),

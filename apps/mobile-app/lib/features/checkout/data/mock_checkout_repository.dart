@@ -1,3 +1,6 @@
+import 'package:mobile_app/core/error/failures.dart';
+import 'package:mobile_app/core/network/api_error_mapper.dart';
+import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_repository.dart';
 import 'package:mobile_app/features/checkout/domain/checkout_location.dart';
@@ -33,6 +36,17 @@ class MockCheckoutRepository implements CheckoutRepository {
     required String idempotencyKey,
   }) async {
     submitCount++;
+    // This sample prices no voucher, so it must not accept one silently.
+    if (draft.voucherCode != null) {
+      const code = 'VOUCHER_FEATURE_DISABLED';
+      throw ApiException(
+        Failure(
+          kind: FailureKind.validation,
+          code: code,
+          message: ApiErrorMapper.messageOf(code)!,
+        ),
+      );
+    }
     await Future<void>.delayed(const Duration(milliseconds: 350));
     final confirmation = OrderConfirmation(
       orderId:

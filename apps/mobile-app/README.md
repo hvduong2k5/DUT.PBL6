@@ -157,6 +157,7 @@ Hỗ trợ khách hàng và đổi trả cần `AUTH_MODE=identity`. `backend.js
 | Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Bật trong cấu hình (`FEATURE_AI_CHAT`) |
 | Bài viết | `/articles`, `/articles/{slug}`, ảnh lấy từ `/media/{fileId}/view-url` (công khai) | Bật trong cấu hình (`FEATURE_ARTICLES`) |
 | Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Bật trong cấu hình (`FEATURE_PROMOTIONS`) |
+| Áp mã khi đặt hàng | `voucher_code` trong `POST /checkout/quote` | Luôn hiện ở màn báo giá, xem mục bên dưới |
 | Ví điểm | `/loyalty/points` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_LOYALTY`) |
 
 Tính năng còn tắt vì thiếu backend (ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng"):
@@ -187,6 +188,13 @@ Mua hàng không đăng nhập:
 - `/track-order` luôn mở được và liệt kê đơn đã đặt trên máy. Biểu mẫu tra cứu bằng mã đơn và mã xác minh chỉ hiện khi bật `FEATURE_GUEST_ORDER_LOOKUP`, vì Gateway chưa có route này.
 - Khi đăng nhập, giỏ khách được gộp vào tài khoản qua `POST /cart` với `guest_token`. Order kết thúc phiên khách sau khi gộp, nên đơn khách cũ không mở được nữa trên app; danh sách vẫn giữ mã đơn.
 - Khách chưa hủy được đơn trên app vì Order từ chối thao tác này.
+
+Áp mã ưu đãi:
+
+- App chỉ gửi mã; Order và Promotion quyết định mức giảm và tổng tiền. App từ chối báo giá nếu các khoản không khớp tổng hoặc thiếu mã đã gửi.
+- Order chỉ nhận mã của tài khoản đã đăng nhập và thanh toán VietQR. Khách vãng lai vẫn gửi mã được nhưng Order trả `INVALID_VOUCHER_INPUT`, app hiện lý do và nút đăng nhập.
+- Order phải được cấu hình `ORDER_PROMOTION_GRPC` (xem `services/order-service/.env.example`). Nếu chưa, mọi mã đều nhận `VOUCHER_FEATURE_DISABLED`.
+- Mã không tồn tại, hết hạn hoặc chưa đủ giá trị đơn đều nhận chung `VOUCHER_NOT_APPLICABLE`, nên app chỉ hiện được một thông báo chung.
 
 `RepositoryFactory` trong `lib/app/app_dependencies.dart` là điểm duy nhất lựa chọn repository. `mockoon` và `backend` dùng cùng các lớp REST; chỉ URL/môi trường khác nhau.
 

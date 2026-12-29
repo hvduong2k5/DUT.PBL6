@@ -12,7 +12,7 @@ class MockPromotionsRepository implements PromotionsRepository {
     value: 30000,
     minimum: 200000,
     maximum: 30000,
-    expiresAt: DateTime.utc(2026, 11, 30, 23, 59, 59),
+    expiresAt: DateTime.now().add(const Duration(days: 30)),
   );
   @override
   Future<List<Voucher>> vouchers() async {

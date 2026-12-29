@@ -154,6 +154,9 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
           },
           'subtotal': quote.subtotal.units.toInt(),
           'shipping_fee': quote.shippingFee.units.toInt(),
+          'voucher_code': quote.voucherCode,
+          'merchandise_discount': quote.merchandiseDiscount.units.toInt(),
+          'shipping_discount': quote.shippingDiscount.units.toInt(),
           'final_amount': quote.total.units.toInt(),
           'expires_at': quote.expiresAt.toUtc().toIso8601String(),
           'catalog_expires_at': quote.catalogExpiresAt

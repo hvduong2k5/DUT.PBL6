@@ -38,6 +38,7 @@ class RestCheckoutRepository implements CheckoutRepository {
           'province': draft.province,
         },
         'payment_method': draft.paymentMethod.apiValue,
+        'voucher_code': ?draft.voucherCode,
         'items': draft.cart.items
             .map(
               (line) => {
