@@ -31,6 +31,7 @@ from .bundles import bundle, format_vnd
 from .catalog_advice import budget_for, normalize
 from .execution import execute_reads, safety_reply
 from .needs import Needs, update_needs
+from .product_advice import product_reply
 from .seed import FAQ_FACTS
 
 RULES = (
@@ -701,7 +702,7 @@ class ShoppingAdvisor:
         check = gateway_stock_checker(self.gateway, ctx, state)
         outcome = await self.eligibility.filter(
             candidates,
-            budget_vnd=None if multi else slots.get("budget_vnd"),
+            budget_vnd=None if multi or ctx.product_mode=="follow" else slots.get("budget_vnd"),
             check_stock=check,
             source="shopping",
             fatal=(BudgetExceeded,),
@@ -742,6 +743,12 @@ class ShoppingAdvisor:
                 async for event in self._emit_reply(store, conv, reply, "clarification"):
                     yield event
                 return
+        expected = 2 if ctx.compare else len(ctx.product_refs)
+        if expected and len(available) != expected:
+            reply = "Mình chưa xác nhận được đủ các món vừa xem còn hàng. Bạn chọn lại sản phẩm giúp mình nhé."
+            async for event in self._emit_reply(store, conv, reply, "clarification"):
+                yield event
+            return
         if not available:
             budget_text = (
                 f" trong ngân sách {format_vnd(slots['budget_vnd'])}"
@@ -768,17 +775,16 @@ class ShoppingAdvisor:
 
         if self.settings.catalog_advisor:
             if self.settings.agentic_chat and not multi and not result.get("anchor"):
-                slots["last_price"] = available[0]["price_vnd"]
-                slots["single_product"] = available[0]["id"] if len(available) == 1 else None
+                verified = {p["sku"]: p for p in available}
+                rows = [{**p, **verified[p["sku"]]} for p in raw_products if p["sku"] in verified][:4]
+                if ctx.product_mode != "follow":
+                    slots["product_refs"] = [[p["id"], p["sku"]] for p in rows]
+                    slots.pop("product_focus", None)
+                reply, available = await product_reply(self, state, user_text, ctx, rows, slots)
+                if available:
+                    slots["last_price"] = available[0]["price_vnd"]
+                    slots["single_product"] = available[0]["id"] if len(available) == 1 else None
                 await asyncio.to_thread(store.set_slots, conv.id, slots)
-                rows = sorted(available, key=lambda p: p["price_vnd"])
-                reply = "\n".join(
-                    f"{p['name']} giá {format_vnd(p['price_vnd'])}, còn {p['stock']} sản phẩm."
-                    for p in rows[:4]
-                )
-                if ctx.compare and len(rows) > 1:
-                    diff = rows[-1]["price_vnd"] - rows[0]["price_vnd"]
-                    reply += f"\nChênh lệch giá cao nhất là {format_vnd(diff)}."
             elif result.get("anchor"):
                 reply = "Bạn có thể chọn thêm một trong các món đang còn hàng dưới đây."
                 if "remaining" in result:

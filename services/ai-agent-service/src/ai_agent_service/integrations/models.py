@@ -15,6 +15,8 @@ class Product:
     stock_available: int | None = None
     slug: str = ""
     thumbnail_url: str = ""
+    weight_gram: int | None = None
+    story: str = ""
 
     def public_dict(self) -> dict:
         return {

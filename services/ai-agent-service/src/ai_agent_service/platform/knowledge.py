@@ -15,6 +15,7 @@ from typing import Protocol
 
 from ..observability import RETRIEVAL_RESULTS
 from ..providers.embeddings import EmbeddingProvider
+from .catalog_index import SOURCE as CATALOG_SOURCE
 
 _WORD_RE = re.compile(r"[a-zà-ỹ0-9]+", re.IGNORECASE)
 
@@ -207,14 +208,14 @@ class PostgresKnowledgeStore:
                 "  ts_rank(c.tsv, plainto_tsquery('simple', %s)) AS keyword_score "
                 "FROM knowledge_chunks c "
                 "JOIN knowledge_documents d ON d.id = c.document_id "
-                  "WHERE c.is_active AND d.status = 'active' AND d.visibility = 'public' "
-                  "AND c.visibility = 'public' "
+                "WHERE c.is_active AND d.status = 'active' AND d.visibility = 'public' "
+                "AND c.visibility = 'public' AND d.source<>%s "
                 "  AND (c.effective_from IS NULL OR c.effective_from <= CURRENT_DATE) "
                 "  AND (c.effective_until IS NULL OR c.effective_until >= CURRENT_DATE) "
                 "ORDER BY (0.6 * (1 - (c.embedding <=> %s::vector)) "
                 "          + 0.4 * ts_rank(c.tsv, plainto_tsquery('simple', %s))) DESC "
                 "LIMIT %s",
-                (vector_literal, query, vector_literal, query, limit),
+                (vector_literal, query, CATALOG_SOURCE, vector_literal, query, limit),
             ).fetchall()
         results = [
             KnowledgeChunk(

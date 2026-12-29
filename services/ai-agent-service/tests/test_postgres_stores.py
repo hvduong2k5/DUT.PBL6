@@ -66,3 +66,23 @@ async def test_postgres_hybrid_search_and_deactivate():
     assert removed >= 1
     results = await store.search(text, 3)
     assert all(r.product_id != product_id for r in results)
+
+
+@pytest.mark.asyncio
+async def test_taste_index_refresh_and_isolation():
+    from ai_agent_service.platform.catalog_index import CatalogIndex
+
+    store = PostgresKnowledgeStore(DATABASE_URL, FakeEmbedder(1024), "fake-test")
+    index = CatalogIndex(store)
+    pid = str(uuid.uuid4())
+    tea = {"product_id": pid, "name": "Trà", "summary": "Hương mộc nhẹ"}
+    await index.sync([tea])
+    await index.sync([tea])
+    assert pid in await index.scores("hương mộc", [tea])
+    assert not await index.scores("trà", [])
+    assert all(r.product_id != pid for r in await store.search("Trà", 10))
+    tea["summary"] = "Chua thanh"
+    assert not await index.scores("hương mộc", [tea])
+    await index.sync([tea])
+    assert pid in await index.scores("trà", [tea])
+    assert await store.deactivate_product(pid) == 1

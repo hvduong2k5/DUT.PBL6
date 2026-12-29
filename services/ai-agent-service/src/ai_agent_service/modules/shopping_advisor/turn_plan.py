@@ -260,7 +260,25 @@ async def choose(advisor, state, text, choices, observation="", topic=""):
         {"question": safe[:350], "topic": topic, "observation": observation, "allowed": choices},
         ensure_ascii=False,
     )
-    reserve = len((SYSTEM + content + json.dumps(tool.input_schema)).encode()) + 512
+    args = await constrained_call(advisor, state, SYSTEM, content, tool)
+    if args is None:
+        return []
+    reads = args.get("reads")
+    if (
+        set(args) != {"reads"}
+        or not isinstance(reads, list)
+        or not 1 <= len(reads) <= 3
+        or any(x not in choices for x in reads)
+    ):
+        CHAT_TURNS.labels(outcome="agent_fallback_invalid_plan").inc()
+        return []
+    CHAT_TURNS.labels(outcome="agent_replan" if observation else "agent_plan").inc()
+    return list(dict.fromkeys(reads))
+
+
+async def constrained_call(advisor, state, system, content, tool):
+    settings = advisor.settings
+    reserve = len((system + content + json.dumps(tool.input_schema)).encode()) + 512
     output = min(128, settings.max_reply_tokens)
     cost = reserve * settings.planner_input_micros + output * settings.planner_output_micros
     if (
@@ -268,12 +286,12 @@ async def choose(advisor, state, text, choices, observation="", topic=""):
         or reserve > settings.planner_input_limit
         or cost + state.reserved_micros > settings.planner_cost_limit_micros
     ):
-        return []
+        return None
     state.step()
     state.reserved_micros += cost
     request = LLMRequest(
         messages=[Message(role="user", content=content)],
-        system_prompt=SYSTEM,
+        system_prompt=system,
         tools=[tool],
         config=GenerationConfig(temperature=0, max_tokens=output),
         metadata={"planner": True},
@@ -293,17 +311,9 @@ async def choose(advisor, state, text, choices, observation="", topic=""):
             raise ValueError
         call = result.tool_calls[0]
         args = call.arguments
-        if call.name != tool.name or not isinstance(args, dict) or set(args) != {"reads"}:
+        if call.name != tool.name or not isinstance(args, dict):
             raise ValueError
-        reads = args["reads"]
-        if (
-            not isinstance(reads, list)
-            or not 1 <= len(reads) <= 3
-            or any(x not in choices for x in reads)
-        ):
-            raise ValueError
-        CHAT_TURNS.labels(outcome="agent_replan" if observation else "agent_plan").inc()
-        return list(dict.fromkeys(reads))
+        return args
     except (ProviderError, TimeoutError, ValueError) as exc:
         reason = "invalid_plan"
         if isinstance(exc, TimeoutError):
@@ -317,4 +327,4 @@ async def choose(advisor, state, text, choices, observation="", topic=""):
             ):
                 reason = "throttled"
         CHAT_TURNS.labels(outcome="agent_fallback_" + reason).inc()
-        return []
+        return None

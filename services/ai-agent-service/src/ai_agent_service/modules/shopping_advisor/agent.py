@@ -8,8 +8,9 @@ import re
 from ...platform.gateway import ToolError
 from .account_reads import ORDER_READS, PRIVATE, STATES
 from .bundles import format_vnd
-from .catalog_advice import normalize
+from .catalog_advice import budget_for, normalize
 from .execution import safety_reply
+from .flavours import classify
 from .turn_plan import (
     CART,
     CODE,
@@ -22,6 +23,7 @@ from .turn_plan import (
     TRACK,
     VOUCHERS,
     WRITE,
+    Options,
     blocked,
     choose,
     clean,
@@ -229,16 +231,22 @@ async def account_answer(advisor, ctx, state, opt, plan):
     return "\n".join(parts)
 
 
-async def compare_products(advisor, ctx, state, text):
+async def compare_products(advisor, ctx, state, text, previous=None):
     # Resolve each side separately. A combined keyword query would require every
     # product to contain both names. Stock is checked again by _present.
-    parts = re.split(r"\s+(?:với|và|hay|so với|vs|voi|va)\s+|[,;/]", text, maxsplit=1, flags=re.I)
+    parts = re.split(
+        r"\s+(?:so với|so voi|với|và|hay|vs|voi|va|&|cùng)\s+|[,;/]", text, maxsplit=1, flags=re.I
+    )
+    if previous:
+        parts = ["", re.split(r"\b(?:với|voi|vs)\s+", text, flags=re.I, maxsplit=1)[-1]]
     if len(parts) != 2:
         return None
     ctx.customer_id = ctx.authorization = None
     ctx.allowed_tools = frozenset({"catalog_advice"})
     products = {}
-    for part in parts:
+    for idx, part in enumerate(parts):
+        ctx.product_mode = "follow" if idx == 0 and previous else "compare"
+        ctx.product_refs = (tuple(previous),) if ctx.product_mode == "follow" else ()
         state.step()
         ctx.question = part.strip()
         data = await state.call_tool(advisor.gateway, "catalog_advice", {"limit": 1}, ctx)
@@ -273,9 +281,19 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
     elif re.fullmatch(r"bat dau lai|quen don vua roi|xoa ngu canh", q):
         await asyncio.to_thread(store.set_slots, conv.id, {})
         reply = "Mình đã bỏ lựa chọn trước. Bạn muốn tìm gì?"
+    elif (mode := classify(text, slots)) == "ask":
+        reply = "Bạn muốn so sánh hai món nào? Bạn gửi tên từng món giúp mình nhé."
     else:
-        opt = options(text, slots)
+        if mode:
+            task = "compare_products" if mode in ("compare", "extend") else mode
+            opt = Options([task], [task])
+        else:
+            opt = options(text, slots)
         private = any(a in PRIVATE for a in opt.actions)
+        if private and slots.pop("product_refs", None):
+            slots.pop("catalog_topic", None)
+            slots.pop("product_focus", None)
+            await asyncio.to_thread(store.set_slots, conv.id, slots)
         if private and (principal.is_guest or not ctx.customer_id or not ctx.authorization):
             reply = (
                 LOGIN
@@ -287,21 +305,53 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
         else:
             if slots.pop("confirm_orders", False):
                 await asyncio.to_thread(store.set_slots, conv.id, slots)
-            plan = await choose(
-                advisor,
-                state,
-                text,
-                opt.actions,
-                topic="order"
-                if slots.get("order_ids")
-                else "products"
-                if slots.get("catalog_topic")
-                else "",
+            plan = (
+                opt.fallback
+                if mode
+                else await choose(
+                    advisor,
+                    state,
+                    text,
+                    opt.actions,
+                    topic="order"
+                    if slots.get("order_ids")
+                    else "products"
+                    if slots.get("catalog_topic")
+                    else "",
+                )
             )
             plan = plan or opt.fallback
             action = plan[0]
             try:
-                if action in ORDER_READS:
+                if mode in ("sensory", "follow"):
+                    ctx.product_mode = mode
+                    ctx.question = text
+                    ctx.customer_id = ctx.authorization = None
+                    ctx.allowed_tools = frozenset({"catalog_advice"})
+                    if mode == "follow":
+                        ctx.product_refs = tuple(tuple(pair) for pair in slots["product_refs"])
+                    else:
+                        slots = {}
+                        await asyncio.to_thread(store.set_slots, conv.id, slots)
+                    cap, decision = (
+                        budget_for(text, {}) if not q.isdigit() or len(q) > 1 else (None, "")
+                    )
+                    if decision in ("invalid_blocked", "ambiguous_clarify") or cap == 0:
+                        reply = "Bạn muốn chi tối đa bao nhiêu cho một món?"
+                    else:
+                        state.step()
+                        result = await state.call_tool(
+                            advisor.gateway, "catalog_advice", {"limit": 3, "budget": cap}, ctx
+                        )
+                        ctx.allowed_tools = frozenset({"check_stock"})
+                        if mode == "sensory":
+                            slots["budget_vnd"] = cap
+                        async for event in advisor._present(
+                            store, conv, ctx, state, text, slots, result
+                        ):
+                            yield event
+                        return
+                elif action in ORDER_READS:
                     slots.pop("cart_focus", None)
                     intent = "order_status"
                     reply = await order_answer(advisor, ctx, state, text, slots, opt, plan)
@@ -349,8 +399,14 @@ async def agent_turn(advisor, store, conv, principal, ctx, state, text):
                         "compare_products"
                     ]
                     if ctx.compare:
-                        result = await compare_products(advisor, ctx, state, text)
-                        if result is not None:
+                        ctx.product_mode = "compare"
+                        previous = (
+                            slots["product_refs"][slots.get("product_focus", 0)]
+                            if mode == "extend"
+                            else None
+                        )
+                        result = await compare_products(advisor, ctx, state, text, previous)
+                        if result is not None or mode == "compare":
                             if result:
                                 await asyncio.to_thread(store.set_slots, conv.id, {})
                                 async for event in advisor._present(

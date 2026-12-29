@@ -73,6 +73,8 @@ class HttpCatalog:
             stock_available=max(0, stock) if type(stock) is int else None,
             slug=str(item.get("slug") or ""),
             thumbnail_url=_thumbnail_url(item),
+            weight_gram=variant.get("weight_gram"),
+            story=str(item.get("story") or ""),
         )
 
     def _detail(self, client: httpx.Client, id_or_slug: str) -> Product | None:
@@ -98,7 +100,9 @@ class HttpCatalog:
             return {
                 **product.public_dict(),
                 "stock": product.stock_available,
-                "description": item.get("summary") or product.description,
+                "description": product.description or item.get("summary") or "",
+                "story": product.story,
+                "weight_gram": product.weight_gram,
                 "url": f"/products/{item['slug']}",
                 "thumbnail_url": item.get("thumbnail_url"),
             }

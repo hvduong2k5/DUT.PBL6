@@ -23,6 +23,7 @@ from .modules.shopping_advisor.workflow import ShoppingAdvisor
 from .observability import metrics_response, setup_logging
 from .platform.audit import NullRunRecorder, PostgresRunRecorder
 from .platform.auth import CustomerVerifier
+from .platform.catalog_index import CatalogIndex
 from .platform.conversations import (
     ConversationStore,
     MemoryConversationStore,
@@ -100,7 +101,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def record_tool(record: dict) -> None:
         await asyncio.to_thread(run_recorder.record_tool, record)
 
-    registry = build_registry(backends)
+    index = None
+    if (
+        settings.catalog_advisor
+        and settings.agentic_chat
+        and not settings.fixtures_mode
+        and settings.embedding_provider == "titan"
+    ):
+        index = CatalogIndex(knowledge)
+    registry = build_registry(backends, index)
     if settings.agentic_chat and settings.catalog_advisor and not settings.fixtures_mode:
         register_reads(registry, AccountReads(settings.customer_gateway, settings.order_base_url), knowledge)
     gateway = ToolGateway(
@@ -122,6 +131,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         cleanup_task = None
+        indexing = asyncio.create_task(index.refresh(backends.catalog)) if index else None
         if settings.fixtures_mode:
             from .integrations.fixtures import FixtureCatalog
 
@@ -145,6 +155,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     await cleanup_task
                 except asyncio.CancelledError:
                     pass
+            if indexing:
+                indexing.cancel()
+                await asyncio.gather(indexing,return_exceptions=True)
             customer_verifier.close()
 
     app = FastAPI(title="ai-agent-service", version=__version__, lifespan=lifespan)

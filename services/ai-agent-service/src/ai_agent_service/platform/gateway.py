@@ -38,6 +38,8 @@ class ToolContext:
     selected_order: str = ""
     verified_order: dict | None = None
     compare: bool = False
+    product_mode: str = ""
+    product_refs: tuple = ()
 
 
 Handler = Callable[[ToolContext, BaseModel], Awaitable[dict]]

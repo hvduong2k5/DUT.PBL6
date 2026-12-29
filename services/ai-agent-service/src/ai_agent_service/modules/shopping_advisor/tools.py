@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 
 from ...platform.gateway import Tool, ToolContext, ToolRegistry
 from .catalog_advice import normalize, rank_catalog
+from .flavours import rank_sensory
+from .turn_plan import redacted
 
 
 @dataclass
@@ -63,7 +65,7 @@ class RecommendationsArgs(BaseModel):
     limit: int = Field(default=4, ge=1, le=6)
 
 
-def build_registry(backends: Backends) -> ToolRegistry:
+def build_registry(backends: Backends, catalog_index=None) -> ToolRegistry:
     registry = ToolRegistry()
 
     async def search_products(ctx: ToolContext, args: SearchProductsArgs) -> dict:
@@ -74,6 +76,20 @@ def build_registry(backends: Backends) -> ToolRegistry:
 
     async def catalog_advice(ctx: ToolContext, args: CatalogAdviceArgs) -> dict:
         items = await browse(ctx)
+        if ctx.product_mode == "follow":
+            by_id = {item["product_id"]: item for item in items}
+            selected = [by_id[pid] for pid, sku in ctx.product_refs if pid in by_id]
+            data = await resolve(ctx, selected, "")
+            data["products"] = [
+                p for p in data["products"] if (p["id"], p["sku"]) in ctx.product_refs
+            ]
+            return data
+        if ctx.product_mode == "sensory":
+            scores = (
+                await catalog_index.scores(redacted(ctx.question), items) if catalog_index else {}
+            )
+            selected = rank_sensory(items, ctx.question, scores, args.budget, args.limit)
+            return await resolve(ctx, selected, "")
         selected, topic, action = rank_catalog(items, ctx.question, args.topic, args.budget)
         return await resolve(ctx, selected[:args.limit], topic, action)
 
