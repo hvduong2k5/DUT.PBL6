@@ -98,8 +98,9 @@ class AuthCubit extends Cubit<AuthState> {
       emit(AuthState(status: AuthStatus.authenticated, user: session.user));
       return true;
     } catch (_) {
-      // Caller falls back to the browser PKCE login; keep the submitting
-      // state so the fallback owns the next transition.
+      // Leave the pending state: the caller falls back to the browser PKCE
+      // login, which refuses to start while another submit is pending.
+      if (!isClosed && revision == _sessionRevision) emit(const AuthState());
       return false;
     }
   }
