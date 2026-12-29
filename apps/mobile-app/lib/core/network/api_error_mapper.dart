@@ -82,8 +82,11 @@ abstract final class ApiErrorMapper {
         'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
     'GUEST_CART_DISABLED':
         'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
+    // Order switches each payment method on for visitors separately.
     'GUEST_CHECKOUT_DISABLED':
-        'Cửa hàng đang tạm ngừng nhận đơn không đăng nhập. Vui lòng đăng nhập để tiếp tục.',
+        'Cửa hàng đang tạm ngừng nhận đơn theo cách thanh toán này khi chưa đăng nhập. Chọn cách khác hoặc đăng nhập để tiếp tục.',
+    'COD_NOT_AVAILABLE':
+        'Cửa hàng chưa nhận thanh toán khi nhận hàng cho đơn này. Vui lòng chọn chuyển khoản VietQR.',
     'GUEST_RATE_LIMITED':
         'Mạng này vừa mở quá nhiều phiên mua hàng. Vui lòng chờ ít phút hoặc đăng nhập.',
     'GUEST_SESSION_UNAVAILABLE':

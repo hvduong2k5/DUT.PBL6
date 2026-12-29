@@ -179,6 +179,51 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    void createPasswordSession_ExistingActiveUser_Success() {
+        String sub = "kc-sub-password-session";
+        String payloadJson = "{\"sub\":\"" + sub + "\",\"email\":\"auto@omama.vn\"}";
+        String dummyJwt = "header." + Base64.getUrlEncoder().withoutPadding().encodeToString(payloadJson.getBytes(StandardCharsets.UTF_8)) + ".sig";
+
+        String keycloakResponse = "{"
+                + "\"access_token\":\"" + dummyJwt + "\","
+                + "\"refresh_token\":\"mock-refresh-token\","
+                + "\"expires_in\":900,"
+                + "\"refresh_expires_in\":2592000"
+                + "}";
+
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
+                .thenReturn(new ResponseEntity<>(keycloakResponse, HttpStatus.OK));
+
+        IdentityPrincipalRow row = new IdentityPrincipalRow();
+        row.setPrincipalId(UUID.randomUUID());
+        row.setProvisioningStatus("ACTIVE");
+        when(principalMapper.findBySubject(sub)).thenReturn(row);
+
+        BffSession session = authenticationService.createPasswordSession("auto@omama.vn", "secret-password", true);
+
+        assertThat(session).isNotNull();
+        assertThat(session.getPrincipalId()).isEqualTo(row.getPrincipalId());
+        assertThat(session.getEmail()).isEqualTo("auto@omama.vn");
+        assertThat(session.getAccessToken()).isEqualTo(dummyJwt);
+        assertThat(session.isNativeClient()).isTrue();
+        assertThat(session.getOauthClientId()).isEqualTo("mobile-app");
+
+        verify(auditService).recordAudit(eq("CUSTOMER"), eq(row.getPrincipalId()), isNull(), eq("LOGIN_SUCCESS"), any(), eq(sub), eq("SUCCESS"), isNull(), isNull(), isNull(), any());
+    }
+
+    @Test
+    void createPasswordSession_WrongCredentials_ThrowsAndAuditsFailure() {
+        when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new org.springframework.web.client.HttpClientErrorException(HttpStatus.UNAUTHORIZED));
+
+        assertThatThrownBy(() -> authenticationService.createPasswordSession("auto@omama.vn", "wrong-password", false))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("không chính xác");
+
+        verify(auditService).recordAudit(eq("ANONYMOUS"), isNull(), isNull(), eq("LOGIN_FAILED"), any(), isNull(), eq("FAILURE"), isNull(), isNull(), isNull(), any());
+    }
+
+    @Test
     void handleCallback_SuspendedUser_ThrowsIllegalStateException() {
         String state = "test-state-suspended";
         String verifier = "test-verifier-suspended";

@@ -193,6 +193,41 @@ class IdentityAuthRepository
   }
 
   @override
+  Future<AuthSession> signInWithPassword({
+    required String email,
+    required String password,
+  }) async {
+    if (currentUser != null) {
+      throw _error('Tài khoản đã đăng nhập.');
+    }
+    if (email.trim().isEmpty || password.isEmpty) {
+      throw _error('Vui lòng kiểm tra thông tin đăng nhập.');
+    }
+    final epoch = ++_epoch;
+    final reply = await api.request(
+      'POST',
+      '/public/auth/password-session',
+      body: {
+        'email': email.trim().toLowerCase(),
+        'password': password,
+        'clientType': 'mobile',
+      },
+    );
+    _checkEpoch(epoch);
+    final record = IdentitySessionRecord.fromJson({
+      ...reply.data,
+      'sessionId': reply.sessionId ?? reply.data['sessionId'],
+    });
+    if (record.sessionId == null) {
+      throw const FormatException('Missing BFF session');
+    }
+    final user = await _profile(record);
+    _checkEpoch(epoch);
+    await _commit(epoch, record, user);
+    return _session(user, record);
+  }
+
+  @override
   Future<AuthUser?> restoreSession() =>
       _restoring ??= _restore().whenComplete(() => _restoring = null);
   Future<AuthUser?> _restore() async {

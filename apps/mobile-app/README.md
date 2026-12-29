@@ -157,7 +157,8 @@ Hỗ trợ khách hàng và đổi trả cần `AUTH_MODE=identity`. `backend.js
 | Trợ lý Gói Huế | `/ai/shopping/*` (SSE), `/ai/consent` | Bật trong cấu hình (`FEATURE_AI_CHAT`) |
 | Bài viết | `/articles`, `/articles/{slug}`, ảnh lấy từ `/media/{fileId}/view-url` (công khai) | Bật trong cấu hình (`FEATURE_ARTICLES`) |
 | Ưu đãi | `/promotions/vouchers` (công khai). Chưa có API kiểm tra mã nên app ẩn ô kiểm tra | Bật trong cấu hình (`FEATURE_PROMOTIONS`) |
-| Áp mã khi đặt hàng | `voucher_code` trong `POST /checkout/quote` | Luôn hiện ở màn báo giá, xem mục bên dưới |
+| Áp mã khi đặt hàng | `voucher_code` trong `POST /checkout/quote` | Hiện ở màn báo giá khi chọn VietQR, xem mục bên dưới |
+| Phương thức thanh toán | `payment_method` (`VIETQR`, `COD`) trong `POST /checkout/quote` và `POST /checkout` | Luôn hiện ở màn báo giá, xem mục bên dưới |
 | Ví điểm | `/loyalty/points` (cần đăng nhập) | Bật trong cấu hình (`FEATURE_LOYALTY`) |
 
 Tính năng còn tắt vì thiếu backend (ẩn lối vào, link trực tiếp mở màn "Tính năng chưa khả dụng"):
@@ -188,6 +189,12 @@ Mua hàng không đăng nhập:
 - `/track-order` luôn mở được và liệt kê đơn đã đặt trên máy. Biểu mẫu tra cứu bằng mã đơn và mã xác minh chỉ hiện khi bật `FEATURE_GUEST_ORDER_LOOKUP`, vì Gateway chưa có route này.
 - Khi đăng nhập, giỏ khách được gộp vào tài khoản qua `POST /cart` với `guest_token`. Order kết thúc phiên khách sau khi gộp, nên đơn khách cũ không mở được nữa trên app; danh sách vẫn giữ mã đơn.
 - Khách chưa hủy được đơn trên app vì Order từ chối thao tác này.
+
+Phương thức thanh toán:
+
+- Màn báo giá có hai lựa chọn: chuyển khoản VietQR (mặc định) và thanh toán khi nhận hàng (COD). Báo giá gắn với phương thức, nên đổi phương thức thì app lấy báo giá mới.
+- Đơn COD vào thẳng `CONFIRMED_COD`, không có bước thanh toán. Order chỉ cho hủy đơn đang chờ thanh toán, nên app không hiện nút hủy cho đơn COD.
+- Khách vãng lai cần Order bật `GUEST_COD_CHECKOUT_ENABLED` hoặc `GUEST_VIETQR_CHECKOUT_ENABLED` cho từng phương thức. Khi bị từ chối (`GUEST_CHECKOUT_DISABLED`, `COD_NOT_AVAILABLE`), app hiện lý do và để khách chọn cách khác.
 
 Áp mã ưu đãi:
 

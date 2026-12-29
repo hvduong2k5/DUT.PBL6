@@ -2,6 +2,7 @@ import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/auth/domain/auth_models.dart';
 import 'package:mobile_app/features/auth/data/identity_purchase_guards.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_checkout_repository.dart';
@@ -43,10 +44,12 @@ class IdentityMvpPurchaseGuard implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) => _current.quote(
     cartRevision: cartRevision,
     addressId: addressId,
     voucherCode: voucherCode,
+    paymentMethod: paymentMethod,
   );
 }
 

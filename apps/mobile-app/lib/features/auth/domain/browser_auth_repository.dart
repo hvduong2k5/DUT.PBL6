@@ -12,6 +12,10 @@ abstract interface class BrowserAuthRepository
     implements PasswordChangeRepository {
   Set<String> get providers;
   Future<AuthSession> signIn({String? provider});
+  Future<AuthSession> signInWithPassword({
+    required String email,
+    required String password,
+  });
   Future<void> registerCustomer({
     required String firstName,
     required String lastName,

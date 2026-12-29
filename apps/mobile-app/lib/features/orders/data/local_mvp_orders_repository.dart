@@ -107,6 +107,7 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
   ) {
     _seed(owner);
     final stamp = DateTime.now().toUtc().toIso8601String();
+    final cod = quote.paymentMethod == 'COD';
     _orders[orderId] = (
       owner: owner,
       intent: const Uuid().v4(),
@@ -114,7 +115,7 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
         'order_id': orderId,
         'operation_id': operationId,
         'order_code': 'LOCAL-${++_placed}',
-        'status': 'PENDING_PAYMENT',
+        'status': cod ? 'CONFIRMED_COD' : 'PENDING_PAYMENT',
         'payment_status': 'UNPAID',
         'payment_method': quote.paymentMethod,
         'subtotal': quote.subtotal.units.toInt(),
@@ -124,7 +125,11 @@ class LocalMvpOrdersRepository implements MvpOrdersRepository {
         'operational_hold': false,
         'cancellation_status': 'NONE',
         'compensation_status': 'NOT_REQUIRED',
-        'allowed_actions': ['PAY', 'CANCEL', 'CONTACT_SUPPORT'],
+        // Like Order, which offers cancelling only before payment.
+        'allowed_actions': [
+          if (!cod) ...['PAY', 'CANCEL'],
+          'CONTACT_SUPPORT',
+        ],
         'created_at': stamp,
         'updated_at': stamp,
         'shipment_id': null,

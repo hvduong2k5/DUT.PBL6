@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/voucher_code.dart';
@@ -26,6 +27,8 @@ class MvpQuoteState {
     this.message,
     this.voucherCode,
     this.voucherFailure,
+    this.paymentMethod = PaymentMethod.vietqr,
+    this.paymentFailure,
   });
   final MvpQuoteStatus status;
   final MvpCart? cart;
@@ -37,6 +40,10 @@ class MvpQuoteState {
   /// quietly would quote the full price.
   final String? voucherCode;
   final Failure? voucherFailure;
+  final PaymentMethod paymentMethod;
+
+  /// Why the store refuses [paymentMethod]; the other one may still work.
+  final Failure? paymentFailure;
   bool usableAt(DateTime now) =>
       status == MvpQuoteStatus.ready && (quote?.isUsableAt(now) ?? false);
 }
@@ -53,8 +60,15 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
   Future<void> load({bool chooseNew = false}) async {
     final revision = ++_revision;
     final selected = state.addressId, voucher = state.voucherCode;
+    final method = state.paymentMethod;
     final known = {for (final address in state.addresses) address.id};
-    emit(MvpQuoteState(status: MvpQuoteStatus.loading, voucherCode: voucher));
+    emit(
+      MvpQuoteState(
+        status: MvpQuoteStatus.loading,
+        voucherCode: voucher,
+        paymentMethod: method,
+      ),
+    );
     try {
       final cart = await _repository.cart();
       if (isClosed || revision != _revision) return;
@@ -64,6 +78,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
             status: MvpQuoteStatus.emptyCart,
             cart: cart,
             voucherCode: voucher,
+            paymentMethod: method,
           ),
         );
         return;
@@ -88,6 +103,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           addresses: addresses,
           addressId: address?.id,
           voucherCode: voucher,
+          paymentMethod: method,
         ),
       );
     } catch (error) {
@@ -97,6 +113,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
             status: MvpQuoteStatus.failure,
             message: _message(error),
             voucherCode: voucher,
+            paymentMethod: method,
           ),
         );
       }
@@ -113,6 +130,27 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
         addresses: state.addresses,
         addressId: id,
         voucherCode: state.voucherCode,
+        paymentMethod: state.paymentMethod,
+      ),
+    );
+  }
+
+  /// Any quote was priced for the other method, so it no longer applies.
+  void selectPayment(PaymentMethod method) {
+    if (method == state.paymentMethod ||
+        state.status == MvpQuoteStatus.quoting ||
+        state.addressId == null) {
+      return;
+    }
+    ++_revision;
+    emit(
+      MvpQuoteState(
+        status: MvpQuoteStatus.editing,
+        cart: state.cart,
+        addresses: state.addresses,
+        addressId: state.addressId,
+        voucherCode: state.voucherCode,
+        paymentMethod: method,
       ),
     );
   }
@@ -139,6 +177,9 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
         cart = state.cart!,
         addressId = state.addressId!;
     final addresses = state.addresses, voucher = state.voucherCode;
+    final method = state.paymentMethod;
+    // Order prices codes only for transfers; the code waits for one.
+    final sent = method == PaymentMethod.vietqr ? voucher : null;
     emit(
       MvpQuoteState(
         status: MvpQuoteStatus.quoting,
@@ -146,18 +187,20 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
         addresses: addresses,
         addressId: addressId,
         voucherCode: voucher,
+        paymentMethod: method,
       ),
     );
     try {
       final quote = await _repository.quote(
         cartRevision: cart.revision,
         addressId: addressId,
-        voucherCode: voucher,
+        voucherCode: sent,
+        paymentMethod: method,
       );
       if (isClosed || revision != _revision) return;
       if (quote.cartRevision != cart.revision ||
-          quote.paymentMethod != 'VIETQR' ||
-          quote.voucherCode != voucher ||
+          quote.paymentMethod != method.apiValue ||
+          quote.voucherCode != sent ||
           quote.sourceAddressId != null && quote.sourceAddressId != addressId ||
           !quote.isUsableAt(_now())) {
         throw const FormatException('Expired or mismatched quote');
@@ -170,14 +213,20 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           addressId: addressId,
           quote: quote,
           voucherCode: voucher,
+          paymentMethod: method,
         ),
       );
     } catch (error) {
       if (isClosed || revision != _revision) return;
-      if (error is ApiException &&
-          voucher != null &&
-          isVoucherFailure(error.failure)) {
-        // Cart and address still hold; only the code needs another look.
+      final failure = error is ApiException ? error.failure : null;
+      final voucherRefused =
+          failure != null && sent != null && isVoucherFailure(failure);
+      final methodRefused = const {
+        'COD_NOT_AVAILABLE',
+        'GUEST_CHECKOUT_DISABLED',
+      }.contains(failure?.code);
+      if (voucherRefused || methodRefused) {
+        // Cart and address still hold; only this choice needs another look.
         emit(
           MvpQuoteState(
             status: MvpQuoteStatus.editing,
@@ -185,7 +234,9 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
             addresses: addresses,
             addressId: addressId,
             voucherCode: voucher,
-            voucherFailure: error.failure,
+            paymentMethod: method,
+            voucherFailure: voucherRefused ? failure : null,
+            paymentFailure: methodRefused ? failure : null,
           ),
         );
         return;
@@ -196,6 +247,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
           status: MvpQuoteStatus.failure,
           message: _message(error),
           voucherCode: voucher,
+          paymentMethod: method,
         ),
       );
     }
@@ -238,6 +290,7 @@ class MvpQuoteCubit extends Cubit<MvpQuoteState> {
       message: state.message,
       voucherCode: code,
       voucherFailure: failure,
+      paymentMethod: state.paymentMethod,
     ),
   );
 

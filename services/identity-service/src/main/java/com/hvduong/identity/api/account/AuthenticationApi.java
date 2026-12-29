@@ -4,12 +4,15 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.hvduong.identity.common.response.ApiResponse;
+import com.hvduong.identity.application.dto.response.AuthTokenResponse;
 import com.hvduong.identity.application.dto.response.SessionResponse;
+import com.hvduong.identity.application.dto.request.PasswordSessionRequest;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -40,6 +43,11 @@ public interface AuthenticationApi {
             @RequestHeader(value="Accept",required=false) String acceptHeader,
             @RequestHeader(value="Content-Type",required=false) String contentType
     );
+
+    @Operation(summary = "Cấp phiên ngay sau đăng ký bằng mật khẩu", description = "Đổi mật khẩu lấy token qua backchannel, tạo phiên BFF và trả token kèm sessionId dạng JSON. Chỉ dùng cho Web BFF/mobile ngay sau khi đăng ký thành công; mật khẩu không được lưu lại.")
+    @PostMapping("/password-session")
+    ResponseEntity<ApiResponse<AuthTokenResponse>> createPasswordSession(
+            @Parameter(description = "Email và mật khẩu vừa đăng ký, clientType=mobile cho mobile app") @RequestBody @jakarta.validation.Valid PasswordSessionRequest request);
 
     @Operation(summary = "Kiểm tra phiên đăng nhập hiện tại", description = "Đọc HttpOnly Cookie OMAMA_SESSION, trả về trạng thái phiên và danh tính người dùng mà không để lộ JWT Access Token.")
     @GetMapping("/session")

@@ -69,6 +69,10 @@ export async function registerCustomer(input: { firstName: string; lastName: str
   return payload;
 }
 
+export async function createPasswordSession(input: { email: string; password: string }) {
+  return request<{ authenticated: boolean }>("/password-session", { method: "POST", body: input });
+}
+
 export const authService = {
   me() { return request<AuthenticatedSession>("/me"); },
   logout() { return request<{ logoutUrl?: string }>("/logout", { method: "POST" }); },

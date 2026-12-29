@@ -74,9 +74,8 @@ class MvpOrderPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'Tình trạng tiền: ${const {'UNPAID': 'Chưa ghi nhận thanh toán', 'PENDING': 'Đang chờ xử lý', 'CONFIRMED': 'Đã ghi nhận tiền', 'RECONCILIATION_REQUIRED': 'Cần đối soát', 'PARTIALLY_REFUNDED': 'Đã hoàn một phần', 'REFUNDED': 'Đã hoàn tiền'}[order.paymentStatus] ?? 'Đang cập nhật'}',
-                  ),
+                  Text('Phương thức: ${order.paymentMethodLabel}'),
+                  Text('Tình trạng tiền: ${order.paymentStatusLabel}'),
                   if (order.cancellationStatus != 'NONE') ...[
                     const SizedBox(height: 12),
                     Text(

@@ -87,6 +87,15 @@ class _IdentityAuthPageState extends State<IdentityAuthPage> {
       idempotencyKey: _key!,
     );
     if (!mounted || !registered) return;
+    final loggedIn = await auth.signInWithPasswordAfterRegister(
+      email: email,
+      password: password,
+    );
+    if (!mounted) return;
+    if (loggedIn) {
+      context.go(safeAuthReturnLocation(widget.returnLocation));
+      return;
+    }
     setState(() => _registered = true);
     _password.clear();
     _confirm.clear();

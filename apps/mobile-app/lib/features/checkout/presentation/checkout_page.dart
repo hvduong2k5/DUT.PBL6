@@ -11,7 +11,7 @@ import 'package:mobile_app/core/widgets/app_primary_button.dart';
 import 'package:mobile_app/core/widgets/app_text_field.dart';
 import 'package:mobile_app/features/auth/presentation/auth_cubit.dart';
 import 'package:mobile_app/features/cart/presentation/cart_cubit.dart';
-import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
+import 'package:mobile_app/features/checkout/presentation/payment_method_options.dart';
 import 'package:mobile_app/features/checkout/presentation/checkout_cubit.dart';
 import 'package:mobile_app/app/router/routes.dart';
 import 'package:mobile_app/features/auth/presentation/auth_return_location.dart';
@@ -297,43 +297,11 @@ class _CheckoutPageState extends State<CheckoutPage> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: AppSpacing.xs),
-              ...PaymentMethod.values.map(
-                (method) => Card(
-                  color: state.paymentMethod == method
-                      ? AppColors.softYellow
-                      : AppColors.surface,
-                  child: InkWell(
-                    onTap: submitting
-                        ? null
-                        : () =>
-                              context.read<CheckoutCubit>().setPayment(method),
-                    borderRadius: BorderRadius.circular(AppRadius.large),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: Row(
-                        children: [
-                          const SizedBox(width: AppSpacing.sm),
-                          Icon(
-                            state.paymentMethod == method
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_off,
-                            color: state.paymentMethod == method
-                                ? AppColors.honeyGold
-                                : AppColors.textMuted,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Text(method.label),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+              PaymentMethodOptions(
+                selected: state.paymentMethod,
+                onChanged: submitting
+                    ? null
+                    : context.read<CheckoutCubit>().setPayment,
               ),
               const SizedBox(height: AppSpacing.lg),
               Text(

@@ -2,6 +2,7 @@ import 'package:mobile_app/core/error/failures.dart';
 import 'package:mobile_app/core/network/api_exception.dart';
 import 'package:mobile_app/features/account/domain/address_repository.dart';
 import 'package:mobile_app/features/auth/data/guest_session.dart';
+import 'package:mobile_app/features/checkout/domain/checkout_models.dart';
 import 'package:mobile_app/features/checkout/data/rest_mvp_purchase_repository.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_checkout_models.dart';
 import 'package:mobile_app/features/checkout/domain/mvp_checkout_repository.dart';
@@ -46,6 +47,7 @@ class GuestMvpPurchaseRepository implements MvpPurchaseRepository {
     required int cartRevision,
     required String addressId,
     String? voucherCode,
+    PaymentMethod paymentMethod = PaymentMethod.vietqr,
   }) async {
     final address = (await savedAddresses())
         .where((address) => address.id == addressId)
@@ -62,6 +64,7 @@ class GuestMvpPurchaseRepository implements MvpPurchaseRepository {
       () => _purchase.quoteFor(
         cartRevision: cartRevision,
         voucherCode: voucherCode,
+        paymentMethod: paymentMethod,
         destination: {
           'address': {
             'recipient_name': address.recipient,

@@ -105,7 +105,10 @@ class _MvpOperationPageState extends State<MvpOperationPage>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  status == 'SUCCEEDED'
+                  status == 'SUCCEEDED' &&
+                          state.attempt?.input.paymentMethod == 'COD'
+                      ? 'Đơn đã được ghi nhận. Bạn trả tiền khi nhận hàng.'
+                      : status == 'SUCCEEDED'
                       ? 'Đơn đã được ghi nhận. Trạng thái thanh toán sẽ được kiểm tra riêng.'
                       : status == 'FAILED'
                       ? 'Yêu cầu này đã kết thúc không thành công. Bạn có thể xem lại giỏ và lấy báo giá mới.'

@@ -6,8 +6,9 @@ enum PaymentMethod { vietqr, cod }
 
 extension PaymentMethodContract on PaymentMethod {
   String get apiValue => this == PaymentMethod.vietqr ? 'VIETQR' : 'COD';
-  String get label =>
-      this == PaymentMethod.vietqr ? 'VietQR' : 'Thanh toán khi nhận hàng';
+  String get label => this == PaymentMethod.vietqr
+      ? 'Chuyển khoản VietQR'
+      : 'Thanh toán khi nhận hàng (COD)';
 }
 
 class CheckoutDraft extends Equatable {
